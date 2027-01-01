@@ -354,6 +354,25 @@ pub enum WaitForCard {
     Full,
 }
 
+/// Whether the card `approval_id` would take one more call. A read without a lock, for a schedule; a call itself asks
+/// [`wait_for_card_in_tx`]. A card that is over by now holds nothing back.
+pub async fn card_takes_one_more_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    approval_id: Uuid,
+) -> Result<bool, DbError> {
+    let waiting: Option<i32> = sqlx::query_scalar(
+        "SELECT jsonb_array_length(COALESCE(payload->$3, '[]'::jsonb)) FROM approval \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(approval_id)
+    .bind(WAITING_CALLS_KEY)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(waiting.is_none_or(|waiting| i64::from(waiting) < MAX_WAITING_CALLS))
+}
+
 /// Let a call wait for the card `approval_id`.
 ///
 /// The card's row is locked first, and every decision, expiry and stop locks it as well: a call is on the list before the

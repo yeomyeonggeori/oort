@@ -11,7 +11,7 @@
 //!
 //! | Assertion | Guarded product line |
 //! |---|---|
-//! | the other member's message: runs · jobs · forward requests · approvals +0, and one `agent.teammate_call` row `owner_only_zero` for that room | `teammate_route` (`momo-agent` `teammate_call.rs`): no channel value reads as 「주인만」 → `Closed(OwnerOnly)`, recorded by `route_agent_mentions_in_tx` |
+//! | the other member's message: runs · jobs · forward requests · approvals +0, and one `agent.teammate_call` row `closed`, with no value and no reason, for that room | `teammate_route` (`momo-agent` `teammate_call.rs`): no channel value reads as 「주인만」 → `Closed(OwnerOnly)`, recorded by `route_agent_mentions_in_tx` |
 //! | the other member's work request: 403 `personal_external_non_owner`, +0 | the owner check in `agent_runs::create` (#6760 PX1) |
 //! | the owner's message and work request: +1 run · +1 job each, the job's caller `owner` | `teammate_route` = `Owner`, and the owner's 1:1 in `hosted_connection_channel_ids` (B2) |
 //!
@@ -197,7 +197,7 @@ impl World {
     async fn closed_calls(&self, room: Uuid) -> Vec<i64> {
         let sql = "SELECT ARRAY[(SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
              AND action = 'agent.teammate_call' AND target_id = $2 \
-             AND detail->>'outcome' = 'owner_only_zero')]";
+             AND detail->>'outcome' = 'closed' AND detail->'value' = 'null'::jsonb)]";
         self.counts(sql, room).await
     }
 
@@ -513,7 +513,7 @@ async fn an_approved_1_to_1_lets_the_other_member_call_the_connection_as_a_teamm
     assert_eq!(w.message(&third, third_dm).await.0, 201);
     assert_eq!(w.closed_calls(third_dm).await, [1], "unapproved 1:1");
     assert_eq!(w.message(&guest, guest_dm).await.0, 201);
-    assert_eq!(w.calls(guest_dm, "guest_refused").await, [1], "a guest");
+    assert_eq!(w.calls(guest_dm, "closed").await, [1], "a guest");
     assert_eq!(w.work(agent).await, after_call);
 
     // A call queued while approved, then the approval is taken back: the claim refuses it and

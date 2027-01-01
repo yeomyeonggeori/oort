@@ -384,6 +384,7 @@ pub struct MentionRenotifyView {
 
 /// Recipient-only SQL for `GET /v1/workspaces/{ws}/inbox` first page.
 /// Exposed as a constant so `EXPLAIN` tests verify the exact production query plan.
+/// 내가 차단한 쪽이 청한 것은 건너뛰고 그다음 것을 봐요(ADR-0241 D6). 청한 사람이 받는 답은 그대로예요.
 pub const LATEST_VALID_MENTION_RENOTIFY_SQL: &str = "\
     SELECT i.id AS inbox_item_id, \
            r.message_id, \
@@ -445,6 +446,10 @@ pub const LATEST_VALID_MENTION_RENOTIFY_SQL: &str = "\
               AND (np.muted_until IS NULL OR np.muted_until > now()) \
          ) \
        ) \
+       AND CASE WHEN (SELECT momo_block_private.has_blocks($1, $2)) \
+                THEN NOT EXISTS (SELECT 1 FROM momo_block_private.blocked_among( \
+                                   $1, ARRAY[$2]::uuid[], ARRAY[r.message_id]::uuid[])) \
+                ELSE TRUE END \
      ORDER BY r.created_at DESC, r.id DESC \
      LIMIT 1";
 

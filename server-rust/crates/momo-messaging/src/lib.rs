@@ -459,11 +459,12 @@ pub use message_origin::{
     StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
-    insert_picked_refs_in_tx, list_message_ref_stubs_in_tx, make_ref_excerpt,
-    picked_ref_ordinals_in_tx, picked_refs_readable_in_tx, ref_markers, ref_markers_pair,
-    resolve_message_refs_in_tx, MessageRefKind, MessageRefRole, MessageRefStub, RefViewer,
-    ResolvedMessageRef, ResolvedMessageRefState, MAX_PICKED_REFS, MAX_RESOLVE_MESSAGE_IDS,
-    MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
+    insert_picked_refs_in_tx, list_message_ref_stubs_for_viewer_in_tx,
+    list_message_ref_stubs_in_tx, make_ref_excerpt, picked_ref_ordinals_in_tx,
+    picked_refs_readable_in_tx, ref_markers, ref_markers_pair, resolve_message_refs_in_tx,
+    MessageRefKind, MessageRefRole, MessageRefStub, RefViewer, ResolvedMessageRef,
+    ResolvedMessageRefState, MAX_PICKED_REFS, MAX_RESOLVE_MESSAGE_IDS, MESSAGE_REF_EXCERPT_CHARS,
+    RESOLVE_MESSAGE_REFS_SQL,
 };
 pub use message_ref_sent::{list_sent_places_in_tx, SentPlace, SentPlaces, SENT_PLACES_SHOWN};
 pub use notification_prefs::{

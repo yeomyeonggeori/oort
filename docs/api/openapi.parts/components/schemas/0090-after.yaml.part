@@ -479,6 +479,13 @@
             pinner's — any channel member may unpin, including one who did not
             pin it. This field grants nothing.
         pinnedAtMs: {type: integer, format: int64}
+        refs:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/MessageRefStub"}
+          description: >
+            ADR-0241 D5 (#8175): 이 글에 붙은 표시예요. 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요.
+            없을 때, 지운 글, 게스트에게는 칸이 없어요.
 
     PinDelta:
       type: object
@@ -2148,6 +2155,13 @@
             deletion leaves nothing on the wire beyond the fact of it. The card's
             own payload never appears here — a quote draws two lines and sends
             the reader to the original.
+        refs:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/MessageRefStub"}
+          description: >
+            ADR-0241 D5 (#8175): 이 글에 붙은 표시예요. 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요.
+            없을 때, 지운 글, 게스트에게는 칸이 없어요.
 
     ChannelMediaPage:
       type: object
@@ -2878,6 +2892,13 @@
           type: integer
           minimum: 0
           description: Zero-based character offset of the first match within `snippet`.
+        refs:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/MessageRefStub"}
+          description: >
+            ADR-0241 D5 (#8175): 이 글에 붙은 표시예요. 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요.
+            없을 때, 지운 글, 게스트에게는 칸이 없어요.
 
     WorkspaceMessageSearchResponse:
       type: object

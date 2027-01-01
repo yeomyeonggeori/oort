@@ -207,6 +207,15 @@ pub async fn superuser_pool_with_max(max_connections: u32) -> PgPool {
     superuser_pool_at(&database_url(), max_connections).await
 }
 
+/// 알림을 판정하는 거래는 공간 값을 세우고 시작해요(ADR-0241 5절). 시험이 알림 역할의 연결로 판정을 바로 부를 때 그 값을 세워요.
+pub async fn bind_workspace(conn: &mut momo_db::PgConnection, workspace: impl std::fmt::Display) {
+    sqlx::query("SELECT set_config('app.workspace_id', $1, false)")
+        .bind(workspace.to_string())
+        .execute(conn)
+        .await
+        .expect("bind the workspace");
+}
+
 /// Connect as the superuser named in `DATABASE_URL` with `max_connections(8)`.
 pub async fn superuser_pool() -> PgPool {
     superuser_pool_with_max(8).await

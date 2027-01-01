@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::error::ApiError;
-use crate::routes::agent_mentions::callable_into_dm_in_tx;
+use crate::routes::agent_mentions::{callable_into_dm_in_tx, owner_keeps_away_from_in_tx};
 use crate::routes::ai_consent::Config;
 use crate::routes::dm_agents::{
     asked_enough_today_in_tx, call_off_dead_requests_in_tx, declined_today_in_tx,
@@ -457,19 +457,26 @@ async fn callable_in_tx(
     routing: Option<&momo_agent::RequestedRouting>,
 ) -> DbRejectable<MentionCandidate> {
     let (ws, channel) = (caller.workspace_id, caller.channel_id);
+    let not_callable = || {
+        conflict(
+            "dm_agent_not_callable",
+            "this agent cannot be called into this dm now",
+        )
+    };
     let Some(candidate) =
         callable_into_dm_in_tx(conn, state, ws, channel, caller.member_id, agent, routing).await?
     else {
-        return Ok(Err(conflict(
-            "dm_agent_not_callable",
-            "this agent cannot be called into this dm now",
-        )));
+        return Ok(Err(not_callable()));
     };
     if dm_room_at_member_cap_in_tx(conn, ws, channel, agent).await? {
         return Ok(Err(conflict(
             "dm_agent_room_full",
             "this dm has as many members as it can have",
         )));
+    }
+    // 앉히기를 청하는 문이에요(ADR-0241 D6). 다른 까닭이 없을 때만 맨 마지막에 묻고, 부를 수 없는 에이전트와 같은 답이에요.
+    if owner_keeps_away_from_in_tx(conn, ws, &candidate, caller.member_id).await? {
+        return Ok(Err(not_callable()));
     }
     Ok(Ok(candidate))
 }

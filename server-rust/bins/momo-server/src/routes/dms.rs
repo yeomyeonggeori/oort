@@ -383,6 +383,8 @@ pub async fn create_group(
         RateLimited(GroupDmCapExceeded),
         /// ADR-0241 D6 (#8175): nothing was made, and it counts like a group that was.
         Unavailable,
+        /// 고른 개인 에이전트의 주인이 만드는 사람을 차단했어요. 부를 수 없는 에이전트와 같은 답이고, 떠보지 못하게 만든 것처럼 한도에 세요.
+        AgentNotCallable,
     }
 
     let outcome: DbRejectable<CreateGroupTxOutcome> =
@@ -426,6 +428,16 @@ pub async fn create_group(
                                 Some(agents) => agents,
                                 None => return Ok(Err(agent_not_callable_error())),
                             };
+                        if crate::routes::agent_mentions::an_owner_keeps_away_from_in_tx(
+                            conn,
+                            workspace_id,
+                            actor_member_id,
+                            &proved_agents,
+                        )
+                        .await?
+                        {
+                            return Ok(Ok(CreateGroupTxOutcome::AgentNotCallable));
+                        }
                         let Some(committed) = commit_group_dm_in_tx(conn, &ready).await? else {
                             return Ok(Ok(CreateGroupTxOutcome::Unavailable));
                         };
@@ -512,6 +524,13 @@ pub async fn create_group(
                 .group_dm
                 .record_created(workspace_id, principal.member_id);
             Err(crate::routes::messages::dm_unavailable_refusal())
+        }
+        CreateGroupTxOutcome::AgentNotCallable => {
+            state
+                .rate_limit
+                .group_dm
+                .record_created(workspace_id, principal.member_id);
+            Err(agent_not_callable_error())
         }
         CreateGroupTxOutcome::Settled {
             channel,

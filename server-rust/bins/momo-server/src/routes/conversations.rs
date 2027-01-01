@@ -17,8 +17,12 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_db::{sqlx, DbError};
-use momo_messaging::{latest_lines_in_tx, LatestLine, LATEST_LIMIT_MAX};
+use momo_messaging::{
+    latest_lines_in_tx, list_message_ref_stubs_for_viewer_in_tx, LatestLine, MessageRefStub,
+    LATEST_LIMIT_MAX,
+};
 use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
@@ -26,6 +30,7 @@ use crate::dto::{
     ConversationsLatestResponse,
 };
 use crate::error::ApiError;
+use crate::routes::messages::ref_stub_dtos;
 use crate::routes::shared::{agent_tenant_tx, epoch_ms, require_human, settle_db, workspace_scope};
 use crate::AppState;
 
@@ -52,7 +57,7 @@ impl LatestQuery {
     }
 }
 
-fn line_dto(line: LatestLine) -> ConversationLatestDto {
+fn line_dto(line: LatestLine, refs: Option<&Vec<MessageRefStub>>) -> ConversationLatestDto {
     let any = line.images + line.videos + line.files > 0;
     ConversationLatestDto {
         channel_id: line.channel_id.to_string(),
@@ -70,6 +75,7 @@ fn line_dto(line: LatestLine) -> ConversationLatestDto {
                 files: line.files,
             }),
             created_at_ms: epoch_ms(line.created_at),
+            refs: ref_stub_dtos(refs),
         },
     }
 }
@@ -89,6 +95,7 @@ pub async fn latest(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let viewer = principal.member_id;
     let limit = query.limit();
+    let with_refs = state.message_refs_enabled;
     let outcome = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             if momo_auth::active_workspace_role(conn, workspace_id, viewer)
@@ -97,9 +104,16 @@ pub async fn latest(
             {
                 return Ok(Err(ApiError::forbidden("not a workspace member")));
             }
-            Ok(Ok(
-                latest_lines_in_tx(conn, workspace_id, viewer, limit).await?
-            ))
+            let lines = latest_lines_in_tx(conn, workspace_id, viewer, limit).await?;
+            // 앞 문장이 세운 시간 제한은 이 문장에도 걸려요.
+            let ids: Vec<Uuid> = lines
+                .iter()
+                .filter(|_| with_refs)
+                .map(|line| line.message_id)
+                .collect();
+            let refs =
+                list_message_ref_stubs_for_viewer_in_tx(conn, workspace_id, viewer, &ids).await?;
+            Ok(Ok((lines, refs)))
         })
     })
     .await;
@@ -114,11 +128,17 @@ pub async fn latest(
             .with_retry_after(RETRY_AFTER_SECONDS));
         }
     }
-    let lines = settle_db("conversations.latest", outcome)?;
+    let (lines, refs) = settle_db("conversations.latest", outcome)?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(ConversationsLatestResponse {
-            conversations: lines.into_iter().map(line_dto).collect(),
+            conversations: lines
+                .into_iter()
+                .map(|line| {
+                    let refs = refs.get(&line.message_id);
+                    line_dto(line, refs)
+                })
+                .collect(),
         }),
     )
         .into_response())

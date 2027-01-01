@@ -1198,6 +1198,8 @@ const STEP_BEFORE: &str =
 /// An item is one row, by this order: 「내 확인 차례」 (left out here) → returned → assigned. Returned comes first
 /// when it was returned after someone else gave it to them, or when nobody did or they have accepted it since: a
 /// person may work without accepting, and would never see why it came back.
+///
+/// 내가 차단한 사람이 넣은 들어감은 줄도 수도 없어요(ADR-0236 증보 가5). 맡음과 되돌아옴은 일을 빠뜨리지 않게 그대로 서요.
 async fn work_arrivals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1244,6 +1246,8 @@ async fn work_arrivals_in_tx(
          UNION ALL \
          SELECT 'joined', p.id, p.name, pm.added_by_member_id, NULL, NULL, NULL, NULL, pm.joined_at, 1 \
            {seen} AND p.archived_at IS NULL AND pm.entry_unseen \
+           AND NOT EXISTS (SELECT 1 FROM momo_block_private.blocked_among( \
+                             $1, ARRAY[$2]::uuid[], NULL::uuid[], pm.added_by_member_id)) \
           ORDER BY part, came DESC NULLS LAST, number DESC, project_id LIMIT $3"
     ))
     .bind(workspace_id)

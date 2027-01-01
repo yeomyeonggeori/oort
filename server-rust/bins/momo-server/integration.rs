@@ -309,6 +309,8 @@ mod mem_topic_read_conformance_pg;
 mod member_appearance_pg;
 #[path = "tests/member_avatar_pg.rs"]
 mod member_avatar_pg;
+#[path = "tests/member_block_notices_pg.rs"]
+mod member_block_notices_pg;
 #[path = "tests/member_blocks_pg.rs"]
 mod member_blocks_pg;
 #[path = "tests/member_rooms_read_doors_pg.rs"]
