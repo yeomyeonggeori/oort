@@ -41,10 +41,12 @@ import {
   type PresenceStatus,
 } from '@momo/core/lib/api';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Screen, Sentence} from '../../design/atoms';
+import {FaceButton} from '../../design/FaceButton';
+import {CONV_ICONS} from '../../design/icons';
 import {PageHeader} from '../../design/SheetChrome';
 import {ChoiceRow, ConfirmStep, GroupCard, ListRow} from '../../design/sheetParts';
 import {ThemeControl} from '../../design/ThemeControl';
@@ -80,6 +82,7 @@ import {usePushTest} from '../../push/usePushTest';
 import {useAccounts} from '../../session/accounts';
 import {getServerBase} from '../../storage/serverBase';
 import {Avatar} from '../conversation/Avatar';
+import {SavedToast, useHomeToast} from '../home/HomeToast';
 import {placeName} from '../workspace/accountCopy';
 import {PROFILE_FACE, useFaceRing} from './ProfileFace';
 import {formatRealtimeDiagnostics} from '../../realtime/diagnostics';
@@ -96,8 +99,8 @@ import {
   useRecheckWhenElapsed,
   useSetPresence,
 } from './selfStatus';
-import {AvatarPage} from './AvatarPage';
 import {PauseUntilPage} from './PauseUntilPage';
+import {ProfileEditPage} from './ProfileEditPage';
 import {PushTestRow} from './PushTestRow';
 import {StatusSheet} from './StatusSheet';
 import {ActionRow, SettingsNote, SettingsSection, SwitchRow} from './settingsRows';
@@ -150,19 +153,19 @@ import {INVITE_PAGE, InviteMemberPage, InviteMemberSettingRow} from '../invite/I
 // 아니다. 모달 페이지로 지으면 ① 왼쪽 가장자리 밀기가 없고 ② 그 위의 「상태 설정」 시트와 새 버전 시트가
 // **Modal 위의 Modal**이 된다(§1 규칙 2: Modal 위에 화면을 쌓지 않는다). 층은 그 둘을 한 번에 푼다.
 //
-// 이 안의 장(테마·지시 기기·명령줄·AI 도구·프로필 사진·알림 일시 중지 기한·방해 금지 기한)은 설정 페이지 **위에 한 겹
+// 이 안의 장(테마·지시 기기·명령줄·AI 도구·프로필·알림 일시 중지 기한·방해 금지 기한)은 설정 페이지 **위에 한 겹
 // 더** 쌓이고, 그 머리의 **‹ 뒤로**(첫 장의 X 와 다르다: X 는 설정 전체를 닫고 ‹ 는 한 겹만 벗긴다)와
 // 왼쪽 가장자리 밀기는 **한 겹만** 벗긴다(설정 페이지는 남는다 — 안쪽 `EdgeSwipeBack` 이 바깥을 무장 해제한다). 시트가 하던 「장 바꾸기」(`page` 상태로 한 화면을 갈아
 // 끼움)와 다른 점: 설정 페이지는 마운트된 채 밑에 남아 스크롤 자리와 읽던 값이 그대로다.
 //
 // ## 무엇이 어디에 서는가 (Buzz 문법, 우리 항목)
 //
-//   얼굴        큰 원형 아바타(→ 프로필 사진 장) · 이름 · @핸들 · 상태 알약
+//   얼굴        큰 원형 아바타와 연필(→ 프로필 한 장, 확정 시안 3 A) · 이름 · @핸들 · 상태 알약
 //   [새 버전]   배너(있을 때만)
 //   ① 보기 › 테마               → 테마 장 — **얼굴 영역(프로필) 바로 아래**(owner 10-31, #4936)
 //   ② 상태 설정 ›              → 바텀시트 「상태 설정」 (짧은 편집 = 시트)
 //   ③ 내 상태 라디오 3줄       온라인 · 자리 비움 · 방해 금지(→ 기한 장). 한 번에 고르는 3택이라 같은 자리에서
-//   ④ 프로필 › 사진 바꾸기·언어  Buzz 「Edit photo ›」 자리
+//   ④ 프로필 › 프로필 고치기·언어  얼굴과 같은 장을 연다(사진 · 이름)
 //   ⑤ 알림 토글들               푸시 · 일시 중지(→ 기한 장) · 작업 끝남 · 항상 오는 알림
 //   ⑥ 기억                      내 일시정지
 //   ⑦ 연결                      서버(보조 줄) · 지시 기기 ›(→ 지시 기기 장) · 명령줄·AI 도구 ›(→ 목록·지우기 장, 쓸 수
@@ -180,8 +183,8 @@ import {INVITE_PAGE, InviteMemberPage, InviteMemberSettingRow} from '../invite/I
 // 알림이고 소식은 이미 깔린 빌드의 이야기라 한 덩어리로 읽힌다), 「보기」(화면 취향 카드), 「연결」(서버·기기 진단 카드).
 //
 // 예외 둘은 owner 10-31 지시다: 테마는 긴 「알림」 목록 밑에 있어 찾아 내려가야 했으므로 얼굴 영역(프로필) 바로
-// 아래로 올렸고, 연결 기록 복사는 위험 행인 로그아웃 위로 옮겨 로그아웃이 마지막 카드가 된다. 「표시 이름 ›」·「프로필
-// 설명 ›」은 폰에 지금 없는 기능이라(코어 `changeMyDisplayName` 은 있다) 빈 약속 행으로 그리지 않는다.
+// 아래로 올렸고, 연결 기록 복사는 위험 행인 로그아웃 위로 옮겨 로그아웃이 마지막 카드가 된다. 「프로필
+// 설명 ›」은 서버에 없는 값이라 빈 약속 행으로 그리지 않는다.
 //
 // ## 상태는 모르는 것을 말하지 않는다
 //
@@ -231,7 +234,6 @@ const SUB_PAGE_TOP = space.md;
 const SUB_PAGE_TITLE_KEY = {
   aiConsent: 'teamAi.consent.title',
   theme: 'settings.thisSetting.itemTheme',
-  avatar: 'settings.phonePage.avatarTitle',
   deviceKey: DEVICE_KEY_TITLE_KEY,
   dndUntil: declaredStatusLabelKey('dnd'),
 } as const satisfies Partial<Record<SettingsSubPage, PlainMessageKey>>;
@@ -240,7 +242,7 @@ const SUB_PAGE_TITLE_KEY = {
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | 'avatar' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
     | typeof INVITE_PAGE
   >,
   string
@@ -278,6 +280,8 @@ export function SettingsPage({
   const [page, setPage] = useState<SettingsPageName>(initialPage);
   const [statusOpen, setStatusOpen] = useState(false);
   const backToMain = useCallback(() => setPage('main'), []);
+  // 프로필을 저장하고 돌아오면 이 페이지가 한 번 말한다.
+  const {toast, say} = useHomeToast(true);
 
   const scrollRef = useRef<ScrollView>(null);
   const revealEnd = useCallback(
@@ -290,6 +294,7 @@ export function SettingsPage({
   // H3). 화면을 스스로 풀지 않는다 — 서버의 새 답이 온 뒤에 그린다.
   const pagePause = usePauseNotifications(workspaceId);
   const self = memberFor(directory, member.id) ?? undefined;
+  const selfName = self?.displayName ?? member.displayName;
   const knownDeadlines = [self?.dndUntilMs, pagePause.untilMs].filter(
     (at): at is number => at !== undefined,
   );
@@ -345,6 +350,8 @@ export function SettingsPage({
         </ScrollView>
       </Screen>
 
+      <SavedToast toast={toast} />
+
       {page !== 'main' ? (
         <EdgeSwipeBack
           accessibilityViewIsModal
@@ -361,6 +368,17 @@ export function SettingsPage({
             <LinkPreviewSettingsPage onBack={backToMain} />
           ) : page === 'myReports' ? (
             <MyReportsPage workspaceId={workspaceId} memberId={member.id} directory={directory} onBack={backToMain} />
+          ) : page === 'avatar' ? (
+            <ProfileEditPage
+              workspaceId={workspaceId}
+              memberId={member.id}
+              mine
+              name={selfName}
+              directory={directory}
+              backLabel={formatMessage('mobile.locale.backToSettings')}
+              onBack={backToMain}
+              onSaved={() => say(formatMessage('settings.profile.saved'))}
+            />
           ) : page === TEAM_AI_HELPER_PAGE ? (
             <TeamAiHelperSettingsPage
               workspaceId={workspaceId}
@@ -410,7 +428,7 @@ function SubPage({
 }: {
   page: Exclude<
     SettingsSubPage,
-    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | 'avatar' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
     | typeof INVITE_PAGE
   >;
   workspaceId: string;
@@ -480,13 +498,6 @@ function SubPage({
               selfId={member.id}
               memberRole={memberFor(directory, member.id)?.role}
               onTop={scrollToTop}
-            />
-          ) : page === 'avatar' ? (
-            <AvatarPage
-              workspaceId={workspaceId}
-              selfId={member.id}
-              directory={directory}
-              onDone={goBack}
             />
           ) : (
             <PauseUntilPage
@@ -586,7 +597,7 @@ export function SettingsContent({
   onOpenPauseUntil: () => void;
   /** 방해 금지를 켜거나 기한을 바꾸는 장(`PauseUntilPage kind="dnd"`). */
   onOpenDndUntil: () => void;
-  /** 프로필 사진 장을 연다(#4384). 없으면 얼굴은 눌리지 않고 「사진 바꾸기」 행도 서지 않는다(캡처 하네스). */
+  /** 프로필 한 장(사진 · 이름)을 연다. 없으면 얼굴은 눌리지 않고 「프로필 고치기」 행도 서지 않는다(캡처 하네스). */
   onOpenAvatar?: () => void;
   onSignOut: () => void;
   /** 확인 블록이 열리면 페이지를 끝까지 내린다 — 두 버튼이 접힌 곳 아래에 서지 않게. */
@@ -722,21 +733,23 @@ export function SettingsContent({
   return (
     <>
       <View style={styles.hero}>
-        {/* 큰 얼굴과 「프로필」 카드의 「사진 바꾸기」 행이 같은 장을 연다(#4384). 얼굴만 누르게 두면
-            변경 진입점을 알아채기 어려워 사진 바꾸기 수단이 없는 것처럼 보이므로 명시적 행을 함께 둔다. */}
-        <Pressable
-          // 낭독은 아래 「사진 바꾸기」 행이 맡는다 — 같은 단추를 두 번 읽지 않게 얼굴은 눈으로 누르는 길이다.
-          accessible={onOpenAvatar === undefined}
-          accessibilityRole="button"
-          accessibilityLabel={onOpenAvatar === undefined ? formatMessage('settings.phonePage.avatarBlurred') : undefined}
-          importantForAccessibility={onOpenAvatar === undefined ? 'auto' : 'no-hide-descendants'}
-          accessibilityElementsHidden={onOpenAvatar !== undefined}
-          disabled={onOpenAvatar === undefined}
-          onPress={onOpenAvatar}
-          style={({pressed}) => [faceRing, pressed && styles.pressed]}
-          testID="self-profile-avatar">
-          <Avatar directory={directory} memberId={member.id} size={PROFILE_FACE} />
-        </Pressable>
+        {/* 큰 얼굴과 「프로필」 카드의 「프로필 고치기」 행이 같은 장을 연다(확정 시안 3 A). 낭독은 그 행이 맡는다 — 같은 단추를 두 번
+            읽지 않게 얼굴은 눈으로 누르는 길이다. */}
+        {onOpenAvatar ? (
+          <FaceButton
+            icon={CONV_ICONS.pencil}
+            label={formatMessage('settings.profile.edit')}
+            silent
+            onPress={onOpenAvatar}
+            style={faceRing}
+            testID="self-profile-avatar">
+            <Avatar directory={directory} memberId={member.id} size={PROFILE_FACE} />
+          </FaceButton>
+        ) : (
+          <View accessible accessibilityLabel={formatMessage('settings.phonePage.avatarBlurred')} style={faceRing} testID="self-profile-avatar">
+            <Avatar directory={directory} memberId={member.id} size={PROFILE_FACE} />
+          </View>
+        )}
         <View style={styles.heroText}>
           {/* 두 줄까지 허용한 자리라 줄바꿈도 어절 단위다(`Sentence` = `hangul-word`) — 띄어쓰기가 있는 긴 이름이 어절
               가운데서 끊기지 않는다(r3 L1). */}
@@ -745,7 +758,7 @@ export function SettingsContent({
             style={styles.name}
             numberOfLines={2}
             testID="self-profile-name">
-            {member.displayName}
+            {self?.displayName ?? member.displayName}
           </Sentence>
           <Text style={styles.handle} numberOfLines={1} testID="self-profile-handle">
             @{member.handle}
@@ -880,16 +893,15 @@ export function SettingsContent({
         </SettingsSection>
       ) : null}
 
-      {/* ④ 프로필 — Buzz 「Edit photo ›」. */}
+      {/* ④ 프로필. */}
       {onOpenAvatar || onOpenLanguage ? (
         <GroupCard label={formatMessage('settings.navD.sectionProfile')} testID="settings-profile-card">
           {onOpenAvatar ? (
             <ListRow
-              title={formatMessage('settings.avatar.change')}
+              title={formatMessage('settings.profile.edit')}
               accessory="chevron"
               onPress={onOpenAvatar}
-              accessibilityLabel={formatMessage('settings.avatar.changeAria')}
-              testID="self-profile-avatar-change"
+              testID="self-profile-edit"
             />
           ) : null}
           {onOpenLanguage ? <LanguageSettingRow onPress={onOpenLanguage} /> : null}
@@ -1233,7 +1245,6 @@ function dotTone(styles: Styles, presence: EffectivePresence) {
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     root: {flex: 1},
-    pressed: {backgroundColor: color.surfacePressed},
     // 카드 사이 간격 16, 라벨·카드 사이 8 은 부품(`GroupCard`)이 쥔다 — 이 페이지는 카드 사이만 정한다.
     content: {
       paddingTop: space.md,

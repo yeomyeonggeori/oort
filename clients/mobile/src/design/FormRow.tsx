@@ -4,7 +4,7 @@ import {Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View
 import {STACK_PILL_SCALE} from './atoms';
 import {SecretInput} from './SecretInput';
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
-import {font, line, SHEET, space, TOUCH_TARGET, WORKSPACE_PANE, type Palette} from './tokens';
+import {DISABLED_OPACITY, ds2Radius, font, line, SHEET, space, TOUCH_TARGET, WORKSPACE_PANE, type Palette} from './tokens';
 
 // 흰 묶음(`GroupCard`) 안에서 값을 적는 줄들 (#4289, 확정 시안 phone-home-3 의 `hm-blank` · `hm-paste`). 칸마다 상자를 두르지 않는다: 묶음이 상자다.
 
@@ -55,6 +55,43 @@ export function FormLine(input: Omit<TextInputProps, 'style' | 'keyboardAppearan
   return <TextInput autoCapitalize="none" autoCorrect={false} {...input} keyboardAppearance={keyboardAppearance} style={styles.line} />;
 }
 
+/** 이름이 위에 있고 제 상자를 갖는 칸. 흰 묶음 없이 페이지 바닥에 홀로 선다(확정 시안 3 A 「표시 이름」). */
+export function FormBox({label, locked = false, invalid = false, ...input}: Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'editable' | 'keyboardAppearance'> & {
+  label: string;
+  /** 저장하는 중. 잠긴 행과 같은 흐림이고 자판이 오르지 않는다. */
+  locked?: boolean;
+  invalid?: boolean;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const keyboardAppearance = useKeyboardAppearance();
+  return (
+    <View style={styles.boxed}>
+      <Text accessibilityElementsHidden style={styles.boxLabel}>{label}</Text>
+      <TextInput
+        autoCapitalize="none"
+        autoCorrect={false}
+        {...input}
+        accessibilityLabel={label}
+        accessibilityState={{disabled: locked}}
+        editable={!locked}
+        keyboardAppearance={keyboardAppearance}
+        style={[styles.box, invalid && styles.boxInvalid, locked && styles.boxLocked]}
+      />
+    </View>
+  );
+}
+
+/** `FormBox` 사이에 서는, 여기서 고치지 않는 값. 상자가 없어 누를 수 있어 보이지 않는다. */
+export function FormBoxTold({label, value, testID}: {label: string; value: string; testID: string}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <View accessible accessibilityLabel={`${label}, ${value}`} style={styles.boxed} testID={testID}>
+      <Text style={styles.boxLabel}>{label}</Text>
+      <Text lineBreakStrategyIOS="hangul-word" style={styles.boxTold}>{value}</Text>
+    </View>
+  );
+}
+
 /** 넣은 값을 지우는 ✕. 줄의 오른쪽 여백까지 눌린다. */
 export function FormClear({icon, size, label, disabled, onPress, testID}: {
   icon: ImageSourcePropType;
@@ -88,6 +125,13 @@ const buildStyles = (color: Palette) =>
     valueStacked: {flex: 0, textAlign: 'left', paddingVertical: space.xs},
     told: {color: color.textMuted},
     line: {flex: 1, minWidth: 0, minHeight: TOUCH_TARGET, fontSize: font.body, color: color.text},
+    boxed: {gap: space.xs},
+    boxLabel: {fontSize: font.label, lineHeight: line.label, fontWeight: '500', color: color.textMuted},
+    // 입력 그릇의 선은 `textFaint`(3:1, ADR-0189 D6)이고 못 쓰는 값이면 `dangerText` 다.
+    box: {minHeight: TOUCH_TARGET, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: ds2Radius.row, borderWidth: 1, borderColor: color.textFaint, backgroundColor: color.surface, fontSize: font.body, color: color.text},
+    boxInvalid: {borderColor: color.dangerText},
+    boxTold: {fontSize: font.body, lineHeight: line.body, color: color.text},
+    boxLocked: {opacity: DISABLED_OPACITY},
     clear: {width: TOUCH_TARGET, height: TOUCH_TARGET, marginRight: -space.md, alignItems: 'center', justifyContent: 'center'},
     clearIcon: {tintColor: color.icon},
   });

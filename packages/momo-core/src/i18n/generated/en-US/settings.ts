@@ -2928,6 +2928,12 @@ export const catalog: MessageCatalog = {
       "value": "PNG, JPG, GIF, WebP. Up to 5 MB."
     }
   ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "Choose photo"
+    }
+  ],
   "settings.avatar.remove": [
     {
       "type": 0,
@@ -2974,6 +2980,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Removing. You can change it again when it finishes."
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "Take photo"
     }
   ],
   "settings.avatar.tooLarge": [
@@ -8618,12 +8630,6 @@ export const catalog: MessageCatalog = {
       "value": "Profile photo (dimmed)"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "Profile photo"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -8736,6 +8742,12 @@ export const catalog: MessageCatalog = {
       "value": "Display name"
     }
   ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "Edit profile"
+    }
+  ],
   "settings.profile.handleLabel": [
     {
       "type": 0,
@@ -8830,10 +8842,28 @@ export const catalog: MessageCatalog = {
       "value": "Save profile"
     }
   ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "Saved"
+    }
+  ],
   "settings.profile.saveFailed": [
     {
       "type": 0,
-      "value": "Couldn't complete the request. Please try again in a moment."
+      "value": "Couldn't save"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "Tagline"
     }
   ],
   "settings.profile.title": [

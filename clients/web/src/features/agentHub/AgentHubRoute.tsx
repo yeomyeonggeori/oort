@@ -20,7 +20,6 @@ import { Activity, Bot, Clock, Layers, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { AgentIdentityCard, type TeamProfileChangeNoticeView } from "./AgentIdentityCard";
-import { canEditAgentIdentity } from "./identityCardModel";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
@@ -94,6 +93,7 @@ import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import {
   agentMembers,
   canManageAgentConnection,
+  canEditAgentIdentity,
   canReadAgentPrivateSettings,
   effectiveEffortLabel,
   effectiveModelLabel,
@@ -872,6 +872,11 @@ function AgentProfileSection({
         agent
       )}
       offline={offline}
+      ownerName={
+        isDefaultIdentity(agent)
+          ? null
+          : (memberFor(directory, agent.ownerHumanId)?.displayName ?? agent.owner?.displayName)
+      }
       brainLabel={
         hosted.isPending
           ? undefined

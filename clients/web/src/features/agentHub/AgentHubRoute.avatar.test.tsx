@@ -73,6 +73,6 @@ describe("에이전트 허브 아바타", () => {
     expect(avatar?.textContent).toBe("가");
     expect(listRow.querySelector("svg.lucide-bot")).toBeNull();
     await waitFor(() => expect(document.querySelector("[data-testid='agent-identity-card']")).not.toBeNull());
-    expect(document.querySelector("[data-testid='agent-identity-edit']")).not.toBeNull();
+    expect(document.querySelector("[data-testid='agent-identity-save']")).not.toBeNull();
   });
 });
