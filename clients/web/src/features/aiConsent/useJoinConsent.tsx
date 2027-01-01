@@ -1,12 +1,11 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { joinNotice, watchJoinPreview, type JoinChoice } from "@momo/core/features/aiConsent/join";
 import { Button } from "@/design/ui/button";
-import { Card } from "@/design/ui/card";
 import { Switch } from "@/design/ui/switch";
 import { useLocaleService } from "@/i18n/useLocaleService";
 
 export function useJoinConsent(base: string, code: string, disabled: boolean) {
-  const description = useId();
+  const id = useId();
   const locale = useLocaleService();
   const invite = useMemo(() => ({ base, code }), [base, code]);
   const [preview, setPreview] = useState<{ invite: typeof invite; choice: JoinChoice }>();
@@ -19,21 +18,21 @@ export function useJoinConsent(base: string, code: string, disabled: boolean) {
   const update = (patch: Partial<Pick<JoinChoice, "allowed" | "expanded">>) =>
     setPreview({ invite, choice: { ...choice, ...patch } });
   const panel = (
-    <Card className="flex items-center justify-between gap-3 p-card wrap-anywhere" data-testid="consent-join">
-      <div className="min-w-0">
-        <p className="text-body font-semibold">{title}</p>
-        <div id={description} className="text-meta text-ink-muted">
+    <div className="flex min-h-onboarding-control items-center gap-3 break-keep wrap-anywhere" data-testid="consent-join">
+      <div className="min-w-0 flex-1">
+        <label id={id + "title"} htmlFor={id} className="block text-label font-medium text-ink">{title}</label>
+        <div id={id + "line"} className="text-meta text-ink-muted">
           {before}
           <Button type="button" variant="ghost" size="sm" aria-expanded={choice.expanded} disabled={disabled}
-            className="h-auto min-h-6 max-w-full px-0 align-baseline whitespace-normal underline underline-offset-4"
+            className="touch-target inline h-auto min-w-0 whitespace-normal align-baseline -mx-marker rounded-sm px-marker text-meta font-normal underline underline-offset-4"
             onClick={() => update({ expanded: !choice.expanded })}>{companies}</Button>
           {after}
-          {choice.expanded && <p className="mt-1 text-ink">{labels}</p>}
+          {choice.expanded && <p className="text-ink">{labels}</p>}
         </div>
       </div>
-      <Switch aria-label={title} describedBy={description} checked={choice.allowed} disabled={disabled}
+      <Switch id={id} labelledBy={id + "title"} describedBy={id + "line"} checked={choice.allowed} disabled={disabled}
         onCheckedChange={allowed => update({ allowed })} />
-    </Card>
+    </div>
   );
   return { panel, aiConsents };
 }

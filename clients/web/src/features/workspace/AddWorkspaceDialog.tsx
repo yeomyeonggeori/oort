@@ -1162,6 +1162,7 @@ function AddWorkspacePanel({
                   />
                 </WorkspaceDialogField>
               )}
+              {joinConsent.panel}
               {addError && (
                 <p className="text-meta text-danger" role="alert" data-testid="add-workspace-account-error">
                   {addError.inviteOver && (
@@ -1170,7 +1171,6 @@ function AddWorkspacePanel({
                   {addError.text}
                 </p>
               )}
-              {joinConsent.panel}
             </form>
           </DialogBody>
           <DialogFooter

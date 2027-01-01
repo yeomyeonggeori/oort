@@ -1811,6 +1811,7 @@ export default function ConnectScreen({
               </Field>
             ) : null}
 
+            {joinConsent.panel}
             {/* ABOVE the button, as on the web (`ConnectPage` puts the failure over
                 its submit), and that is the #2678 R1 fix, not taste. The button
                 is pressed with the keyboard up, and the row after it is the
@@ -1837,7 +1838,6 @@ export default function ConnectScreen({
               />
             ) : null}
 
-            {joinConsent.panel}
             {/* A plain wrapper, only to report where the button is (#2678). One
                 child in the content's gap chain, as the button alone was. */}
             <View onLayout={rowLayout.action}>

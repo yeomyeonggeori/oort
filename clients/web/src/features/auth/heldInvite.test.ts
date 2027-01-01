@@ -48,10 +48,10 @@ describe("주소로 온 초대", () => {
     startHeldInvite();
     expect(window.location.href).toBe(window.location.origin + after);
     expect(window.history.state).toBeNull();
-    // 같은 페이지에서 다시 시작해도 메모리의 초대만 읽는다.
+    // 새로 고친 것과 같다: 이제 주소에는 없고, 탭이 들고 있는 것을 읽는다.
     startHeldInvite();
     expect(pageInvite()).toEqual({ serverUrl: "", inviteCode: CODE });
-    expect(kept()).not.toContain(CODE);
+    expect(kept()).toContain(CODE);
     expect(localStorage).toHaveLength(0);
   });
 
@@ -62,22 +62,24 @@ describe("주소로 온 초대", () => {
     expect(pageInvite()).toBeNull();
   });
 
-  it("처음 온 때부터 30분이다. 다시 시작해도 늘지 않고, 아무도 읽지 않아도 지워진다", () => {
+  it("처음 온 때부터 30분이다. 새로 고쳐도 늘지 않고, 아무도 읽지 않아도 지워진다", () => {
     open(`/?code=${CODE}`);
     startHeldInvite();
     vi.advanceTimersByTime(29 * MINUTE);
     startHeldInvite();
     expect(heldCode()).toBe(CODE);
     vi.advanceTimersByTime(MINUTE);
-    expect(heldCode()).toBeNull();
     expect(kept()).not.toContain(CODE);
     expect(INVITE_HOLD_MS).toBe(30 * MINUTE);
   });
 
-  it("옛 버전이 남긴 초대는 바로 지우고 쓰지 않아요", () => {
+  // 새로 고친 페이지에는 앞 페이지의 시계가 없다: 저장소의 글만 있고, 다시 거는 것은 `startHeldInvite` 하나다.
+  it("새로 고친 페이지도 남은 때가 지나면 아무도 읽지 않아도 지운다", () => {
     sessionStorage.setItem("momo.join.invite.v1", JSON.stringify({ code: CODE, until: Date.now() + 10 * MINUTE }));
     startHeldInvite();
-    expect(heldCode()).toBeNull();
+    vi.advanceTimersByTime(10 * MINUTE - 1);
+    expect(kept()).toContain(CODE);
+    vi.advanceTimersByTime(1);
     expect(kept()).not.toContain(CODE);
   });
 

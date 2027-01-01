@@ -210,7 +210,7 @@ export function JoinForm({invite: given, email: known, name, onDone, onBack}: {
             })}
           </GroupCard>
           <Sentence style={styles.rule}>{formatMessage('auth.join.passwordHint')}</Sentence>
-          {joinConsent.panel}
+          {joinConsent.panel && <GroupCard><View style={styles.consent}>{joinConsent.panel}</View></GroupCard>}
           <Submit
             failure={sending.failure}
             label={formatMessage('workspace.add.joinSubmit')}
@@ -440,6 +440,7 @@ const buildStyles = (color: Palette) =>
     problem: {paddingHorizontal: space.xs, fontSize: font.label, lineHeight: line.label, color: color.dangerText},
     rule: {paddingHorizontal: space.xs, fontSize: font.label, lineHeight: line.label, color: color.textMuted},
     ruleBroken: {color: color.dangerText},
+    consent: {paddingHorizontal: SHEET.cardInset, paddingVertical: space.md},
     hero: {alignItems: 'center', gap: space.md, paddingTop: space.md, paddingBottom: space.sm},
     heroName: {fontSize: font.title, lineHeight: line.title, fontWeight: '700', textAlign: 'center', color: color.text},
   });

@@ -128,7 +128,7 @@ export function pastesAfterLogout(
 
 /**
  * 브라우저로 열 주소. `http:`·`https:`만 받는다(`javascript:`·`data:` 등은 null). 서버 주소만이면 그 출처의
- * 로그인 화면, 초대는 요청 주소에 실리지 않는 조각으로 넘기고 도착한 페이지에서 즉시 지운다.
+ * 로그인 화면, 초대면 그 서버의 `?code=`(로그인 화면이 마운트될 때 읽는 값, `useJoinPrefill`)를 실어서.
  */
 export function browserOpenHref(target: JoinTarget): string | null {
   let url: URL;
@@ -138,6 +138,6 @@ export function browserOpenHref(target: JoinTarget): string | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (target.kind === "invite") url.hash = "join?" + new URLSearchParams({ code: target.inviteCode });
+  if (target.kind === "invite") url.searchParams.set("code", target.inviteCode);
   return url.toString();
 }

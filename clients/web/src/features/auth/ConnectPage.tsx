@@ -1003,8 +1003,8 @@ export function ConnectPage({
               }}
             />
           </OnboardingFieldBlock>
-          {failureBanner()}
           {joinConsent.panel}
+          {failureBanner()}
           <Button
             ref={submitRef}
             type="submit"

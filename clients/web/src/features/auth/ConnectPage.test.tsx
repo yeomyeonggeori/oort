@@ -1161,7 +1161,8 @@ async function joinFromLink(options: { name?: string; locale?: AppLocale } = {})
   return onLoggedIn;
 }
 
-// 화면을 다시 세워도 같은 페이지 메모리는 남는다. 새로 고침은 heldInvite.browser.test.ts에서 본다.
+// ADR-0243 D9 · I-10 · 받아들임 10. 새로 고침은 화면을 내렸다가 다시 세우는 것으로 본다(진짜 새로 고침은
+// `heldInvite.browser.test.ts`). 「0」은 이 탭의 두 저장소와 주소 어디에도 코드가 없다는 뜻이다.
 describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다", () => {
   const left = () => JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href, window.history.state]);
   const reload = () => {
@@ -1197,7 +1198,9 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
         expect(panel.textContent).toContain(shown.map(item => item.label).join(", "));
         for (let i = 0; i < clicks; i++) act(() => toggle.click());
       }
-      expect(left()).not.toContain(CODE);
+      // 미리 읽기는 코드를 어디에도 더 남기지 않는다: 들고 있는 한 자리뿐이다.
+      expect(left().split(CODE)).toHaveLength(2);
+      expect(sessionStorage.getItem("momo.join.invite.v1")).toContain(CODE);
       fill("login-email", "jihu@dawn.example");
       fill("login-password", "new-pass");
       await submitForm();
@@ -1296,7 +1299,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       joinWithInvite.mockRejectedValue(new ApiError(403, "human is not eligible to join"));
       await submitForm();
       await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
-      expect(left()).not.toContain(CODE);
+      expect(left()).toContain(CODE);
       act(() => (q("login-error")?.querySelector("button") as HTMLButtonElement).click());
     }],
     ["다른 서버의 초대", () => {
@@ -1312,7 +1315,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
   ];
 
   describe.each(ARRIVALS)("%s", (_, arrive) => {
-    it("화면을 다시 세워도 참여 걸음이 서고, 그 초대로 참여한다", async () => {
+    it("새로 고쳐도 참여 걸음이 서고, 그 초대로 참여한다", async () => {
       await arrive();
       expect(q("onboarding-join")).not.toBeNull();
       expect(window.location.href).not.toContain(CODE);
@@ -1332,7 +1335,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       await arrive();
       fill("login-email", "jihu@dawn.example");
       fill("login-password", "new-pass");
-      expect(left()).not.toContain(CODE);
+      expect(left()).toContain(CODE);
       await leave();
       expect(left()).not.toContain(CODE);
       reload();
@@ -1340,7 +1343,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
     });
   });
 
-  it("「뒤로」는 놓는 것이 아니다: 첫 화면에서 화면을 다시 세워도 참여 걸음으로 돌아온다", () => {
+  it("「뒤로」는 놓는 것이 아니다: 첫 화면에서 새로 고쳐도 참여 걸음으로 돌아온다", () => {
     window.history.replaceState(null, "", `/?code=${CODE}`);
     mount();
     click("onboarding-back");

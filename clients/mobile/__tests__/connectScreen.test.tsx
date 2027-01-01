@@ -350,7 +350,10 @@ describe('joining with an invite code', () => {
     expect(screen.getByText('답에 필요한 글을 AI 회사로 보내요')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', {name: 'AI 회사', expanded: false}));
     expect(screen.getByText('OpenAI, Anthropic, xAI')).toBeTruthy();
-    if (allowed) fireEvent.press(toggle);
+    if (allowed) fireEvent(toggle, 'valueChange', true);
+    // 시안의 차례: 이름 칸 → AI 줄 → 참여 단추.
+    const order = [...JSON.stringify(screen.toJSON()).matchAll(/"testID":"(display-name-input|consent-join|submit-button)"/g)].map(match => match[1]);
+    expect(order).toEqual(['display-name-input', 'consent-join', 'submit-button']);
     fireEvent.press(screen.getByTestId('submit-button'));
     await waitFor(() => expect(fetchMock.mock.calls[1][0]).toBe('https://api.example.com/v1/join'));
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).aiConsents).toEqual({
