@@ -45,6 +45,24 @@ export const catalog: MessageCatalog = {
       "value": "앱 받기"
     }
   ],
+  "getApp.openIn.elsewhere": [
+    {
+      "type": 0,
+      "value": "이 대화가 있는 워크스페이스에 아직 로그인하지 않았어요."
+    }
+  ],
+  "getApp.openIn.gone": [
+    {
+      "type": 0,
+      "value": "이 대화가 없어졌거나 볼 권한이 없어요."
+    }
+  ],
+  "getApp.openIn.label": [
+    {
+      "type": 0,
+      "value": "앱에서 열기"
+    }
+  ],
   "getApp.phone.copied": [
     {
       "type": 0,

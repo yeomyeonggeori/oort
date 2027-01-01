@@ -150,6 +150,39 @@ function codeInJoinLink(raw: string): string {
   return url && schemeAction(url) === JOIN_ACTION ? firstParam(url.searchParams, "code") : "";
 }
 
+/**
+ * The conversation a person was looking at in the browser, for the app to show
+ * (`oort://open?ws=…&channel=…`, #8092). Two ids and nothing else: no name, no
+ * text, no key. Whether this account may see it is the app's to answer, the way
+ * it answers every other address.
+ */
+export interface OpenLink {
+  workspaceId: string;
+  /** Null when the page was not a conversation: the app only comes forward in that workspace. */
+  channelId: string | null;
+}
+
+const OPEN_ACTION = "open";
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** An id that is not a UUID is left out, so a page can never put anything else on the address. */
+export function buildOpenLink({ workspaceId, channelId }: OpenLink): string {
+  const bare = `${JOIN_SCHEME}://${OPEN_ACTION}`;
+  if (!UUID.test(workspaceId)) return bare;
+  const channel = channelId !== null && UUID.test(channelId) ? `&channel=${channelId.toLowerCase()}` : "";
+  return `${bare}?ws=${workspaceId.toLowerCase()}${channel}`;
+}
+
+/** Null for a bare `oort://open` (it only brings the app forward) and for any id that is not a UUID. */
+export function parseOpenLink(raw: string): OpenLink | null {
+  const url = parseAcceptedScheme(raw);
+  if (!url || schemeAction(url) !== OPEN_ACTION) return null;
+  const workspaceId = firstParam(url.searchParams, "ws").toLowerCase();
+  const channelId = firstParam(url.searchParams, "channel").toLowerCase();
+  if (!UUID.test(workspaceId) || (channelId !== "" && !UUID.test(channelId))) return null;
+  return { workspaceId, channelId: channelId === "" ? null : channelId };
+}
+
 /** True when the URL is a join *action* (`oort://join` / `momo:join`), even one that carries nothing usable. */
 export function isJoinAction(raw: string): boolean {
   const url = parseAcceptedScheme(raw);

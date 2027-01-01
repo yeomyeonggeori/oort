@@ -330,6 +330,38 @@ public struct PushAvatarReference: Equatable, Sendable {
     }
 }
 
+/// The official face of an agent the roster says is one of these (#8092). The rule is the core's
+/// (`verifiedAgentBrand` · `isDefaultIdentity` in `features/workspace/avatar.ts`), a second time because the
+/// extension cannot run it: the default identity first, then what the server vouches for, then the product a
+/// person chose. Never the name or the handle. The raw value is the picture's file name in this bundle.
+public enum PushBrandFace: String, CaseIterable, Sendable {
+    case cometto = "cometto-face@3x"
+    case muse = "muse@3x"
+    case dots = "dots@3x"
+    case grokbot = "grokbot@3x"
+    case pickle = "pickle@3x"
+    case hermes
+    case claude
+
+    static func of(
+        kind: String?, defaultIdentity: Bool, product: String?, executionPlace: String?, authLocation: String?,
+        harness: String?
+    ) -> PushBrandFace? {
+        guard kind == "agent" else { return nil }
+        if defaultIdentity { return .cometto }
+        if executionPlace == "same_server", authLocation == "hermes" { return .hermes }
+        if harness == "claude_code" { return .claude }
+        switch product {
+        case "muse": return .muse
+        case "dots": return .dots
+        case "grokbot": return .grokbot
+        case "pickle": return .pickle
+        case "hermes": return .hermes
+        default: return nil
+        }
+    }
+}
+
 /// Who wrote the message, as far as the roster says. Identity only: the text is `PushResolution.display`.
 public struct PushResolvedAuthor: Equatable, Sendable {
     public let memberID: String
@@ -337,12 +369,18 @@ public struct PushResolvedAuthor: Equatable, Sendable {
     public let isAgent: Bool
     /// Nil when the member has no uploaded picture, or when the roster's value is not the one shape above.
     public let avatar: PushAvatarReference?
+    /// The face the app draws for this agent when nobody uploaded a picture. Nil when somebody did, even one
+    /// this extension cannot read: the person replaced the official face.
+    public let face: PushBrandFace?
 
-    public init(memberID: String, displayName: String, isAgent: Bool, avatar: PushAvatarReference?) {
+    public init(
+        memberID: String, displayName: String, isAgent: Bool, avatar: PushAvatarReference?, face: PushBrandFace? = nil
+    ) {
         self.memberID = memberID
         self.displayName = displayName
         self.isAgent = isAgent
         self.avatar = avatar
+        self.face = face
     }
 }
 
@@ -606,6 +644,38 @@ public actor MomoPushRESTFetcher: PushMessageFetching, PushMessageResolving {
         /// odd shape costs the notification its picture, never its name.
         let kind: LenientText?
         let avatarUrl: LenientText?
+        /// What says which agent this is (`PushBrandFace`).
+        let defaultIdentity: LenientFlag?
+        let product: LenientText?
+        let executionPlace: LenientText?
+        let authLocation: LenientText?
+        let personalAgent: LenientPersonalAgent?
+
+        var face: PushBrandFace? {
+            guard (avatarUrl?.value ?? "").isEmpty else { return nil }
+            return PushBrandFace.of(
+                kind: kind?.value, defaultIdentity: defaultIdentity?.value == true, product: product?.value,
+                executionPlace: executionPlace?.value, authLocation: authLocation?.value,
+                harness: personalAgent?.harness)
+        }
+    }
+
+    private struct LenientFlag: Decodable {
+        let value: Bool?
+
+        init(from decoder: Decoder) throws {
+            value = try? decoder.singleValueContainer().decode(Bool.self)
+        }
+    }
+
+    private struct LenientPersonalAgent: Decodable {
+        let harness: String?
+
+        private enum CodingKeys: String, CodingKey { case harness }
+
+        init(from decoder: Decoder) throws {
+            harness = try? decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .harness)
+        }
     }
 
     private let session: URLSession
@@ -683,7 +753,8 @@ public actor MomoPushRESTFetcher: PushMessageFetching, PushMessageResolving {
                 displayName: author.displayName,
                 isAgent: author.kind?.value == "agent",
                 avatar: PushAvatarReference.parse(
-                    author.avatarUrl?.value, workspaceID: fetchSession.workspaceID, memberID: author.id)))
+                    author.avatarUrl?.value, workspaceID: fetchSession.workspaceID, memberID: author.id),
+                face: author.face))
     }
 
     /// 알림 본문: 도우미가 올린 초대 링크 메시지는 본문이 아니라 그 문장(`PushInviteLinkCopy`, #5025) — 본문이 링크를

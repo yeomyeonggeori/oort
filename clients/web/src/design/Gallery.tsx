@@ -2331,7 +2331,7 @@ function AdminComponentsGallery() {
                 <CardHead
                   icon={<KeyRound aria-hidden="true" />}
                   title={formatMessage("common.galleryTabs.tabModels")}
-                  trailing={<PermissionIndicator scope="operator" />}
+                  trailing={<PermissionIndicator scope="operator" canChange={false} />}
                   testId="gallery-card-head-permission"
                 />
               </Card>
@@ -2396,8 +2396,8 @@ function AdminComponentsGallery() {
           </span>
           <Export name="PermissionIndicator">
             <Card className="flex flex-wrap items-center gap-4 p-card" data-testid="gallery-permissions">
-              <PermissionIndicator scope="operator" testId="gallery-permission-operator" />
-              <PermissionIndicator scope="workspaceAdmin" testId="gallery-permission-workspace-admin" />
+              <PermissionIndicator scope="operator" canChange={false} testId="gallery-permission-operator" />
+              <PermissionIndicator scope="workspaceAdmin" canChange={false} testId="gallery-permission-workspace-admin" />
             </Card>
           </Export>
         </div>

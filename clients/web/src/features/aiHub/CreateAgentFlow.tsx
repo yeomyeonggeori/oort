@@ -140,7 +140,8 @@ export function CreateAgentFlow({
   // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
   const { session, workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
-  const owner = memberFor(directory, session.member.id) ?? session.member;
+  const viewer = memberFor(directory, session.member.id);
+  const owner = viewer ?? session.member;
   /** 그록봇은 주인의 이름으로 채워 두고(#8092), 그 밖은 사람이 짓는다. */
   const externalLaunchOf = (presetId: HostedPresetId): HostedWizardLaunch => {
     if (presetId !== "grok") return { presetId, ...externalPresetSeed(presetId) };
@@ -193,7 +194,7 @@ export function CreateAgentFlow({
             </ul>
           </DialogBody>
           <DialogFooter
-            leading={<PermissionIndicator scope="workspaceAdmin" testId="create-agent-permission" />}
+            leading={<PermissionIndicator scope="workspaceAdmin" canChange={viewer?.role === undefined ? null : mayCreate} testId="create-agent-permission" />}
             cancelLabel={formatMessage(KEYS.create.cancel)}
             onCancel={() => onOpenChange(false)}
           />

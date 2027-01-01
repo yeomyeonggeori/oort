@@ -99,6 +99,7 @@ const PHONE: Rows = [
   ['core:lib/calendar.ts', 'localeMeridiemCache', '언어'],
   ['core:lib/qr.ts', 'EXP LOG', '표'],
   ['deeplink/joinLink.ts', 'pending launchRead nextToken holders stop', '이 폰에 온 초대 링크. 아직 누구의 것도 아니다'],
+  ['deeplink/openLink.ts', 'pending launchRead nextToken', '이 폰에 온 「앱에서 열기」 링크(id 둘). 로그인한 셸이 바로 가져간다'],
   ['design/appearanceState.ts', 'palettes states', '색'],
   ['design/background/photoNative.ts', 'cachedDirectory', '자리'],
   ['design/background/store.ts', 'disk current', '배경: 이 폰의 사람의 것이고 마지막 로그인이 끝날 때 지운다'],

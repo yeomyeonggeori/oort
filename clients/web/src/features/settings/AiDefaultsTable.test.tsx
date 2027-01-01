@@ -455,8 +455,8 @@ describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 �
     for (const g of groups) expect(g.querySelector("h3")?.className.split(/\s+/)).toEqual(
       expect.arrayContaining(["text-body", "font-bold", "text-ink"])
     );
-    // 「팀 모두」 머리에는 서버 운영자 권한 표시, 「나만」 머리에는 이 기기 저장.
-    expect(q("ai-defaults-group-team-permission")?.dataset.permissionScope).toBe("operator");
+    // 「나만」 머리에는 이 기기 저장. 「팀 모두」의 자물쇠는 못 바꾸는 사람에게만 선다(#8092).
+    expect(q("ai-defaults-group-team-permission")).toBeNull();
     expect(q("ai-defaults-group-me-note")?.textContent).toBe("이 기기에만 저장돼요");
     expect(hubRows()).toHaveLength(6);
     expect(groups[0]!.querySelectorAll("li[data-audience]").length).toBe(3);
@@ -465,6 +465,16 @@ describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 �
     expect(hubRows().map(rowIdOf).sort()).toEqual(
       ["appCommand", "guardrail", "localTerminal", "remoteWork", "summary", "teamAgent"].sort()
     );
+  });
+
+  it("「팀 모두」의 자물쇠는 운영자가 아니라고 서버가 답한 사람에게만 선다 (#8092)", () => {
+    render(HubKo, { teamKey: TEAM, operator: false, browserTab: false, variant: "hub", team: teamState() });
+    expect(q("ai-defaults-group-team-permission")?.textContent).toBe("운영자만 바꿔요");
+  });
+
+  it("아직 모르면 자물쇠를 세우지 않는다 (#8092)", () => {
+    render(HubKo, { teamKey: TEAM, operator: null, browserTab: false, variant: "hub", team: teamState() });
+    expect(q("ai-defaults-group-team-permission")).toBeNull();
   });
 
   it("「고르지 않으면」 도움말은 고르개 바로 아래에 서고, 고르개 · 읽기 전용 값은 높이 36 그릇이다", () => {

@@ -408,7 +408,7 @@ function GallerySpecimenScene() {
             <CardHead
               icon={<KeyRound aria-hidden="true" />}
               title={formatMessage("common.galleryTabs.tabModels")}
-              trailing={<PermissionIndicator scope="operator" />}
+              trailing={<PermissionIndicator scope="operator" canChange={false} />}
               testId="gallery-card-head-permission"
             />
           </Card>
@@ -454,8 +454,8 @@ function GallerySpecimenScene() {
         </Card>
 
         <Card className="flex flex-wrap items-center gap-4 p-card" data-testid="gallery-permissions">
-          <PermissionIndicator scope="operator" testId="gallery-permission-operator" />
-          <PermissionIndicator scope="workspaceAdmin" testId="gallery-permission-workspace-admin" />
+          <PermissionIndicator scope="operator" canChange={false} testId="gallery-permission-operator" />
+          <PermissionIndicator scope="workspaceAdmin" canChange={false} testId="gallery-permission-workspace-admin" />
         </Card>
       </div>
     </div>
@@ -897,15 +897,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       text: el.textContent?.trim() ?? "",
                     }));
                     const modelSelect = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-select"]');
-                    const modelPerm = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-permission"]');
                     const modelRow = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-current"]');
-                    const overlaps = (a: DOMRect, b: DOMRect) =>
-                      a.left < b.right - 0.5 &&
-                      a.right > b.left + 0.5 &&
-                      a.top < b.bottom - 0.5 &&
-                      a.bottom > b.top + 0.5;
                     const msRect = modelSelect?.getBoundingClientRect() ?? null;
-                    const mpRect = modelPerm?.getBoundingClientRect() ?? null;
                     const heroAvatar = document.querySelector<HTMLElement>(
                       '[data-testid="ai-cohosted-connected"] [data-testid="member-avatar"], [data-testid="ai-cohosted-hero-avatar"]'
                     );
@@ -959,8 +952,6 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       comboboxCount: document.querySelectorAll('[role="combobox"]').length,
                       modelSelectWidth: msRect ? Math.round(msRect.width) : null,
                       modelSelectHeight: msRect ? Math.round(msRect.height) : null,
-                      modelPermBelow: msRect && mpRect ? mpRect.top >= msRect.bottom - 1 : null,
-                      modelPermOverlaps: msRect && mpRect ? overlaps(msRect, mpRect) : null,
                       modelRowHasLabel: modelRow ? modelRow.querySelectorAll("label").length : 0,
                       modelSelectIsFirst: modelRow && modelSelect ? modelRow.firstElementChild?.contains(modelSelect) === true : null,
                       heroAvatarSize: heroAvatar
@@ -985,7 +976,6 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       otherAvatarSize: m.otherAvatarSize,
                       modelSelectWidth: m.modelSelectWidth,
                       modelSelectHeight: m.modelSelectHeight,
-                      modelPermBelow: m.modelPermBelow,
                       perms: m.perms,
                     };
                   }
@@ -1040,13 +1030,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(m.otherAvatarSize, `${tag} other avatar`).toEqual([24, 24]);
                     expect(m.modelSelectWidth, `${tag} select w`).toBeGreaterThanOrEqual(192);
                     expect(m.modelSelectHeight, `${tag} select h`).toBe(36);
-                    expect(m.modelPermBelow, `${tag} perm same row`).toBe(false);
-                    expect(m.modelPermOverlaps, `${tag} perm overlap`).toBe(false);
                     expect(m.modelRowHasLabel, `${tag} label`).toBe(0);
                     expect(m.modelSelectIsFirst, `${tag} first`).toBe(true);
-                    expect(m.perms).toEqual([
-                      { testId: "ai-cohosted-model-permission", scope: "operator", text: "운영자만 바꿔요" },
-                    ]);
+                    // 바꿀 수 있는 사람에게는 자물쇠가 없다(#8092).
+                    expect(m.perms).toEqual([]);
                   } else {
                     // 비운영자 멤버(403) 음성 대조: 키 값 0 · 모델 이름 0 · 모델 고르개 0
                     expect(m.primaryButtonCount, `${tag} member primary`).toBe(0);
@@ -1188,21 +1175,12 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     }
                     const wideModel = await page.evaluate(() => {
                       const sel = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-select"]')!;
-                      const perm = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-permission"]')!;
                       const sr = sel.getBoundingClientRect();
-                      const pr = perm.getBoundingClientRect();
-                      const overlaps =
-                        sr.left < pr.right - 0.5 &&
-                        sr.right > pr.left + 0.5 &&
-                        sr.top < pr.bottom - 0.5 &&
-                        sr.bottom > pr.top + 0.5;
                       return {
                         docScrollWidth: document.documentElement.scrollWidth,
                         innerWidth: window.innerWidth,
                         selectWidth: Math.round(sr.width),
                         selectHeight: Math.round(sr.height),
-                        permBelow: pr.top >= sr.bottom - 1,
-                        overlaps,
                       };
                     });
                     measured[`en_${wideWidth}_operator_model`] = wideModel;
@@ -1211,8 +1189,6 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     );
                     expect(wideModel.selectWidth, `en ${wideWidth} select w`).toBeGreaterThanOrEqual(192);
                     expect(wideModel.selectHeight, `en ${wideWidth} select h`).toBe(36);
-                    expect(wideModel.permBelow, `en ${wideWidth} perm same row`).toBe(false);
-                    expect(wideModel.overlaps, `en ${wideWidth} perm overlap`).toBe(false);
                   }
                 }
               } finally {
@@ -1221,7 +1197,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
             }
 
             // (4) 좁은 폭(390 · 320) × 한국어 · 영어 × 밝게 · 어둡게:
-            //     - 운영자: 머리 카드 이름 · 설명 바닥 폭 + 모델 고르개 폭 ≥ 192px(320은 카드 안쪽 전체) · 모델 이름 읽힘 · 권한 표시 아래 줄 · 겹침 0
+            //     - 운영자: 머리 카드 이름 · 설명 바닥 폭 + 모델 고르개 폭 ≥ 192px(320은 카드 안쪽 전체) · 모델 이름 읽힘 · 겹침 0
             //     - 비운영자 멤버: 권한 표시 2종 카드 안 정렬 · 겹침 0 · 고르개 0 · 가로 넘침 0
             for (const lang of ["ko-KR", "en-US"] as const) {
               const { close, page } = await openScene({
@@ -1261,7 +1237,6 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       const actions = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-actions"]')!;
                       const title = document.querySelector<HTMLElement>("#ai-cohosted-title")!;
                       const modelSelect = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-select"]')!;
-                      const modelPerm = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-permission"]')!;
                       const labelSpan = modelSelect.querySelector<HTMLElement>("span")!;
                       const cRect = card.getBoundingClientRect();
                       const cCs = getComputedStyle(card);
@@ -1276,7 +1251,6 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       const sRect = subtitle.getBoundingClientRect();
                       const aRect = actions.getBoundingClientRect();
                       const msRect = modelSelect.getBoundingClientRect();
-                      const mpRect = modelPerm.getBoundingClientRect();
                       const lRect = labelSpan.getBoundingClientRect();
                       const lCs = getComputedStyle(labelSpan);
                       const modelPrefix = "gpt-5.6-sol";
@@ -1314,9 +1288,6 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                         modelLabelTextOverflow: lCs.textOverflow,
                         modelLabelWhiteSpace: lCs.whiteSpace,
                         modelNameWidth,
-                        permBelowSelect: mpRect.top >= msRect.bottom - 1,
-                        overlapsSelectPerm: overlaps(msRect, mpRect),
-                        permWithinCard: mpRect.right <= cRect.right + 1,
                       };
                     });
                     const tag = `hero_${lang}_${scheme}_${width}`;
@@ -1333,16 +1304,13 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(narrow.overlapsIdentity, `${tag} overlaps identity`).toBe(false);
                     expect(narrow.overlapsSubtitle, `${tag} overlaps subtitle`).toBe(false);
                     expect(narrow.actionsWithinCard, `${tag} actions within card`).toBe(true);
-                    // 모델 고르개 바닥 폭(192px) · 320 카드 안쪽 전체 · 모델 이름 읽힘 · 권한 표시 아래 줄 · 겹침 0
+                    // 모델 고르개 바닥 폭(192px) · 320 카드 안쪽 전체 · 모델 이름 읽힘 · 겹침 0
                     expect(narrow.modelSelectWidth, `${tag} model select width`).toBeGreaterThanOrEqual(192);
                     if (width === 320) {
                       expect(
                         Math.abs(narrow.modelSelectWidth - narrow.cardInnerWidth),
                         `${tag} model select fills 320 card inner width`
                       ).toBeLessThanOrEqual(2);
-                    }
-                    if (width === 320 || lang === "en-US") {
-                      expect(narrow.permBelowSelect, `${tag} permission below select`).toBe(true);
                     }
                     expect(narrow.modelNameWidth, `${tag} model name measured`).toBeGreaterThan(0);
                     expect(narrow.modelLabelClientWidth, `${tag} model name readable`).toBeGreaterThanOrEqual(
@@ -1351,9 +1319,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(narrow.modelLabelHeight, `${tag} single-line label`).toBeLessThanOrEqual(24);
                     expect(narrow.modelLabelWhiteSpace, `${tag} label nowrap`).toBe("nowrap");
                     expect(narrow.modelLabelTextOverflow, `${tag} label single ellipsis`).toBe("ellipsis");
-                    expect(narrow.overlapsSelectPerm, `${tag} select overlaps permission`).toBe(false);
                     expect(narrow.modelSelectWithinCard, `${tag} select within card`).toBe(true);
-                    expect(narrow.permWithinCard, `${tag} permission within card`).toBe(true);
                     if (width === 390) {
                       const expectedDrawerLabel = lang === "en-US" ? "Open channel list" : "채널 목록 열기";
                       const drawerBtn = page.locator('[data-testid="open-sidebar-drawer"]');

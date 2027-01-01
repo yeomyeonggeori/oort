@@ -224,6 +224,28 @@ describe.each(ENGINES.map((engine) => [engine] as const))("앱 받기 (%s)", (en
     }
   }, 120_000);
 
+  it("「앱에서 열기」: 내 이름 바로 위에 서고, 앱이 없으면 「앱 받기」가 열린다. 폰은 서랍을 닫고 연다", async () => {
+    for (const size of [DESK, PHONE]) {
+      const { context, page } = await openApp(engine, { signedIn: true, hash: `#/c/${SECOND}`, size });
+      try {
+        if (size === PHONE) await page.getByTestId("open-sidebar-drawer").click();
+        const button = page.getByTestId("open-in-app");
+        const [box, foot] = [(await button.boundingBox())!, (await page.getByTestId("sidebar-profile-foot").boundingBox())!];
+        expect(box.y + box.height).toBeLessThanOrEqual(foot.y + 0.5);
+        expect(box.height).toBeGreaterThanOrEqual(size === PHONE ? 44 : 40);
+        await button.click();
+        await dialog(page).waitFor();
+        // 시험하는 맥의 앱을 부르지 않는다: 누른 주소는 적기만 한다.
+        expect(await page.evaluate(() => (window as unknown as { __oort: string[] }).__oort)).toEqual([`oort://open?ws=${WS}&channel=${SECOND}`]);
+        await dialog(page).locator("[data-dialog-close]").click();
+        await closed(page);
+        await untilFocused(page, size === PHONE ? "open-sidebar-drawer" : "open-in-app");
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
+
   it("글쇠만으로 끝까지 간다", async () => {
     const { context, page, outside } = await openApp(engine, { signedIn: true });
     try {

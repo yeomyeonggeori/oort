@@ -125,6 +125,20 @@ const lastIsReachable = (page: Page, selector: string) =>
     return last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
   }, selector);
 
+/** 고른 줄은 상자 밖으로 1px 테를 두른다(#8092). 구르는 상자는 가로도 자르므로 좌우에 그만한 자리가 있고, 그 탓에
+ * 가로로 밀리지도 않아야 한다. 뼈대(`skeleton`)가 걷히는 동안은 그 상자가 자르므로 걷힌 뒤를 본다. */
+const roomForEdge = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    const row = [...document.querySelectorAll<HTMLElement>(sel)].find((el) => el.getBoundingClientRect().height > 0)!;
+    const box = row.getBoundingClientRect();
+    for (let el = row.parentElement; el !== null && el.dataset.testid !== "sidebar-channel-pane"; el = el.parentElement) {
+      if (!/auto|scroll|hidden|clip/.test(getComputedStyle(el).overflowX)) continue;
+      const clip = el.getBoundingClientRect();
+      if (box.left - clip.left < 1 || clip.left + el.clientWidth - box.right < 1 || el.scrollWidth > el.clientWidth) return `${el.dataset.testid ?? el.className}: 왼쪽 ${box.left - clip.left} 오른쪽 ${clip.left + el.clientWidth - box.right} 넘침 ${el.scrollWidth - el.clientWidth}`;
+    }
+    return "ok";
+  }, selector);
+
 describe("개인 에이전트와의 대화를 못 열었을 때 (#8219)", () => {
   it("채널 11 · 대화 10이 1280×800을 채워도 까닭과 「다시 시도」가 누른 줄과 함께 보인다", async () => {
     const people = Array.from({ length: 10 }, (_, i) => ({
@@ -203,6 +217,7 @@ describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
           const at = `${engine} ${height}`;
           expect(await scrollersInColumn(page), at).toHaveLength(1);
           expect(await lastIsReachable(page, "a"), `${at}: 끝 줄`).toBe(true);
+          await expect.poll(() => roomForEdge(page, '[data-testid="channel-list"] a'), { message: `${at}: 고른 줄의 테가 설 자리`, timeout: 5_000 }).toBe("ok");
         }
       } finally {
         await page.context().close();
@@ -227,6 +242,7 @@ describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
           const at = `${engine} ${height}`;
           expect(await scrollersInColumn(page), at).toHaveLength(1);
           expect(await lastIsReachable(page, ".sl-row"), `${at}: 끝 줄`).toBe(true);
+          await expect.poll(() => roomForEdge(page, ".sl-row"), { message: `${at}: 고른 줄의 테가 설 자리`, timeout: 5_000 }).toBe("ok");
         }
       } finally {
         await page.context().close();

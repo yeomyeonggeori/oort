@@ -345,7 +345,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 {formatMessage(AI_TEAM_KEYS_KEYS.addKey)}
               </Button>
             ) : (
-              <PermissionIndicator scope="operator" testId="ai-team-keys-permission" />
+              <PermissionIndicator scope="operator" canChange={operatorAnswer} testId="ai-team-keys-permission" />
             )
           }
         />

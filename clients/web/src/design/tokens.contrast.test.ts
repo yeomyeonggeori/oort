@@ -1309,31 +1309,37 @@ describe("local terminal palette (#2849)", () => {
 });
 
 // =============================================================================
-// 선택 행의 다크 대비 (#3280, #3282 Medium 「다크 선택 줄 대비」).
-//
-// 선택 행의 면(--surface)이 창 바닥 위에 서는데, 다크에서는 면 차이가 거의 없어(약 1.1:1)
-// 선택이 그림자 하나에만 기댔다. 해결은 다크에서만 --line-strong 안쪽 고리(--selected-edge)다.
-// 고리가 3:1 인 이유는 --line-strong 의 정의(모든 면 위 3:1)이고, 여기서 창 바닥의 세 정지점과
-// 선택 행의 면 양쪽에 대해 잰다. 이전 값(면 대 바닥)을 함께 적어 개선이 숫자로 남는다.
+// 목록에서 고른 줄 (#8092, owner 2027-01-02). 어두운 화면은 테두리 없이 한 단 밝은 면 하나로 말한다(시안 A). 그래서 면이
+// 바닥의 세 정지점과 가리킨 줄에서 갈리는지, 그 위의 글자가 읽히는지를 모든 테마에서 잰다.
 // =============================================================================
-describe("selected row edge (#3280)", () => {
-  const FLOORS = ["canvas-top", "canvas-mid", "canvas-bottom"] as const;
+describe("고른 줄의 면 (#8092)", () => {
+  const share = Number(/--selected-row: light-dark\(var\(--surface\), color-mix\(in srgb, var\(--line-strong\) (\d+)%, var\(--surface\)\)\);/.exec(css)?.[1]) / 100;
+  const mix = (from: string, to: string) =>
+    "#" + [1, 3, 5].map((i) => Math.round(parseInt(from.slice(i, i + 2), 16) * (1 - share) + parseInt(to.slice(i, i + 2), 16) * share).toString(16).padStart(2, "0")).join("");
 
-  it("다크: 면 대 바닥은 1.3:1 안쪽(고리가 필요한 이유)이다", () => {
-    for (const floor of FLOORS) {
-      expect(contrast(pick("surface", 1), pick(floor, 1)), floor).toBeLessThan(1.3);
-    }
+  it("어두운 면은 새벽하늘에서 시안 A(#2b2f38)와 한 단 안쪽이다", () => {
+    const fill = mix(pick("surface", 1), pick("line-strong", 1));
+    for (const i of [1, 3, 5]) expect(Math.abs(parseInt(fill.slice(i, i + 2), 16) - parseInt("#2b2f38".slice(i, i + 2), 16)), fill).toBeLessThanOrEqual(1);
   });
 
-  it("다크: 고리(--line-strong)는 창 바닥 세 정지점과 선택 행 면 모두에서 3:1 이상이다", () => {
-    for (const floor of FLOORS) {
-      expect(contrast(pick("line-strong", 1), pick(floor, 1)), floor).toBeGreaterThanOrEqual(3);
+  it("어두운 면은 모든 테마에서 바닥 · 가리킨 줄과 갈리고 글자가 읽힌다", () => {
+    const weak: string[] = [];
+    for (const [id, theme] of Object.entries(THEMES)) {
+      const c = theme.dark.color;
+      const fill = mix(c.surface, c["line-strong"]);
+      for (const floor of theme.dark.canvas) if (contrast(fill, floor) < 1.2) weak.push(`${id} 바닥 ${floor} ${contrast(fill, floor).toFixed(2)}`);
+      const hover = theme.dark.derived["surface-hover"];
+      if (contrast(fill, hover) < 1.1) weak.push(`${id} 가리킨 줄 ${contrast(fill, hover).toFixed(2)}`);
+      for (const text of ["ink", "ink-muted", "agent", "signal-text"] as const) if (contrast(c[text], fill) < 4.5) weak.push(`${id} ${text} ${contrast(c[text], fill).toFixed(2)}`);
     }
-    expect(contrast(pick("line-strong", 1), pick("surface", 1))).toBeGreaterThanOrEqual(3);
+    expect(weak).toEqual([]);
   });
 
-  it("라이트는 고리가 투명이라 선택 행 모양이 그대로다", () => {
-    expect(css).toMatch(/--selected-edge:\s*light-dark\(transparent, var\(--line-strong\)\);/);
+  it("테두리는 대비를 높인 화면에서만 서고, 어두운 화면에는 그림자도 없다", () => {
+    expect(css).toMatch(/--selected-edge: transparent;/);
+    expect(css).toMatch(/@media \(prefers-contrast: more\) \{\s*:root \{\s*--selected-edge: var\(--line-strong\);/);
+    const rest = /--selected-row-rest:([^;]+);/.exec(css)![1]!;
+    expect(rest.match(/, transparent\)(?:,|$)/gm)).toHaveLength(2);
   });
 });
 

@@ -60,6 +60,13 @@ func person(_ id: String, _ name: String, agent: Bool = false, avatar: String? =
     avatar: PushAvatarReference.parse(avatar, workspaceID: workspaceID, memberID: id))
 }
 
+/// The shipped picture files themselves (`run.sh` hands over their folder): what Xcode copies into the extension.
+@Sendable func readBrandArt(_ face: PushBrandFace) -> Data? {
+  let art = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/nonexistent")
+  let folder = face == .cometto ? art : art.appendingPathComponent("agents")
+  return try? Data(contentsOf: folder.appendingPathComponent("\(face.rawValue).png"))
+}
+
 func resolution(_ author: PushResolvedAuthor?, body: String = "시안 확인 부탁드려요") -> PushResolution {
   PushResolution(display: PushDisplayContent(title: author?.displayName ?? "oort", body: body), author: author)
 }
@@ -844,6 +851,54 @@ do {
   check(photo.source == .none && photo.data == nil, "a name with no initial gives no picture: the system draws its monogram")
   photo = await PushAvatarSourcing(cache: nil, downloader: nil).png(for: doh, session: session, remaining: 25, now: now)
   check(photo.source == .generated, "no cache and no downloader at all (a missing App Group): still an initial")
+
+  // 7. the official face of an agent nobody gave a picture (#8092)
+  for face in PushBrandFace.allCases {
+    let brand = PushResolvedAuthor(memberID: helper, displayName: "달무리 도우미", isAgent: true, avatar: nil, face: face)
+    photo = await PushAvatarSourcing(cache: cache, downloader: none, readFace: readBrandArt).png(for: brand, session: session, remaining: 25, now: now)
+    let picture = photo.data.flatMap(decoded)
+    check(photo.source == .bundled && picture != nil && photo.data!.count <= MomoPushPresentationContract.avatarMaxBytes, "\(face): the official face, within the ceiling (\(photo.data?.count ?? 0) bytes)")
+    check(picture.map { $0.width == $0.height && $0.width >= 132 && $0.width <= 288 } == true, "\(face): square, sharp at 40 pt, never blown up")
+    if let out = ProcessInfo.processInfo.environment["MOMO_PUSH_FACES_OUT"], let data = photo.data {
+      try! data.write(to: URL(fileURLWithPath: out).appendingPathComponent("\(face).png"))
+    }
+  }
+  check(none.calls == 0, "and the network is not asked for any of them")
+  photo = await PushAvatarSourcing(cache: cache, downloader: none, readFace: readBrandArt).png(for: PushResolvedAuthor(memberID: helper, displayName: "뮤즈", isAgent: true, avatar: nil, face: .claude), session: session, remaining: 25, now: now)
+  check(photo.data.flatMap(decoded).map { near(pixel($0, x: 6, y: 6), (0xFF, 0xFF, 0xFF)) } == true, "a mark with see-through corners sits on a white plate")
+  let gaveOwn = PushResolvedAuthor(memberID: seoyeon, displayName: "뮤즈", isAgent: true, avatar: changed.avatar, face: .muse)
+  photo = await PushAvatarSourcing(cache: cache, downloader: CountingDownloader(nil), readFace: readBrandArt).png(for: gaveOwn, session: session, remaining: 5, now: now)
+  check(photo.source == .generated, "an uploaded picture that could not be read does not turn into the official face")
+  photo = await PushAvatarSourcing(cache: cache, downloader: none, readFace: { _ in nil }).png(for: PushResolvedAuthor(memberID: helper, displayName: "뮤즈", isAgent: true, avatar: nil, face: .muse), session: session, remaining: 25, now: now)
+  check(photo.source == .generated, "a missing file ends in an initial")
+}
+
+do {
+  // who the face belongs to: the roster's facts, never the name
+  let fetcher = MomoPushRESTFetcher(session: stubSession())
+  func face(_ fields: String, kind: String = "agent", name: String = "달무리 도우미") async -> PushBrandFace?? {
+    resetStub(author: helper)
+    RESTStub.routes["/roster"] = (200, Data(#"{"members":[{"id":"\#(helper)","displayName":"\#(name)","kind":"\#(kind)"\#(fields)}]}"#.utf8))
+    return (try? await fetcher.resolve(envelope: envelope("dm"), session: stubFetchSession()))?.author?.face
+  }
+  for (product, want) in [("muse", PushBrandFace.muse), ("dots", .dots), ("grokbot", .grokbot), ("pickle", .pickle), ("hermes", .hermes)] {
+    let got = await face(#","product":"\#(product)""#)
+    check(got == .some(want), "product \(product) is its own face")
+  }
+  var got = await face(#","defaultIdentity":true,"product":"muse""#)
+  check(got == .some(.cometto), "the default identity is cometto before anything else")
+  got = await face(#","executionPlace":"same_server","authLocation":"hermes""#)
+  check(got == .some(.hermes), "the Hermes on this server needs no product")
+  got = await face(#","personalAgent":{"harness":"claude_code","label":"x"}"#)
+  check(got == .some(.claude), "a personal agent that runs Claude Code")
+  got = await face("", name: "뮤즈")
+  check(got == .some(nil), "the name alone says nothing")
+  got = await face(#","product":"muse""#, kind: "human")
+  check(got == .some(nil), "a person has no official face")
+  got = await face(#","product":"muse","avatarUrl":"https://cdn.example.test/own.png""#)
+  check(got == .some(nil), "somebody gave it a picture, even one this extension may not read")
+  got = await face(#","product":7,"defaultIdentity":"yes","personalAgent":[]"#)
+  check(got == .some(nil), "odd shapes cost the face, never the name")
 }
 
 // ---- all of it, from a push ----------------------------------------------------------------------------------------------------------

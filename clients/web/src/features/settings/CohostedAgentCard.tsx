@@ -23,7 +23,6 @@ import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
-import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { useSession } from "@/app/session";
 import { AgentNameLinks } from "@/features/aiHub/AgentNameLinks";
@@ -108,7 +107,6 @@ export function CohostedAgentCard({
             icon={<Bot aria-hidden="true" />}
             title={COPY.title}
             titleId={HEADING_ID}
-            trailing={<PermissionIndicator scope="operator" />}
           />
           <LoadFailureNote
             titleKey={CONNECTION_KEYS.loadHermesStatusTitle}
@@ -726,7 +724,6 @@ function OverviewHeroBody({
             iconTone="agent"
             title={COPY.title}
             titleId={HEADING_ID}
-            trailing={<PermissionIndicator scope="operator" />}
           />
           {!status.toolsLockAttested ? (
             <div className="flex min-w-0 flex-col gap-2 text-label text-ink" data-testid="ai-cohosted-checklist-row">
