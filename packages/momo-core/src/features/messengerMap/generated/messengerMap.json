@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
+  "revision": "25f7014889fe8f20824745d64b8e76bd6197bcbe74a99d3aa161339046b2f7a7",
   "categories": [
     "commands",
     "settings",
@@ -84,7 +84,7 @@
     }
   ],
   "toc": {
-    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
+    "revision": "25f7014889fe8f20824745d64b8e76bd6197bcbe74a99d3aa161339046b2f7a7",
     "categories": [
       {
         "category": "commands",
@@ -99,7 +99,7 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 37
+        "count": 38
       },
       {
         "category": "help",
@@ -114,7 +114,7 @@
     ]
   },
   "index": {
-    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
+    "revision": "25f7014889fe8f20824745d64b8e76bd6197bcbe74a99d3aa161339046b2f7a7",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1920,6 +1920,22 @@
           "screens",
           "개인",
           "모양"
+        ]
+      },
+      {
+        "path": "screens/settings/blockedPeople",
+        "category": "screens",
+        "title": "차단한 사람",
+        "summary": "내 계정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=blockedPeople",
+          "account",
+          "blockedPeople",
+          "screens",
+          "개인",
+          "차단한 사람"
         ]
       },
       {
@@ -6995,6 +7011,40 @@
       }
     },
     {
+      "path": "screens/settings/blockedPeople",
+      "category": "screens",
+      "id": "blockedPeople",
+      "title": "차단한 사람",
+      "summary": "내 계정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:blockedPeople"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionBlocked"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=blockedPeople",
+        "group": "개인",
+        "scope": "account",
+        "scopeLabel": "내 계정",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
       "path": "screens/settings/code",
       "category": "screens",
       "id": "code",
@@ -8448,6 +8498,13 @@
       "reason": "value_registry_not_in_adr_0230",
       "expectedSource": "settings/aiConsent",
       "relatedPath": "screens/settings/aiConsent"
+    },
+    {
+      "id": "settings.section.blockedPeople",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/blockedPeople",
+      "relatedPath": "screens/settings/blockedPeople"
     },
     {
       "id": "settings.section.code",

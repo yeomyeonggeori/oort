@@ -2,6 +2,7 @@
   "connection.approval.offline": "目前離線，無法決定。重新連線後可在此核准或拒絕。",
   "connection.approval.serverUnreachable": "無法連線到伺服器，現在無法決定。重新連線後可在此核准或拒絕。",
   "connection.load.reportsTitle": "無法載入檢舉",
+  "connection.load.blocksTitle": "無法載入已封鎖的人",
   "connection.request.failed": "無法完成請求。請稍後再試。",
   "connection.load.reasonServer": "無法連線至伺服器。請稍後再試。",
   "connection.session.expired": "登入已過期。請重新登入。",

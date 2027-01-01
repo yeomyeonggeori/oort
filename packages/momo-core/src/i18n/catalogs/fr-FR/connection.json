@@ -2,6 +2,7 @@
   "connection.approval.offline": "Hors ligne : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici.",
   "connection.approval.serverUnreachable": "Serveur injoignable : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici.",
   "connection.load.reportsTitle": "Impossible de charger les signalements",
+  "connection.load.blocksTitle": "Impossible de charger les personnes bloquées",
   "connection.request.failed": "Impossible de terminer votre demande. Réessayez dans un instant.",
   "connection.load.reasonServer": "Impossible de joindre le serveur. Réessayez dans un instant.",
   "connection.session.expired": "Votre session a expiré. Veuillez vous reconnecter.",

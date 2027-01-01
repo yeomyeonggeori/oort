@@ -11,7 +11,7 @@ import { useHiddenVerdict } from "./hiddenContext";
  * 펼쳐 보고 정할 수 있다.
  *
  * 도우미가 부탁받아 올린 카드: 부탁한 글의 스레드에 서고 「요청: ○○」을 말한다. 그 첫 글이 가린 글이면 그 줄을 비운다. 정하는 단추는 그대로이고, 첫 글을
- * 펼치면 누구인지 보인다. 스레드의 답글로 부탁했으면 카드에 부탁한 글의 번호가 없어서, 그 답글만 신고한 때는 여기서 알 수 없다.
+ * 펼치면 누구인지 보인다. 부탁한 사람이 내가 차단한 사람일 때도 그 줄만 비운다: 승인은 차단해도 그대로다(D6). 스레드의 답글로 부탁했으면 카드에 부탁한 글의 번호가 없어서, 그 답글만 신고한 때는 여기서 알 수 없다.
  */
 export function useMaskCard(): <Card extends AgentCardModel>(card: Card) => Card {
   const verdictOf = useHiddenVerdict();
@@ -20,7 +20,7 @@ export function useMaskCard(): <Card extends AgentCardModel>(card: Card) => Card
     (card) => {
       if (card.kind !== "approval") return card;
       const { action } = card;
-      const asked = card.proposedVia !== undefined && verdictOf(card.rootId) !== null;
+      const asked = card.proposedVia !== undefined && verdictOf(card.rootId, { requesterMemberId: card.proposedVia.requesterId }) !== null;
       const pointed = action !== null && verdictOf(action.messagePreview?.messageId) !== null;
       if (!asked && !pointed) return card;
       return {

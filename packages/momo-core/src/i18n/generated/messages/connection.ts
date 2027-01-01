@@ -39,6 +39,7 @@ export const messageKeys = [
   "connection.load.agentProfileTitle",
   "connection.load.agentRosterTitle",
   "connection.load.agentRunTitle",
+  "connection.load.blocksTitle",
   "connection.load.channelListTitle",
   "connection.load.conversationTitle",
   "connection.load.deviceKeysTitle",
@@ -136,6 +137,7 @@ export const argumentSpecs = {
   "connection.load.agentProfileTitle": {},
   "connection.load.agentRosterTitle": {},
   "connection.load.agentRunTitle": {},
+  "connection.load.blocksTitle": {},
   "connection.load.channelListTitle": {},
   "connection.load.conversationTitle": {},
   "connection.load.deviceKeysTitle": {},
@@ -230,6 +232,7 @@ export interface MessageArgs {
   "connection.load.agentProfileTitle": Record<string, never>;
   "connection.load.agentRosterTitle": Record<string, never>;
   "connection.load.agentRunTitle": Record<string, never>;
+  "connection.load.blocksTitle": Record<string, never>;
   "connection.load.channelListTitle": Record<string, never>;
   "connection.load.conversationTitle": Record<string, never>;
   "connection.load.deviceKeysTitle": Record<string, never>;
