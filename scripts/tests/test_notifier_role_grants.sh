@@ -1030,7 +1030,7 @@ def load_migration_catalog():
     for path in sorted((root / "server/Migrations").glob("*.sql")):
         text = path.read_text(encoding="utf-8")
         for m in re.finditer(
-            r'CREATE(?:\s+OR\s+REPLACE)?\s+FUNCTION\s+([a-z_][a-z0-9_]*)',
+            r'CREATE(?:\s+OR\s+REPLACE)?\s+FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)',
             text,
             re.I,
         ):
@@ -1053,7 +1053,7 @@ def load_migration_catalog():
             r'CREATE\s+TRIGGER\s+(\w+)\s+'
             r'(BEFORE|AFTER|INSTEAD\s+OF)\s+'
             r'(.+?)\s+ON\s+(?:ONLY\s+)?(?:public\.)?([a-z][a-z0-9_]*)\s'
-            r'[\s\S]*?EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+([a-z_][a-z0-9_]*)',
+            r'[\s\S]*?EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+(?:public\.)?([a-z_][a-z0-9_]*)',
             text,
             re.I,
         ):
@@ -1098,10 +1098,42 @@ SELECT_GUARD_RE = re.compile(
 )
 
 
+# #8091: the other shape, at the top of a function: a role that lacks any named privilege leaves before the first
+# statement (`IF NOT (has_table_privilege(current_user, 'public.t', 'UPDATE') AND …) THEN RETURN NULL; END IF;`).
+# What follows runs only for a role that holds all of them, so exactly those table × verb pairs need no grant here.
+LEAVE_RE = re.compile(
+    r"^(?P<head>[^;]*?\bBEGIN\s+)IF\s+NOT\s*\((?P<cond>(?:(?!\bTHEN\b|;)[\s\S])*)\)\s*THEN\s+RETURN\s+NULL\s*;\s*END\s+IF\s*;",
+    re.I,
+)
+HELD_RE = re.compile(
+    r"\s*(?:pg_catalog\.)?has_table_privilege\(\s*current_user\s*,\s*"
+    r"'(?:public\.)?(?P<table>[a-z][a-z0-9_]*)'\s*,\s*'(?P<verb>SELECT|INSERT|UPDATE)'\s*\)\s*",
+    re.I,
+)
+HELD_VERB = {"SELECT": r"(?:FROM|JOIN)", "INSERT": r"INSERT\s+INTO", "UPDATE": r"UPDATE"}
+
+
+def drop_held_after_leaving(body):
+    flat = re.sub(r"\bDECLARE\b[\s\S]*?\bBEGIN\b", "BEGIN", body, count=1, flags=re.I)
+    m = LEAVE_RE.match(flat)
+    if m is None:
+        return body
+    held = [HELD_RE.fullmatch(part) for part in re.split(r"\bAND\b", m.group("cond"), flags=re.I)]
+    if any(one is None for one in held):
+        return body
+    rest = flat[m.end():]
+    for one in held:
+        rest = re.sub(
+            rf"\b{HELD_VERB[one.group('verb').upper()]}\s+(?:public\.)?{one.group('table').lower()}\b",
+            "", rest, flags=re.I,
+        )
+    return rest
+
+
 def drop_privilege_guarded_reads(body):
     if "has_table_privilege" not in body.lower():
         return body
-    body = re.sub(r"--[^\n]*", "", body)
+    body = drop_held_after_leaving(re.sub(r"--[^\n]*", "", body))
 
     def unguard(m):
         guards = list(SELECT_GUARD_RE.finditer(m.group("cond")))
@@ -1394,6 +1426,29 @@ for label, sabotaged in (
     if not any("statement SELECT signal_state not in GRANT" in p for p in probs_c2):
         fail(f"sabotage {label} stayed GREEN (problems={probs_c2})")
     print(f"[test-notifier-role-grants] ok: sabotage {label} → RED (signal_state)")
+
+# (c3) #8091: leaving early excuses exactly the table × verb pairs it names → anything looser is RED.
+LEAVING_FN = "withdraw_project_panes"
+leaving_body = MIGRATION_FNS[LEAVING_FN]["body"]
+STOP_HELD = "AND has_table_privilege(current_user, 'public.pane_stop', 'UPDATE')"
+if leaving_body.count(STOP_HELD) != 1:
+    fail(f"{LEAVING_FN} no longer carries the pane_stop UPDATE guard this control edits")
+for label, sabotaged in (
+    ("drop the pane_stop UPDATE guard", leaving_body.replace(STOP_HELD, "")),
+    ("join the guard with OR", leaving_body.replace(STOP_HELD, STOP_HELD.replace("AND", "OR", 1))),
+    ("ask about SELECT instead of UPDATE", leaving_body.replace(STOP_HELD, STOP_HELD.replace("UPDATE", "SELECT"))),
+    ("do not leave", leaving_body.replace("RETURN NULL;", "NULL;", 1)),
+    ("write before asking", leaving_body.replace("BEGIN", "BEGIN\n  UPDATE pane_stop SET outcome='withdrawn';", 1)),
+):
+    if sabotaged == leaving_body:
+        fail(f"{LEAVING_FN}: nothing to edit for: {label}")
+    MIGRATION_FNS[LEAVING_FN]["body"] = sabotaged
+    used_c3, _ = collect_used()
+    MIGRATION_FNS[LEAVING_FN]["body"] = leaving_body
+    probs_c3 = compare({t: v for t, v in used_c3.items() if t in real}, grants, real)
+    if not any("statement UPDATE pane_stop not in GRANT" in p for p in probs_c3):
+        fail(f"sabotage {label} stayed GREEN (problems={probs_c3})")
+    print(f"[test-notifier-role-grants] ok: sabotage {label} → RED (pane_stop)")
 
 # (d) #3377: the grant the v0.1.16 share retention sweep lacked. Drop it → RED.
 col_d = {t: set(c) for t, c in COLUMN_GRANTS.items()}
