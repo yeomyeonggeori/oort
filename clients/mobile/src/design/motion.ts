@@ -477,6 +477,8 @@ export const SUGGEST_ROW_OFFSET = 8;
 /** 꾹 눌러 크게 보는 카드가 커지는 시간과 시작 배율. */
 export const SUGGEST_PEEK_MS = 150;
 export const SUGGEST_PEEK_START_SCALE = 0.86;
+/** 고른 그림이 누른 칸에서 판 위로 자라는 시간. 사다리의 「보통」이다. */
+export const SUGGEST_GROW_MS = 240;
 
 // =============================================================================
 // 보내기 표시 (#6838, 보내기 시안 12-10 3판 「움직임」). 자리도 줄 높이도 움직이지 않고 불투명도만 바뀐다. 곡선은 `EASE_OUT`.

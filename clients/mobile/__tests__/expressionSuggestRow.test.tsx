@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import React from 'react';
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
-import {AccessibilityInfo, Dimensions, Keyboard, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Dimensions, Keyboard, ScrollView, StyleSheet} from 'react-native';
 import type {CatalogEmoji} from '@momo/core/features/emoji/catalog';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {createExpressionFixtureServer, type ExpressionFixtureRequest} from '@momo/core/features/expressions/fixtureServer';
@@ -23,13 +23,13 @@ import {emojiFrequency, emojiSkinTone} from '../src/features/emoji/preferences';
 import {resetPanelTab} from '../src/features/expressions/ExpressionKeyboardPanel';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {createPhoneExpressionStore, type PhoneExpressionStore} from '../src/features/expressions/store';
-import {writeExpressionFavorites} from '../src/features/expressions/useExpressionFavorites';
+import {readExpressionFavorites, writeExpressionFavorites} from '../src/features/expressions/useExpressionFavorites';
 import {__setNonSecretStore, type NonSecretStore} from '../src/storage/kv';
 import {EdgeSwipeBack} from '../src/nav/EdgeSwipeBack';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {finger, pane} from './fixtures/finger';
 import {pressLifted} from './fixtures/liftedFinger';
-import {FRESH_MS, suggestCellSize, SWIPE_DISMISS_PT} from '../src/features/expressions/ComposerExpressionSuggest';
+import {FRESH_MS, suggestCellWidth, suggestTurnWidth, SWIPE_DISMISS_PT} from '../src/features/expressions/ComposerExpressionSuggest';
 import {resetSuggestMemoryForTest} from '../src/features/expressions/suggestMemory';
 import {SUGGEST_UNDO_MS} from '../src/features/expressions/useExpressionSuggest';
 
@@ -84,12 +84,12 @@ function memoryKv(): NonSecretStore {
 
 const stores: PhoneExpressionStore[] = [];
 let release: (() => void) | undefined;
-async function loadedStore(usage: unknown = null) {
+async function loadedStore(usage: unknown = null, library: Expression[] = LIBRARY) {
   const server = createExpressionFixtureServer();
   const request = jest.fn(async (input: ExpressionFixtureRequest) => {
     const response = server.request(input);
     const json = response.json as {items?: Expression[]} | undefined;
-    return input.method === 'GET' && input.path.split('?')[0] === base && json?.items ? {...response, json: {...json, items: LIBRARY}} : response;
+    return input.method === 'GET' && input.path.split('?')[0] === base && json?.items ? {...response, json: {...json, items: library}} : response;
   });
   const store = createPhoneExpressionStore(
     FIXTURE_WORKSPACE_ID,
@@ -271,7 +271,8 @@ describe('치는 동안 뜬다 - 기기 안에서만', () => {
   });
 });
 
-describe('누르면 미리 보기에 올라간다 - 저절로 보내지 않는다', () => {
+describe('누르면 판에 크게 서고 줄은 남는다 - 저절로 보내지 않는다', () => {
+  const chosen = () => names().filter(name => cellOf(name).props.accessibilityState.selected === true);
   const DRAFT = channelDraftKey('ch');
 
   it('글이 그 낱말뿐이면(「ㅋㅋㅋ!!」) 글과 초안이 그림으로 바뀌고, 낭독으로 한 번 알린다. 보내기 한 번에 그림만 간다 (#5588 · #5602)', async () => {
@@ -282,30 +283,121 @@ describe('누르면 미리 보기에 올라간다 - 저절로 보내지 않는�
     expect(readDraft(DRAFT)).toBe('ㅋㅋㅋ!!');
     fireEvent.press(cellOf('laugh_b'));
     expect(preview()).toBeTruthy();
-    expect(row()).toBeNull();
+    expect(chosen()).toEqual(['laugh_b']);
     expect(input().props.value).toBe('');
     expect(readDraft(DRAFT)).toBe('');
     expect(announce.mock.calls).toEqual([['쓴 글을 laugh_b 표시 이모티콘으로 바꿨어요']]);
     wait(5000);
     expect(onSend).not.toHaveBeenCalled(); // 자동 전송 없음
-    expect(row()).toBeNull();
+    expect(chosen()).toEqual(['laugh_b']);
     fireEvent.press(screen.getByTestId('composer-send'));
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(onSend.mock.calls[0][0]).toBe('');
     expect(onSend.mock.calls[0][1].expression.name).toBe('laugh_b');
+    expect(preview()).toBeNull();
+    expect(row()).toBeNull();
   });
 
-  it('바꾼 글은 미리 보기를 ✕ 로 치우면 초안까지 돌아온다 - 줄은 다시 서지 않는다', async () => {
+  it('다른 칸을 누르면 바로 바뀌고, 고른 칸을 한 번 더 누르면 보낸다 - 그림만', async () => {
+    const {store} = await loadedStore();
+    const {onSend} = mount(store, {draftKey: DRAFT});
+    typeAndPause('ㅋㅋㅋ');
+    fireEvent.press(cellOf('laugh_a'));
+    fireEvent.press(cellOf('laugh_c'));
+    expect(chosen()).toEqual(['laugh_c']);
+    expect(cellOf('laugh_c').props.accessibilityLabel).toBe('laugh_c 표시 보내기');
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.press(cellOf('laugh_c'));
+    expect(onSend.mock.calls.map(([body, options]) => [body, options.expression.name])).toEqual([['', 'laugh_c']]);
+    expect(preview()).toBeNull();
+    expect(row()).toBeNull();
+  });
+
+  it('글과 함께도 같다: 고른 칸을 한 번 더 누르면 글과 그림이 한 번에 나간다', async () => {
+    const {store} = await loadedStore();
+    const {onSend} = mount(store);
+    typeAndPause('오늘 진심');
+    fireEvent.press(cellOf('sincere_a'));
+    fireEvent.press(cellOf('sincere_a'));
+    expect(onSend.mock.calls.map(([body, options]) => [body, options.expression.name])).toEqual([['오늘 진심', 'sincere_a']]);
+  });
+
+  it('키보드를 내려도 고른 그림과 줄은 남는다. 이모티콘 창을 열면 줄만 쉰다', async () => {
+    const {store} = await loadedStore();
+    mount(store);
+    typeAndPause('ㅋㅋㅋ');
+    fireEvent.press(cellOf('laugh_a'));
+    act(() => void fireEvent(input(), 'blur'));
+    expect(chosen()).toEqual(['laugh_a']);
+    fireEvent.press(screen.getByTestId('composer-expression'));
+    expect(row()).toBeNull();
+    expect(preview()).toBeTruthy();
+  });
+
+  it('⇄ 는 여섯째부터를 다섯씩 넘긴다. 다섯까지면 서지 않는다', async () => {
+    const {store} = await loadedStore(null, [1, 2, 3, 4, 5, 6, 7].map(n => sticker(n, `laugh_${n}`, ['ㅋㅋ'])));
+    mount(store);
+    typeAndPause('ㅋㅋㅋ');
+    const first = names();
+    const turn = screen.getByTestId('composer-expression-suggest-turn');
+    expect(turn.props.accessibilityLabel).toBe('다음 이모티콘');
+    fireEvent.press(turn);
+    const rest = names();
+    expect([first.length, rest.length]).toEqual([5, 2]);
+    expect(new Set([...first, ...rest]).size).toBe(7);
+    fireEvent.press(cellOf(rest[0]));
+    expect(chosen()).toEqual([rest[0]]);
+    fireEvent.press(screen.getByTestId('composer-expression-suggest-turn'));
+    expect(names()).toEqual(first);
+  });
+
+  it('돋보기: 키보드 자리에 비슷한 것이 서고 줄과 판은 남는다. 고르면 바뀌고 키보드가 돌아온다', async () => {
+    const {store} = await loadedStore();
+    const {onSend} = mount(store);
+    typeAndPause('ㅋㅋㅋ');
+    fireEvent.press(cellOf('laugh_a'));
+    fireEvent.press(screen.getByTestId('composer-expression-preview-similar'));
+    const panel = screen.getByTestId('expression-similar');
+    expect(within(screen.getByTestId('composer-panel')).getByTestId('expression-similar')).toBeTruthy();
+    expect(row()).not.toBeNull();
+    expect(preview()).toBeTruthy();
+    fireEvent(panel.findByType(ScrollView), 'layout', {nativeEvent: {layout: {width: 402, height: 300}}});
+    fireEvent.press(screen.getByTestId('expression-similar-item-laugh_b'));
+    expect(chosen()).toEqual(['laugh_b']);
+    wait(1000);
+    expect(screen.queryByTestId('composer-panel')).toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    // 다음에 ☺ 를 누르면 이모티콘 창이다.
+    fireEvent.press(screen.getByTestId('composer-expression'));
+    expect(screen.queryByTestId('expression-similar')).toBeNull();
+    expect(screen.getByTestId('expression-panel')).toBeTruthy();
+  });
+
+  it('☆ 는 이모티콘 창과 같은 즐겨찾기다', async () => {
+    const {store} = await loadedStore();
+    mount(store);
+    typeAndPause('ㅋㅋㅋ');
+    fireEvent.press(cellOf('laugh_b'));
+    const star = () => screen.getByTestId('composer-expression-preview-favorite');
+    expect(star().props.accessibilityLabel).toBe('즐겨찾기에 추가');
+    fireEvent.press(star());
+    expect(star().props.accessibilityState).toEqual({selected: true});
+    expect(readExpressionFavorites(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID).ids).toEqual([laughB.id]);
+  });
+
+  it('바꾼 글은 판의 ✕ 로 치우면 초안까지 돌아온다 - 사이에 다른 칸으로 바꿨어도 같고, 줄도 그대로 서 있다', async () => {
     const {store} = await loadedStore();
     mount(store, {draftKey: DRAFT});
     typeAndPause('ㅋㅋㅋ');
     fireEvent.press(cellOf('laugh_a'));
+    fireEvent.press(cellOf('laugh_b'));
     fireEvent.press(screen.getByTestId('composer-expression-preview-clear'));
     expect(preview()).toBeNull();
     expect(input().props.value).toBe('ㅋㅋㅋ');
     expect(readDraft(DRAFT)).toBe('ㅋㅋㅋ');
     wait(REST_MS);
-    expect(row()).toBeNull();
+    expect(row()).not.toBeNull();
+    expect(chosen()).toEqual([]);
   });
 
   it('바꾼 뒤 새로 쓴 글이 있으면 치워도 새 글이 그대로다', async () => {
@@ -326,7 +418,7 @@ describe('누르면 미리 보기에 올라간다 - 저절로 보내지 않는�
     typeAndPause('오늘 진심');
     fireEvent.press(cellOf('sincere_a'));
     expect(preview()).toBeTruthy();
-    expect(row()).toBeNull();
+    expect(chosen()).toEqual(['sincere_a']);
     expect(input().props.value).toBe('오늘 진심');
     expect(readDraft(DRAFT)).toBe('오늘 진심');
     expect(announce).not.toHaveBeenCalled();
@@ -336,14 +428,15 @@ describe('누르면 미리 보기에 올라간다 - 저절로 보내지 않는�
     expect(onSend.mock.calls[0][1].expression.name).toBe('sincere_a');
   });
 
-  it('이미 미리 보기가 있으면 다른 글에도 줄이 서지 않는다(보내기 한 번에 큰 그림은 하나)', async () => {
+  it('고른 그림이 있어도 다른 말을 치면 줄의 그림이 바뀐다 - 판의 그림은 그대로다(보내기 한 번에 큰 그림은 하나)', async () => {
     const {store} = await loadedStore();
     mount(store);
     typeAndPause('ㅋㅋㅋ');
     fireEvent.press(cellOf('laugh_a'));
-    typeAndPause('ㅋㅋㅋㅋ');
-    expect(preview()).toBeTruthy();
-    expect(row()).toBeNull();
+    typeAndPause('오늘 배고파');
+    expect(names()[0]).toBe('hungry_a');
+    expect(screen.getAllByTestId('composer-expression-preview')).toHaveLength(1);
+    expect(within(preview()!).getByTestId('img-large-laugh_a', {hidden: true})).toBeTruthy();
   });
 
   it('이 대화에서 고른 그림이 다음에 앞에 선다', async () => {
@@ -366,6 +459,25 @@ describe('누르면 미리 보기에 올라간다 - 저절로 보내지 않는�
     expect(screen.getByTestId('reply-draft-card')).toBeTruthy();
     wait(5000);
     expect(onSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('물드는 낱말', () => {
+  it('입력칸과 같은 부품이 같은 옷을 입고 겹친다 - 줄 높이를 나누는 법까지 같아야 글자가 두 겹으로 보이지 않는다', async () => {
+    const {store} = await loadedStore();
+    mount(store);
+    typeAndPause('오늘 진심');
+    const mark = screen.getByTestId('composer-suggest-mark', {hidden: true});
+    const {color, ...over} = StyleSheet.flatten(mark.props.style);
+    const {color: ink, ...field} = StyleSheet.flatten(input().props.style);
+    expect(mark.type).toBe(input().type);
+    expect(over).toEqual(field);
+    expect([color, ink]).toEqual(['transparent', expect.not.stringMatching('transparent')]);
+    expect([mark.props.lineBreakStrategyIOS, mark.props.multiline]).toEqual([input().props.lineBreakStrategyIOS, true]);
+    expect(mark.props.editable).toBe(false);
+    expect(within(mark).getByText('진심', {hidden: true})).toBeTruthy();
+    fireEvent.press(cellOf('sincere_a'));
+    expect(screen.queryByTestId('composer-suggest-mark', {hidden: true})).toBeNull();
   });
 });
 
@@ -719,7 +831,7 @@ function flowTree(node: JsonNode | JsonNode[] | string | null): unknown {
 }
 
 describe('자리', () => {
-  it('서기 → 크게 보기 → 끄기 → 되돌리기 → 닫기까지 흐름 안의 화면이 똑같다: 도크 높이가 그대로라 입력창과 대화가 밀리지 않는다', async () => {
+  it('서기 → 크게 보기 → 끄기 → 되돌리기 → 고르기 → 닫기까지 흐름 안의 화면이 똑같다: 도크 높이가 그대로라 입력창과 대화가 밀리지 않는다', async () => {
     const {store} = await loadedStore();
     mount(store);
     const flow = () => flowTree(screen.toJSON() as JsonNode);
@@ -742,9 +854,15 @@ describe('자리', () => {
     expect(flow()).toEqual(before);
     fireEvent.press(screen.getByTestId('composer-expression-suggest-unmute'));
     expect(row()).not.toBeNull();
+    // 판도 흐름 밖이다. 글은 낱말 하나가 아니라서 그대로 남는다(글이 비면 보내기의 모양이 바뀐다).
+    typeText('오늘 배고파');
+    const typed = flow();
+    fireEvent.press(cellOf('hungry_a'));
+    expect(preview()).toBeTruthy();
+    expect(flow()).toEqual(typed);
     act(() => void row()!.props.onAccessibilityEscape());
     expect(row()).toBeNull();
-    expect(flow()).toEqual(before);
+    expect(flow()).toEqual(typed);
   });
 
   it('도크 밖으로 뜨고 바깥 칸은 눌림을 받지 않는다. 띠의 양끝은 알약의 양쪽 가장자리와 맞는다 (#5492)', async () => {
@@ -763,14 +881,14 @@ describe('자리', () => {
   });
 
   it.each([
-    [430, 64],
-    [402, 64],
-    [390, 63],
-    [375, 60],
-    [320, 49],
-  ])('창 폭 %i: 칸이 %i 이고 다섯 칸과 ✕ 가 한 줄에 다 들어간다. 누르는 자리는 44 이상이고 서로 겹치지 않는다', async (width, expected) => {
+    [430, 63],
+    [402, 57],
+    [390, 55],
+    [375, 52],
+    [320, 50],
+  ])('창 폭 %i: 칸이 %i 이고 다섯 칸과 양 끝이 한 줄에 다 들어간다. 누르는 자리는 44 이상이고 서로 겹치지 않는다', async (width, expected) => {
     const tray = width - 2 * composerFloat(width, 1);
-    const cell = suggestCellSize(tray);
+    const cell = suggestCellWidth(tray);
     expect(cell).toBe(expected);
     expect(cell).toBeGreaterThanOrEqual(TOUCH_TARGET);
     const {store} = await loadedStore();
@@ -780,9 +898,8 @@ describe('자리', () => {
     const cross = StyleSheet.flatten(mute().props.style);
     const slop = Number(mute().props.hitSlop);
     expect(cross.width + 2 * slop).toBe(TOUCH_TARGET);
-    const cellsEnd = style.borderWidth + style.padding + 5 * cell + 4 * style.gap;
-    const crossStart = tray - style.borderWidth - style.paddingRight - cross.width;
-    expect(crossStart - slop).toBeGreaterThanOrEqual(cellsEnd);
-    expect(slop).toBeLessThanOrEqual(style.paddingRight);
+    const pad = style.borderWidth + style.paddingHorizontal;
+    // ⇄ 의 자리 · 다섯 칸 · 세로줄 · ✕ 의 자리.
+    expect(2 * pad + suggestTurnWidth(tray) + 5 * cell + 1 + TOUCH_TARGET).toBeLessThanOrEqual(tray);
   });
 });

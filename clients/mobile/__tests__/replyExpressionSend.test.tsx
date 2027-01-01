@@ -262,7 +262,7 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
     act(() => void jest.advanceTimersByTime(1000)); // 손을 쉰다
     fireEvent.press(screen.getByTestId('composer-expression-suggest-item-dam_kk'));
     expect(screen.getByTestId('composer-expression-preview')).toBeTruthy();
-    expect(screen.queryByTestId('composer-expression-suggest')).toBeNull();
+    expect(screen.getByTestId('composer-expression-suggest')).toBeTruthy();
     expect(input().props.value).toBe(''); // 「킹받네」뿐인 글은 그림으로 바뀌었다(#5588)
     act(() => void jest.advanceTimersByTime(5000));
     expect(reply).not.toHaveBeenCalled(); // 저절로 보내지 않는다

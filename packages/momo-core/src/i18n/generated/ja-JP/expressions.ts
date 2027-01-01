@@ -301,6 +301,40 @@ export const catalog: MessageCatalog = {
       "value": "このサーバーはまだ言葉だけでは作れません。写真を添付してください。"
     }
   ],
+  "expressions.picker.favoriteAdd": [
+    {
+      "type": 0,
+      "value": "お気に入りに追加"
+    }
+  ],
+  "expressions.picker.favoriteRemove": [
+    {
+      "type": 0,
+      "value": "お気に入りから外す"
+    }
+  ],
+  "expressions.preview.cancel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を取り消す"
+    }
+  ],
+  "expressions.preview.cleared": [
+    {
+      "type": 0,
+      "value": "スタンプを取り消しました"
+    }
+  ],
+  "expressions.preview.group": [
+    {
+      "type": 0,
+      "value": "送るスタンプ"
+    }
+  ],
   "expressions.remake.note": [
     {
       "type": 0,
@@ -351,6 +385,30 @@ export const catalog: MessageCatalog = {
       "value": "スタンプを作ってください"
     }
   ],
+  "expressions.sheet.close": [
+    {
+      "type": 0,
+      "value": "スタンプを閉じる"
+    }
+  ],
+  "expressions.sheet.unavailable": [
+    {
+      "type": 0,
+      "value": "このスタンプは今は使えません。別のものを選んでください。"
+    }
+  ],
+  "expressions.suggest.dismiss": [
+    {
+      "type": 0,
+      "value": "今回は閉じる"
+    }
+  ],
+  "expressions.suggest.group": [
+    {
+      "type": 0,
+      "value": "スタンプの候補"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,
@@ -371,6 +429,46 @@ export const catalog: MessageCatalog = {
       "value": "このような言葉の候補をオフにする"
     }
   ],
+  "expressions.suggest.next": [
+    {
+      "type": 0,
+      "value": "次のスタンプ"
+    }
+  ],
+  "expressions.suggest.pick": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を選ぶ"
+    }
+  ],
+  "expressions.suggest.replaced": [
+    {
+      "type": 0,
+      "value": "入力した文字を"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に置き換えました"
+    }
+  ],
+  "expressions.suggest.sendAgain": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を送信"
+    }
+  ],
   "expressions.suggest.settingHint": [
     {
       "type": 0,
@@ -381,6 +479,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "スタンプの候補"
+    }
+  ],
+  "expressions.suggest.similar": [
+    {
+      "type": 0,
+      "value": "似ているスタンプ"
     }
   ],
   "expressions.suggest.unmute": [

@@ -23,28 +23,32 @@ import {WORD} from '../../lib/techWords';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {useHoldEdgeSwipe} from '../../nav/EdgeSwipeBack';
 import {CONV} from '../conversation/convDesign';
-import {EXPRESSION_POINTS, type PhoneExpressionSize} from './expressionBox';
-import {ExpressionImage} from './ExpressionImage';
+import {ComposerExpressionPlate, plateSize, type PlateGrowth} from './ComposerExpressionPlate';
+import {FittedExpression} from './FittedExpression';
+import {SuggestCellFace} from './SuggestCellFace';
 import {useExpressionMessages} from './useExpressionMessages';
 
 // =============================================================================
 // 입력창 위의 이모티콘 추천 줄 - 폰 (#5478 → #8110, 웹 `ComposerExpressionSuggest.tsx` #8109 의 짝).
 //
-// 치는 동안 맞는 그림 몇 개(1~5)와 끝의 ✕ 만 뜬다: 안내 글이 없다(이름은 낭독용 접근성 이름에만). 언제 뜨고 지는지·무엇을 보일지는 코어 `suggestPace` 와 `useExpressionSuggest` 가 정한다.
-// 이 파일이 더하는 것은 자리와 모양과 손짓이다.
+// 입력창과 같은 폭의 알약 하나에 ⇄(다음 다섯) · 그림 다섯 칸 · 세로줄 · ✕ 가 선다: 안내 글이 없다(이름은 낭독용 접근성 이름에만). 언제 뜨고 지는지·고른 뒤 남는지는 코어
+// `suggestPace` 와 `useExpressionSuggest` 가 정한다. 이 파일이 더하는 것은 자리와 모양과 손짓이다.
 //
-// 자리: **도크 밖으로 뜬다 - 흐름에 들지 않는다.** 멘션 목록(#3661)과 같은 자리·같은 규칙이라 줄이 서고 바뀌고 져도, 크게 보기와 「되돌리기」가 서도 입력창과 대화가 0pt 움직인다
-// (#4619·#5452). 바깥 칸은 `box-none` 이라 줄 둘레는 아래 목록이 그대로 받는다. 띠는 알약 폭 전체다(#5492). 그림 수가 바뀌어도 칸 크기와 ✕ 의 자리가 그대로다.
+// 고른 뒤: 그림이 줄 위의 어두운 판에 크게 서고(`ComposerExpressionPlate`) **줄은 남는다**. 다른 칸을 누르면 바로 바뀌고, 고른 칸을 한 번 더 누르면 보낸다.
 //
-// 칸: 64 이고, 다섯 칸과 ✕ 가 한 줄에 안 들면 함께 줄어든다(`suggestCellSize`: 375 폭에서 60, 바닥은 엄지 크기 44). 줄의 그림은 멈춰 있다.
+// 자리: **도크 밖으로 뜬다 - 흐름에 들지 않는다.** 멘션 목록(#3661)과 같은 자리·같은 규칙이라 줄이 서고 바뀌고 져도, 판과 크게 보기와 「되돌리기」가 서도 입력창과 대화가 0pt 움직인다
+// (#4619·#5452). 바깥 칸은 `box-none` 이라 줄 둘레는 아래 목록이 그대로 받는다. 띠는 입력 알약 폭 전체다(#5492). 그림 수가 바뀌어도 칸 크기와 ✕ 의 자리가 그대로고, ⇄ 가 없을 때도 그 자리를 비워 둔다.
+//
+// 칸: 양 끝의 44 둘과 세로줄을 뺀 폭을 다섯으로 나눈다(`suggestCellWidth`, 72 까지, 바닥은 엄지 크기 44). 키는 66 이다. 줄의 그림은 멈춰 있다.
 //
 // 손짓 넷이 한 줄에 산다. 손가락이 닿아 있는 동안 줄은 바뀌지도 사라지지도 않는다(`onHold`).
-//   · 누르기: 고르기만 한다(호출한 쪽이 미리 보기에 올린다). 그림이 바뀐 지 0.2초 안에 닿은 손가락은 앞 그림을 보고 누른 것이라 받지 않는다(`FRESH_MS`, 닿은 때로 잰다).
+//   · 누르기: 고른다(호출한 쪽이 판에 올린다). 고른 칸이면 보낸다. 그림이 바뀐 지 0.2초 안에 닿은 손가락은 앞 그림을 보고 누른 것이라 받지 않는다(`FRESH_MS`, 닿은 때로 잰다).
 //   · 꾹 누르기: 그 그림이 위에 크게 서서 움직인다(동작 줄이기에서는 멈춘 그림: `ExpressionImage`). 누른 채 옆으로 밀면 다른 그림으로 바뀌고 떼면 닫힌다. 이 손가락은 **아무것도 고르지 않는다**:
 //     `Pressable` 은 꾹 누른 뒤 칸을 나갔다 돌아온 손가락에 `onPress` 를 부르므로 여기서 따로 막는다(`held`). 그동안은 쓸어내리기도, 화면 가장자리 밀기(뒤로)도 쉰다
 //     (`useHoldEdgeSwipe`): 첫 칸이 왼쪽 가장자리 24pt 안에서 시작해서, 막지 않으면 옆으로 미는 손가락이 대화를 닫는다.
 //   · 아래로 쓸어내리기: 「이번만 닫기」다. 다음 말까지 닫아 두고 끄지는 않는다. 띠가 손가락을 따라 내려가고 놓을 때 `SWIPE_DISMISS_PT` 넘게 내렸거나 빠르게 튕겼으면 닫는다.
 //   · ✕: 이 대화에서 비슷한 말까지 끈다. 5초 동안 「되돌리기」가 같은 자리에 선다.
+// 고른 그림이 이미 크게 서 있는 동안에는 꾹 누르기가 쉰다.
 // 낭독: 칸과 ✕ 는 단추이고 동작 목록에 「이번만 닫기」가 있다. 두 손가락 Z(나가기)도 같다. 크게 보기는 눈으로만 보는 것이라 낭독에서 빠진다.
 // =============================================================================
 
@@ -52,25 +56,31 @@ import {useExpressionMessages} from './useExpressionMessages';
 const itemTestId = (name: string) => `composer-expression-suggest-item-${name}`;
 const TRAY_TEST_ID = 'composer-expression-suggest';
 
-/** 큰 칸(`tile`)의 한 변. 줄의 칸이 자랄 수 있는 끝이다. */
-const CELL_MAX = EXPRESSION_POINTS.tile ?? 64;
-/** 칸 안에서 그림 둘레의 여백. */
-const CELL_PAD = 5;
-const CELL_GAP = 2;
+/** 알약의 키와 안쪽 여백, 칸의 키. */
+const TRAY_HEIGHT = 72;
+const TRAY_PAD = space.xs;
+const CELL_HEIGHT = 66;
+/** 칸이 넓은 화면에서 자랄 수 있는 끝. */
+const CELL_MAX = 72;
+/** 그림의 한 변은 이보다 크지 않고, 칸 가로에서 둘레 여백을 뺀 만큼이다. */
+const PICTURE_MAX = 60;
+const CELL_PAD = 3;
 const CELLS = 5;
-/** 줄 안쪽 여백: 칸 반경(`radius.row`)에 더하면 줄 반경(`radius.card`)이다(중첩 반경). */
-const TRAY_PAD = radius.card - radius.row;
-/** ✕ 의 보이는 지름. 눌림 면은 `slopTo` 로 44까지 채운다. */
+/** 양 끝의 자리(⇄ · ✕): 눌림 면 그대로다. */
+const END = TOUCH_TARGET;
+/** ✕ 의 보이는 지름. */
 const MUTE_SIZE = 28;
 const MUTE_SLOP = slopTo(MUTE_SIZE);
+/** 칸과 ✕ 사이의 세로줄. */
+const RULE = {width: 1, height: 28} as const;
 
-/**
- * 칸 한 변(pt): 이 폭의 띠에 다섯 칸과 ✕ 가 다 들어가는 가장 큰 값, 44~64. ✕ 의 눌림 면은 옆 칸과 겹치지 않고 띠의 끝에서 끝난다. 그림 수로 바뀌지 않는다(줄의 높이가 흔들리지 않게).
- */
-export function suggestCellSize(trayWidth: number): number {
-  const rest = 2 * StyleSheet.hairlineWidth + TRAY_PAD + (CELLS - 1) * CELL_GAP + MUTE_SIZE + 2 * MUTE_SLOP;
-  return Math.max(TOUCH_TARGET, Math.min(CELL_MAX, Math.floor((trayWidth - rest) / CELLS)));
+/** ⇄ 의 자리. 다섯 칸을 엄지 크기로 두고도 양 끝이 들어갈 때만 있다: 가장 좁은 폰(320)에서는 돋보기가 나머지를 보인다. */
+export const suggestTurnWidth = (trayWidth: number): number => (trayWidth >= 2 * TRAY_PAD + 2 * END + RULE.width + CELLS * TOUCH_TARGET ? END : 0);
+/** 칸의 가로(pt): 이 폭의 띠에 다섯 칸과 양 끝이 다 들어가는 가장 큰 값, 44~72. 그림 수로 바뀌지 않는다(칸의 크기가 흔들리지 않게). */
+export function suggestCellWidth(trayWidth: number): number {
+  return Math.max(TOUCH_TARGET, Math.min(CELL_MAX, Math.floor((trayWidth - 2 * TRAY_PAD - END - suggestTurnWidth(trayWidth) - RULE.width) / CELLS)));
 }
+const pictureSide = (cell: number) => Math.min(PICTURE_MAX, cell - 2 * CELL_PAD);
 
 /** 크게 보기 카드의 한 변과 안쪽 여백. */
 const PEEK_SIZE = 176;
@@ -130,11 +140,24 @@ const takesOver = (touch: Touch, event: GestureResponderEvent) =>
   touch.id === null || touch.id === event.nativeEvent.changedTouches[0].identifier || !event.nativeEvent.touches.some(finger => finger.identifier === touch.id);
 
 export interface ComposerExpressionSuggestProps {
+  /** 지금 줄에 선 그림들(1~5). */
   items: readonly Expression[];
+  /** 넘길 묶음이 더 있다. */
+  turns: boolean;
+  /** 보내려고 고른 그림. 없으면 `null`. */
+  picked: Expression | null;
+  /** 고른 그림을 더는 쓸 수 없다(숨김·삭제). */
+  unavailable: boolean;
   /** 방금 끈 낱말(되돌릴 수 있는 동안). */
   muted: string | null;
-  /** 그림을 눌렀다. 보내지 않는다. */
+  /** 그림을 눌렀다. 고른 칸이면 보내기다. */
   onPick: (item: Expression) => void;
+  /** ⇄: 다음 다섯. */
+  onTurn: () => void;
+  /** 판의 ✕: 고른 그림을 뺀다. */
+  onDrop: () => void;
+  /** 돋보기. 모을 것이 없으면 주지 않는다. */
+  onSimilar?: () => void;
   /** ✕: 이 대화에서 비슷한 말까지 끈다. */
   onMute: () => void;
   onUnmute: () => void;
@@ -149,10 +172,16 @@ export interface ComposerExpressionSuggestProps {
 /** 늘 마운트되어 있다: 줄이 지는 짧은 움직임(마지막 그림이 옅어진다)을 이 부품이 쥔다. 아무것도 없으면 아무것도 그리지 않는다. */
 export function ComposerExpressionSuggest({
   items,
+  turns,
+  picked,
+  unavailable,
   muted,
   marginHorizontal,
   onUnmute,
   onPick,
+  onTurn,
+  onDrop,
+  onSimilar,
   onMute,
   onDismiss,
   onHold,
@@ -160,12 +189,13 @@ export function ComposerExpressionSuggest({
   const formatMessage = useExpressionMessages();
   const styles = useStyles(buildStyles);
   const reduceMotion = useReduceMotionRef();
+  const from = useRef<PlateGrowth | null>(null);
   const open = items.length > 0;
   const [held, setHeld] = useState(items);
   if (open && items !== held) setHeld(items);
   const shown = open ? items : held;
   const leaving = !open && held.length > 0;
-  // 사람이 닫았으면(고르기·끄기·쓸어내리기) 지는 움직임이 없다: 그 자리에 미리 보기나 「되돌리기」가 바로 선다.
+  // 사람이 닫았으면(보내기·끄기·쓸어내리기) 지는 움직임이 없다: 그 자리에 「되돌리기」가 바로 선다.
   const byHand = useRef(false);
   const presence = useRef(new Animated.Value(0)).current;
 
@@ -196,7 +226,7 @@ export function ComposerExpressionSuggest({
     if (mutedText !== null) AccessibilityInfo.announceForAccessibility(mutedText);
   }, [mutedText]);
 
-  if (shown.length === 0 && mutedText === null) return null;
+  if (shown.length === 0 && mutedText === null && picked === null) return null;
   const closing =
     <Args extends unknown[]>(act: (...args: Args) => void) =>
     (...args: Args) => {
@@ -216,12 +246,22 @@ export function ComposerExpressionSuggest({
           />
         </View>
       ) : null}
+      {picked !== null ? (
+        <ComposerExpressionPlate expression={picked} unavailable={unavailable} from={from} onDrop={onDrop} onSimilar={onSimilar} />
+      ) : null}
       {shown.length > 0 ? (
         <Tray
           items={shown}
+          turns={turns}
+          chosenId={picked?.id ?? null}
           leaving={leaving}
           presence={presence}
-          onPick={closing(onPick)}
+          from={from}
+          onPick={item => {
+            byHand.current = item.id === picked?.id;
+            onPick(item);
+          }}
+          onTurn={onTurn}
           onMute={closing(onMute)}
           onDismiss={closing(onDismiss)}
           onHold={onHold}
@@ -234,14 +274,23 @@ export function ComposerExpressionSuggest({
 
 function Tray({
   items,
+  turns,
+  chosenId,
   leaving,
   presence,
+  from,
   onPick,
+  onTurn,
   onMute,
   onDismiss,
   onHold,
   marginHorizontal,
-}: Omit<ComposerExpressionSuggestProps, 'muted' | 'onUnmute'> & {leaving: boolean; presence: Animated.Value}) {
+}: Pick<ComposerExpressionSuggestProps, 'items' | 'turns' | 'onPick' | 'onTurn' | 'onMute' | 'onDismiss' | 'onHold' | 'marginHorizontal'> & {
+  chosenId: string | null;
+  leaving: boolean;
+  presence: Animated.Value;
+  from: React.MutableRefObject<PlateGrowth | null>;
+}) {
   const formatMessage = useExpressionMessages();
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
@@ -249,10 +298,16 @@ function Tray({
   // 띠의 폭은 첫 프레임부터 안다(창 폭 - 양쪽 여백). 창보다 좁은 자리(넓은 화면의 옆 칸)에서만 잰 값이 다르다.
   const [measured, setMeasured] = useState<number | null>(null);
   const trayWidth = measured ?? windowWidth - 2 * marginHorizontal;
-  const cell = suggestCellSize(trayWidth);
+  const cell = suggestCellWidth(trayWidth);
+  const side = pictureSide(cell);
+  /** 첫 칸의 왼쪽 끝. 칸들은 양 끝 사이의 가운데에 선다. */
+  const turnWidth = suggestTurnWidth(trayWidth);
+  const firstCell = TRAY_PAD + turnWidth + (trayWidth - 2 * TRAY_PAD - END - turnWidth - RULE.width - items.length * cell) / 2;
+  const middleOf = (index: number) => firstCell + (index + 0.5) * cell;
+  const {picture} = plateSize(windowHeight);
   const [peeked, setPeeked] = useState<string | null>(null);
   const [room, setRoom] = useState(PEEK_SIZE);
-  const peek = leaving ? undefined : items.find(item => item.id === peeked);
+  const peek = leaving || chosenId !== null ? undefined : items.find(item => item.id === peeked);
   useHoldEdgeSwipe(peek !== undefined);
 
   const touch = useRef(NO_TOUCH);
@@ -275,7 +330,7 @@ function Tray({
     if (!takesOver(touch.current, event)) return;
     // 칸이 띠보다 먼저 듣는다: 번호는 여기서 적고 나머지는 띠의 `onTouchStart` 가 채운다.
     const {identifier: id, pageX, pageY, locationX, locationY} = event.nativeEvent.changedTouches[0];
-    touch.current = {...touch.current, id, left: pageX - locationX - index * (cell + CELL_GAP), top: pageY - locationY};
+    touch.current = {...touch.current, id, left: pageX - locationX - index * cell, top: pageY - locationY};
   };
   const onTouchMove = (event: GestureResponderEvent) => {
     const finger = mine(touch.current, event);
@@ -283,7 +338,7 @@ function Tray({
     const {pageX, pageY} = finger;
     if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > cell) touch.current = {...touch.current, strayed: true};
     if (!touch.current.held) return;
-    const at = Math.floor((pageX - touch.current.left) / (cell + CELL_GAP));
+    const at = Math.floor((pageX - touch.current.left) / cell);
     const over = items[Math.max(0, Math.min(items.length - 1, at))];
     if (over.id !== peeked) setPeeked(over.id);
   };
@@ -341,8 +396,7 @@ function Tray({
   };
   const peekSize = Math.max(PEEK_MIN, Math.min(PEEK_SIZE, Math.floor(room)));
   const peekLeft = (index: number) => {
-    const middle = StyleSheet.hairlineWidth + TRAY_PAD + index * (cell + CELL_GAP) + cell / 2;
-    return marginHorizontal + Math.max(0, Math.min(trayWidth - peekSize, middle - peekSize / 2));
+    return marginHorizontal + Math.max(0, Math.min(trayWidth - peekSize, middleOf(index) - peekSize / 2));
   };
 
   return (
@@ -361,41 +415,64 @@ function Tray({
         onTouchEnd={onTouchEnd}
         onTouchCancel={onTouchEnd}
         {...swipe.panHandlers}>
-        {items.map((item, index) => (
+        <View style={[styles.end, {width: turnWidth}]}>
+          {turns && turnWidth > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={formatMessage('expressions.suggest.next')}
+              accessibilityActions={dismissActions}
+              onAccessibilityAction={onDismissAction}
+              pressRetentionOffset={retention}
+              onPress={press(onTurn)}
+              style={({pressed}) => [styles.turn, pressed && styles.pressed]}
+              testID="composer-expression-suggest-turn">
+              <Image source={CONV_ICONS.swap} style={styles.swap} importantForAccessibility="no" />
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.cells}>
+          {items.map((item, index) => {
+            const chosen = item.id === chosenId;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={formatMessage(chosen ? 'expressions.suggest.sendAgain' : 'expressions.suggest.pick', {name: item.displayName})}
+                accessibilityState={{selected: chosen}}
+                accessibilityActions={dismissActions}
+                onAccessibilityAction={onDismissAction}
+                pressRetentionOffset={retention}
+                delayLongPress={LONG_PRESS_MS}
+                onLongPress={chosenId === null ? onLongPress(item) : undefined}
+                onPress={press(() => {
+                  from.current = {x: middleOf(index) - trayWidth / 2, y: picture / 2 + space.sm + TRAY_HEIGHT / 2, side};
+                  onPick(item);
+                })}
+                onTouchStart={onCellTouchStart(index)}
+                style={({pressed}) => [styles.cell, {width: cell}, (peek === undefined ? pressed : peek === item) && styles.pressed]}
+                testID={itemTestId(item.name)}>
+                <SuggestCellFace item={item} side={side} chosen={chosen} />
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.rule} />
+        <View style={styles.end}>
           <Pressable
-            key={item.id}
             accessibilityRole="button"
-            accessibilityLabel={formatMessage('expressions.suggest.pick', {name: item.displayName})}
+            accessibilityLabel={formatMessage('expressions.suggest.muteSimilar')}
             accessibilityActions={dismissActions}
             onAccessibilityAction={onDismissAction}
+            hitSlop={MUTE_SLOP}
             pressRetentionOffset={retention}
-            delayLongPress={LONG_PRESS_MS}
-            onLongPress={onLongPress(item)}
-            onPress={press(() => onPick(item))}
-            onTouchStart={onCellTouchStart(index)}
-            style={({pressed}) => [
-              styles.cell,
-              {width: cell, height: cell},
-              (peek === undefined ? pressed : peek === item) && styles.pressed,
-            ]}
-            testID={itemTestId(item.name)}>
-            <Fitted item={item} size="tile" side={cell - 2 * CELL_PAD} />
+            onPress={press(onMute)}
+            style={({pressed}) => [styles.mute, pressed && styles.pressed]}
+            testID="composer-expression-suggest-mute">
+            <Image source={CONV_ICONS.cross} style={styles.glyph} importantForAccessibility="no" />
           </Pressable>
-        ))}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={formatMessage('expressions.suggest.muteSimilar')}
-          accessibilityActions={dismissActions}
-          onAccessibilityAction={onDismissAction}
-          hitSlop={MUTE_SLOP}
-          pressRetentionOffset={retention}
-          onPress={press(onMute)}
-          style={({pressed}) => [styles.mute, pressed && styles.pressed]}
-          testID="composer-expression-suggest-mute">
-          <Image source={CONV_ICONS.cross} style={styles.glyph} importantForAccessibility="no" />
-        </Pressable>
+        </View>
       </Animated.View>
-      {peek !== undefined ? <Peek item={peek} side={peekSize} left={peekLeft(items.indexOf(peek))} bottom={cell + 2 * TRAY_PAD + space.sm} /> : null}
+      {peek !== undefined ? <Peek item={peek} side={peekSize} left={peekLeft(items.indexOf(peek))} bottom={TRAY_HEIGHT + space.sm} /> : null}
     </>
   );
 }
@@ -423,28 +500,13 @@ function Peek({item, side, left, bottom}: {item: Expression; side: number; left:
       testID="composer-expression-suggest-peek">
       {ready ? null : (
         <View style={styles.art}>
-          <Fitted key={item.id} item={item} size="tile" side={inner} />
+          <FittedExpression key={item.id} item={item} size="tile" side={inner} />
         </View>
       )}
       <View style={[styles.art, !ready && styles.unseen]}>
-        <Fitted key={item.id} item={item} size="large" side={inner} onReady={() => setReadyId(item.id)} />
+        <FittedExpression key={item.id} item={item} size="large" side={inner} onReady={() => setReadyId(item.id)} />
       </View>
     </Animated.View>
-  );
-}
-
-/** 표현 그림을 한 변 `side` 의 칸 가운데에 비율대로 채운다. 그림 부품의 크기 표는 그대로 두고 그려진 칸을 줄이거나 늘린다(`ComposerExpressionPreview` 와 같은 길). */
-function Fitted({item, size, side, onReady}: {item: Expression; size: Extract<PhoneExpressionSize, 'tile' | 'large'>; side: number; onReady?: () => void}) {
-  const styles = useStyles(buildStyles);
-  const points = EXPRESSION_POINTS[size] ?? side;
-  const offset = (side - points) / 2;
-  return (
-    // 칸의 이름이 그림의 이름을 대신한다 - 그림 부품의 낭독 이름이 한 번 더 읽히지 않게 숨긴다.
-    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden pointerEvents="none" style={{width: side, height: side}}>
-      <View style={[styles.fitted, {left: offset, top: offset, width: points, height: points, transform: [{scale: side / points}]}]}>
-        <ExpressionImage expression={item} size={size} visible onReady={onReady} />
-      </View>
-    </View>
   );
 }
 
@@ -452,31 +514,34 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     // 도크 밖으로 뜨는 칸: 멘션 목록과 같은 앵커(`bottom: 100%`)다. 알약과의 틈은 아래 `marginBottom`. 바깥 칸은 눌림을 받지 않고(`box-none`) 안쪽만 받는다.
     host: {position: WORD.absolute, left: 0, right: 0, bottom: '100%', zIndex: 1, marginBottom: space.sm, gap: space.sm},
-    // 폭을 가두지 않는다: 바깥 칸의 폭에서 양쪽 여백을 뺀 만큼, 곧 알약의 폭 전체다(#5492). 그림은 왼쪽부터, ✕ 는 오른쪽 끝이다.
+    // 폭을 가두지 않는다: 바깥 칸의 폭에서 양쪽 여백을 뺀 만큼, 곧 입력 알약의 폭 전체다(#5492). 그림은 가운데, ⇄ 는 왼쪽 끝, ✕ 는 오른쪽 끝이다.
     tray: {
       flexDirection: WORD.row,
       alignItems: WORD.center,
-      gap: CELL_GAP,
-      padding: TRAY_PAD,
-      paddingRight: space.sm, // ✕ 의 눌림 면(`MUTE_SLOP`)이 여기서 끝난다
-      borderRadius: radius.card,
+      height: TRAY_HEIGHT,
+      paddingHorizontal: TRAY_PAD - StyleSheet.hairlineWidth,
+      borderRadius: radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: color.border,
       backgroundColor: color.surface,
       boxShadow: color.elevationFloat,
     },
-    cell: {borderRadius: radius.row, alignItems: WORD.center, justifyContent: WORD.center},
+    end: {width: END, height: END, alignItems: WORD.center, justifyContent: WORD.center},
+    turn: {width: END, height: END, borderRadius: radius.pill, alignItems: WORD.center, justifyContent: WORD.center},
+    swap: {width: CONV_ICON_SIZE.swap, height: CONV_ICON_SIZE.swap, tintColor: color.icon},
+    cells: {flex: 1, flexDirection: WORD.row, justifyContent: WORD.center},
+    cell: {height: CELL_HEIGHT, borderRadius: radius.row, alignItems: WORD.center, justifyContent: WORD.center},
+    rule: {...RULE, backgroundColor: color.border},
     pressed: {backgroundColor: color.surfacePressed},
     mute: {
       width: MUTE_SIZE,
       height: MUTE_SIZE,
-      borderRadius: MUTE_SIZE / 2,
+      borderRadius: radius.pill,
       alignItems: WORD.center,
       justifyContent: WORD.center,
-      marginLeft: WORD.auto,
+      backgroundColor: color.surfaceMuted,
     },
     glyph: {width: CONV_ICON_SIZE.cross, height: CONV_ICON_SIZE.cross, tintColor: color.icon},
-    fitted: {position: WORD.absolute, alignItems: WORD.center, justifyContent: WORD.center},
     peek: {
       position: WORD.absolute,
       borderRadius: radius.card,

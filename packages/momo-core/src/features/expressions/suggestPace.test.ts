@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExpressionSuggestCandidate } from "./suggest";
 import { indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
-import { EXPRESSION_SUGGEST_TIMING, initialExpressionSuggestPace, stepExpressionSuggest, type ExpressionSuggestEvent, type ExpressionSuggestPace, type ExpressionSuggestTiming } from "./suggestPace";
+import { EXPRESSION_SUGGEST_TIMING, expressionSuggestMark, initialExpressionSuggestPace, stepExpressionSuggest, type ExpressionSuggestEffect, type ExpressionSuggestEvent, type ExpressionSuggestPace, type ExpressionSuggestTiming } from "./suggestPace";
 import replay from "./suggestReplay.json";
 import office from "./suggestOffice.json";
 import lexicon from "./suggestLexicon.json";
@@ -13,10 +13,11 @@ type Pace = ExpressionSuggestPace<ExpressionSuggestCandidate>;
 class Screen {
   state: Pace = initialExpressionSuggestPace();
   wakeAt: number | null = null;
+  effect: ExpressionSuggestEffect | undefined;
   onChange: (at: number) => void = () => undefined;
   constructor(readonly timing: ExpressionSuggestTiming = EXPRESSION_SUGGEST_TIMING, public index = INDEX) {}
   private put(event: ExpressionSuggestEvent): void {
-    ({ state: this.state, wakeAt: this.wakeAt } = stepExpressionSuggest(this.state, event, this.index, {}, this.timing));
+    ({ state: this.state, wakeAt: this.wakeAt, effect: this.effect } = stepExpressionSuggest(this.state, event, this.index, {}, this.timing));
     this.onChange(event.now);
   }
   until(now: number): this {
@@ -30,6 +31,10 @@ class Screen {
     this.until(event.now).put(event);
     return this;
   }
+  /** 지금 글에서 이 그림을 누른다. */
+  pick(id: string, now: number): this {
+    return this.send({ type: "pick", id, text: this.state.text, now });
+  }
   text(text: string, now: number): this {
     return this.send({ type: "text", text, caret: text.length, now });
   }
@@ -38,6 +43,15 @@ class Screen {
   }
   get ids(): string[] {
     return this.state.shown?.items.map((item) => item.id) ?? [];
+  }
+  /** 지금 줄에 선 칸들. */
+  get view(): string {
+    return this.state.shown?.view.map((item) => item.id).join("") ?? "";
+  }
+  /** 물드는 글자. */
+  get mark(): string | null {
+    const at = expressionSuggestMark(this.state);
+    return at && this.state.text.slice(...at);
   }
 }
 
@@ -82,19 +96,17 @@ describe("뜨고 지기: 규칙마다 하나", () => {
     expect([screen.until(9000).row, screen.wakeAt]).toEqual(["laugh", null]);
     expect(screen.send({ type: "freeze", on: false, now: 9000 }).row).toBe("thanks");
   });
-  it("얼림은 줄이 없어지면 끝난다: 손을 올린 채 닫거나 끄거나 골라도 다음 말에 다시 뜬다", () => {
-    for (const type of ["close", "mute", "pick"] as const) {
+  it("얼림은 줄이 없어지면 끝난다: 손을 올린 채 닫거나 꺼도 다음 말에 다시 뜬다", () => {
+    for (const type of ["close", "mute"] as const) {
       const screen = new Screen().text("ㅋㅋ ", 0).send({ type: "freeze", on: true, now: 50 }).send({ type, now: 100 });
       expect(screen.text("ㅋㅋ 고마워 ", 900).row, type).toBe("thanks");
     }
     expect(new Screen().send({ type: "freeze", on: true, now: 0 }).text("ㅋㅋ ", 100).row).toBe("laugh");
   });
-  it("닫기·고르기는 그 낱말까지다", () => {
-    for (const type of ["close", "pick"] as const) {
-      const screen = new Screen().text("ㅋㅋ", 0).send({ type, now: 100 });
-      expect(screen.text("ㅋㅋㅋ", 200).text("ㅋㅋㅋ ", 300).until(3000).row, type).toBe("-");
-      expect(screen.text("ㅋㅋㅋ 고마워 ", 3100).row, type).toBe("thanks");
-    }
+  it("닫기는 그 낱말까지다", () => {
+    const screen = new Screen().text("ㅋㅋ", 0).send({ type: "close", now: 100 });
+    expect(screen.text("ㅋㅋㅋ", 200).text("ㅋㅋㅋ ", 300).until(3000).row).toBe("-");
+    expect(screen.text("ㅋㅋㅋ 고마워 ", 3100).row).toBe("thanks");
   });
   it("끄기는 보낸 뒤에도 그 뜻만 끄고, 되돌리면 아직 그 낱말에 있을 때 줄도 돌아온다", () => {
     const muted = new Screen().text("ㅋㅋ ", 0).send({ type: "mute", now: 100 }).text("", 200);
@@ -112,7 +124,20 @@ describe("뜨고 지기: 규칙마다 하나", () => {
     const screen = new Screen();
     for (let i = 0; i < 4; i += 1) screen.text("ㅋㅋ ", i * 5000).text("", i * 5000 + 1000);
     expect([screen.text("ㅋㅋ ", 30000).row, screen.until(31000).row]).toEqual(["-", "laugh"]);
-    expect(screen.send({ type: "pick", now: 31100 }).text("", 31200).text("ㅋㅋ ", 32000).row).toBe("laugh");
+    expect(screen.pick("cometto_kkk", 31100).send({ type: "chosen", id: null, now: 31200 }).text("ㅋㅋ ", 32000).row).toBe("laugh");
+  });
+  it("고르고 보내기를 되풀이해도 안 고른 것으로 세지 않는다: 여섯 번 보낸 뒤에도 곧바로 뜬다", () => {
+    for (const order of ["글이 먼저 비고", "고른 것이 먼저 비고"]) {
+      const screen = new Screen();
+      for (let i = 0; i < 6; i += 1) {
+        const now = i * 5000;
+        expect(screen.text("ㅋㅋ 저녁 ", now).text("ㅋㅋ ", now + 2000).row, `${order} ${i}`).toBe("laugh");
+        screen.pick("cometto_kkk", now + 2100).text("보내는 글", now + 2500);
+        const sent: ExpressionSuggestEvent[] = [{ type: "text", text: "", caret: null, now: now + 3000 }, { type: "chosen", id: null, now: now + 3000 }];
+        for (const event of order === "글이 먼저 비고" ? sent : sent.reverse()) screen.send(event);
+        expect(screen.state, order).toMatchObject({ shown: null, chosen: null, taken: null });
+      }
+    }
   });
   it("글 가운데를 고칠 때는 글 끝의 부호를 보고 서두르지 않는다", () => {
     const screen = new Screen().send({ type: "text", text: "웃겨 그런데 회의해요!", caret: 2, now: 0 });
@@ -124,6 +149,131 @@ describe("뜨고 지기: 규칙마다 하나", () => {
     expect(screen.send({ type: "tick", now: 700 }).ids).toEqual(["cometto_kkk"]);
     screen.index = indexExpressionSuggest<ExpressionSuggestCandidate>([]);
     expect(screen.send({ type: "tick", now: 800 }).state).toMatchObject({ shown: null, frozen: false });
+  });
+});
+
+// ── 고른 뒤 (#8110) ──
+const many = (count: number, tags = ["고마워"]) => Array.from({ length: count }, (_, i) => ({ id: String.fromCharCode(97 + i), name: `n${String(i).padStart(2, "0")}`, displayName: "", tags }));
+const on = (catalog: ExpressionSuggestCandidate[]): Screen => new Screen(EXPRESSION_SUGGEST_TIMING, indexExpressionSuggest(catalog));
+
+describe("고른 뒤에도 줄이 남는다", () => {
+  const THANKS = on(many(7)).index;
+  const thanks = (text = "고마워 "): Screen => new Screen(EXPRESSION_SUGGEST_TIMING, THANKS).text(text, 0).until(1000);
+  it("낱말만 쳤으면 글을 지우고 줄은 그대로다. 글을 비운 채로도, 더 쳐도 걷히지 않는다", () => {
+    const screen = thanks();
+    const { items } = screen.state.shown!;
+    screen.pick("a", 1100);
+    expect([screen.effect, screen.state.text, screen.state.chosen]).toEqual([{ text: "" }, "", "a"]);
+    screen.text("", 1200).until(9000);
+    expect(screen.state.shown?.items).toBe(items);
+    for (const [i, text] of ["의", "의자까", "의자까지 챙겨", "의자까지 챙겨 줘서요"].entries()) expect(screen.text(text, 9000 + i * 900).until(9800 + i * 900).state.shown?.items, text).toBe(items);
+    expect(screen.text("", 20000).until(30000).state.shown?.items).toBe(items);
+  });
+  it("뜻으로만 맞은 말도 지우고, 글이 더 있으면 지우지 않는다", () => {
+    for (const text of ["고마워", "고마워요!!", "감사합니다", "고마워용", "ㄱㅅ"]) expect(thanks(text).pick("a", 1100).effect, text).toEqual({ text: "" });
+    for (const text of ["의자 고마워", "고마워 의자", "고마워 😂"]) {
+      const screen = thanks(text.startsWith("고마워") ? "고마워 " : text).text(text, 1050);
+      expect([screen.row, screen.pick("a", 1100).effect, screen.state.text, screen.state.taken], text).toEqual(["thanks", undefined, text, null]);
+    }
+    // 앞말과 붙여 읽은 구절도 그 말뿐이면 지운다.
+    const meeting = on(many(2, ["회의중"])).text("회의 중이에요", 0).until(1000);
+    expect([meeting.row, meeting.pick("a", 1100).effect]).toEqual(["meeting", { text: "" }]);
+    const long = on(many(2, ["회의중"])).text("지금 회의 중이에요", 0).until(1000);
+    expect([long.row, long.pick("a", 1100).effect]).toEqual(["meeting", undefined]);
+  });
+  it("다른 칸을 고르면 바뀌고, 고른 칸을 한 번 더 고르면 보낸다", () => {
+    const screen = thanks().pick("a", 1100).pick("c", 1200);
+    expect([screen.state.chosen, screen.effect]).toEqual(["c", undefined]);
+    expect(screen.pick("c", 1300).effect).toEqual({ send: true });
+    expect(screen.pick("a", 1400).effect).toBeUndefined();
+  });
+  it("빼면 지운 글이 돌아오고 줄도 그대로다. 사이에 다른 칸으로 바꿨어도 같다", () => {
+    for (const ids of ["a", "ac", "acb"]) {
+      const screen = thanks();
+      const { view } = screen.state.shown!;
+      [...ids].forEach((id, i) => screen.pick(id, 1100 + i * 100));
+      screen.text("", 2000).send({ type: "drop", now: 3000 });
+      expect([screen.effect, screen.state.text, screen.state.chosen], ids).toEqual([{ text: "고마워 " }, "고마워 ", null]);
+      expect(screen.state.shown?.view, ids).toBe(view); // 손 밑에서 차례가 바뀌지 않는다
+      // 그 뒤는 보통 줄이다: 더 치면 걷힌다.
+      expect(screen.text("고마워 그런데이번회의", 5000).until(9000).row, ids).toBe("-");
+    }
+  });
+  it("새 글을 쳤으면 빼도 옛 글이 돌아오지 않는다", () => {
+    const screen = thanks().pick("a", 1100).text("의자", 2000).send({ type: "drop", now: 3000 });
+    expect([screen.effect, screen.state.text, screen.row]).toEqual([undefined, "의자", "thanks"]);
+    expect(thanks().pick("a", 1100).text("의", 2000).text("", 2100).send({ type: "drop", now: 3000 }).state).toMatchObject({ text: "", shown: null });
+  });
+  it("고른 채로 다른 뜻을 치면 줄의 그림만 바뀐다", () => {
+    const screen = on([...many(2), { id: "z", name: "z", displayName: "", tags: ["배고파"] }]).text("고마워 ", 0).pick("a", 100).text("배고파 ", 3000);
+    expect([screen.row, screen.state.chosen]).toEqual(["hungry", "a"]);
+  });
+  it("고른 채로 추천을 끄면 줄만 걷히고, 되돌리면 그 줄이 다시 선다", () => {
+    const screen = thanks().pick("a", 1100).send({ type: "mute", now: 1200 });
+    expect([screen.row, screen.state.chosen, screen.state.off]).toEqual(["-", "a", ["thanks"]]);
+    expect([screen.send({ type: "unmute", now: 2000 }).view, screen.state.off]).toEqual(["abcde", []]);
+  });
+  it("이모티콘 창에서 고른 그림도 같다: 줄이 있으면 남고, 보냈거나 옮겼으면 모두 걷힌다", () => {
+    const screen = thanks().send({ type: "chosen", id: "other", now: 1100 });
+    expect([screen.text("고마워 그런데이번회의자료", 2000).until(9000).row, screen.pick("other", 9100).effect]).toEqual(["thanks", { send: true }]);
+    expect(screen.send({ type: "chosen", id: null, now: 9200 }).state).toMatchObject({ shown: null, chosen: null });
+  });
+  it("코드가 바꾼 글은 고른 줄을 걷지 않고, 쉬는 때(오프라인)에는 걷되 고른 그림은 남는다", () => {
+    expect(thanks().send({ type: "place", text: "@하린 ", now: 1100 }).row).toBe("-");
+    const screen = thanks().pick("a", 1100).send({ type: "place", text: "@하린 ", now: 1200 });
+    expect(screen.row).toBe("thanks");
+    expect(screen.send({ type: "place", text: "@하린 ", rest: true, now: 1300 }).state).toMatchObject({ shown: null, chosen: "a" });
+  });
+});
+
+describe("여섯째부터", () => {
+  it("다섯 칸씩 넘기고 끝이면 처음으로 돌아온다. 처음 다섯은 전과 같다", () => {
+    const screen = on(many(12)).text("고마워 ", 0);
+    const pages = [screen.view];
+    for (let i = 0; i < 3; i += 1) pages.push(screen.send({ type: "turn", now: 100 * (i + 1) }).view);
+    expect(pages).toEqual(["abcde", "fghij", "kl", "abcde"]);
+    expect(screen.ids).toEqual([..."abcde"]);
+    expect(on(many(5)).text("고마워 ", 0).send({ type: "turn", now: 100 }).view).toBe("abcde");
+    expect(on(many(60)).text("고마워 ", 0).state.shown?.more).toHaveLength(25);
+  });
+  it("비슷한 것에서 여섯째부터를 고르면 줄도 그 묶음으로 넘어간다: 고른 칸이 줄에 있어야 한 번 더 눌러 보낸다", () => {
+    const screen = on(many(12)).text("고마워 ", 0).pick("a", 100);
+    expect(screen.pick("h", 200).view).toBe("fghij");
+    expect(screen.pick("g", 300).view).toBe("fghij");
+    expect(screen.pick("g", 400).effect).toEqual({ send: true });
+    expect(screen.pick("b", 500).view).toBe("fghij");
+  });
+  it("여러 세트에서 둘씩 고른 나머지도 여섯째부터에 있다", () => {
+    const catalog = ["cat", "dog"].flatMap((set) => [..."abcd"].map((letter) => ({ id: set + letter, name: `${set}_${letter}`, displayName: "", tags: ["고마워"] })));
+    const { items, more } = on(catalog).text("고마워 ", 0).state.shown!;
+    expect([items.length, [...items, ...more].map((item) => item.id).sort()]).toEqual([4, catalog.map((item) => item.id).sort()]);
+  });
+  it("숨기거나 지운 그림은 넘긴 묶음에서도 빠지고, 처음 다섯이 다 빠지면 뒤의 것이 앞으로 온다", () => {
+    const screen = on(many(7)).text("고마워 ", 0).send({ type: "turn", now: 100 });
+    screen.index = indexExpressionSuggest(many(6));
+    expect(screen.send({ type: "tick", now: 200 }).view).toBe("f");
+    screen.index = indexExpressionSuggest(many(6).slice(5));
+    expect([screen.send({ type: "tick", now: 300 }).view, screen.ids]).toEqual(["f", ["f"]]);
+  });
+});
+
+describe("맞은 낱말의 자리", () => {
+  const marked = (catalog: string, text: string): string | null => on(many(2, [catalog])).text(text, 0).until(1500).mark;
+  it("그 낱말만, 앞말과 붙여 읽었으면 앞말부터, 짧은 글 전체가 맞으면 전체다", () => {
+    expect(marked("고마워", "정말 고마워요!")).toBe("고마워요!");
+    expect(marked("회의중", "지금 회의 중이에요")).toBe("회의 중이에요");
+    expect(marked("킹받네", "킹 받네")).toBe("킹 받네");
+    expect(marked("고마워", "  고마워")).toBe("고마워");
+  });
+  it("자리는 입력칸의 글에서 센다: 낱자로 풀린 글(NFD)에서도 어긋나지 않는다", () => {
+    const text = "정말 고마워요".normalize("NFD");
+    expect(marked("고마워", text)).toBe("고마워요".normalize("NFD"));
+  });
+  it("뒤로 더 쳐도 그 말에 남고, 딴말이 됐거나 그림을 골랐으면 없다", () => {
+    const screen = on(many(2)).text("고마워 ", 0);
+    expect(screen.text("고마워 의", 200).mark).toBe("고마워");
+    expect(on(many(2)).text("고마워", 0).until(600).text("고마", 700).mark).toBeNull();
+    expect(screen.pick("a", 300).mark).toBeNull();
   });
 });
 

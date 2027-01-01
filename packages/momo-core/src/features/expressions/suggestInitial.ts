@@ -4,5 +4,5 @@ import type { ExpressionSuggestPace } from "./suggestPace";
 const FIRST_PACE = 220;
 
 export function initialExpressionSuggestPace<T>(): ExpressionSuggestPace<T> {
-  return { shown: null, text: "", caret: null, pace: FIRST_PACE, last: 0, candidate: null, held: null, off: [], ignored: {}, frozen: false };
+  return { shown: null, text: "", caret: null, pace: FIRST_PACE, last: 0, candidate: null, held: null, off: [], ignored: {}, frozen: false, chosen: null, taken: null, parked: null };
 }

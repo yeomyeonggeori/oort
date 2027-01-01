@@ -6565,6 +6565,23 @@
  * (`exerciseHeadClauseBand`). 절 단위 생략이 먼저 도는 덕분에 이 줄은
  * **평소에는 아무 일도 하지 않는다**: 드는 폭에서는 접힐 것이 없고, 안 드는
  * 폭에서는 이미 절이 하나뿐이다. */
+/* 글 칸의 낱말 물들이기 (#8110). 겹친 글이 보이는 동안 textarea 는 글자의 **칠만** 비운다: `color` 는 그대로라 캐럿과 조합 밑줄, 고른 글의 바탕은 그대로 보인다.
+ * 겹친 글은 textarea 의 줄바꿈을 그대로 따른다(`pre-wrap` + 낱말이 길면 아무 데서나). */
+@utility composer-marked {
+  -webkit-text-fill-color: transparent;
+
+  &::selection {
+    -webkit-text-fill-color: transparent;
+  }
+}
+@utility composer-mark {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
 /* 말로 쓰기 (#8098). 글 칸 자리에 서는 읽기 전용 글은 글 칸과 같은 높이까지 자란다(다섯 줄, `COMPOSER_MAX_ROWS`). */
 @utility voice-text {
   max-block-size: calc(5lh + var(--spacing-4));
