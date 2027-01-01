@@ -434,12 +434,15 @@ async function measure(browser, origin, engine, width) {
     // 6) 남의 물음 · 끊김.
     //    여기서도 장이 새로 선다. 4)와 같은 까닭으로 서는 순간을 재고, 목록이 바로잡은 뒤에 다음 장면을 잰다. 선 직후를 기준으로 읽으면 장이 선 높이
     //    (리눅스 WebKit에서 106px)를 다음 장면이 움직인 것으로 센다.
+    //    바로 아래 글은 장과의 틈이 안쪽 여백이라(14 → 16px) 줄 상자의 위 끝은 2px 올라가고 글은 그대로다. 그래서 그 글은 말한 사람의 이름이 선 자리를 본다.
+    const nameBelow = async () => (await page.locator(`[data-message-id="${messageId(T + 1)}"] .bubble-name`).boundingBox()).y;
+    const nameAt = await nameBelow();
     const asked = await record(page, async () => {
       server.set([run(5, T)]);
       await stateIs(page, "working");
       await wait(400);
     });
-    const under = Math.max(...[T + 1, T + 2].map((i) => asked.max[messageId(i)]), asked.max.card);
+    const under = Math.max(Math.abs((await nameBelow()) - nameAt), asked.max[messageId(T + 2)], asked.max.card);
     check(under <= 0.01, `${at} 물음 앞의 장이 섬: 아래 글 · 입력창이 ${under}px 움직였다`);
     check(asked.steps[messageId(T)] === 1, `${at} 물음 앞의 장이 섬: 부른 글이 ${asked.steps[messageId(T)] ?? 0}번에 움직였다`);
     console.log(`  ${at} 물음 앞의 장이 섬: 아래 글 · 입력창 ${under}px · 부른 글과 그 위 ${asked.max[messageId(T)]}px 한 번`);
