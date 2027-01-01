@@ -73,6 +73,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - `agent-worker` now also receives `MOMO_PROJECTS_ENABLED` and `MOMO_SCHEDULER_ENABLED`, only so the guide leaves out features that are off.
 - **Group conversations** stay closed until `MOMO_GROUP_DM_ENABLED=true` reaches the `api` process. The compose file now passes it.
 - **Team memory**: workspaces created after this upgrade let team agents read team memory from the start. Existing workspaces keep their current setting until an admin answers. `MOMO_AGENT_MEMORY_DEFAULT=false` still stops the workspace default.
+- **Rolling back to 0.1.55**: leave the migrations in place. After the role SQL of 0.1.55 has run, run `infra/rust/sql/close_0_1_56_grants.sql` from this tag as a superuser, each time 0.1.55 is deployed. It closes the tables and functions 0.1.55 does not know (#8175, PR #8625; `docs/RELEASING.md` 1.5).
 
 ## [0.1.55] - 2026-12-30
 
