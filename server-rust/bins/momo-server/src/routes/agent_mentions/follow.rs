@@ -243,7 +243,7 @@ async fn wake_in_tx(
     let addressing = Addressing::FollowUp(rule);
     let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
     let closed = match teammate {
-        Some(TeammateRoute::Closed(reason)) => Some(reason.as_str()),
+        Some(TeammateRoute::Closed(_)) => Some(OUTCOME_CLOSED),
         // Nobody called, so nobody is asked whether the call may go on.
         Some(TeammateRoute::ConfirmFirst) => Some("wake_not_forwarded"),
         _ => None,
@@ -261,6 +261,18 @@ async fn wake_in_tx(
         skipped_in_tx(&mut *conn, send, agent, rule, gate.skip_reason()).await?;
         return Ok(Ok(None));
     };
+    // 깨우기의 문이에요(ADR-0241 D6): 깨울 수 있을 때만 묻고, 기다리는 차례에 합치기 전에 봐요. 보낸 사람이 고른 모델을 못 쓰면 그 답이 먼저예요.
+    let has_a_model = resolve_mention_routing_with_shared_runner(
+        agent,
+        send.routing,
+        send.shared_runner_allowed_models,
+    )
+    .is_ok();
+    if has_a_model && owner_keeps_away_in_tx(&mut *conn, send, agent).await? {
+        skipped_in_tx(&mut *conn, send, agent, rule, closed_call_word(agent)).await?;
+        record_teammate_call(&mut *conn, send, agent, None, OUTCOME_CLOSED).await?;
+        return Ok(Ok(None));
+    }
     // One thing said in two bubbles is one turn, while nobody has picked the first one up. A message that calls the agent
     // or quotes it says what it is about by itself, and a `routing` block is a choice the waiting turn did not make.
     //

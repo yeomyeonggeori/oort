@@ -446,8 +446,8 @@ pub use effort::{
 };
 pub use error::AgentError;
 pub use first_person::{
-    chain_origin_in_tx, first_person_is_present_in_tx, handed_over_run_in_tx, ChainOrigin,
-    FirstPerson, HandedOverRun,
+    chain_origin_in_tx, first_person_is_present_in_tx, handed_over_run_in_tx,
+    requesters_of_runs_in_tx, ChainOrigin, FirstPerson, HandedOverRun,
 };
 // ADR-0200 증보 6 (#4621) — how often a hosted agent comes to the Agent Port.
 pub use hosted_cadence::{

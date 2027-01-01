@@ -176,6 +176,7 @@ impl Sender {
             routing: None,
             called_from_app: self.called_from_app,
             typed_now: self.typed_now,
+            goes_again: false,
             dm_listen: None,
         }
     }

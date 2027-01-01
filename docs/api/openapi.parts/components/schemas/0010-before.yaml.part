@@ -6110,6 +6110,13 @@
           description: >
             Bounded validated Work title or mention prompt excerpt. No raw
             input object, tool payload, output, error, or transcript is exposed.
+        requestedByMemberId:
+          type: string
+          format: uuid
+          description: >
+            ADR-0241 D5 (#8175): 이 일을 시킨 사람의 멤버 번호예요. 사람이 시킨 것이 아니거나 서버가 모르면 없고,
+            게스트와 에이전트에게는 싣지 않아요. 일 하나를 여는
+            `GET /v1/workspaces/{workspaceId}/agent-runs/{runId}`의 답에도 같은 칸이 있어요.
         status:
           type: string
           enum: [queued, running, awaiting_approval, paused, succeeded, failed, cancelled, timed_out]
@@ -6148,6 +6155,12 @@
         agentMemberId: {type: string, format: uuid}
         triggerMessageId: {type: string, format: uuid}
         triggerSummary: {type: string, maxLength: 200}
+        requestedByMemberId:
+          type: string
+          format: uuid
+          description: >
+            ADR-0241 D5 (#8175): 이 일을 시킨 사람의 멤버 번호예요. 사람이 시킨 것이 아니거나 서버가 모르면 없고,
+            게스트와 에이전트에게는 싣지 않아요.
         status:
           type: string
           enum: [queued, running, awaiting_approval, paused, succeeded, failed, cancelled, timed_out]
@@ -8257,6 +8270,12 @@
           type: array
           description: Names of its attachments, oldest first; empty on a deleted message. No address, type or size.
           items: {type: string}
+        hidden:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0241 D5 (#8175): 보는 사람이 차단한 사람 쪽의 글이에요. 그 사람, 그 사람의 개인 에이전트, 그 사람이 부탁한
+            글이에요. 참일 때만 칸이 있고, 이때 `body`와 `author.displayName`은 없고 `attachmentNames`는 비어요.
 
     PreviewAuthor:
       type: object
@@ -8987,6 +9006,13 @@
             videos: {type: integer}
             files: {type: integer}
         createdAtMs: {type: integer, format: int64}
+        refs:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/MessageRefStub"}
+          description: >
+            ADR-0241 D5 (#8175): 이 글에 붙은 표시예요. 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요.
+            없을 때, 지운 글, 게스트에게는 칸이 없어요.
     AiConsents:
       type: object
       additionalProperties: false

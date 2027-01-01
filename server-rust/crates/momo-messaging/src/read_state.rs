@@ -560,30 +560,8 @@ pub async fn update_read_cursor_with_intent_in_tx(
     // way a running total can. `jsonb_exists(x, y)` is the function spelling of
     // the `x ? y` operator Swift uses — identical semantics, no `?` in a string
     // that also carries bind placeholders.
-    let mention_count: i32 = sqlx::query_scalar(
-        "SELECT count(*)::int \
-           FROM message \
-          WHERE channel_id = $1 \
-            AND seq > $2 \
-            AND deleted_at IS NULL \
-            AND jsonb_typeof(props->'mention_member_ids') = 'array' \
-            AND jsonb_exists(props->'mention_member_ids', $3)",
-    )
-    .bind(channel_id)
-    .bind(effective_seq)
-    .bind(mention_id_token(member_id))
-    .fetch_one(&mut *conn)
-    .await?;
-
-    sqlx::query(
-        "UPDATE read_state SET mention_count = $1 \
-          WHERE channel_id = $2 AND member_id = $3",
-    )
-    .bind(mention_count)
-    .bind(channel_id)
-    .bind(member_id)
-    .execute(&mut *conn)
-    .await?;
+    let mention_count =
+        recount_mentions_in_tx(&mut *conn, workspace_id, channel_id, member_id).await?;
 
     let state = ReadState {
         channel_id,
@@ -671,6 +649,37 @@ pub async fn update_read_cursor_with_intent_in_tx(
     }))
 }
 
+/// 부르기 수를 글에서 다시 세어 적어요. 이 사람이 차단한 쪽의 글은 세지 않아요(ADR-0241 D6). 차단한 사람이 하나도 없으면 글마다 묻지 않아요.
+async fn recount_mentions_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<i32, DbError> {
+    Ok(sqlx::query_scalar(
+        "UPDATE read_state rs SET mention_count = ( \
+           SELECT count(*)::int \
+             FROM message m \
+            WHERE m.channel_id = $2 \
+              AND m.seq > rs.last_read_seq \
+              AND m.deleted_at IS NULL \
+              AND jsonb_typeof(m.props->'mention_member_ids') = 'array' \
+              AND jsonb_exists(m.props->'mention_member_ids', $4) \
+              AND CASE WHEN (SELECT momo_block_private.has_blocks($1, $3)) \
+                       THEN NOT EXISTS (SELECT 1 FROM momo_block_private.blocked_among( \
+                                          $1, ARRAY[$3]::uuid[], ARRAY[m.id]::uuid[])) \
+                       ELSE true END) \
+          WHERE rs.channel_id = $2 AND rs.member_id = $3 \
+          RETURNING rs.mention_count",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .bind(mention_id_token(member_id))
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Record the server's mention decision for a just-inserted message.
 ///
 /// Returns the mentioned member ids (empty when the body mentions nobody). Two
@@ -680,6 +689,9 @@ pub async fn update_read_cursor_with_intent_in_tx(
 ///   2. `read_state.mention_count` +1 for each recipient whose cursor is still
 ///      behind this message (a member who has already read past it is not
 ///      notified about it).
+///
+/// 이 글의 쪽을 차단한 사람의 수는 올리지 않아요(ADR-0241 D6). 글에 적는 번호와 돌려주는 목록은 그대로 둬요. 빼면 부른 사람에게 차단이
+/// 드러나요. 묻는 일은 수를 올리는 문장 안에 있어서 보내기의 왕복은 늘지 않아요.
 ///
 /// Candidates are the channel's live members **except the author** — Swift's
 /// `m.id <> author` — so nobody can raise their own badge.
@@ -838,6 +850,8 @@ pub(crate) async fn record_call_in_tx(
             last_read_at, mention_count, updated_at) \
          SELECT $1, $2, mentioned.member_id, 0, now(), 1, now() \
            FROM unnest($3::uuid[]) AS mentioned(member_id) \
+          WHERE mentioned.member_id NOT IN ( \
+                SELECT away.blocker_id FROM momo_block_private.blocked_among($1, $3, ARRAY[$5]::uuid[]) away) \
          ON CONFLICT (channel_id, member_id) DO UPDATE \
             SET mention_count = read_state.mention_count \
                   + CASE WHEN read_state.last_read_seq < $4 THEN 1 ELSE 0 END, \
@@ -849,6 +863,7 @@ pub(crate) async fn record_call_in_tx(
     .bind(channel_id)
     .bind(&recipients)
     .bind(message_seq)
+    .bind(message_id)
     .execute(&mut *conn)
     .await?;
 

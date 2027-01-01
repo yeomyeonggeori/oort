@@ -557,7 +557,7 @@ async fn px_t10_the_owners_own_job_keeps_every_tool_and_a_value_of_owner_only_cl
             px.workspace,
             "agent.teammate_call",
             "outcome",
-            "owner_only_zero"
+            "closed"
         )
         .await,
         1
@@ -3423,4 +3423,284 @@ async fn px5_7206_a_teammate_jobs_refs_point_only_inside_the_called_channel_the_
     assert!(!audit_bodies_6760(&su, px.workspace)
         .await
         .contains("DM-ONLY-7232"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// ADR-0241 D6 (#8175) — the owner keeps away from whoever calls
+// ---------------------------------------------------------------------------------------------
+
+async fn block_8175(client: &reqwest::Client, base: &str, px: &Px, who: Uuid) {
+    let status = client
+        .put(format!(
+            "{base}/v1/workspaces/{}/members/me/blocks/{who}",
+            px.workspace
+        ))
+        .bearer_auth(&px.owner_jwt)
+        .send()
+        .await
+        .expect("block")
+        .status();
+    assert_eq!(status.as_u16(), 200);
+}
+
+/// The jobs, the requests that wait for the owner, the rows of the agent's inbox, its frames, and the lines of its rooms that
+/// no person wrote.
+async fn made_8175(su: &PgPool, px: &Px) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT ARRAY[(SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2), \
+                      (SELECT count(*) FROM outbox WHERE workspace_id=$1 AND partition_key=$2), \
+                      (SELECT count(*) FROM hosted_teammate_forward WHERE workspace_id=$1), \
+                      (SELECT count(*) FROM inbox_item WHERE workspace_id=$1 AND member_id=$2), \
+                      (SELECT count(*) FROM message m JOIN member w ON w.id=m.author_member_id \
+                        WHERE m.workspace_id=$1 AND (m.type='system' OR w.kind='agent'))]",
+    )
+    .bind(px.workspace)
+    .bind(px.agent)
+    .fetch_one(su)
+    .await
+    .expect("what was made")
+}
+
+/// The `agent.teammate_call` rows: outcome and value.
+async fn calls_8175(su: &PgPool, px: &Px) -> Vec<(String, Option<String>)> {
+    sqlx::query_as(
+        "SELECT detail->>'outcome', detail->>'value' FROM audit_log \
+          WHERE workspace_id=$1 AND action='agent.teammate_call' ORDER BY id",
+    )
+    .bind(px.workspace)
+    .fetch_all(su)
+    .await
+    .expect("teammate-call rows")
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn whoever_the_owner_blocked_calls_their_connection_for_nothing() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app.clone(), true).await;
+    let client = reqwest::Client::new();
+    let (ws, channel, agent) = (px.workspace, px.channel_a, px.agent);
+    let (_, other_jwt) = {
+        let (other, jwt) = seed_human_2915(&su, &px.fixture, "member", "Other").await;
+        add_member_2915(&su, ws, channel, other).await;
+        (other, jwt)
+    };
+    let root = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let line = momo_messaging::NewMessage::text(channel, agent, "끝났어요".to_string());
+            Ok(momo_messaging::send_message_in_tx(conn, ws, line)
+                .await?
+                .message
+                .id)
+        })
+    })
+    .await
+    .expect("the agent opens the thread");
+    let say = |jwt: &str, body: String, root: Option<Uuid>| {
+        let (client, base, jwt) = (client.clone(), base.clone(), jwt.to_string());
+        async move {
+            let path = format!("/v1/workspaces/{ws}/channels/{channel}/messages");
+            let line = json!({"clientMsgId": Uuid::new_v4(), "body": body, "rootId": root});
+            let (status, body) = post_json_6760(&client, &base, &jwt, &path, line).await;
+            assert_eq!(status, 201, "{body}");
+        }
+    };
+    let call = format!("@{} {ASK_A}", px.handle_name);
+    let reads = || async {
+        let mut read = Vec::new();
+        for (jwt, path) in [
+            (
+                &px.teammate_jwt,
+                format!("channels/{channel}/teammate-calls"),
+            ),
+            (&other_jwt, format!("channels/{channel}/teammate-calls")),
+            (&px.owner_jwt, format!("channels/{channel}/teammate-calls")),
+            (
+                &px.owner_jwt,
+                format!("hosted-agent-connections/{}", px.connection),
+            ),
+            (&px.owner_jwt, "hosted-agent-connections".to_string()),
+            (&px.teammate_jwt, "members".to_string()),
+            (&px.teammate_jwt, "roster".to_string()),
+        ] {
+            let path = format!("/v1/workspaces/{ws}/{path}");
+            let (status, body) = get_json_6760(&client, &base, jwt, &path).await;
+            read.push((path, status, body));
+        }
+        read
+    };
+
+    // Before: they call it, and one call waits for the owner's yes.
+    say(&px.teammate_jwt, call.clone(), None).await;
+    assert_eq!(agent_jobs_6760(&su, &px).await, 1);
+    assert_eq!(
+        put_value_6976(&client, &base, &px, channel, "confirm_first").await,
+        200
+    );
+    say(&px.teammate_jwt, call.clone(), None).await;
+    let waits: Uuid = sqlx::query_scalar(
+        "SELECT id FROM hosted_teammate_forward WHERE workspace_id=$1 AND status='pending'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .expect("one request waits");
+    let seen = reads().await;
+    assert_eq!(seen[0].2["agents"][0]["canCall"], json!(true), "{seen:?}");
+    block_8175(&client, &base, &px, px.teammate).await;
+    assert_eq!(reads().await, seen, "nothing that is read says so");
+
+    // By a call or by a reply, whatever the owner lets teammates do.
+    for value in ["confirm_first", "teammates"] {
+        if value == "teammates" {
+            assert_eq!(
+                put_value_6976(&client, &base, &px, channel, value).await,
+                200
+            );
+        }
+        let (made, calls) = (made_8175(&su, &px).await, calls_8175(&su, &px).await.len());
+        say(&px.teammate_jwt, call.clone(), None).await;
+        assert_eq!(made_8175(&su, &px).await, made, "{value}");
+        assert_eq!(
+            calls_8175(&su, &px).await[calls..],
+            [("closed".to_string(), None)]
+        );
+        if value == "confirm_first" {
+            // What waited goes on.
+            let path = format!("/v1/workspaces/{ws}/teammate-forwards/{waits}/decision");
+            let yes = json!({"forward": true});
+            let (status, body) = post_json_6760(&client, &base, &px.owner_jwt, &path, yes).await;
+            assert_eq!(
+                (status, &body["status"]),
+                (200, &json!("forwarded")),
+                "{body}"
+            );
+        }
+    }
+    let made = made_8175(&su, &px).await;
+    say(&px.teammate_jwt, "이것도요".to_string(), Some(root)).await;
+    assert_eq!(made_8175(&su, &px).await, made, "a reply below its line");
+    assert_eq!(
+        calls_8175(&su, &px).await.last(),
+        Some(&("closed".to_string(), None))
+    );
+
+    // Somebody else calls it as before.
+    let jobs = agent_jobs_6760(&su, &px).await;
+    say(&other_jwt, call.clone(), None).await;
+    say(&other_jwt, "이것도요".to_string(), Some(root)).await;
+    assert_eq!(agent_jobs_6760(&su, &px).await, jobs + 2);
+
+    let (_, claimed) = call_8175(&client, &base, &px).await;
+    let callers: Vec<&Value> = claimed["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| &job["work"]["authorMemberId"])
+        .collect();
+    let theirs = callers
+        .iter()
+        .filter(|id| {
+            id.as_str()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&px.teammate.to_string()))
+        })
+        .count();
+    assert_eq!(
+        theirs, 2,
+        "the one that waited in line, and the one the owner let through: {claimed}"
+    );
+    let closed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND error::text LIKE '%teammate_call%'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .expect("ended runs");
+    assert_eq!(closed, 0);
+}
+
+async fn call_8175(client: &reqwest::Client, base: &str, px: &Px) -> (u16, Value) {
+    let (status, claimed) = call(
+        client,
+        base,
+        &px.bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    (status, structured(&claimed).clone())
+}
+
+/// When the call is closed anyway, a block changes nothing: the owner is away, the room is the owner's alone, a guest calls.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_call_that_is_closed_anyway_says_the_same_with_a_block() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let base = start_server(momo_app_pool().await, true).await;
+    let client = reqwest::Client::new();
+    for case in ["the owner's alone", "the owner is away", "a guest"] {
+        let mut told = Vec::new();
+        for blocked in [false, true] {
+            let px = seed_px_6760(&su).await;
+            if blocked {
+                block_8175(&client, &base, &px, px.teammate).await;
+            }
+            let change = match case {
+                "the owner's alone" => format!("UPDATE hosted_channel_call_policy SET value='owner_only' WHERE agent_member_id='{}'", px.agent),
+                "the owner is away" => format!("UPDATE member SET status='suspended' WHERE id='{}'", px.fixture.human),
+                _ => format!("UPDATE workspace_membership SET role='guest' WHERE member_id='{}'", px.teammate),
+            };
+            sqlx::raw_sql(&change).execute(&su).await.expect("close it");
+            let path = format!(
+                "/v1/workspaces/{}/channels/{}/messages",
+                px.workspace, px.channel_a
+            );
+            let line = json!({"clientMsgId": Uuid::new_v4(), "body": format!("@{} 해 줘", px.handle_name)});
+            let (status, mut answer) =
+                post_json_6760(&client, &base, &px.teammate_jwt, &path, line).await;
+            assert_eq!(status, 201, "{answer}");
+            let keys: Vec<String> = answer
+                .as_object_mut()
+                .expect("a line")
+                .keys()
+                .cloned()
+                .collect();
+            let rows: Vec<Value> = sqlx::query_scalar(
+                "SELECT jsonb_build_array(action, target_type, detail - 'caller_member_id' - 'channel_id' - 'agent_member_id' \
+                          - 'connection_id' - 'message_id' - 'root_id') \
+                   FROM audit_log WHERE workspace_id=$1 AND action LIKE 'agent.%' ORDER BY id",
+            )
+            .bind(px.workspace)
+            .fetch_all(&su)
+            .await
+            .expect("the audit");
+            let lines: Vec<Option<String>> = sqlx::query_scalar(
+                "SELECT body FROM message WHERE workspace_id=$1 AND author_member_id<>$2 ORDER BY id",
+            )
+            .bind(px.workspace)
+            .bind(px.teammate)
+            .fetch_all(&su)
+            .await
+            .expect("the lines");
+            assert_eq!(
+                calls_8175(&su, &px).await,
+                [("closed".to_string(), None)],
+                "{case}"
+            );
+            told.push((keys, rows, lines, made_8175(&su, &px).await));
+        }
+        let ids = |told: &(Vec<String>, Vec<Value>, Vec<Option<String>>, Vec<i64>)| {
+            let text = format!("{told:?}");
+            text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .filter(|word| Uuid::parse_str(word).is_err() && !word.starts_with("mine-"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(ids(&told[0]), ids(&told[1]), "{case}");
+    }
 }

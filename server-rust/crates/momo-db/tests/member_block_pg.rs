@@ -1,5 +1,5 @@
-//! #8175 — who blocked whom, in the database (ADR-0241 section 5, migration 340): one table that only its person reads, and the two
-//! functions that answer yes or no about it. What the server makes of it is `momo-server:dm_unavailable_pg` and
+//! #8175 — who blocked whom, in the database (ADR-0241 section 5, migrations 340 and 359): one table that only its person reads, and
+//! the functions that answer about it. What the server makes of it is `momo-server:dm_unavailable_pg` and
 //! `momo-server:member_blocks_pg`.
 //!
 //! Needs an isolated pgvector/pg18 superuser DATABASE_URL (--ignored --test-threads=1); applies every migration plus
@@ -15,6 +15,8 @@
 //! | whom_the_question_is_about | another number of people, somebody else's agent, a team agent or somebody who is away is looked at |
 //! | a_line_names_two_people_of_one_workspace | the trigger or a key of the table is dropped |
 //! | a_line_goes_with_the_one_who_wrote_it | the two foreign keys change sides |
+//! | whoever_keeps_away_is_left_out | one of the four sides of a line is not looked at, a team agent's owner or somebody else is, or one of the three roles hears otherwise |
+//! | the_people_question_waits_for_nobody | it takes the lock of the 1:1, or refuses a snapshot |
 //! | each_role_holds_exactly_what_is_written_down | a revoke or a grant of member-block-lockdown changes |
 //! | the_file_that_closes_it_again_says_what_the_role_files_say | the block changes in the role files and not in close_member_block_grants.sql, or that file does more than the block |
 //! | a_role_file_that_does_not_know_the_table_opens_it_and_that_file_closes_it | the file leaves a role with more, or less, than the role files give it |
@@ -306,7 +308,226 @@ async fn outside_its_own_workspace_it_is_an_error() {
             .fetch_one(&mut *tx)
             .await;
         assert_eq!(code(&asked.expect_err(what).into()), "42501", "{what}");
+        for asks in [
+            "SELECT count(*) > 0 FROM momo_block_private.blocked_among($1, ARRAY[$2]::uuid[], NULL, $3)",
+            "SELECT momo_block_private.has_blocks($1, $2) AND $3 IS NOT NULL",
+        ] {
+            let mut tx = w.app.begin().await.expect("begin");
+            bind(&mut tx, &bound, Some(w.a)).await;
+            let asked = sqlx::query_scalar::<_, bool>(asks)
+                .bind(w.ws)
+                .bind(w.a)
+                .bind(w.b)
+                .fetch_one(&mut *tx)
+                .await;
+            assert_eq!(code(&asked.expect_err(what).into()), "42501", "{what}: {asks}");
+        }
     }
+}
+
+const KEEPS_AWAY: &str = "SELECT blocker_id, message_id FROM momo_block_private.blocked_among($1, $2, $3, $4) ORDER BY 1, 2";
+
+impl World {
+    /// A line of `author` in the 1:1, as it is stored.
+    async fn line(&self, author: Uuid, run: Option<Uuid>) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO message (workspace_id, channel_id, author_member_id, body, seq, hlc_ts, run_id) \
+             SELECT $1, $2, $3, 'x', coalesce(max(seq), 0) + 1, 0, $4 FROM message WHERE channel_id = $2 RETURNING id",
+        )
+        .bind(self.ws)
+        .bind(self.room)
+        .bind(author)
+        .bind(run)
+        .fetch_one(&self.su)
+        .await
+        .expect("a line")
+    }
+
+    async fn run(
+        &self,
+        agent: Uuid,
+        key: String,
+        trigger: Option<Uuid>,
+        parent: Option<Uuid>,
+    ) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, idempotency_key, trigger_message_id, parent_run_id, \
+                                    depth, status, finished_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 IS NULL THEN 0 ELSE 1 END, 'succeeded', now()) RETURNING id",
+        )
+        .bind(self.ws)
+        .bind(agent)
+        .bind(self.room)
+        .bind(key)
+        .bind(trigger)
+        .bind(parent)
+        .fetch_one(&self.su)
+        .await
+        .expect("a run")
+    }
+
+    async fn away(
+        &self,
+        pool: &PgPool,
+        people: &[Uuid],
+        lines: &[Uuid],
+        by: Option<Uuid>,
+    ) -> Vec<(Uuid, Option<Uuid>)> {
+        let mut tx = pool.begin().await.expect("begin");
+        bind(&mut tx, &self.ws.to_string(), None).await;
+        sqlx::query_as(KEEPS_AWAY)
+            .bind(self.ws)
+            .bind(people)
+            .bind(lines)
+            .bind(by)
+            .fetch_all(&mut *tx)
+            .await
+            .expect("asked")
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn whoever_keeps_away_is_left_out() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let (a, b, c) = (w.a, w.b, w.c);
+    w.block(a, b).await.expect("block");
+    let whose = ", owner_human_id, classification, classification_status, classification_source, classified_at";
+    let own = w
+        .agent(
+            whose,
+            &format!(", '{b}', 'personal', 'classified', 'self_registration', now()"),
+        )
+        .await;
+    let team = w
+        .agent(
+            whose,
+            &format!(", '{b}', 'team', 'classified', 'team_registration', now()"),
+        )
+        .await;
+
+    let (theirs, others) = (w.line(b, None).await, w.line(c, None).await);
+    let called = |line: Uuid| {
+        format!("mention:{line}:{team}")
+            .to_uppercase()
+            .replace("MENTION", "mention")
+    };
+    let asked_by_them = w.run(team, called(theirs), Some(theirs), None).await;
+    let handed_on = w
+        .run(team, "handed-on".into(), None, Some(asked_by_them))
+        .await;
+    let work = format!("work:{}:{b}:{team}:{}", w.room, Uuid::new_v4());
+    let work = w.run(team, work, None, None).await;
+    let asked_by_another = w.run(team, called(others), Some(others), None).await;
+    let by_itself = w
+        .run(
+            team,
+            format!("agent_initiated:{team}:{}", Uuid::new_v4()),
+            None,
+            None,
+        )
+        .await;
+    let on_behalf = w.line(team, None).await;
+    exec(&w.su, &format!(
+        "INSERT INTO message_ref (workspace_id, message_id, ordinal, role, kind, target_id, run_id, on_behalf_of_member_id) \
+         VALUES ('{}', '{on_behalf}', 0, 'origin', 'message', '{others}', '{asked_by_another}', '{b}')",
+        w.ws
+    ))
+    .await;
+    let pools = [
+        w.app.clone(),
+        momo_worker_pool_with_max(2).await,
+        momo_notifier_pool_with_max(2).await,
+    ];
+    for (what, line, left_out) in [
+        ("a line of theirs", theirs, true),
+        ("a line of their own agent", w.line(own, None).await, true),
+        (
+            "an answer they asked a team agent for",
+            w.line(team, Some(asked_by_them)).await,
+            true,
+        ),
+        (
+            "an answer to what was handed on from there",
+            w.line(team, Some(handed_on)).await,
+            true,
+        ),
+        (
+            "an answer to work they asked for",
+            w.line(team, Some(work)).await,
+            true,
+        ),
+        ("a line on their behalf", on_behalf, true),
+        ("a line of somebody else", others, false),
+        ("a team agent they own", w.line(team, None).await, false),
+        (
+            "an answer somebody else asked for",
+            w.line(team, Some(asked_by_another)).await,
+            false,
+        ),
+        (
+            "what an agent began by itself",
+            w.line(team, Some(by_itself)).await,
+            false,
+        ),
+        ("a line that is not there", Uuid::new_v4(), false),
+    ] {
+        let expected: Vec<(Uuid, Option<Uuid>)> =
+            left_out.then_some((a, Some(line))).into_iter().collect();
+        for pool in &pools {
+            assert_eq!(
+                w.away(pool, &[a, c], &[line], None).await,
+                expected,
+                "{what}"
+            );
+        }
+        // It is said of whoever is asked about, and of nobody else.
+        assert_eq!(w.away(&w.app, &[c], &[line], None).await, [], "{what}");
+    }
+    // Whoever was blocked is not kept from the other's lines.
+    let mine = w.line(a, None).await;
+    assert_eq!(w.away(&w.app, &[b, c], &[mine], None).await, []);
+    // Several lines at once, and a call without a line.
+    let both = [theirs, others];
+    assert_eq!(w.away(&w.app, &[a], &both, None).await, [(a, Some(theirs))]);
+    assert_eq!(w.away(&w.app, &[a, c], &[], Some(b)).await, [(a, None)]);
+    assert_eq!(w.away(&w.app, &[a, c], &[], Some(c)).await, []);
+    assert_eq!(w.away(&w.app, &[], &both, Some(b)).await, []);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn the_people_question_waits_for_nobody() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let line = w.line(w.b, None).await;
+    let mut writing = w.app.begin().await.expect("begin");
+    bind(&mut writing, &w.ws.to_string(), Some(w.a)).await;
+    block_in_tx(&mut writing, w.ws, w.a, w.b)
+        .await
+        .expect("block");
+    let (people, lines) = ([w.a], [line]);
+    let asked = w.away(&w.app, &people, &lines, None);
+    let told = tokio::time::timeout(std::time::Duration::from_secs(5), asked).await;
+    assert_eq!(told.expect("no waiting"), [], "not committed yet");
+    writing.commit().await.expect("commit");
+
+    let mut tx = w.app.begin().await.expect("begin");
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await
+        .expect("level");
+    bind(&mut tx, &w.ws.to_string(), Some(w.a)).await;
+    let told: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(KEEPS_AWAY)
+        .bind(w.ws)
+        .bind(vec![w.a])
+        .bind(vec![line])
+        .bind(None::<Uuid>)
+        .fetch_all(&mut *tx)
+        .await
+        .expect("asked");
+    assert_eq!(told, [(w.a, Some(line))]);
 }
 
 #[tokio::test]
@@ -545,6 +766,9 @@ async fn held(su: &PgPool) -> Vec<(String, String)> {
                ('UPDATE', has_table_privilege($1, 'member_block', 'UPDATE') OR has_any_column_privilege($1, 'member_block', 'UPDATE')), \
                ('DELETE', has_table_privilege($1, 'member_block', 'DELETE')), \
                ('TRUNCATE', has_table_privilege($1, 'member_block', 'TRUNCATE')), \
+               ('blocked_among', has_function_privilege($1, 'momo_block_private.blocked_among(uuid, uuid[], uuid[], uuid)', 'EXECUTE')), \
+               ('has_blocks', has_function_privilege($1, 'momo_block_private.has_blocks(uuid, uuid)', 'EXECUTE')), \
+               ('first_person', has_function_privilege($1, 'momo_block_private.first_person(uuid, uuid)', 'EXECUTE')), \
                ('dm_blocked', has_function_privilege($1, 'momo_block_private.dm_blocked(uuid, uuid)', 'EXECUTE')), \
                ('blocked_with_any', has_function_privilege($1, 'momo_block_private.blocked_with_any(uuid, uuid, uuid[])', 'EXECUTE')), \
                ('pair_key', has_function_privilege($1, 'momo_block_private.pair_key(uuid, uuid, uuid)', 'EXECUTE')), \
@@ -566,10 +790,10 @@ fn written_down() -> Vec<(String, String)> {
     [
         (
             "momo_app",
-            "SELECT INSERT DELETE dm_blocked blocked_with_any",
+            "SELECT INSERT DELETE blocked_among has_blocks first_person dm_blocked blocked_with_any",
         ),
-        ("momo_notifier", "dm_blocked"),
-        ("momo_worker", "dm_blocked"),
+        ("momo_notifier", "blocked_among dm_blocked"),
+        ("momo_worker", "blocked_among dm_blocked"),
     ]
     .map(|(role, may)| (role.to_string(), may.to_string()))
     .to_vec()
@@ -590,7 +814,7 @@ async fn each_role_holds_exactly_what_is_written_down() {
     .fetch_all(&w.su)
     .await
     .expect("functions");
-    assert_eq!(shape.len(), 4);
+    assert_eq!(shape.len(), 7);
     for (name, definer, strong_owner, fixed_path, for_everybody) in shape {
         assert_eq!(definer, name != "pair_key", "{name}");
         assert!(!strong_owner && fixed_path && !for_everybody, "{name}");

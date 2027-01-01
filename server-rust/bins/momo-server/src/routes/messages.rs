@@ -43,18 +43,19 @@ use momo_messaging::server_mark::is_server_provenance_entry;
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
     clamp_replies_limit, edit_message_in_tx, is_channel_member, is_following_thread_in_tx,
-    list_channel_page, list_channel_page_within_floor, list_message_ref_stubs_in_tx,
-    list_thread_replies, list_thread_replies_within_floor, message_ids_within_floor_in_tx,
-    open_stream_run_id, parse_replies_cursor, resolve_message_refs_in_tx, set_pin_in_tx,
-    set_reaction_within_in_tx, stream_message_body_in_tx, validate_harness_refine,
-    validate_reaction_emoji, validate_replies_root_in_tx, AttachmentLinkRejected,
-    ChannelPageReadFloor, ChannelRestriction, EditedFrameRefs, HarnessRefine, HarnessRefineInvalid,
-    HistoryCursor, InteractionMessage, InteractionRefused, MessageAttachment, MessageRefStub,
-    MessageType, NewMessage, PagedMessage, PinAction, PinnedMessage, ProvenanceRejected,
-    QuoteTargetInvalid, QuotedMessage, ReactionAction, ReactionSnapshot, RefViewer,
-    ResolvedMessageRef, SendRejected, SentVia, StoredMessage, StreamCloseOutcome, StreamEdit,
-    ThreadReplyPage, ThreadRollup, ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY,
-    MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV, STREAM_PROPS_KEY,
+    list_channel_page, list_channel_page_within_floor, list_message_ref_stubs_for_viewer_in_tx,
+    list_message_ref_stubs_in_tx, list_thread_replies, list_thread_replies_within_floor,
+    message_ids_within_floor_in_tx, open_stream_run_id, parse_replies_cursor,
+    resolve_message_refs_in_tx, set_pin_in_tx, set_reaction_within_in_tx,
+    stream_message_body_in_tx, validate_harness_refine, validate_reaction_emoji,
+    validate_replies_root_in_tx, AttachmentLinkRejected, ChannelPageReadFloor, ChannelRestriction,
+    EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor, InteractionMessage,
+    InteractionRefused, MessageAttachment, MessageRefStub, MessageType, NewMessage, PagedMessage,
+    PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
+    ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected, SentVia,
+    StoredMessage, StreamCloseOutcome, StreamEdit, ThreadReplyPage, ThreadRollup,
+    ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV,
+    STREAM_PROPS_KEY,
 };
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
@@ -348,6 +349,8 @@ fn quoted_dto(quoted: &QuotedMessage) -> QuotedMessageDto {
         // what a tombstone contributes here (nothing), so this function does not
         // grow a second policy that could disagree with it.
         props_kind: quoted.props_kind.clone(),
+        // 글 목록이 쪽마다 한 번에 읽어서 채워요([`paged_dto_with_refs`]).
+        refs: Vec::new(),
     }
 }
 
@@ -358,6 +361,11 @@ pub(crate) fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
         kind: stub.kind.as_db_label(),
         ordinal: stub.ordinal,
     }
+}
+
+/// 한 글의 표시들이에요. 없으면 빈 목록이고, 답에서는 칸이 빠져요.
+pub(crate) fn ref_stub_dtos(stubs: Option<&Vec<MessageRefStub>>) -> Vec<MessageRefStubDto> {
+    stubs.into_iter().flatten().map(ref_stub_dto).collect()
 }
 
 fn resolved_ref_dto(resolved: &ResolvedMessageRef) -> ResolvedMessageRefDto {
@@ -395,6 +403,8 @@ pub fn can_resolve_message_refs(
 
 /// Per-page reference projection loaded inside the same transaction as the messages it annotates.
 struct PageRefs {
+    /// 인용된 글의 표시예요(ADR-0241 D5). 인용된 글의 번호로 찾아요.
+    quoted: BTreeMap<Uuid, Vec<MessageRefStub>>,
     stubs: BTreeMap<Uuid, Vec<MessageRefStub>>,
     resolved: BTreeMap<Uuid, Vec<ResolvedMessageRef>>,
 }
@@ -402,6 +412,7 @@ struct PageRefs {
 impl PageRefs {
     fn empty() -> Self {
         Self {
+            quoted: BTreeMap::new(),
             stubs: BTreeMap::new(),
             resolved: BTreeMap::new(),
         }
@@ -419,6 +430,19 @@ async fn load_page_refs_in_tx(
     if !message_refs_enabled || messages.is_empty() {
         return Ok(PageRefs::empty());
     }
+    let quoted_ids: Vec<Uuid> = messages
+        .iter()
+        .filter_map(|paged| paged.reply_to.as_ref())
+        .filter(|quoted| quoted.state != "deleted" && quoted.deleted_at.is_none())
+        .map(|quoted| quoted.id)
+        .collect();
+    let quoted = list_message_ref_stubs_for_viewer_in_tx(
+        conn,
+        workspace_id,
+        principal.member_id,
+        &quoted_ids,
+    )
+    .await?;
     if can_resolve_message_refs(message_refs_enabled, full_person_session, principal) {
         let ids: Vec<Uuid> = messages.iter().map(|paged| paged.message.id).collect();
         let resolved = resolve_message_refs_in_tx(
@@ -439,7 +463,11 @@ async fn load_page_refs_in_tx(
                 );
             }
         }
-        return Ok(PageRefs { stubs, resolved });
+        return Ok(PageRefs {
+            quoted,
+            stubs,
+            resolved,
+        });
     }
     let live_ids: Vec<Uuid> = messages
         .iter()
@@ -448,6 +476,7 @@ async fn load_page_refs_in_tx(
         .collect();
     let stubs = list_message_ref_stubs_in_tx(conn, workspace_id, &live_ids).await?;
     Ok(PageRefs {
+        quoted,
         stubs,
         resolved: BTreeMap::new(),
     })
@@ -465,6 +494,9 @@ fn paged_dto_with_refs(
     }
     if let Some(resolved) = page_refs.resolved.get(&paged.message.id) {
         dto.resolved_refs = resolved.iter().map(resolved_ref_dto).collect();
+    }
+    if let (Some(block), Some(quoted)) = (dto.reply_to.as_mut(), paged.reply_to.as_ref()) {
+        block.refs = ref_stub_dtos(page_refs.quoted.get(&quoted.id));
     }
     dto
 }
@@ -2668,8 +2700,12 @@ pub async fn reaction_snapshot(
 // guard to `momo_messaging::interaction`.
 // ---------------------------------------------------------------------------
 
-fn pinned_dto(pinned: &PinnedMessage) -> PinnedMessageDto {
+fn pinned_dto(
+    pinned: &PinnedMessage,
+    refs: &BTreeMap<Uuid, Vec<MessageRefStub>>,
+) -> PinnedMessageDto {
     PinnedMessageDto {
+        refs: ref_stub_dtos(refs.get(&pinned.message_id)),
         message_id: pinned.message_id,
         channel_id: pinned.channel_id,
         seq: pinned.seq,
@@ -2712,8 +2748,9 @@ async fn mutate_pin(
 ) -> Result<Json<PinDeltaDto>, ApiError> {
     let (workspace_id, message_id) = message_scope_ids(&workspace, &message, &principal)?;
     let via_token_id = audit_via_token_id(&principal);
+    let with_refs = state.message_refs_enabled && principal.kind == PrincipalKind::Human;
 
-    let delta = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let (delta, refs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let delta =
                 match set_pin_in_tx(conn, workspace_id, message_id, principal.member_id, action)
@@ -2738,7 +2775,16 @@ async fn mutate_pin(
                 )
                 .await?;
             }
-            Ok(delta)
+            let ids: Vec<Uuid> = delta
+                .pinned
+                .iter()
+                .filter(|_| with_refs)
+                .map(|pinned| pinned.message_id)
+                .collect();
+            let viewer = principal.member_id;
+            let refs =
+                list_message_ref_stubs_for_viewer_in_tx(conn, workspace_id, viewer, &ids).await?;
+            Ok((delta, refs))
         })
     })
     .await
@@ -2752,7 +2798,10 @@ async fn mutate_pin(
         message_id: delta.message_id,
         channel_id: delta.channel_id,
         changed: delta.changed,
-        pinned: delta.pinned.as_ref().map(pinned_dto),
+        pinned: delta
+            .pinned
+            .as_ref()
+            .map(|pinned| pinned_dto(pinned, &refs)),
     }))
 }
 
@@ -2770,7 +2819,8 @@ pub async fn pin_list(
 ) -> Result<Json<PinListDto>, ApiError> {
     let (workspace_id, channel_id) = scope_ids(&workspace, &channel, &principal)?;
 
-    let pins = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let with_refs = state.message_refs_enabled && principal.kind == PrincipalKind::Human;
+    let (pins, refs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             // Guard and read in one transaction, like every other channel read
             // here.
@@ -2793,7 +2843,15 @@ pub async fn pin_list(
                     pin.redact_for_guest();
                 }
             }
-            Ok(pins)
+            let ids: Vec<Uuid> = pins
+                .iter()
+                .filter(|_| with_refs)
+                .map(|pin| pin.message_id)
+                .collect();
+            let viewer = principal.member_id;
+            let refs =
+                list_message_ref_stubs_for_viewer_in_tx(conn, workspace_id, viewer, &ids).await?;
+            Ok((pins, refs))
         })
     })
     .await
@@ -2803,7 +2861,7 @@ pub async fn pin_list(
     })?;
 
     Ok(Json(PinListDto {
-        pins: pins.iter().map(pinned_dto).collect(),
+        pins: pins.iter().map(|pin| pinned_dto(pin, &refs)).collect(),
     }))
 }
 
@@ -4618,6 +4676,7 @@ mod tests {
                 created_at_ms: 1_700_000_000_000,
                 pinned_by: Uuid::from_u128(0x1115),
                 pinned_at_ms: 1_700_000_001_000,
+                refs: Vec::new(),
             }),
         };
         let wire = serde_json::to_value(&dto).expect("serializes");

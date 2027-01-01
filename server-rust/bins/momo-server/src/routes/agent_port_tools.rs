@@ -2821,6 +2821,7 @@ async fn message_post(
                             routing: None,
                             called_from_app: false,
                             typed_now: false,
+                            goes_again: false,
                             dm_listen: None,
                         },
                         &Default::default(),

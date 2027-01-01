@@ -6,6 +6,8 @@
 //!
 //! No audit row and no log line is written of any of this: both would tell somebody else.
 
+use std::collections::HashSet;
+
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -135,4 +137,67 @@ pub async fn unblock_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(gone.rows_affected() > 0)
+}
+
+/// `people` 가운데 이 글의 쪽을 차단한 사람이에요(migration 359, `blocked_among`). 쪽은 쓴 사람, 쓴 것이 개인 에이전트면 그 주인, 출처 줄에 적힌
+/// 부탁한 사람, 에이전트의 실행을 처음 요청한 사람이에요.
+///
+/// 알림과 부르기 수에서 뺄 때만 써요. 답 · 방의 통로 · 감사 · 로그에 싣지 않아요. 싣는 순간 차단이 드러나요.
+pub async fn who_keeps_away_from_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    people: &[Uuid],
+    message_id: Uuid,
+) -> Result<HashSet<Uuid>, DbError> {
+    let blockers: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT blocker_id FROM momo_block_private.blocked_among($1, $2, ARRAY[$3]::uuid[])",
+    )
+    .bind(workspace_id)
+    .bind(people)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(blockers.into_iter().collect())
+}
+
+/// `message_ids` 가운데 `me`가 차단한 쪽의 글이에요. 보는 사람 하나에게 가릴 글을 고를 때 한 번에 물어요.
+pub async fn messages_i_keep_away_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    me: Uuid,
+    message_ids: &[Uuid],
+) -> Result<HashSet<Uuid>, DbError> {
+    if message_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let hidden: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT message_id FROM momo_block_private.blocked_among($1, ARRAY[$2]::uuid[], $3)",
+    )
+    .bind(workspace_id)
+    .bind(me)
+    .bind(message_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(hidden.into_iter().collect())
+}
+
+/// 개인 에이전트의 주인이 부른 사람을 차단했나(ADR-0241 D6). **새 부름이 들어오는 문에서, 지금의 판정이 「부를 수 있음」일 때만 맨 마지막에**
+/// 물어요. 앞에서 묻거나 함께 쓰는 판정 함수 안에서 물으면, 멈춘 주인의 차단이나 이미 걸린 부름으로 차단이 드러나요.
+pub async fn owner_keeps_away_from_caller_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: Uuid,
+    caller: Uuid,
+) -> Result<bool, DbError> {
+    if owner == caller {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM momo_block_private.blocked_among($1, ARRAY[$2]::uuid[], NULL, $3))",
+    )
+    .bind(workspace_id)
+    .bind(owner)
+    .bind(caller)
+    .fetch_one(&mut *conn)
+    .await?)
 }

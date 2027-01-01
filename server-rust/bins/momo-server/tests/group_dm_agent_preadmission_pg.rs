@@ -696,6 +696,7 @@ async fn preadmission_unanimous_consent_history_floor_admission_only_and_retry_i
     // D12 push judgment: `group_created` & `agent_invited` push 0; each card pushes ONLY its pinned human.
     let notifier = momo_notifier_pool().await;
     let mut nconn = notifier.acquire().await.expect("notifier conn");
+    momo_test_support::bind_workspace(&mut nconn, ws).await;
     let group_created_id: Uuid = sqlx::query_scalar(
         "SELECT id FROM message \
           WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'group_created'",
