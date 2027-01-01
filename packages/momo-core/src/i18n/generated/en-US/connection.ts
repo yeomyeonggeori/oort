@@ -291,6 +291,12 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't load the task details"
     }
   ],
+  "connection.load.blocksTitle": [
+    {
+      "type": 0,
+      "value": "Couldn't load blocked people"
+    }
+  ],
   "connection.load.channelListTitle": [
     {
       "type": 0,

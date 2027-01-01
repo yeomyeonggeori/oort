@@ -117,7 +117,7 @@ export interface OpenLiveActivityRun {
 export interface ConversationAnchor {
   messageId: string;
   seq?: number | null;
-  /** `renotify` = 받은편지함의 「다시 알림」. `answer` = 업무 줄의 「답 보기」: 스레드 답이면 그 스레드까지 연다(#8126). */
+  /** `renotify` = 받은편지함의 「다시 알림」. `answer` = 업무 줄의 「답 보기」와 홈의 부름: 답글이면 그 스레드까지 연다(#8126). */
   origin?: 'renotify' | 'answer';
 }
 

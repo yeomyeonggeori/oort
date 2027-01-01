@@ -392,7 +392,7 @@ function ProposalEvidence({
               ? session.member.displayName
               : PROPOSAL_UNKNOWN_MEMBER);
           const message: Message | null | undefined = texts.data?.[row.messageId];
-          const hidden = verdictOf(row.messageId) !== null;
+          const hidden = verdictOf(row.messageId, { authorMemberId: row.authorMemberId }) !== null;
           return (
             <li
               key={row.messageId}

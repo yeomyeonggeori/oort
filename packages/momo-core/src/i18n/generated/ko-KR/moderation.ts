@@ -3,6 +3,138 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "차단하기"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 차단하기"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님을 차단할까요?"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "차단하고 있어요"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "1:1은 서로 보낼 수 없어요. 알리지는 않지만 짐작할 수 있어요"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님을 차단했어요"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "차단한 사람이 없어요"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "차단하지 못했어요"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "지금은 차단할 수 없는 멤버예요"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 사람의 글과 공지, 알림을 가려요"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 사람의 글과 알림을 가려요"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "떠난 멤버"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "더 차단할 수 없어요"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "차단했어요"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "차단 풀기"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "차단을 풀고 있어요"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "차단을 풀지 못했어요"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "업무와 승인은 그대로예요"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -341,6 +473,18 @@ export const catalog: MessageCatalog = {
       "value": "내보내기"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "지금은 메시지를 보낼 수 없어요"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "보내지 못한 글"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 1,
@@ -409,6 +553,12 @@ export const catalog: MessageCatalog = {
       "value": "신고한 글"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "차단한 사람의 글"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -427,6 +577,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": "신고한 글 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 보기"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "차단한 사람의 글 보기"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "차단한 사람의 글 "
             },
             {
               "type": 7

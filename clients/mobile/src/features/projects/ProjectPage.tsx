@@ -241,7 +241,8 @@ function PaneDetail({model, pane, ask}: {model: PhoneProjects; pane: PaneRow; as
 
 type Route = {projectId: string | null; pane?: string; work?: boolean};
 
-export function ProjectPage({model, panes, visible, homeTap, clearance, offerMenu, onOpenItem}: {
+export function ProjectPage({model, panes, visible, homeTap, clearance, offerMenu, onOpenItem, waiting}: {
+  waiting?: React.ReactNode;
   model: PhoneProjects; panes: HomePanes; visible: boolean; homeTap: number; clearance: number;
   offerMenu?: (open: (() => void) | null) => void; onOpenItem?: (number: number) => void;
 }) {
@@ -320,6 +321,7 @@ export function ProjectPage({model, panes, visible, homeTap, clearance, offerMen
     <View style={{width: panes.width}} {...coveredProps(!current)} testID="home-pane-projects">
       <ScrollView ref={list} contentContainerStyle={[styles.list, {paddingBottom: clearance + space.xl}]}
         onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollsToTop={active && !page} scrollEventThrottle={32}>
+        {waiting}
         <View style={styles.bar}>
           <LiftedPressable accessibilityRole="button" accessibilityLabel={device} onPress={() => setDialog({kind: 'devices'})}
             style={({pressed}) => [styles.choose, pressed && styles.pressed]} testID="pane-devices">
