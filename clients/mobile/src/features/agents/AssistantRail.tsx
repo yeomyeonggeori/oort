@@ -61,7 +61,7 @@ function LiveGroup({agent, record, requesterId, close, onOutcome}: {
 }
 
 const size = COMETTO_WORK.talk;
-/** 두 줄까지 자리를 미리 두고, 긴 안내는 더 늘어날 수 있다. */
+/** 두 줄까지 자리를 미리 둔다. 큰 글자에서는 「아직 못 봤어요」가 잘리지 않게 그 말만 더 자란다. */
 const railHeight = (fontScale: number) => Math.max(size, lineHeight.label * 2 * Math.min(fontScale, BAR_CONTROL_MAX_SCALE));
 
 /** 설명할 일이 없는 짧은 답은 목록의 점 셋이 맡는다. 실행이 있는 부탁은 입력창에서만 움직인다. */
@@ -126,7 +126,7 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
         accessibilityState={{expanded: !!open}} testID="assistant-open" onPress={() => show(agent.runId ?? agent.key)}
         style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
         {picture}
-        <Text style={styles.label} numberOfLines={agent.unseen ? undefined : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
+        <Text style={styles.label} numberOfLines={!agent.unseen ? 1 : fontScale >= STACK_PILL_SCALE ? undefined : 2} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
         {agent.active && <RespondingDots paused={!visible || !!open} />}
       </LiftedPressable>}
       {visible && agent.unseen && <RecallAssistant key={agent.key} lead={agent} runs={runs} directory={directory} />}
