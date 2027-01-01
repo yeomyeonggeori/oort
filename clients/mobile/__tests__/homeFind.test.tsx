@@ -144,7 +144,7 @@ describe('칩이 고른 대화', () => {
     expect(screen.getByTestId('search-rows', HIDDEN).props.scrollEnabled).toBe(false);
     fireEvent.press(screen.getByTestId('channel-sheet-backdrop', HIDDEN));
     await settle(600);
-    await choose('dm-doyun', 'mute-toggle');
+    await choose('dm-doyun', 'mute-toggle', 'quiet-always');
     expect(screen.getByTestId('home-toast')).toHaveTextContent(/알림을 껐어요/);
     fireEvent.press(screen.getByTestId('home-toast-undo'));
     await waitFor(() => expect(sent(state, 'PUT', '/notification-pref').map(({body}) => body?.muted)).toEqual([true, false]));

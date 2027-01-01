@@ -1,17 +1,18 @@
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
+import {quietBefore, quietReceipt, withQuiet} from '@momo/core/features/channels/quiet';
 import {effectiveUnreadStartSeq} from '@momo/core/features/readState/model';
 import React, {useCallback, useMemo, useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 import {space} from '../../../design/tokens';
-import {useFormatMessage} from '../../../i18n/useFormatMessage';
+import {useLocaleService} from '../../../i18n/useLocaleService';
 import {haptics} from '../../../lib/haptics';
 import {useHomeDock} from '../../../shell/HomeDock';
 import type {MenuOrigin} from '../../conversation/MoreMenu';
 import {useMarkRead} from '../../inbox/useInbox';
 import type {ChannelRowTarget} from '../../sidebar/channelRowActions';
 import type {SidebarRow} from '../../sidebar/rows';
-import type {ChannelRowActions} from '../../sidebar/useChannelRowActions';
+import type {ChannelRowActions, MuteState} from '../../sidebar/useChannelRowActions';
 import {ToastBar, useHomeToast} from '../HomeToast';
 import type {RowHands} from './homeParts';
 import type {Pins} from './usePins';
@@ -27,7 +28,7 @@ export interface HomeHands {
   /** 줄에 건네는 손. 한 벌뿐이고 늘 지금의 것을 부른다(`LatestRow` 의 memo). 여는 일은 홈과 찾기가 저마다 든다. */
   hands: Omit<RowHands, 'open'>;
   /** 읽음 · 안 읽음 · 알림이면 맡아서 `true` 다. 나머지는 메뉴가 한다. */
-  act: (target: ChannelRowTarget, key: ChannelActionKey) => boolean;
+  act: (target: ChannelRowTarget, key: ChannelActionKey, mute?: MuteState) => boolean;
   turnPin: (channelId: string) => void;
   movePin: (pane: readonly string[], channelId: string, to: number) => void;
   say: (text: string, undo?: () => void, mark?: React.ReactNode) => void;
@@ -46,7 +47,8 @@ export function useHomeHands({visible, undoable, ahead, pins, rowActions, action
   actionTargetFor: (row: SidebarRow) => ChannelRowTarget | null;
   onOpenMenu: (target: ChannelRowTarget, origin: MenuOrigin | null) => void;
 }): HomeHands {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const {formatMessage} = locale;
   const markRead = useMarkRead();
   const {toast, say, clear} = useHomeToast(visible);
   const dock = useHomeDock(
@@ -79,13 +81,16 @@ export function useHomeHands({visible, undoable, ahead, pins, rowActions, action
   }, [move, failed]);
 
   const {run} = rowActions;
-  const act = (target: ChannelRowTarget, key: ChannelActionKey): boolean => {
+  const act = (target: ChannelRowTarget, key: ChannelActionKey, mute?: MuteState): boolean => {
     if (!undoable) return false;
     const {readState} = target;
     const id = target.channel.id.toLowerCase();
     if (key === 'mute') {
-      const text = formatMessage(target.muted ? 'mobile.home.didUnmute' : 'mobile.home.didMute');
-      run(target, 'mute', ok => (ok ? say(text, () => run({...target, muted: !target.muted}, 'mute', again => (again ? clear() : failed()))) : failed()));
+      const next = mute ?? {muted: !target.muted};
+      // 되돌리면 끝나는 때까지 그대로 돌아간다. 그 사이 끝난 기한은 다시 걸지 않는다.
+      const undo = () =>
+        run(withQuiet(target, next.muted, next.mutedUntilMs), 'mute', again => (again ? clear() : failed()), quietBefore(target, Date.now()));
+      run(target, 'mute', ok => (ok ? say(quietReceipt(locale, next, Date.now()), undo) : failed()), next);
       return true;
     }
     if (key === 'mark-unread' && readState !== null) {

@@ -105,7 +105,7 @@ export function AgentDefaultAsk({ask, directory, offline, choose}: {
         </View>
       </View>
       {error}
-      <View style={styles.actions}>
+      <View style={styles.actions} testID="agent-default-actions">
         <View style={styles.later}>
           <QuietButton label={t('memoryGrantsAdmin.page.later')} flush="start" disabled={locked}
             onPress={() => write.mutate({kind: 'later'})} testID="agent-ask-later" />
@@ -130,7 +130,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   copy: {flex: 1, gap: space.xs},
   title: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text, flexShrink: 1},
   detail: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
-  actions: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm},
+  actions: {flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: space.sm},
   later: {marginRight: 'auto'},
   done: {flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.xs},
   check: {width: SHEET_ICON_SIZE.check, height: SHEET_ICON_SIZE.check, tintColor: color.ok},

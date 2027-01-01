@@ -1,3 +1,4 @@
+import type {ConversationAnchor} from '../nav/state';
 import {ApiError, openDirectMessage, uuidEq} from '@momo/core/lib/api';
 import {NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import {blend} from '@momo/core/design/scrim';
@@ -107,7 +108,7 @@ import {usePins} from '../features/home/latest/usePins';
 import {useReadAhead} from '../features/home/latest/useReadAhead';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
 import {useHomeTop} from '../features/home/useHomeTop';
-import {useHidden} from '../features/moderation/hiddenContext';
+import {useHiddenVerdict} from '../features/moderation/hiddenContext';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading} from '../features/home/workspaceLogo';
 import {useSayArrival} from '../features/workspace/arrival';
@@ -148,7 +149,8 @@ import {useLocaleService} from '../i18n/useLocaleService';
 import {useNow} from '../lib/useNow';
 import {useRowStatusDot} from '../features/sidebar/useRowStatusDot';
 import {useNoticeDismissGuard} from '../features/sidebar/noticeDismissGuard';
-import {useChannelRowActions} from '../features/sidebar/useChannelRowActions';
+import {muteFor, useChannelRowActions} from '../features/sidebar/useChannelRowActions';
+import {useQuietEnds} from '../features/sidebar/useQuietEnds';
 import {
   AppUpdateBanner,
   AppUpdateSheet,
@@ -356,7 +358,7 @@ export default function SidebarScreen({
   /** 「대화에서 나갔어요.」 영수증 - 사람이 닫을 때까지 목록 위에 선다(되돌리기 단추 없음, D21). */
   dmLeftReceipt?: string | null;
   onDismissDmLeftReceipt?: () => void;
-  onOpenConversation: (channelId: string, title: string, anchor?: {messageId: string; seq?: number}) => void;
+  onOpenConversation: (channelId: string, title: string, anchor?: ConversationAnchor) => void;
   /**
    * Open 메시지 검색, optionally carrying what was already typed here.
    *
@@ -584,6 +586,7 @@ export default function SidebarScreen({
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups],
   );
+  useQuietEnds(workspaceId, allChannels);
   // 카드가 아무도 가져가지 않은 사람 요청을 말하면, 그 에이전트의 서버 생존 판정(D4)을 읽어 근거
   // 줄 맨 앞에 싣는다(#4285). 맡은 시간이 답 없이 끝난 일도 읽는다: 부를 때만 오는 비서면 「가져간 뒤
   // n분째 소식이 없어요」다(`silentRunFacts`). 누구를 읽을지는 카드를 만들기 전에 알아야 한다. 읽지 않는
@@ -732,6 +735,7 @@ export default function SidebarScreen({
         channel,
         title: row.title,
         muted: row.muted,
+        mutedUntilMs: channel.mutedUntilMs,
         selfRole,
         readState: readStates.byChannel.get(idKey(row.targetId)) ?? null,
         // 「목록에서 숨기기」: 코어 `dmCloseOffered` 한 함수(웹 호버 X·행 메뉴와 같다) + 서버가 닫기를 싣는 동안만(기기 로컬 닫기는 없다).
@@ -820,7 +824,7 @@ export default function SidebarScreen({
     () => new Set(channelsQuery.groups.dms.filter(isGroupDm).map(dm => idKey(dm.id))),
     [channelsQuery.groups.dms],
   );
-  const {book} = useHidden();
+  const verdictOf = useHiddenVerdict();
   // 글이 하나도 없는 것을 아는 방: 읽음 투영이 0이라고 하거나, 투영 뒤에 막 연 방이라 아직 거기 없다.
   const {byChannel: readsByChannel} = readStates;
   const blank = useCallback(
@@ -838,10 +842,10 @@ export default function SidebarScreen({
     () =>
       newHome
         ? homeRows({
-            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, book, blank, listed,
+            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, verdictOf, blank, listed,
           })
         : [],
-    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, book, blank, listed],
+    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, verdictOf, blank, listed],
   );
   const ahead = useReadAhead(latestRows);
   // 찾기에 내주는 줄은 예전 목록의 이름 거르기와 무관하다. 옛 서버에는 마지막 글이 없어 이름과 안 읽은 수만 선다.
@@ -1183,12 +1187,12 @@ export default function SidebarScreen({
       isPending={rowActions.isPending}
       error={rowActions.error}
       leave={rowActions.leave}
-      onRun={key => {
+      onRun={(key, choice) => {
         const target = rowActions.active;
         if (target === null) return;
         // 새 홈에서 읽음 · 안 읽음 · 알림은 메뉴를 먼저 걷고 줄에서 바뀐다. 결과는 되돌리기 줄이 말한다.
-        if (home.act(target, key)) return rowActions.close();
-        rowActions.run(target, key);
+        if (home.act(target, key, muteFor(choice))) return rowActions.close();
+        rowActions.run(target, key, undefined, muteFor(choice));
       }}
       onConfirmLeave={rowActions.confirmLeave}
       onCancelLeave={rowActions.cancelLeave}
@@ -1306,10 +1310,10 @@ export default function SidebarScreen({
         />
       ) : newHome ? (
         <LatestHome
-          projectPage={projects.offered ? (
-            <ProjectPage model={projects} panes={panes} visible={visible} homeTap={homeTap} clearance={clearance}
+          projectPage={projects.offered ? waiting => (
+            <ProjectPage waiting={waiting} model={projects} panes={panes} visible={visible} homeTap={homeTap} clearance={clearance}
               offerMenu={offerProjectMenu} onOpenItem={onOpenWorkItem} />
-          ) : null}
+          ) : undefined}
           columns={columns}
           panes={panes}
           directory={directoryQuery.directory}

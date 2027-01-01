@@ -1942,7 +1942,8 @@ mod tests {
         // `releaseNotes` (업데이트 소식 — a read-only page the app opens by
         // itself after an update; an agent has no reason to open it), and since
         // #8175 `myReports` (내가 한 신고 — what a person reported is theirs
-        // alone, so no card points at it), and since #8177 `aiConsent` (AI 허락 —
+        // alone, so no card points at it) and `blockedPeople` (차단한 사람 — whom
+        // a person blocked is theirs alone too), and since #8177 `aiConsent` (AI 허락 —
         // an agent never points a person at the switch that lets it read more).
         // A new nav row still turns this red
         // until it is either openable or listed here.
@@ -1959,6 +1960,7 @@ mod tests {
                 "devTools",
                 "releaseNotes",
                 "myReports",
+                "blockedPeople",
                 "aiConsent"
             ]
             .contains(id)),

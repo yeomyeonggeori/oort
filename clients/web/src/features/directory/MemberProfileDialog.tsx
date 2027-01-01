@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ArrowRight, AtSign, Check, Copy, Flag, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { ArrowRight, AtSign, Ban, Check, Copy, Flag, Mail, MessageSquare, Moon, SlidersHorizontal, Undo2, UserRound, X } from "lucide-react";
 import { defaultIdentityStatusKey, isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { uuidEq, type RosterMember, type WorkspaceMemberLifecycle } from "@momo/core/lib/api";
 import {
@@ -42,6 +42,7 @@ import { Button } from "@/design/ui/button";
 import { ButtonRow } from "@/design/ui/button-row";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
+import { StatusChip } from "@/design/ui/status-chip";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { IconButton } from "@/design/ui/icon-button";
 import {
@@ -85,7 +86,10 @@ import {
 import { useMemberLifecycle, type MemberLifecycleHandle } from "./useMemberLifecycle";
 import { useOpenDm } from "./useOpenDm";
 import type { ReportOutcome } from "@momo/core/features/moderation/report";
+import { canBlockMember } from "@momo/core/features/moderation/blocks";
+import { BlockStage } from "@/features/moderation/BlockParts";
 import { MemberReportStage } from "@/features/moderation/MemberReportStage";
+import { useBlock } from "@/features/moderation/useBlock";
 import { useHidden } from "@/features/moderation/hiddenContext";
 import { ReportResult } from "@/features/moderation/ReportForm";
 import { usePressGuard } from "@/features/moderation/usePressGuard";
@@ -104,7 +108,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   큰 얼굴(점) · 이름 [정지됨·초대됨 칩] · 「@핸들 · 역할」 · 접속 낱말·한 줄 상태
 //   → 행동(메시지 보내기 · 멘션 복사 · 에이전트면 라우팅 설정)
 //   → 정보(이메일 + 복사 · 에이전트면 책임자)
-//   → 신고하기(나 말고 누구에게나, 서버에 신고가 있을 때만 — ADR-0241)
+//   → 신고하기 · 차단하기(나 말고 누구에게나, 차단은 사람에게만. 서버에 그 길이 있을 때만 — ADR-0241)
 //   → 관리(역할 · 비밀번호 재설정 링크 · 정지(정지된 멤버면 정지 풀기) · 워크스페이스에서 내보내기 — 소유자·관리자에게만)
 //
 // 옛 창의 「종류」·「상태」 키-값 줄은 없다: 종류는 얼굴 모양·이름 색·「@핸들 · 에이전트」가 말하고, 상태는 대부분 「활성」이라
@@ -183,7 +187,7 @@ interface LifecycleStage {
   finish: () => void;
 }
 
-/** 신고 단계(ADR-0241). 역할 단계와 같은 자리이고, 보내는 동안에는 물러서지 않는다. */
+/** 신고 · 차단 단계(ADR-0241). 역할 단계와 같은 자리이고, 보내는 동안에는 물러서지 않는다. */
 interface ReportStage {
   open: boolean;
   sending: { current: boolean };
@@ -254,11 +258,13 @@ function MembershipChip({ member }: { member: RosterMember }) {
 function ProfileHero({
   member: shown,
   removed,
+  blocked,
   personalBadge,
   t,
 }: {
   member: RosterMember;
   removed: boolean;
+  blocked: boolean;
   personalBadge: string | null;
   t: Format;
 }) {
@@ -280,6 +286,11 @@ function ProfileHero({
     <div className="flex min-w-0 flex-col items-center gap-3 text-center" data-testid="member-profile-hero">
       {isAgent ? (
         face
+      ) : blocked ? (
+        <span className="block-face">
+          {face}
+          <i aria-hidden="true"><Ban className="size-4" /></i>
+        </span>
       ) : (
         // 점의 크기·자리는 아바타 점 한 부품이 큰 얼굴(112)의 비율로 정한다(#5786).
         <AvatarWithPresence member={member} face={112}>
@@ -298,6 +309,7 @@ function ProfileHero({
             {member.displayName}
           </p>
           {removed ? null : <MembershipChip member={member} />}
+          {blocked && <StatusChip tone="danger" testId="member-profile-blocked">{t("moderation.block.tag")}</StatusChip>}
           {isAgent && member.status === "active" && <AgentLivenessLabel agentId={member.id} />}
         </div>
         <p className="min-w-0 max-w-full break-all text-body text-ink-muted" data-testid="member-profile-handle">
@@ -826,45 +838,84 @@ function RemovedResult({ member, close, t }: { member: RosterMember; close: () =
   );
 }
 
+/** 신고하기와 차단하기의 줄. 줄 전체가 단추다. */
+function PlainRow({ className, offline, busy = false, onClick, testId, children }: { className: string; offline: boolean; busy?: boolean; onClick: () => void; testId: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className={cn(ROW_CLASS, "w-full text-start text-body row-wash focus-visible:focus-ring disabled:opacity-50", className)}
+      disabled={offline}
+      aria-busy={busy || undefined}
+      aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
+      onClick={onClick}
+      data-testid={testId}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** 신고하기 줄. 보낸 뒤에는 그 자리가 결과다. */
-function ReportRow({ outcome, offline, onOpen, rowRef, t }: {
+function ReportRow({ outcome, offline, onOpen, rowRef, edge, t }: {
   outcome: ReportOutcome | null;
   offline: boolean;
   onOpen: () => void;
   rowRef: RefObject<HTMLDivElement>;
+  /** 아래에 차단 줄이 있으면 위 모서리만 둥글다. */
+  edge: string;
   t: Format;
 }) {
   const guard = usePressGuard(outcome);
   const plain = outcome?.sent === true && !outcome.nameHidden && !outcome.noteDropped;
   return (
     <div ref={rowRef} onClickCapture={outcome === null ? undefined : guard}>
-      <Group testId="member-profile-report-group">
-        {outcome === null ? (
-          <button
-            type="button"
-            className={cn(ROW_CLASS, "w-full rounded-lg text-start text-body text-ink row-wash focus-visible:focus-ring disabled:opacity-50")}
-            disabled={offline}
-            aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
-            onClick={onOpen}
-            data-testid="member-profile-report"
-          >
-            <Flag aria-hidden="true" className="size-4 text-ink-muted" />
-            {t("moderation.report.action")}
-          </button>
-        ) : (
-          <div tabIndex={-1} className={cn(ROW_CLASS, "rounded-lg focus-visible:focus-ring")} data-testid="member-profile-reported">
-            {plain ? (
-              <>
-                <Flag aria-hidden="true" className="size-4 text-ink-muted" />
-                <span className="min-w-0 flex-1 text-body text-ink-muted">{t("moderation.report.action")}</span>
-                <span role="status" className="text-meta text-ink-muted">{t("moderation.report.sent")}</span>
-              </>
-            ) : (
-              <ReportResult outcome={outcome} target="member" className="flex-1" />
-            )}
-          </div>
-        )}
-      </Group>
+      {outcome === null ? (
+        <PlainRow className={cn("text-ink", edge)} offline={offline} onClick={onOpen} testId="member-profile-report">
+          <Flag aria-hidden="true" className="size-4 text-ink-muted" />
+          {t("moderation.report.action")}
+        </PlainRow>
+      ) : (
+        <div tabIndex={-1} className={cn(ROW_CLASS, "focus-visible:focus-ring", edge)} data-testid="member-profile-reported">
+          {plain ? (
+            <>
+              <Flag aria-hidden="true" className="size-4 text-ink-muted" />
+              <span className="min-w-0 flex-1 text-body text-ink-muted">{t("moderation.report.action")}</span>
+              <span role="status" className="text-meta text-ink-muted">{t("moderation.report.sent")}</span>
+            </>
+          ) : (
+            <ReportResult outcome={outcome} target="member" className="flex-1" />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 차단하기 줄(ADR-0241 D11). 차단한 사람이면 같은 자리가 「차단 풀기」다: 묻지 않고 푼다. */
+function BlockRow({ member, blocked, offline, onOpen, rowRef, edge, t }: {
+  member: RosterMember;
+  blocked: boolean;
+  offline: boolean;
+  onOpen: () => void;
+  rowRef: RefObject<HTMLDivElement>;
+  edge: string;
+  t: Format;
+}) {
+  const { unblock, busy, error } = useBlock(member.id);
+  const guard = usePressGuard(blocked);
+  return (
+    <div ref={rowRef} onClickCapture={guard}>
+      <PlainRow
+        className={cn(blocked ? "text-ink" : "text-danger", edge)}
+        offline={offline}
+        busy={busy}
+        onClick={blocked ? unblock : onOpen}
+        testId={blocked ? "member-profile-unblock" : "member-profile-block"}
+      >
+        {blocked ? <Undo2 aria-hidden="true" className="size-4 text-ink-muted" /> : <Ban aria-hidden="true" className="size-4" />}
+        {t(!blocked ? "moderation.block.action" : busy ? "moderation.block.undoBusy" : "moderation.block.undo")}
+      </PlainRow>
+      {error !== null && <p role="alert" className="px-4 pb-2 text-meta text-danger" data-testid="member-profile-block-error">{error}</p>}
     </div>
   );
 }
@@ -879,6 +930,7 @@ function ReadyProfile({
   lifecycle,
   lifecycleStage,
   reportStage,
+  blockStage,
   held,
   hold,
 }: {
@@ -891,6 +943,7 @@ function ReadyProfile({
   lifecycle: MemberLifecycleHandle;
   lifecycleStage: LifecycleStage;
   reportStage: ReportStage;
+  blockStage: ReportStage;
   /** 이 창이 붙든 사람(명부에서 빠진 뒤에도 보이는 값). 없으면 명부의 값이 그대로다. */
   held: HeldMember | null;
   hold: (next: HeldMember) => void;
@@ -975,7 +1028,7 @@ function ReadyProfile({
     lifecycleRowsRef.current?.querySelector<HTMLElement>(selector)?.focus();
   }, [lifecycleStage.pending, removed]);
   // 신고 단계가 내려가면(취소 · Esc · 보냄) 초점이 신고하기 줄로 돌아온다. 보낸 뒤에는 그 자리의 결과가 받는다.
-  const { canReport } = useHidden();
+  const { canReport, canBlock, blocks } = useHidden();
   const reportable = canReport && member.status === "active" && !uuidEq(member.id, session.member.id);
   const [reported, setReported] = useState<ReportOutcome | null>(null);
   const reportRowRef = useRef<HTMLDivElement>(null);
@@ -988,6 +1041,15 @@ function ReadyProfile({
     }
     wasReporting.current = reportStage.open;
   }, [reportStage.open]);
+  // 차단 단계도 같다: 취소하면 「차단하기」로, 차단했으면 같은 자리의 「차단 풀기」로 돌아온다.
+  const blocked = blocks.some((one) => uuidEq(one.memberId, member.id));
+  const blockable = canBlock && (blocked || canBlockMember(member, session.member.id));
+  const blockRowRef = useRef<HTMLDivElement>(null);
+  const wasBlocking = useRef(false);
+  useEffect(() => {
+    if (wasBlocking.current && !blockStage.open) blockRowRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    wasBlocking.current = blockStage.open;
+  }, [blockStage.open]);
   const availability = dmAvailability(member, session.member.id);
   const offline = useOffline();
   const opening = pendingMemberId === member.id;
@@ -1032,6 +1094,7 @@ function ReadyProfile({
     roleStage.pending !== null ||
     lifecycleStage.pending !== null ||
     reportStage.open ||
+    blockStage.open ||
     removed;
   // 오프라인 사유 줄. 잠긴 단추들이 이 문장을 `aria-describedby` 로 가리키므로 한 번만 선다: 단계가 서 있으면 단계 위의 띠
   // (창 위 모서리를 따라 둥글게 — 창은 넘치는 것을 자르지 않는다), 프로필 본문이면 얼굴 아래·행동 위의 둥근 줄
@@ -1084,6 +1147,8 @@ function ReadyProfile({
           reportStage.end();
         }}
       />
+    ) : blockStage.open ? (
+      <BlockStage member={member} sending={blockStage.sending} onCancel={blockStage.end} onDone={blockStage.end} />
     ) : null;
 
   // 단계가 서면 그 단계가 보이게 바깥 스크롤을 가장 적게 움직인다(좁은 창·200%에서 큰 얼굴 아래 단계가 접힌 아래에 서지 않게).
@@ -1097,7 +1162,9 @@ function ReadyProfile({
           ? "removed"
           : reportStage.open
             ? "report"
-            : null;
+            : blockStage.open
+              ? "block"
+              : null;
   const underHero = stageUp && !resetUp;
   useEffect(() => {
     if (stageKey === null) return;
@@ -1124,7 +1191,7 @@ function ReadyProfile({
           aria-hidden={resetUp || undefined}
           data-testid="member-profile-scroll"
         >
-          <ProfileHero member={member} removed={removed} personalBadge={personalBadge} t={t} />
+          <ProfileHero member={member} removed={removed} blocked={blocked} personalBadge={personalBadge} t={t} />
           <div className="grid min-w-0 grid-cols-1 grid-rows-1" data-testid="member-profile-frame">
             <div
               className={cn("col-start-1 row-start-1 flex min-w-0 flex-col gap-6", underHero && "invisible")}
@@ -1138,6 +1205,8 @@ function ReadyProfile({
                   {availability.kind === "ready" && (
                     <Button
                       type="button"
+                      // 차단한 사람에게는 보낼 수 없다. 지난 대화를 보는 단추로 바뀐다(#8175, 확정 시안).
+                      variant={blocked ? "secondary" : "default"}
                       autoFocus
                       disabled={offline}
                       aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
@@ -1146,7 +1215,7 @@ function ReadyProfile({
                       onClick={() => void startDm()}
                     >
                       <MessageSquare aria-hidden="true" />
-                      {opening ? t("directory.profile.messageBusy") : t("directory.profile.message")}
+                      {opening ? t("directory.profile.messageBusy") : blocked ? t("directory.profile.openBlocked") : t("directory.profile.message")}
                     </Button>
                   )}
                   <Button
@@ -1232,8 +1301,23 @@ function ReadyProfile({
                 />
               )}
 
-              {reportable && (
-                <ReportRow outcome={reported} offline={offline} onOpen={reportStage.begin} rowRef={reportRowRef} t={t} />
+              {(reportable || blockable) && (
+                <Group testId="member-profile-report-group">
+                  {reportable && (
+                    <ReportRow outcome={reported} offline={offline} onOpen={reportStage.begin} rowRef={reportRowRef} edge={blockable ? "rounded-t-lg" : "rounded-lg"} t={t} />
+                  )}
+                  {blockable && (
+                    <BlockRow
+                      member={member}
+                      blocked={blocked}
+                      offline={offline}
+                      onOpen={blockStage.begin}
+                      rowRef={blockRowRef}
+                      edge={reportable ? "rounded-b-lg" : "rounded-lg"}
+                      t={t}
+                    />
+                  )}
+                </Group>
               )}
 
               {canManage && (
@@ -1396,6 +1480,14 @@ function MemberProfilePanel({
     begin: () => setReporting(true),
     end: () => setReporting(false),
   };
+  const [blocking, setBlocking] = useState(false);
+  const blockSending = useRef(false);
+  const blockStage: ReportStage = {
+    open: blocking,
+    sending: blockSending,
+    begin: () => setBlocking(true),
+    end: () => setBlocking(false),
+  };
   const [held, setHeld] = useState<HeldMember | null>(null);
   const query = useDirectory(workspaceId);
   const live = memberFor(query.directory, target.memberId);
@@ -1417,7 +1509,7 @@ function MemberProfilePanel({
   // 그 사람이 명부에서 사라졌으면(그사이 다른 사람이 내보냄 → 다시 읽은 명부) 단계는 서지 않으니 X 가 선다.
   const showClose =
     member === null ||
-    (reset.phase === PasswordResetPhase.Idle && pendingRole === null && pendingLifecycle === null && !reporting && held?.removed !== true);
+    (reset.phase === PasswordResetPhase.Idle && pendingRole === null && pendingLifecycle === null && !reporting && !blocking && held?.removed !== true);
 
   return (
     <DialogContent
@@ -1455,6 +1547,11 @@ function MemberProfilePanel({
         if (reporting) {
           event.preventDefault();
           if (!reportSending.current) setReporting(false);
+          return;
+        }
+        if (blocking) {
+          event.preventDefault();
+          if (!blockSending.current) setBlocking(false);
         }
       }}
       onInteractOutside={(event) => {
@@ -1463,7 +1560,8 @@ function MemberProfilePanel({
           reset.phase === PasswordResetPhase.Issued ||
           roleChange.pending ||
           lifecycle.pending ||
-          reportSending.current
+          reportSending.current ||
+          blockSending.current
         ) {
           event.preventDefault();
         }
@@ -1494,6 +1592,7 @@ function MemberProfilePanel({
             lifecycle={lifecycle}
             lifecycleStage={lifecycleStage}
             reportStage={reportStage}
+            blockStage={blockStage}
             held={held}
             hold={setHeld}
           />

@@ -26,6 +26,7 @@ import { Switch } from "@/design/ui/switch";
 import { notificationRulesQueryKey } from "./notificationRulesKey";
 import { PauseUntilDialog } from "./PauseUntilDialog";
 import { PhoneDelayRow } from "./PhoneDelayRow";
+import { PhoneTestRow } from "./PhoneTestRow";
 import { useRecheckWhenElapsed } from "./useRecheckWhenElapsed";
 import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
@@ -277,7 +278,7 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
         )}
       </SettingsSection>
 
-      <DesktopNotificationGroup />
+      <DesktopNotificationGroup phoneTest={<PhoneTestRow offline={offline} />} />
 
       <SettingsSection title={formatMessage("settings.notifRules.muteChannelTitle")}>
         <SettingsRow

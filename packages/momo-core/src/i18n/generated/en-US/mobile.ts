@@ -1042,12 +1042,6 @@ export const catalog: MessageCatalog = {
       "value": "Request canceled"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "Muted"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -1058,12 +1052,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Marked as read"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "Unmuted"
     }
   ],
   "mobile.home.didUnpin": [
@@ -2016,18 +2004,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can come back from the channel browser."
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "Mute"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "Unmute"
     }
   ],
   "mobile.profile.addAgentBlocked": [

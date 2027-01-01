@@ -19,7 +19,7 @@ afterEach(cleanup);
 const INK = "bg-primary";
 const AMBER = "bg-signal";
 
-function row(props: { unreadCount?: number; mentionCount?: number }) {
+function row(props: { unreadCount?: number; mentionCount?: number; quiet?: boolean }) {
   return render(
     <MemoryRouter>
       <ul>
@@ -50,6 +50,16 @@ describe("알약 문법: 줄", () => {
     const pill = getByTestId("unread-count");
     expect(pill.className).toContain(AMBER);
     expect(pill.className).not.toContain(INK);
+  });
+  it("조용히 한 대화는 수를 남기고 색만 물러선다(#4344)", () => {
+    for (const props of [{ mentionCount: 2, unreadCount: 7 }, { unreadCount: 3 }]) {
+      const { getByTestId, unmount } = row({ ...props, quiet: true });
+      const pill = getByTestId("mentionCount" in props ? "mention-badge" : "unread-count");
+      expect(pill.textContent).toBe("mentionCount" in props ? "2" : "3");
+      expect(pill.className).not.toContain(INK);
+      expect(pill.className).not.toContain(AMBER);
+      unmount();
+    }
   });
   it("접힌 구획 머리도 같은 문법이다", () => {
     const mk = (p: { unreadCount?: number; mentionCount?: number }) =>

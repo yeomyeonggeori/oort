@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, StyleSheet, Text, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Sentence} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
@@ -70,8 +71,21 @@ export function ToastBar({toast, label}: {toast: Toast; label: string}): React.J
   );
 }
 
+/** 탭바가 없는 페이지에서 같은 줄을 화면 아래에 띄운다(「저장했어요」). 부르는 쪽의 층 안에서 절대 자리로 선다. */
+export function SavedToast({toast}: {toast: Toast | null}): React.JSX.Element | null {
+  const styles = useStyles(buildStyles);
+  const {bottom} = useSafeAreaInsets();
+  if (toast === null) return null;
+  return (
+    <View pointerEvents="box-none" style={[styles.seat, {bottom: Math.max(bottom, space.lg)}]}>
+      <ToastBar key={toast.id} toast={toast} label="" />
+    </View>
+  );
+}
+
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    seat: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
     toast: {maxWidth: '92%', flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.sheet, backgroundColor: color.primary, boxShadow: color.elevationFloat},
     mark: {marginRight: space.sm},
     toastWord: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.onPrimary},

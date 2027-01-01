@@ -239,12 +239,12 @@ export function channelTopicIssueMessage(issue: ChannelTopicIssue): MessageRef<"
 // 「주제 보기」이지 「편집」이 아니다. 빈 토픽에는 항목 자체를 그리지 않는다.
 // =============================================================================
 
-export const CHANNEL_MUTE_KEY = "channels.menu.muteOn" satisfies PlainMessageKey;
-export const CHANNEL_UNMUTE_KEY = "channels.menu.muteOff" satisfies PlainMessageKey;
+export const CHANNEL_MUTE_KEY = "channels.quiet.off" satisfies PlainMessageKey;
+export const CHANNEL_UNMUTE_KEY = "channels.quiet.on" satisfies PlainMessageKey;
 export const CHANNEL_LEAVE_KEY = "channels.menu.leave" satisfies PlainMessageKey;
 export const CHANNEL_TOPIC_VIEW_KEY = "channels.menu.topicView" satisfies PlainMessageKey;
 
-/** 항목의 낱말은 상태다: 지금 켜짐·꺼짐을 말한다. */
+/** 항목의 낱말은 할 일이다(#4344 확정 시안): 켜져 있으면 「알림 끄기」, 조용하면 「알림 켜기」. 상태는 머리와 줄이 말한다. */
 export function channelMuteToggleKey(muted: boolean): PlainMessageKey {
   return muted ? CHANNEL_UNMUTE_KEY : CHANNEL_MUTE_KEY;
 }

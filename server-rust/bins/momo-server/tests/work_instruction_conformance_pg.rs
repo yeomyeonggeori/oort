@@ -1559,19 +1559,22 @@ mod ai_consent;
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn going_on_with_a_task_waits_for_consent() {
     let _lock = test_lock().await;
+    // 켜기 전부터 있던 공간은 관리자가 켤 때까지 묻지 않아요. 그래서 먼저 켜고 공간을 만들어요.
+    ensure_schema_and_roles();
+    let pool = momo_app_pool().await;
+    let consent = ai_consent::switched_on(&pool).await;
     let mut s = stage(true).await;
     let session = s.session().await;
     let source = orphaned_source(&s).await;
     let agent = seed_agent(&s, "resume-agent").await;
     report_agent(&s, source, agent).await;
-    let pool = momo_app_pool().await;
     let state = AppState::new(
-        pool.clone(),
+        pool,
         TEST_JWT_SECRET.to_string(),
         RealtimeAdvert::SameOrigin,
     )
     .with_device_keys(settings(true))
-    .with_ai_consent(ai_consent::switched_on(&pool).await);
+    .with_ai_consent(consent);
     s.base = serve_state(state).await;
     s.host_online(true).await;
     let device = Uuid::new_v5(&s.workspace, s.host.as_bytes());

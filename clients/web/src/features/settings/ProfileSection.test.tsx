@@ -229,6 +229,19 @@ describe("ProfileSection", () => {
     expect(host.querySelectorAll('[data-testid="profile-save"]').length).toBe(1);
   });
 
+  it("저장하면 단추 곁에서 저장했다고 말하고, 다시 고치면 그 말이 걷힌다", async () => {
+    // 이 시험의 세션은 답을 받아 적지 않으므로, 서버가 지금 이름으로 답하게 해 「고친 것 없음」으로 돌아온다.
+    changeMyProfile.mockResolvedValue(sessionMember());
+    const { host } = mountSection();
+    const name = tid(host, "profile-display-name") as HTMLInputElement;
+    act(() => setInputValue(name, " 한지후 "));
+    expect(tid(host, "profile-saved")?.textContent).toBe("");
+    await act(async () => tid(host, "profile-save")!.click());
+    await vi.waitFor(() => expect(tid(host, "profile-saved")?.textContent).toBe("저장했어요"));
+    act(() => setInputValue(name, "지후"));
+    expect(tid(host, "profile-saved")?.textContent).toBe("");
+  });
+
   it("낙관 갱신 없이 PATCH가 끝날 때까지 이전 이름을 유지한다", async () => {
     let resolvePatch: ((member: Member) => void) | undefined;
     changeMyProfile.mockReturnValue(
@@ -299,9 +312,17 @@ describe("ProfileSection", () => {
     });
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="profile-save-error"]')?.textContent).toBe(
-        "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도하세요."
+        "저장하지 못했어요"
       );
     });
+    // 쓰던 값이 남고 「다시」가 같은 것을 보낸다.
+    expect(input.value).toBe("지후");
+    await act(async () => {
+      tid(host, "profile-save-error-retry")!.click();
+      // 「다시」는 사라진다. 초점은 고친 칸에 있다.
+      expect(document.activeElement).toBe(input);
+    });
+    expect(changeMyProfile.mock.calls).toEqual([[WS, { displayName: "지후" }], [WS, { displayName: "지후" }]]);
     expect(host.querySelector("#profile-display-name-error")?.textContent ?? "").toBe("");
     expect(
       host.querySelector('[data-testid="profile-display-name"]')?.getAttribute("aria-invalid")
@@ -716,7 +737,7 @@ describe("영어 화면 (#6848): 설정 › 프로필에 한글이 없다", () =
     await act(async () => tid(host, "profile-save")!.click());
     await vi.waitFor(() => expect(tid(host, "profile-save-error")).not.toBeNull());
     expect(tid(host, "profile-save-error")?.textContent).toBe(
-      "Couldn't complete the request. Please try again in a moment."
+      "Couldn't save"
     );
     expect(hangulLeft(tid(host, "profile-save-error")!)).toEqual([]);
   });

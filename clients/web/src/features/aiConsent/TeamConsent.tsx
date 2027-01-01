@@ -1,29 +1,7 @@
-import { useState } from "react";
-import type { consentModel } from "@momo/core/features/aiConsent/model";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
-import { Switch } from "@/design/ui/switch";
 import { ComettoPicture } from "@/design/brand/ComettoPicture";
 import { useConsent } from "./useConsent";
-
-export type JoinPrompt = NonNullable<ReturnType<typeof consentModel>["join"]>;
-
-// E1 cannot accept an answer before sign-in. Only mount with a preview and a join writer.
-export function JoinConsent({prompt, disabled, onChoice}: {
-  prompt: JoinPrompt; disabled: boolean; onChoice: (recipients: JoinPrompt["recipients"], allowed: boolean) => void;
-}) {
-  const [checked, setChecked] = useState(prompt.checked);
-  return <Card className="flex items-center justify-between gap-3 p-card wrap-anywhere">
-    <div>
-      <p className="text-body font-semibold">{prompt.title}</p>
-      <p className="text-meta text-ink-muted">{prompt.line} {prompt.router}</p>
-    </div>
-    <Switch aria-label={prompt.title} checked={checked} disabled={disabled} onCheckedChange={next => {
-      setChecked(next);
-      onChoice(prompt.recipients, next);
-    }} />
-  </Card>;
-}
 
 export function ConsentTask({offline}: {offline: boolean}) {
   const consent = useConsent();

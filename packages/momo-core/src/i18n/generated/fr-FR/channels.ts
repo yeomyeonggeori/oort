@@ -909,6 +909,74 @@ export const catalog: MessageCatalog = {
       "value": "Ouvre un aperçu en lecture seule des messages récents."
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "Toujours"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "Notifications désactivées"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "Notifications activées"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 0,
+      "value": "Silencieux jusqu’à "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "Une heure"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "Jusqu’à demain matin"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "Désactiver les notifications"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "Activer les notifications"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 0,
+      "value": "Jusqu’à "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,

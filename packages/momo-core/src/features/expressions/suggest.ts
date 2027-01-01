@@ -116,7 +116,7 @@ function wholeTextKeyword(input: string): string | null {
 }
 
 /**
- * 맞추는 보관함의 한 항목. `Expression` 그대로 넘기면 된다(미디어는 읽지 않는다). 종류는 `expressionKindOf`가 읽으므로 없는
+ * 맞추는 보관함의 한 항목. `Expression` 그대로 넘기면 된다(추천 줄은 큰 그림의 MIME만 읽는다). 종류는 `expressionKindOf`가 읽으므로 없는
  * 옛 응답도 큰 그림이다(J6). `status`가 있으면 `active`만 맞춘다 — 지운·숨긴 항목은 보일 그림이 없다.
  */
 export interface ExpressionSuggestCandidate {
@@ -124,6 +124,7 @@ export interface ExpressionSuggestCandidate {
   name: string;
   displayName: string;
   tags: readonly string[];
+  media?: { large: { mime: string } } | null;
   kind?: ExpressionKind;
   status?: ExpressionStatus;
 }

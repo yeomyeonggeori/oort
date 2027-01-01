@@ -363,6 +363,12 @@ export const catalog: MessageCatalog = {
       "value": "連接這台電腦上的代理"
     }
   ],
+  "onboarding.aiConnectStage.nonAdminLine": [
+    {
+      "type": 0,
+      "value": "由管理員連接代理程式。"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,

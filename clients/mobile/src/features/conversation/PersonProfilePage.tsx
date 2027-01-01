@@ -84,6 +84,7 @@ export function PersonProfilePage({
             channel,
             title: channelLabel(formatMessage, channel, directory, selfMemberId),
             muted: channel.muted ?? false,
+            mutedUntilMs: channel.mutedUntilMs,
             selfRole: memberFor(directory, selfMemberId)?.role,
             readState: null,
           },
@@ -115,6 +116,7 @@ export function PersonProfilePage({
         onCancelLeave={noop}
         onClose={onClose}
         peer={member}
+        editor={{workspaceId, memberId: selfMemberId}}
         peerOnlyMine={personalAgentRows([member], selfMemberId).length > 0}
         status={status}
         nowMs={nowMs}

@@ -55,8 +55,9 @@ export interface FeedRowPresentation {
   accessibilityLabel: string;
 }
 
-/** 신고한 글의 줄은 얼굴 자리에 깃발이 선다(ADR-0241 D5). 이름과 말은 `maskInbox`가 이미 비웠다. */
-export const HIDDEN_LEAD: FeedLeadSpec = {kind: 'tile', icon: 'hidden', tone: 'neutral'};
+/** 가린 글의 줄은 얼굴 자리에 표시(깃발 · 금지 표시)가 선다(ADR-0241 D5). 이름과 말은 `maskInbox`가 이미 비웠다. */
+export const hiddenLead = (mark: 'blocked' | undefined): FeedLeadSpec =>
+  mark === 'blocked' ? {kind: 'tile', icon: 'blocked', tone: 'danger'} : {kind: 'tile', icon: 'hidden', tone: 'neutral'};
 
 function firstInitial(text: string): string {
   const trimmed = text.trim();
@@ -126,7 +127,7 @@ export function mailboxRowView(input: {
 
   let lead: FeedLeadSpec;
   if (entry.hidden) {
-    lead = HIDDEN_LEAD;
+    lead = hiddenLead(entry.hiddenMark);
   } else if (entry.kind === 'task') {
     if (entry.task?.agentCall !== undefined && entry.actorMemberId !== undefined) {
       lead = {kind: 'member', directory, memberId: entry.actorMemberId};
@@ -357,7 +358,7 @@ export function feedItemRowView(input: {
         : expressionSet
           ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
           : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
-    if (item.hidden) lead = HIDDEN_LEAD;
+    if (item.hidden) lead = hiddenLead(item.hiddenMark);
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
     if (!item.pending) {
       const decision = approvalDecisionLabel(item, formatMessage);
@@ -387,7 +388,7 @@ export function feedItemRowView(input: {
   } else {
     source = place;
     lead = item.hidden
-      ? HIDDEN_LEAD
+      ? hiddenLead(item.hiddenMark)
       : item.actorMemberId !== undefined
         ? {kind: 'member', directory, memberId: item.actorMemberId}
         : {kind: 'fallback', isAgent: item.actorIsAgent, initial: firstInitial(title)};

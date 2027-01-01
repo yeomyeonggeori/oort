@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 127,
+    "rowCount": 129,
     "roleCount": 7,
-    "cellCount": 889
+    "cellCount": 903
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R133)",
+      "rowId": "rows[i].id (R01..R99 · R106..R135)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,11 +67,11 @@
     }
   ],
   "summary": {
-    "totalRows": 127,
+    "totalRows": 129,
     "roleCount": 7,
-    "totalCells": 889,
+    "totalCells": 903,
     "verifiedRows": 25,
-    "unverifiedRows": 102
+    "unverifiedRows": 104
   },
   "rows": [
     {
@@ -3070,6 +3070,52 @@
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r132_r133_ai_consent_matrix"
         ],
         "evidence": "일곱 역할과 개발자 연결로 본인 선택과 적용일을 확인해요."
+      }
+    },
+    {
+      "id": "R134",
+      "section": "채널 업무 옮기기 (ADR-0236 WV-7)",
+      "action": "채널 업무를 프로젝트로 옮기기와 미리 보기",
+      "adrActionAndCondition": "채널 업무를 프로젝트로 옮기기와 미리 보기 (양쪽의 활성 비게스트 사람, 업무마다 담당 또는 공간 관리자)",
+      "conditions": [
+        "양쪽의 활성 비게스트 사람, 업무마다 담당 또는 공간 관리자",
+        "앱에서 같은 채널의 열린 업무만 골라요. 담당도 활성 팀 프로젝트에 있어야 해요. 채널 관리자 자격만으로는 옮길 수 없어요."
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "채널 업무 옮기기 일곱 역할 대조 (#8080 · ADR-0236 WV-7)"
+      }
+    },
+    {
+      "id": "R135",
+      "section": "채널 업무 옮기기 (ADR-0236 WV-7)",
+      "action": "채널에 남긴 업무 한 줄 읽기",
+      "adrActionAndCondition": "채널에 남긴 업무 한 줄 읽기 (활성 비게스트 사람, 채널에 가입하고 제목 글을 읽을 수 있을 때)",
+      "conditions": [
+        "활성 비게스트 사람, 채널에 가입하고 제목 글을 읽을 수 있을 때",
+        "앱에서 보관하지 않은 공개·비공개 채널만 읽어요. 기밀 채널은 빼요. 옮길 때 남긴 제목과 번호, 큰 상태만 보여요."
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "채널 업무 옮기기 일곱 역할 대조 (#8080 · ADR-0236 WV-7)"
       }
     }
   ]

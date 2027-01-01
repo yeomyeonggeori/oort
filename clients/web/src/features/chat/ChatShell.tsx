@@ -105,6 +105,8 @@ import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadN
 import { AgentDm, useAgentDmSide } from "./AgentDm";
 import { DmAgentsButton, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
 import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
+import { RoomDoorContext, useRoomDoorState } from "@/features/chat/roomDoor";
+import { OpenRoom } from "@/features/moderation/OpenRoom";
 import { seedComposerMention } from "@/features/chat/draftStore";
 import { canAddChannelAgent, channelAgents } from "@momo/core/features/agents/channelAgents";
 import { canAddDmAgent, dmAgentPicks } from "@momo/core/features/agents/dmAgents";
@@ -452,6 +454,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     session.member.id,
     { historyFloorOf, oneToOneAgentOf }
   );
+  // 이 1:1에서 새 말을 할 수 있는가(ADR-0241 D6). 입력칸 둘 · 글의 메뉴 · 허들이 함께 읽는다.
+  const door = useRoomDoorState(stressCount > 0 ? null : channel, directory, timeline.state.newestSeq);
   const personalCall = usePersonalCall({
     workspaceId,
     channelId: stressCount > 0 ? null : channelId,
@@ -855,6 +859,13 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     },
     [timeline, composerOccupied, workspaceId, messages, formatMessage]
   );
+
+  // 보내다가 「새 말을 받지 않는다」는 답을 받은 글은 줄로 남지 않고 쓰던 글로 돌아온다: 잠긴 칸 위에 「보내지 못한 글」로 선다(D6).
+  useEffect(() => {
+    if (!door.locked || composerOccupied) return;
+    const refused = timeline.pending.find((row) => timeline.sendEntries.get(row.clientMsgId)?.stage === "rejected");
+    if (refused !== undefined) onPencilPending(refused.clientMsgId);
+  }, [door.locked, composerOccupied, timeline.pending, timeline.sendEntries, onPencilPending]);
 
   const onQuoteMessage = useCallback((message: Message) => {
     setQuote(quoteDraftFor(formatMessage, message));
@@ -1636,7 +1647,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           selfRole={memberFor(directory, session.member.id)?.role}
           triggerRef={headerMenuTriggerRef}
           onAgentSettings={openAgentSettings}
-          onAddAgent={canAddAgent ? (opener) => agentsDoorRef.current?.openPick(opener) : undefined}
+          onAddAgent={canAddAgent && !door.locked ? (opener) => agentsDoorRef.current?.openPick(opener) : undefined}
           onLeaveDm={
             leaveOffered
               ? (opener) =>
@@ -1846,6 +1857,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               messages={messages}
               membershipRevision={membershipRevision}
               agents={panelAgents}
+              locked={door.locked}
               onAddChannel={channelCanAdd ? (opener, onAfterClose) => openAddMember({
                 id: channel.id,
                 name: channel.name ?? calledName,
@@ -1973,6 +1985,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     {/* 에이전트 제안 카드(#2948 GC-7)는 채널 표면에서만 선다: 타임라인과 스레드 둘 다. */}
     <CommandSuggestSlot.Provider value={CommandSuggestion}>
     <ExternalConnectSlot.Provider value={ExternalConnectSuggestion}>
+    <RoomDoorContext.Provider value={door}>
+    <OpenRoom open={door.blockedPeerId !== null}>
     {/* `relative` is the anchor the 작업 세션 pane needs on a narrow window,
         where it stops being a column beside the channel and becomes a drawer
         over it (tokens.css `work-pane`). */}
@@ -2241,7 +2255,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
                 ) && countActiveAgents(directory.members) === 0
               }
               onConnectAgent={() => openAiConnectReentry("agents")}
-              onStartWriting={archived ? undefined : focusComposer}
+              onStartWriting={archived || door.locked ? undefined : focusComposer}
               isPlayEntrance={timeline.isPlayEntrance}
               onEntranceConsumed={timeline.consumeEntrance}
               capUnmountedArrivals={timeline.capUnmountedArrivals}
@@ -2405,6 +2419,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
         />
       )}
     </div>
+    </OpenRoom>
+    </RoomDoorContext.Provider>
     </ExternalConnectSlot.Provider>
     </CommandSuggestSlot.Provider>
     </CascadeProvider>

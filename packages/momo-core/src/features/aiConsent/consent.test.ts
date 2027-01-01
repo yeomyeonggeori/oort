@@ -8,7 +8,7 @@ import type { PendingMessage } from "../timeline/model";
 import { consentApi, consentsFromWire, type AiConsents, type ConsentRead, type Recipient } from "./api";
 import { consentActions, deviceChoice, scheduleTime } from "./actions";
 import { consentModel, replyNotes } from "./model";
-import { prepareConsentSend, type CanResume } from "./send";
+import { prepareConsentSend, targetsFor, type CanResume } from "./send";
 
 const ko = createLocaleService({
   ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"], timeZone: "UTC" }),
@@ -376,4 +376,28 @@ describe("one consent before a whole submission", () => {
     expect(runner.queue().entries).toEqual([]);
     runner.stop();
   });
+});
+
+it("에이전트가 없는 바깥 연결은 인박스에 보이지 않고 답에도 들어가지 않아요", async () => {
+  const alone = { ...external, agents: [] };
+  const data = { ...initial, recipients: [alone, router] };
+  expect(model({ ...data, recipients: [alone] }).inbox).toBeNull();
+  expect(model(data).inbox?.recipients).toEqual([{ key: router.key, noticeVersion: 2 }]);
+  expect(model(data).settings.rows.map(row => row.key)).toContain(alone.key);
+  const { actions, ask } = setup();
+  await actions.inbox(data, true);
+  expect(JSON.parse(String(ask.mock.calls[0][1]?.body)).choices).toEqual([
+    { key: router.key, noticeVersion: 2, allowed: true, expectedAt: token },
+  ]);
+});
+
+it("빈 명부는 건너뛰고 칸이 없는 명부만 다시 확인해요", () => {
+  const member = { id: "bot", displayName: "코메토" };
+  const empty = { ...member, aiConsentTargets: [] };
+  expect(targetsFor([empty], false)).toEqual([]);
+  expect(targetsFor([empty], true)).toEqual([]);
+  expect(targetsFor([empty, member], false)).toBeUndefined();
+  expect(targetsFor([member], true)).toEqual([{ key: member.id }]);
+  expect(targetsFor([empty, { ...member, aiConsentTargets: [{ key: router.key }] }], false))
+    .toEqual([{ key: router.key, name: member.displayName }]);
 });

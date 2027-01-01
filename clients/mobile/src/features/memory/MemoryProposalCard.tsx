@@ -346,7 +346,7 @@ function EvidenceRow({
   const text = useProposalEvidenceText(workspaceId, channelId, row);
   // 신고한 글이 근거면 쓴 사람도 말도 없다(ADR-0241 D5). 누르면 그 글로 가고, 거기서 펼친다.
   const veil = useFormatMessage()('moderation.hidden.text');
-  const hidden = useHiddenVerdict()(row.messageId) !== null;
+  const hidden = useHiddenVerdict()(row.messageId, row) !== null;
   const source = hidden
     ? veil
     : text.isPending

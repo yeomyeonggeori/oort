@@ -93,7 +93,7 @@ export function feedChannelSource(input: {
   );
 }
 
-export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'neutral';
+export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'danger' | 'neutral';
 
 export interface FeedPreviewOutcome {
   label: string;
@@ -484,7 +484,9 @@ export function FeedLead({
                 ? styles.tileAgent
                 : lead.tone === 'ok'
                   ? styles.tileOk
-                  : styles.tileNeutral;
+                  : lead.tone === 'danger'
+                    ? styles.tileDanger
+                    : styles.tileNeutral;
         const toneIcon =
           lead.tone === 'signal'
             ? styles.tileIconSignal
@@ -494,7 +496,9 @@ export function FeedLead({
                 ? styles.tileIconAgent
                 : lead.tone === 'ok'
                   ? styles.tileIconOk
-                  : styles.tileIconNeutral;
+                  : lead.tone === 'danger'
+                    ? styles.tileIconDanger
+                    : styles.tileIconNeutral;
         return (
           <View style={[styles.tile, toneBox]} testID={`feed-lead-tile-${lead.icon}`}>
             <Image
@@ -1303,6 +1307,7 @@ const buildStyles = (color: Palette) =>
     tileWarn: {backgroundColor: color.warnSurface},
     tileAgent: {backgroundColor: color.agentSurface},
     tileOk: {backgroundColor: color.okSurface},
+    tileDanger: {backgroundColor: color.dangerSurface},
     tileNeutral: {backgroundColor: color.surfaceMuted},
     tileIcon: {
       width: FEED_ROW.tileIcon,
@@ -1312,6 +1317,7 @@ const buildStyles = (color: Palette) =>
     tileIconWarn: {tintColor: color.warn},
     tileIconAgent: {tintColor: color.agent},
     tileIconOk: {tintColor: color.ok},
+    tileIconDanger: {tintColor: color.danger},
     tileIconNeutral: {tintColor: color.textMuted},
     fallbackFace: {
       width: FEED_ROW.face,

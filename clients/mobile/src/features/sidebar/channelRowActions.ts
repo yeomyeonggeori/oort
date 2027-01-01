@@ -5,6 +5,7 @@ import {
   type ChannelActionItem,
   type ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
+import {quietUntilOf} from '@momo/core/features/channels/quiet';
 import {canRenameChannel} from '@momo/core/features/channels/rename';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import type {MessageService} from '@momo/core/i18n/types';
@@ -65,6 +66,8 @@ export interface ChannelRowTarget {
   /** 행에 보이는 이름. 확인 문장·이름 복사가 쓴다. */
   title: string;
   muted: boolean;
+  /** 조용히 하기가 끝나는 때. 없으면 「계속」이거나 켜져 있다. */
+  mutedUntilMs?: number;
   /** 로그인 멤버의 워크스페이스 역할. 모르면 `undefined` — 내놓고 서버가 답하게 둔다(코어 규칙). */
   selfRole: MembershipRole | undefined;
   /** 서버 읽음 투영의 이 채널 항목. 없으면 읽음 처리·안 읽음 표시를 내놓지 않는다. */
@@ -130,6 +133,7 @@ export function channelRowActionItems(
     available,
     {
       muted: target.muted,
+      mutedUntilMs: quietUntilOf(target),
       copiedLink: copied.link,
       copiedName: copied.name,
       copiedId: copied.id,

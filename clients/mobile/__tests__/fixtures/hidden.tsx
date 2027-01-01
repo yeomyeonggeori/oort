@@ -1,10 +1,11 @@
 import type {Channel, Message, RosterMember} from '@momo/core/lib/api';
+import {hiddenAuthors} from '@momo/core/features/moderation/blocks';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {QueryClientProvider, type QueryClient} from '@tanstack/react-query';
 import {act, screen} from '@testing-library/react-native';
 import React from 'react';
 
-import {HiddenContext, NOTHING_HIDDEN, type HiddenReports} from '../../src/features/moderation/hiddenContext';
+import {HiddenContext, NO_HIDING, NOTHING_HIDDEN, type HiddenReports} from '../../src/features/moderation/hiddenContext';
 import {SessionProvider} from '../../src/session/useSession';
 import {makeQueryClient, member, selfMember, SELF_ID as ME, WS_ID as WS} from '../testkit';
 
@@ -96,7 +97,19 @@ export const SELF = selfMember({id: ME, workspaceId: WS, displayName: '서하늘
 
 /** `ids`를 신고한 사람의 값. */
 export function hiding(ids: readonly string[], over: Partial<HiddenReports> = {}): HiddenReports {
-  return {book: ids.length === 0 ? NOTHING_HIDDEN : {reported: new Set(ids)}, canReport: true, hide() {}, hold() {}, ...over};
+  return {...NO_HIDING, book: ids.length === 0 ? NOTHING_HIDDEN : {reported: new Set(ids)}, canReport: true, ...over};
+}
+
+/** `people`를 차단한 사람의 값. */
+export function blocking(people: readonly string[], over: Partial<HiddenReports> = {}): HiddenReports {
+  return {
+    ...NO_HIDING,
+    book: people.length === 0 ? NOTHING_HIDDEN : {reported: new Set(), blocked: hiddenAuthors(people, roster)},
+    canReport: true,
+    canBlock: true,
+    blocks: people.map(memberId => ({memberId, blockedAtMs: T0})),
+    ...over,
+  };
 }
 
 /** 화면 하나를 제품과 같은 바깥(읽기 · 세션 · 신고 목록)으로 감싼다. */

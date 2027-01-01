@@ -132,5 +132,15 @@
   "channels.archive.network": "No se pudo completar. {reason}",
   "channels.archive.networkFixed": "No se pudo completar. No se pudo conectar con el servidor. Revisa la dirección y la red, y vuelve a intentarlo.",
   "channels.archive.generic": "No se pudo completar. Vuelve a intentarlo.",
-  "channels.archive.named": "{name} · Archivado"
+  "channels.archive.named": "{name} · Archivado",
+  "channels.quiet.off": "Silenciar",
+  "channels.quiet.on": "Activar notificaciones",
+  "channels.quiet.hour": "Una hora",
+  "channels.quiet.morning": "Hasta mañana temprano",
+  "channels.quiet.always": "Siempre",
+  "channels.quiet.until": "Hasta {when}",
+  "channels.quiet.didUntil": "En silencio hasta {when}",
+  "channels.quiet.didOff": "Silenciado",
+  "channels.quiet.didOn": "Notificaciones activadas",
+  "channels.quiet.undo": "Deshacer"
 }

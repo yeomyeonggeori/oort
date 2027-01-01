@@ -5,8 +5,10 @@ import {
   AVATAR_DENIED_COPY,
   AVATAR_UNREADABLE_COPY,
   centerSquareCrop,
-  changeAvatarPhoto,
+  prepareAvatarPhoto,
   shrinkRequestFor,
+  uploadAvatarPhoto,
+  withMemberName,
   withMyAvatar,
   type AvatarPhotoPorts,
   type AvatarPickOutcome,
@@ -63,6 +65,12 @@ function ports(over: Partial<AvatarPhotoPorts> & {picked?: AvatarPickOutcome} = 
     cameraAvailable: jest.fn(() => true),
   };
   return {...base, ...rest} as AvatarPhotoPorts;
+}
+
+/** 프로필 장이 하는 일 그대로: 준비하고, 「저장」에서 올린다. */
+async function changeAvatarPhoto(ws: string, source: 'library' | 'camera', p: AvatarPhotoPorts) {
+  const prepared = await prepareAvatarPhoto(source, p);
+  return prepared.ok ? uploadAvatarPhoto(ws, prepared.photo, p) : prepared;
 }
 
 beforeEach(() => {
@@ -176,15 +184,18 @@ describe('실패는 서버를 부르기 전에 / 부른 뒤에 멈춘다', () =>
   ])('서버 %i 는 자기 문장으로 말한다', async (status, text) => {
     mockComplete.mockRejectedValueOnce(new ApiError(status, 'x'));
     const outcome = await changeAvatarPhoto(WS, 'library', ports());
-    expect(outcome).toEqual({ok: false, cancelled: false, failure: {kind: 'upload', message: text}});
+    // 까닭이 정해진 거절이다 — 프로필 장이 「다시」를 내밀지 않는다.
+    expect(outcome).toEqual({ok: false, failure: {kind: 'upload', message: text, refused: true}});
   });
 
-  it('임시 파일(고른 것·줄인 것)은 성공이든 실패든 지운다', async () => {
+  it('고른 원본은 늘 지운다. 줄인 것은 올린 뒤에 지우고, 못 올리면 「다시」를 위해 남긴다', async () => {
     await changeAvatarPhoto(WS, 'library', ports());
     expect(log).toEqual(expect.arrayContaining(['discard:file:///cache/picked.jpg', 'discard:file:///cache/shrunk.jpg']));
     log = [];
-    await changeAvatarPhoto(WS, 'library', ports({put: jest.fn(async () => ({ok: false}))}));
-    expect(log).toEqual(expect.arrayContaining(['discard:file:///cache/picked.jpg', 'discard:file:///cache/shrunk.jpg']));
+    const kept = await changeAvatarPhoto(WS, 'library', ports({put: jest.fn(async () => ({ok: false}))}));
+    expect(kept).toMatchObject({failure: {kind: 'upload', refused: false}});
+    expect(log).toContain('discard:file:///cache/picked.jpg');
+    expect(log).not.toContain('discard:file:///cache/shrunk.jpg');
   });
 });
 
@@ -255,6 +266,13 @@ describe('withMyAvatar — roster 에서 나만 바뀐다', () => {
     const next = withMyAvatar(rows, 'me-1', undefined);
     expect(next?.[0]).not.toHaveProperty('avatarUrl');
     expect(next?.[1].avatarUrl).toBe('/other?v=9');
+  });
+
+  it('이름은 그 사람만 바뀌고, id 의 대소문자를 가리지 않는다', () => {
+    const rows = [row('me-1'), row('other')];
+    const next = withMemberName(rows, 'ME-1', '이도현 (배송)');
+    expect(next?.[0]?.displayName).toBe('이도현 (배송)');
+    expect(next?.[1]).toBe(rows[1]);
   });
 
   it('아직 읽지 않은 roster 는 만들어 내지 않는다', () => {

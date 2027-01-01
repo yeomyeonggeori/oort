@@ -58,6 +58,10 @@ function notice(locale: LocaleService, rows: readonly Recipient[], request?: Req
   };
 }
 
+export function needsInboxAnswer(row: Recipient) {
+  return canAnswer(row) && row.allowed === null && (!row.key.startsWith("connection:") || row.agents.length > 0);
+}
+
 export function canAnswer(row: Recipient) {
   return row.key !== "local" && row.noticeVersion !== null;
 }
@@ -100,7 +104,7 @@ export function consentModel(data: ConsentRead, locale: LocaleService, context: 
   const admin = context.role === "owner" || context.role === "admin";
   const device = data.mode === "off" || data.mode === "missing";
   const current = data.mode === "missing" ? [] : data.recipients;
-  const unanswered = device ? [] : current.filter(row => canAnswer(row) && row.allowed === null);
+  const unanswered = device ? [] : current.filter(needsInboxAnswer);
   const effective = data.mode === "asking" && data.onAt ? t("teamAi.consent.effective", {
     date: locale.formatDate(Date.parse(data.onAt), {
       year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",

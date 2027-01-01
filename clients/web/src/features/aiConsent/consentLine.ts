@@ -75,7 +75,7 @@ export function consentLine(device: Keeper) {
       if (!entry) return;
       if (entry.attempted.has(id)) {
         return recheckTargets(entry.retry).then(targets => {
-          if (targets) throw Object.assign(new ApiError(409, "", "ai_consent_required"), {consentTargets: targets});
+          if (targets) throw Object.assign(new ApiError(409, "", "ai_consent_required"), {consentTargets: targets.length ? targets : undefined});
         });
       }
       entry.attempted.add(id);

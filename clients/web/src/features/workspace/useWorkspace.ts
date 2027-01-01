@@ -77,8 +77,9 @@ export interface ChannelGroups {
 export const channelsQueryKey = (workspaceId: string) =>
   ["channels", workspaceId] as const;
 
-export function useChannels(workspaceId: string) {
+export function useChannels(workspaceId: string, enabled = true) {
   const query = useQuery({
+    enabled,
     queryKey: channelsQueryKey(workspaceId),
     queryFn: () => listChannels(workspaceId),
   });

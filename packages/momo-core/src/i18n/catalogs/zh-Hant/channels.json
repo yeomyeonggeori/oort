@@ -132,5 +132,15 @@
   "channels.archive.network": "未能完成。{reason}",
   "channels.archive.networkFixed": "未能完成。無法連線到伺服器。請檢查位址和網路後再試一次。",
   "channels.archive.generic": "未能完成。請再試一次。",
-  "channels.archive.named": "{name} · 已封存"
+  "channels.archive.named": "{name} · 已封存",
+  "channels.quiet.off": "關閉通知",
+  "channels.quiet.on": "開啟通知",
+  "channels.quiet.hour": "一小時",
+  "channels.quiet.morning": "到明天早上",
+  "channels.quiet.always": "一直",
+  "channels.quiet.until": "到{when}",
+  "channels.quiet.didUntil": "{when}前不會通知",
+  "channels.quiet.didOff": "已關閉通知",
+  "channels.quiet.didOn": "已開啟通知",
+  "channels.quiet.undo": "復原"
 }

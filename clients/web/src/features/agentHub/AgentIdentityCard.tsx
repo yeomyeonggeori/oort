@@ -3,22 +3,21 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { renameAgent, type RosterMember } from "@momo/core/lib/api";
 import { visibleCustomStatus } from "@momo/core/features/presence/customStatus";
 import { AI_AGENTS_PANE_KEYS } from "@momo/core/features/ai/aiHubModel";
-import { Button } from "@/design/ui/button";
-import { ButtonRow } from "@/design/ui/button-row";
+import { Card } from "@/design/ui/card";
 import { Input } from "@/design/ui/input";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { SaveFailedLine } from "@/features/profile/shared/SaveFailedLine";
+import { SaveButton } from "@/features/settings/SettingsFields";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { renameDraftState, renameErrorCopy } from "./identityCardModel";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
-// 에이전트 › 프로필 탭 맨 위 「프로필 카드」 (#3821). 사진 · 표시 이름 · 소개 · 상태 문구를
-// 한 판에 둔다. 이름은 소유자와 admin이 여기서 바꾼다(`PATCH /agents/{agent}`).
-// 사진 · 소개 · 상태 문구를 사람이 바꾸는 서버 경로는 아직 없어(#3823) 읽기 전용이고,
-// 그 사실을 편집할 수 있는 사람에게만 한 줄로 말한다. 비어 있는 값은 칸을 비우지 않고
-// 왜 비었는지 말한다.
+// 에이전트 › 프로필 탭 맨 위 「프로필 카드」 (#3821, 확정 시안 3 A). 얼굴과 이름 아래에, 이름을 바꿀 수 있는 사람
+// (소유자와 admin)에게는 열린 칸과 「프로필 저장」이 선다(`PATCH /agents/{agent}`). 사진 · 한 줄 소개 · 상태 문구를
+// 사람이 바꾸는 서버 경로는 아직 없어(#3823) 보이기만 한다. 비어 있는 값은 칸을 비우지 않고 왜 비었는지 말한다.
 
 function expiryLabel(expiresAtMs: number): string {
   return new Date(expiresAtMs).toLocaleString("ko-KR", {
@@ -40,12 +39,15 @@ export function AgentIdentityCard({
   agent,
   canEdit,
   offline,
+  ownerName,
   brainLabel,
   profileChangeNotice,
 }: {
   agent: RosterMember;
   canEdit: boolean;
   offline: boolean;
+  /** 관리하는 사람. 팀이 함께 쓰는 기본 신원이거나 모르면 없다. */
+  ownerName?: string | null;
   /** 「쓰는 AI」: 팀 API 키 · 개인 구독 · 외부 서비스. 아직 모르면(읽는 중) 줄이 서지 않는다. */
   brainLabel?: string | null;
   profileChangeNotice?: TeamProfileChangeNoticeView;
@@ -53,9 +55,7 @@ export function AgentIdentityCard({
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  // 편집이 끝나면 입력이 사라지므로 포커스를 열었던 버튼으로 돌려 준다(키보드 길).
-  const editButton = useRef<HTMLButtonElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const retryFocusRef = useRef(false);
@@ -65,15 +65,17 @@ export function AgentIdentityCard({
     retryFocusRef.current = false;
     if (noticeStatus === "ready") noticeRef.current?.focus();
     else if (noticeStatus === "error") noticeRef.current?.querySelector("button")?.focus();
-    else (editButton.current ?? cardRef.current)?.focus();
+    else (nameInput.current ?? cardRef.current)?.focus();
   }, [noticeStatus]);
-  const closeEditor = () => {
-    setEditing(false);
-    requestAnimationFrame(() => editButton.current?.focus());
-  };
-  const [draft, setDraft] = useState(agent.displayName);
+  /** `null` 이면 손대지 않았다: 명부의 이름이 바뀌면 칸도 따라간다. */
+  const [draft, setDraft] = useState<string | null>(null);
+  // 단추의 누르기와 폼의 제출이 한 번에 둘 다 온다. 상태가 다시 그려지기 전의 둘째를 막는다.
+  const sending = useRef(false);
   const rename = useMutation({
     mutationFn: (name: string) => renameAgent(workspaceId, agent.id, name),
+    onSettled: () => {
+      sending.current = false;
+    },
     onSuccess: (member) => {
       client.setQueryData<RosterMember[]>(rosterQueryKey(workspaceId), (rows) =>
         rows?.map((row) =>
@@ -82,17 +84,25 @@ export function AgentIdentityCard({
             : row
         )
       );
-      closeEditor();
+      setDraft(null);
     },
   });
-  const state = renameDraftState(draft, agent.displayName);
+  const state = renameDraftState(draft ?? agent.displayName, agent.displayName);
+  const canSave = state.savable && !offline;
+  const refused = rename.isError ? renameErrorCopy(rename.error) : null;
   const status = visibleCustomStatus(agent, Date.now());
   const tagline = agent.tagline?.trim() ?? "";
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!state.savable || rename.isPending || offline) return;
+  function save() {
+    if (!canSave || sending.current) return;
+    sending.current = true;
     rename.mutate(state.name);
+  }
+
+  /** 「다시」는 누르면 사라진다. 초점이 문서로 떨어지지 않게 칸으로 먼저 옮긴다. */
+  function retry() {
+    nameInput.current?.focus();
+    save();
   }
 
   return (
@@ -106,99 +116,94 @@ export function AgentIdentityCard({
       <div className="flex items-start gap-3">
         <MemberAvatar member={agent} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {editing ? (
-            <form onSubmit={submit} className="flex flex-col gap-2" noValidate>
-              <label className="text-meta text-ink-muted" htmlFor="agent-identity-name">
-                표시 이름
-              </label>
-              <Input
-                id="agent-identity-name"
-                value={draft}
-                maxLength={100}
-                autoFocus
-                aria-invalid={rename.isError || undefined}
-                aria-describedby={rename.isError ? "agent-identity-error" : undefined}
-                onChange={(event) => setDraft(event.target.value)}
-                data-testid="agent-identity-name-input"
-              />
-              <p className="text-meta text-ink-muted">
-                멘션 이름(@{agent.handle})은 그대로예요.
-              </p>
-              {offline && (
-                <p className="text-meta text-ink-muted">
-                  <BlockedReason frame="saveIt" />
-                </p>
-              )}
-              {rename.isError && (
-                <InlineBanner
-                  separator={false}
-                  message={renameErrorCopy(rename.error)}
-                  messageId="agent-identity-error"
-                  testId="agent-identity-error"
-                />
-              )}
-              <ButtonRow>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!state.savable || rename.isPending || offline}
-                  aria-busy={rename.isPending || undefined}
-                  data-testid="agent-identity-save"
-                >
-                  {rename.isPending ? "저장 중" : "이름 저장"}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={rename.isPending}
-                  onClick={() => {
-                    rename.reset();
-                    setDraft(agent.displayName);
-                    closeEditor();
-                  }}
-                >
-                  취소
-                </Button>
-              </ButtonRow>
-            </form>
-          ) : (
-            <>
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <h3
-                  className="min-w-0 break-words text-heading font-semibold text-ink"
-                  data-testid="agent-identity-name"
-                >
-                  {agent.displayName}
-                </h3>
-                <span className="text-meta text-ink-muted">@{agent.handle}</span>
-              </div>
-              {canEdit && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  ref={editButton}
-                  className="self-start"
-                  disabled={offline}
-                  onClick={() => {
-                    setDraft(agent.displayName);
-                    setEditing(true);
-                  }}
-                  data-testid="agent-identity-edit"
-                >
-                  이름 바꾸기
-                </Button>
-              )}
-              {offline && canEdit && (
-                <p className="text-meta text-ink-muted">
-                  <BlockedReason frame="changeIt" />
-                </p>
-              )}
-            </>
-          )}
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <h3
+              className="min-w-0 break-words text-heading font-semibold text-ink"
+              data-testid="agent-identity-name"
+            >
+              {agent.displayName}
+            </h3>
+            <span className="text-meta text-ink-muted">@{agent.handle}</span>
+          </div>
+          {ownerName ? (
+            <p className="break-keep text-meta text-ink-muted" data-testid="agent-identity-owner">
+              {formatMessage("chat.info.owner", { name: ownerName })}
+            </p>
+          ) : null}
         </div>
       </div>
+      {canEdit ? (
+        <Card className="p-4">
+          <form
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              save();
+            }}
+            className="flex min-w-0 flex-col gap-4"
+            noValidate
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <label className="text-meta text-ink-muted" htmlFor="agent-identity-name">
+                {formatMessage("settings.profile.displayNameLabel")}
+              </label>
+              <Input
+                ref={nameInput}
+                id="agent-identity-name"
+                value={draft ?? agent.displayName}
+                maxLength={100}
+                disabled={offline}
+                readOnly={rename.isPending}
+                autoComplete="off"
+                aria-invalid={refused !== null || undefined}
+                aria-describedby={
+                  offline ? "agent-identity-offline" : refused !== null ? "agent-identity-error" : undefined
+                }
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  if (rename.isError || rename.isSuccess) rename.reset();
+                }}
+                data-testid="agent-identity-name-input"
+              />
+            </div>
+            {tagline !== "" ? (
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="text-meta text-ink-muted">{formatMessage("settings.profile.taglineLabel")}</p>
+                <p className="min-w-0 whitespace-pre-wrap break-words text-body text-ink" data-testid="agent-identity-tagline">
+                  {tagline}
+                </p>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+              {offline ? (
+                <p id="agent-identity-offline" className="text-meta text-ink-muted">
+                  <BlockedReason frame="saveIt" />
+                </p>
+              ) : null}
+              <div className="min-w-0">
+                {rename.isError ? (
+                  <SaveFailedLine
+                    message={refused ?? formatMessage("settings.profile.saveFailed")}
+                    messageId="agent-identity-error"
+                    onRetry={refused === null && canSave ? retry : undefined}
+                    testId="agent-identity-error"
+                  />
+                ) : null}
+                <p role="status" className="text-meta text-ink-muted" data-testid="agent-identity-saved">
+                  {rename.isSuccess ? formatMessage("settings.profile.saved") : null}
+                </p>
+              </div>
+              <SaveButton
+                label={formatMessage("settings.profile.save")}
+                canSave={canSave}
+                busy={rename.isPending}
+                size="default"
+                onSave={save}
+                testId="agent-identity-save"
+              />
+            </div>
+          </form>
+        </Card>
+      ) : null}
       {profileChangeNotice && (profileChangeNotice.status === "loading" || profileChangeNotice.status === "error" || profileChangeNotice.status === "ready") && (
         <div ref={noticeRef} tabIndex={-1} role="region" aria-label={formatMessage("directory.profileChangeNotice.regionLabel")} className="min-w-0 rounded-lg focus-visible:focus-ring" data-testid="agent-profile-change-notice-region">
           {profileChangeNotice.status === "loading" ? (
@@ -222,15 +227,17 @@ export function AgentIdentityCard({
             </dd>
           </div>
         )}
-        <div className="grid grid-cols-3 gap-2">
-          <dt className="min-w-0 text-ink-muted">소개</dt>
-          <dd
-            className="col-span-2 min-w-0 whitespace-pre-wrap break-words text-ink"
-            data-testid="agent-identity-tagline"
-          >
-            {tagline !== "" ? tagline : "아직 소개가 없어요."}
-          </dd>
-        </div>
+        {canEdit ? null : (
+          <div className="grid grid-cols-3 gap-2">
+            <dt className="min-w-0 text-ink-muted">{formatMessage("settings.profile.taglineLabel")}</dt>
+            <dd
+              className="col-span-2 min-w-0 whitespace-pre-wrap break-words text-ink"
+              data-testid="agent-identity-tagline"
+            >
+              {tagline !== "" ? tagline : "아직 소개가 없어요."}
+            </dd>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2">
           <dt className="min-w-0 text-ink-muted">상태 문구</dt>
           <dd
@@ -255,11 +262,6 @@ export function AgentIdentityCard({
           </dd>
         </div>
       </dl>
-      {canEdit && (
-        <p className="text-meta text-ink-muted" data-testid="agent-identity-readonly-note">
-          사진, 소개, 상태 문구는 아직 에이전트가 직접 바꿔요. 사람이 바꾸는 기능은 준비 중이에요.
-        </p>
-      )}
     </section>
   );
 }

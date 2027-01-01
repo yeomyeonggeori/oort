@@ -20,7 +20,7 @@ import {font, line, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {useLocaleService} from '../../i18n/useLocaleService';
 import {emojiFrequency} from '../emoji/preferences';
-import {MessageReport} from '../moderation/MessageReport';
+import {AuthorBlock, MessageReport} from '../moderation/MessageReport';
 import {MOD} from '../moderation/moderationDesign';
 import {useMakeLanding} from './makeLanding';
 import {PressMenu, PressMenuCaption, PressMenuItem, type PressMenuControl, type PressMenuProps, type PressStripItem} from './PressMenu';
@@ -54,7 +54,7 @@ export function timeLabel(atMs: number): string {
 // - **고르면 닫힌 뒤에 행동한다.** 방금 고른 반응이 그 자리의 칩으로 늘어나는 것이 바로 보인다. 「고치기」와 「＋」는 다른 Modal 을 띄우므로
 //   iOS 가 이 Modal 을 다 내렸다고 알린 뒤에 부른다(#5417 — 겹치면 iOS 가 뒤의 제시를 거절해 영영 안 뜬다).
 // - **신고도 같은 자리에서 끝난다**(ADR-0241 D11): 「신고하기」를 누르면 메뉴가 글 바로 아래의 한 장으로 바뀌고, 보낸 뒤에도 거기서 결과를 말한다.
-//   보내는 동안에는 바깥을 눌러도 닫히지 않는다.
+//   보내는 동안에는 바깥을 눌러도 닫히지 않는다. 「차단하기」도 같다.
 // - 「＋」는 큰 단의 반응 고르개 시트다(#5504: 이모티콘 · 이모지 · GIF). 닫으면 대화로 돌아온다.
 // =============================================================================
 
@@ -125,6 +125,10 @@ interface MessageActionSheetProps {
   onDelete: () => void;
   /** 있고 `availability.report`면 「신고하기」가 선다. 신고의 답을 받은 순간 한 번 불린다. 메뉴는 아직 열려 있다. */
   onReported?: () => void;
+  /** 「차단하기」가 서는가(ADR-0241 D11). 한 장이 선 뒤에는 거짓이 되어도(차단했다) 그 장이 그대로 결과를 말한다. */
+  blockable?: boolean;
+  /** 차단한 순간 한 번 불린다. 메뉴는 아직 열려 있다. */
+  onBlocked?: () => void;
   /** 신호 글 전용 길게 누르기 조작 + 웹/맥 원문 안내 1줄 (ADR-0235 D3 · D5, #7468). */
   signalSheetActions?: SignalSheetActions;
 }
@@ -167,7 +171,7 @@ function Picker({onToggleReaction}: Pick<MessageActionSheetProps, 'onToggleReact
   );
 }
 
-type MenuView = 'near' | 'far' | 'confirm' | 'report';
+type MenuView = 'near' | 'far' | 'confirm' | 'report' | 'block';
 interface Row {
   key: string;
   icon: ConvIconName;
@@ -186,6 +190,7 @@ const WIDEST = 1.3;
 const CONFIRM_ESTIMATE = 126;
 const NOTICE_ESTIMATE = 60;
 const REPORT_ESTIMATE = 214;
+const BLOCK_ESTIMATE = 290;
 const NO_STRIP: readonly PressStripItem[] = [];
 
 function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JSX.Element {
@@ -223,6 +228,7 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
     far.push(row('sheet-signal-jump-earlier', 'chevronUp', formatMessage('timeline.signal.actionOpenEarlierSignal'), then(() => signal.onJumpToEarlierSignal?.(earlier))));
   }
   if (availability.report && sheet.onReported) far.push(row('sheet-report', 'flag', formatMessage('moderation.report.action'), () => setView('report')));
+  if (sheet.blockable) far.push(row('sheet-block', 'block', formatMessage('moderation.block.action'), () => setView('block'), {danger: true}));
   if (availability.delete) far.push(row('sheet-delete', 'trash', formatMessage('chat.actionSheet.delete'), () => setView('confirm'), {danger: true}));
 
   // 더 볼 것이 하나뿐이고 지우기가 아니면 한 번 더 누르게 하지 않는다.
@@ -234,8 +240,9 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
 
   const scale = Math.max(1, fontScale);
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
-  const estimate = view === 'confirm' || view === 'report'
-    ? (view === 'confirm' ? CONFIRM_ESTIMATE : REPORT_ESTIMATE) * scale
+  const card = view === 'report' || view === 'block';
+  const estimate = view === 'confirm' || card
+    ? (view === 'confirm' ? CONFIRM_ESTIMATE : view === 'report' ? REPORT_ESTIMATE : BLOCK_ESTIMATE) * scale
     : rows.length * rowHeight + PRESS_MENU.end + (view === 'near' ? PRESS_MENU.caption : signal ? NOTICE_ESTIMATE * scale : 0);
 
   const now = sheet.nowMs ?? Date.now();
@@ -248,7 +255,7 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
     (attachmentPreviewLine((key, values) => formatMessage(key, values as never), message.attachments) ?? '') ||
     formatMessage('chat.actionSheet.empty');
 
-  const strip = view === 'confirm' || view === 'report' || !availability.react ? NO_STRIP : [
+  const strip = view === 'confirm' || card || !availability.react ? NO_STRIP : [
     ...QUICK_REACTIONS.map((emoji): PressStripItem => {
       const mine = chips.some(chip => chip.emoji === emoji && chip.mine);
       return {
@@ -273,13 +280,13 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
       dragRef={sheet.dragRef}
       onLifted={sheet.onLifted}
       view={view}
-      form={view === 'report'}
+      form={card}
       locked={sending}
-      width={view === 'report' ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
+      width={card ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
       estimate={estimate}
       strip={strip}
       onClose={sheet.onClose}
-      accessibilityLabel={formatMessage(view === 'report' ? 'moderation.report.action' : 'chat.actionSheet.title')}
+      accessibilityLabel={formatMessage(view === 'report' ? 'moderation.report.action' : view === 'block' ? 'moderation.block.action' : 'chat.actionSheet.title')}
       dismissLabel={formatMessage('chat.actionSheet.dismiss')}
       testID="message-action-sheet">
       {view === 'confirm' ? (
@@ -301,6 +308,8 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
         />
       ) : view === 'report' && sheet.onReported ? (
         <MessageReport message={message} onSending={setSending} onReported={sheet.onReported} />
+      ) : view === 'block' && sheet.onBlocked ? (
+        <AuthorBlock message={message} onSending={setSending} onCancel={() => setView('far')} onBlocked={sheet.onBlocked} />
       ) : (
         <>
           {view === 'near' ? (
