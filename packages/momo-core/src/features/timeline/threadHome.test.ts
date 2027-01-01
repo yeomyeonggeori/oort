@@ -140,11 +140,11 @@ describe("replyHomeCopy — 문구는 사전의 것이고 웹·폰이 같은 문
   const ctx = (service: typeof ko) => ({ directory, myMemberId: ME, formatMessage: service.formatMessage.bind(service) });
   const ready = { kind: "ready", rootId: ROOT, rootAuthorMemberId: SEO, excerpt: { kind: "text", text: "점심 뭐 먹을까요?" } } as const;
 
-  it("남의 글: 「○○님 스레드에 답글」 + 원문, 낭독은 한 문장", () => {
+  it("남의 글: 「○○ 님 스레드에 답글」 + 원문, 낭독은 한 문장", () => {
     const copy = replyHomeCopy(ready, ctx(ko));
-    expect(copy.header).toBe("박서연님 스레드에 답글");
+    expect(copy.header).toBe("박서연 님 스레드에 답글");
     expect(copy.excerpt).toBe("점심 뭐 먹을까요?");
-    expect(copy.spoken).toBe("박서연님 스레드에 답글, 점심 뭐 먹을까요?");
+    expect(copy.spoken).toBe("박서연 님 스레드에 답글, 점심 뭐 먹을까요?");
     expect(copy.openLabel).toBe("이 답글이 달린 스레드 열기");
   });
   it("내 글: 이름 대신 「내 글」", () => {

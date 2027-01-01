@@ -3,12 +3,13 @@ import { Link } from "react-router-dom";
 import type { Channel, ReadState, RosterMember } from "@momo/core/lib/api";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
 import { runReportDurationText } from "@momo/core/features/agents/workReport";
-import { isExpressionName } from "@momo/core/features/expressions/message";
+import { isExpressionName, tokenizeExpressions } from "@momo/core/features/expressions/message";
 import { conversationLineText, type ConversationLine } from "@momo/core/features/sidebar/latest";
 import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { RespondingDots } from "@/features/agents/RespondingIndicator";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { useExpressions } from "@/features/expressions/context";
 import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { requestNotificationTarget } from "@/features/notifications/requestNotificationTarget";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
@@ -79,6 +80,7 @@ export function ChannelActivityCard({
   const { formatMessage } = locale;
   const lines = useLatestLines();
   const verdictOf = useHiddenVerdict();
+  const { cache } = useExpressions();
   const cardId = useId();
   const [row, setRow] = useState<HTMLElement | null>(null);
 
@@ -104,9 +106,13 @@ export function ChannelActivityCard({
     if (verdict === "unknown") return null;
     if (verdict !== null) return { messageId: line.id, face: null, name: null, text: formatMessage("moderation.hidden.text") };
     const nameOf = (id: string) => memberFor(directory, id)?.displayName;
+    const expression = formatMessage("sidebar.latest.expression");
     const text =
-      line.text !== undefined && expressionOnly(line.text)
-        ? formatMessage("sidebar.latest.expression")
+      line.text !== undefined
+        ? expressionOnly(line.text)
+          ? expression
+          : // 글 사이의 이모티콘도 같은 말로 바꾼다. 그림은 여기서 받지 않는다(올릴 때 서버에 묻지 않는다). 모르는 이름은 대화와 같이 쓴 그대로다.
+            tokenizeExpressions(line.text, cache.items).map((token) => (token.type === "text" ? token.text : expression)).join("")
         : (conversationLineText(formatMessage, line, { viewerId: selfMemberId, nameOf }) ??
           (line.link ? formatMessage("sidebar.latest.link") : null));
     if (text === null) return null;

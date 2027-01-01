@@ -8,7 +8,7 @@ import {Share, type ShareAction, type ShareContent, type ShareOptions} from 'rea
 //
 // `Share.share` 는 iOS 의 `UIActivityViewController` 를 올린다. 이 시트는 **뒤 화면을 어둡게 하지도 막지도 않는다** — iOS 26 에서 시트 위쪽은 대화가
 // 그대로 비치고, 그곳을 누르면 시트가 내려가는 **동시에** 같은 터치가 RN 의 눌림 면에도 닿는다. 시뮬레이터(iOS 26.5)에서 쟀다: 시트가 서 있는 동안 시트 바로
-// 위의 「↳ ○○님에게 답글」 줄을 누르자 앱은 터치 시작을 받았고(`onTouchStart`), 줄의 `onPress` 가 불려 스레드가 열렸고, 그 0.57초 뒤에야 `Share.share` 가
+// 위의 「↳ ○○ 님에게 답글」 줄을 누르자 앱은 터치 시작을 받았고(`onTouchStart`), 줄의 `onPress` 가 불려 스레드가 열렸고, 그 0.57초 뒤에야 `Share.share` 가
 // `dismissedAction` 으로 끝났다. 사람이 시트를 닫으려고 시트 바로 위를 누르면 시트가 닫히면서 스레드가 열렸다는 보고와 같은 모양이다.
 //
 // ## 무엇으로 막나

@@ -6,11 +6,12 @@ import {Sentence} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
 import {EASE_OUT, TAB_FADE_MS} from '../../design/motion';
 import {useStyles} from '../../design/theme';
-import {font, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, homeLook, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 
-// 홈이 탭바 바로 위에서 잠깐 말하는 줄 (#8126): 무엇이 됐는지, 되돌릴 수 있으면 「되돌리기」까지.
+// 홈이 탭바 바로 위에서 잠깐 말하는 줄 (#8126): 무엇이 됐는지, 되돌릴 수 있으면 「되돌리기」까지. 바탕은 메뉴와 같은 떠 있는 흰 면이다(#4353 확정 시안 2장 A).
+// 글 앞의 그림(`mark`)도 이 면 위의 색을 쓴다.
 
 const TOAST_MS = 5_000;
 
@@ -86,10 +87,10 @@ export function SavedToast({toast}: {toast: Toast | null}): React.JSX.Element | 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     seat: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
-    toast: {maxWidth: '92%', flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.sheet, backgroundColor: color.primary, boxShadow: color.elevationFloat},
+    toast: {maxWidth: '92%', flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.sheet, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border, backgroundColor: homeLook(color).lift, boxShadow: color.elevationFloat},
     mark: {marginRight: space.sm},
-    toastWord: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.onPrimary},
+    toastWord: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text},
     undo: {minHeight: TOUCH_TARGET, justifyContent: 'center', paddingLeft: space.lg},
-    undoWord: {fontSize: font.label, lineHeight: line.label, fontWeight: '700', color: color.onPrimary, textDecorationLine: 'underline'},
+    undoWord: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.textMuted},
     pressed: {opacity: PRESSED_OPACITY},
   });

@@ -257,8 +257,15 @@ describe("프로필", () => {
     await profile(LOUD);
     fireEvent.click(by("member-profile-block"));
     await screen.findByTestId("block-stage");
+    // 물음이 얼굴 자리를 대신한다(확정 시안). 얼굴과 본문은 걷히기만 하고 X 는 남는다.
+    for (const id of ["member-profile-hero", "member-profile-body"]) expect(by(id).closest(".hidden"), id).not.toBeNull();
+    expect(by("member-profile-close")).not.toBeNull();
     await confirm();
     await waitFor(() => expect(by("member-profile-blocked").textContent).toBe("차단했어요"));
+    expect(by("member-profile-hero").closest(".hidden")).toBeNull();
+    // 표시는 핸들 바로 아래에 금지 그림과 함께 선다. 폰과 같다.
+    expect(by("member-profile-handle").nextElementSibling).toBe(by("member-profile-blocked"));
+    expect(by("member-profile-blocked").querySelector("svg.lucide-ban")).not.toBeNull();
     expect(by("member-profile-dm").textContent).toBe("대화 보기");
     expect(by("member-profile-hero").querySelector(".block-face svg.lucide-ban")).not.toBeNull();
     expect(by("member-profile-unblock").textContent).toBe("차단 풀기");
@@ -283,6 +290,22 @@ describe("프로필", () => {
     expect(changes).toEqual([]);
   });
 
+  it("X는 묻는 동안 창을 닫고, 보내는 동안에는 듣지 않는다", async () => {
+    const answer = createDeferred<Reply>();
+    server.put = () => answer.promise;
+    await profile(LOUD);
+    fireEvent.click(by("member-profile-block"));
+    await screen.findByTestId("block-stage");
+    await confirm();
+    await waitFor(() => expect(changes).toHaveLength(1));
+    fireEvent.click(by("member-profile-close"));
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    await act(async () => answer.resolve(refuse(500, "internal")));
+    await waitFor(() => expect(by("block-stage-error")).not.toBeNull());
+    fireEvent.click(by("member-profile-close"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("에이전트와 나에게는 없다", async () => {
     for (const id of [BOT, ME]) {
       await profile(id);
@@ -305,6 +328,8 @@ describe("설정의 「차단한 사람」", () => {
     await waitFor(() => expect(rows().map((row) => inside(row).getByRole("button").textContent)).toEqual(["차단 풀기", "차단 풀기"]));
     await waitFor(() => expect(rows()[0]!.textContent).toContain(MARK.name));
     expect(rows()[1]!.textContent).toContain("떠난 멤버");
+    // 좁은 카드에서도 단추가 이름 아래로 내려가지 않는다.
+    expect(rows().every((row) => row.hasAttribute("data-keep"))).toBe(true);
     fireEvent.click(inside(rows()[1]!).getByRole("button"));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]!.textContent).toContain(MARK.name);

@@ -94,7 +94,10 @@ export interface PressMenuProps {
   exact?: boolean;
   /** 메뉴의 바탕을 한 단 올린다(새 홈). 밤에 누른 줄보다 밝아 메뉴가 줄과 갈린다. 낮에는 같은 색이다. */
   raised?: boolean;
-  /** 지금 장은 고르고 적는 한 장이다(신고, ADR-0241 D11). 늘 글 바로 아래에 서고, 자판이 오르면 글과 함께 그 위로 올라간다. */
+  /**
+   * 지금 장은 고르고 적는 한 장이다(신고 · 차단, ADR-0241 D11). 늘 글 바로 아래에 서고, 자판이 오르면 글과 함께 그 위로 올라간다. 글이 아닌 것(`exact`)에서
+   * 연 한 장은 화면 가운데에 선다: 메뉴보다 넓어서 누른 단추의 끝에 맞추면 화면 가장자리에 붙는다.
+   */
   form?: boolean;
   /** 요청이 이미 나가 되돌릴 수 없는 동안 — 바탕 · escape 로 닫히지 않는다. */
   locked?: boolean;
@@ -143,7 +146,10 @@ function Stage({
   const to = measured.x + measured.width - (exact ? 0 : ROW_FACE.inner);
   const stripWidth = cells * cell + 2 * PRESS_MENU.stripPadX;
   const stripLeft = alignTo(end, from - space.xs, to + space.xs, stripWidth, width);
-  const menuLeft = alignTo(end, from, to, menuWidth, width);
+  const centred = form && exact;
+  const menuLeft = centred ? Math.round((width - menuWidth) / 2) : alignTo(end, from, to, menuWidth, width);
+  /** 자라고 걷히는 자리(메뉴 폭의 비율). 가운데에 선 한 장도 누른 단추 쪽이다. */
+  const growX = centred ? Math.min(0.9, Math.max(0.1, (measured.x + measured.width / 2 - menuLeft) / menuWidth)) : end ? 0.9 : 0.1;
 
   // ---- 움직임 -----------------------------------------------------------------
   const open = useRef(new Animated.Value(0)).current;
@@ -326,7 +332,7 @@ function Stage({
               styles.menuSpot,
               {left: menuLeft, width: menuWidth},
               place.side === 'below' ? {top: place.menuEdge} : {bottom: height - place.menuEdge},
-              growFrom(open, 0.3, menuWidth, boxHeight, end ? 0.9 : 0.1, place.side === 'below' ? 0 : 1),
+              growFrom(open, 0.3, menuWidth, boxHeight, growX, place.side === 'below' ? 0 : 1),
             ]}>
             <Animated.View style={[styles.menu, raised && styles.menuRaised, {height: box}]} testID="press-menu">
               <View style={styles.clip}>

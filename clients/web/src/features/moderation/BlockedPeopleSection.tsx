@@ -50,9 +50,11 @@ function BlockedRow({ block }: { block: MemberBlock }) {
   // 명부를 받는 중에는 떠났다고 하지 않는다.
   const name = member?.displayName ?? (isPending ? "" : t("moderation.block.left"));
   return (
+    // 이름과 짧은 단추 하나라 좁아도 한 줄이다. 폰과 같다. 긴 이름은 단추를 밀지 않고 접힌다.
     <SettingsRow
-      leading={<Avatar member={member} />}
-      label={name}
+      keep
+      leading={<Avatar member={member} className="shrink-0" faceSize={32} />}
+      label={<span className="[overflow-wrap:anywhere]">{name}</span>}
       description={error === null ? undefined : <span role="alert" className="text-danger">{error}</span>}
       testId="blocked-person"
     >

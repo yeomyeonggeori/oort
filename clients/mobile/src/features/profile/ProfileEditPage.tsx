@@ -339,6 +339,7 @@ export function ProfileEditPage({
               </Sentence>
               {failure.again ? (
                 <TextAction
+                  tone="accent"
                   label={formatMessage('settings.profile.saveAgain')}
                   disabled={!savable}
                   onPress={() => void save()}

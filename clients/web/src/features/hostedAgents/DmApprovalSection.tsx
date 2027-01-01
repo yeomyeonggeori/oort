@@ -117,8 +117,8 @@ export function DmApprovalSection({
       const name = nameOf(input.row.counterpartMemberId);
       setLive(
         input.approve
-          ? `${name}님과의 대화를 열었어요.`
-          : `${name}님과의 대화를 닫았어요.`,
+          ? `${name} 님과의 대화를 열었어요.`
+          : `${name} 님과의 대화를 닫았어요.`,
       );
     },
     onError: (error, input) =>
@@ -229,7 +229,7 @@ export function DmApprovalSection({
                     내려간다(이름의 flex-basis 가 내용 폭이라 wrap 이 먼저 일어난다). */}
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                   <span className="grow break-keep text-body text-ink">
-                    {name}님과의 대화
+                    {name} 님과의 대화
                   </span>
                   <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                     <StatusChip tone={dmApprovalStateTone(row.state)}>
@@ -242,7 +242,7 @@ export function DmApprovalSection({
                             ? DM_APPROVAL_OPEN_LABEL
                             : DM_APPROVAL_CLOSE_LABEL
                         }
-                        subject={`${name}님과의 대화`}
+                        subject={`${name} 님과의 대화`}
                         question={
                           opening
                             ? dmApprovalOpenQuestion(name)

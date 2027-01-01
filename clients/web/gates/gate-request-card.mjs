@@ -210,11 +210,33 @@ async function open(browser, origin, { width, lines = ONE, runs = [], colorSchem
 
 // ---------------------------------------------------------------------------------------------- 재기
 
+/** 재기 시작하기 전에 그림이 이만큼 이어져야 한다. */
+const FLOWING_FRAMES = 10;
+/** 막 연 화면은 느린 WebKit에서 한동안 그림을 내지 않는다. 그때 재기 시작하면 장면이 끝날 때까지 두어 장뿐이라 「덜 쟀다」(런 53155048961). */
+async function flowing(page) {
+  await page.evaluate(
+    (frames) =>
+      new Promise((done, fail) => {
+        const late = setTimeout(() => fail(new Error(`30초 안에 그림이 ${frames}장 이어지지 않았다`)), 30_000);
+        let seen = 0;
+        const tick = () => {
+          seen += 1;
+          if (seen < frames) return requestAnimationFrame(tick);
+          clearTimeout(late);
+          done();
+        };
+        requestAnimationFrame(tick);
+      }),
+    FLOWING_FRAMES
+  );
+}
+
 /**
  * 보이는 대화 줄의 위 끝과 입력창 카드를 프레임마다 **그리기 직전에** 적는다(`still-measure` 와 같은 때). 가상 목록은 줄이 자란 것을 그리기 직전(ResizeObserver)에
  * 바로잡으므로 rAF 안에서 읽으면 화면에 나온 적 없는 중간 자리를 센다. 그린 뒤의 태스크에서 읽어도 같다: 느린 기계에서는 다음 그림의 DOM 이 먼저 바뀌어 있을 수 있다(#8126).
  */
 async function record(page, act) {
+  await flowing(page);
   await page.evaluate(() => {
     const read = () => {
       const out = {};
@@ -577,20 +599,54 @@ async function shapes(browser, origin, engine) {
   }
 }
 
-/** 장이 1개일 때와 20개일 때, 대화를 열고 같은 사건 다섯이 오는 동안의 읽기 요청을 끝점마다 센다. */
+/** 이만큼 새 읽기가 없으면 여는 동안의 읽기가 끝난 것이다. 승인 원장의 합치기(250ms)보다 길다. */
+const QUIET_MS = 700;
+/**
+ * 대화를 여는 동안의 읽기가 끝나기를 기다린다. 그 수는 장이 아니라 답이 온 차례가 정한다: 진행 읽기는 명부와 실시간 연결이 저마다 서는 순간 다시
+ * 시작하므로(`AgentWorkingRail`), 명부가 먼저면 방마다 세 번, 연결이 먼저면 한두 번이다. 장이 1개일 때도 똑같이 달라진다.
+ */
+async function readsRest(server) {
+  const total = () => [...server.state.reads.values()].reduce((sum, n) => sum + n, 0);
+  const deadline = Date.now() + 20_000;
+  let seen = total();
+  let since = Date.now();
+  while (Date.now() - since < QUIET_MS) {
+    if (Date.now() > deadline) throw new Error("20초가 지나도 여는 동안의 읽기가 멎지 않는다");
+    await wait(50);
+    if (total() !== seen) [seen, since] = [total(), Date.now()];
+  }
+}
+/**
+ * 장이 1개일 때와 20개일 때, 연 대화에 장들이 서고 같은 사건 다섯이 오고 장을 모두 그리는 동안의 읽기 요청을 끝점마다 센다. 장은 여는 동안의 읽기가
+ * 끝난 뒤에 세운다: 여는 차례에 따라 달라지는 수가 장의 수로 보이지 않게.
+ */
 async function reads(browser, origin, engine) {
-  const counts = {};
-  for (const many of [1, 20]) {
-    const lines = Array.from({ length: 24 }, (_, i) => (i < 20 ? [meId, `@hermes ${i + 1}번 일을 부탁해요`] : AFTER[i % 2]));
-    const runs = Array.from({ length: many }, (_, i) => run(i + 1, 19 - i, i % 4 === 3 ? { phase: "succeeded", finishedAtMs: Date.now() } : {}));
+  const lines = Array.from({ length: 24 }, (_, i) => (i < 20 ? [meId, `@hermes ${i + 1}번 일을 부탁해요`] : AFTER[i % 2]));
+  const runsOf = (many) => Array.from({ length: many }, (_, i) => run(i + 1, 19 - i, i % 4 === 3 ? { phase: "succeeded", finishedAtMs: Date.now() } : {}));
+  const ledgerOf = (server) => [...server.state.reads].filter(([path]) => path.includes("/events")).reduce((sum, [, n]) => sum + n, 0);
+  // 장이 이미 있는 대화를 연다.
+  {
+    const runs = runsOf(20);
     const { context, page, server } = await open(browser, origin, { width: 1280, lines, runs });
     try {
       await page.getByTestId("request-card").first().waitFor();
-      await wait(800);
-      const ledger = () => [...server.state.reads].filter(([path]) => path.includes("/events")).reduce((sum, [, n]) => sum + n, 0);
-      const opened = ledger();
+      await readsRest(server);
       const finished = runs.filter((r) => r.phase === "succeeded").length;
-      check(opened <= finished, `${engine} 장 ${many}개: 여는 동안 활동 기록을 ${opened}번 읽었다(끝난 일 ${finished}건에 한 번씩까지)`);
+      check(ledgerOf(server) <= finished, `${engine} 장 20개: 여는 동안 활동 기록을 ${ledgerOf(server)}번 읽었다(끝난 일 ${finished}건에 한 번씩까지)`);
+    } finally {
+      await context.close();
+    }
+  }
+  const counts = {};
+  for (const many of [1, 20]) {
+    const { context, page, server } = await open(browser, origin, { width: 1280, lines });
+    try {
+      await readsRest(server);
+      server.state.reads.clear();
+      server.set(runsOf(many));
+      await page.getByTestId("request-card").first().waitFor();
+      await readsRest(server);
+      const opened = ledgerOf(server);
       for (let step = 0; step < 5; step += 1) {
         // 노드에서 300ms를 띄워도 브라우저에 250ms 안에 닿으면 ApprovalsLiveSync가 두 신호를 합친다.
         // 단계마다 진행과 대기 원장의 응답을 모두 받은 뒤 다음 신호를 보낸다. 첫 조회부터 전부 센다.
@@ -606,7 +662,7 @@ async function reads(browser, origin, engine) {
         server.set(server.state.runs.map((r) => (r.phase === "succeeded" ? r : { ...r, latestStage: `${step}번째 단계`, updatedAtMs: Date.now() })));
         await Promise.all([wait(300), progress, ledger]);
       }
-      check(ledger() === opened, `${engine} 장 ${many}개: 진행 소식에 활동 기록을 ${ledger() - opened}번 더 읽었다`);
+      check(ledgerOf(server) === opened, `${engine} 장 ${many}개: 진행 소식에 활동 기록을 ${ledgerOf(server) - opened}번 더 읽었다`);
       // 장을 모두 한 번씩 그린다(가상 목록이 위쪽 줄을 세운다).
       await page.evaluate(() => { document.querySelector('[data-testid="timeline-virtuoso"]').scrollTop = 0; });
       await wait(800);

@@ -21,7 +21,7 @@
   "quickAsk.who.unavailable": "지금은 쓸 수 없어요",
   "quickAsk.cut.connection": "{name}의 연결이 끊겨 있어서 답하지 못했어요.",
   "quickAsk.cut.awaitingOwner": "소유자가 이 대화를 승인해야 {name}에게 전달돼요.",
-  "quickAsk.cut.awaitingNamedOwner": "{owner}님이 이 대화를 승인해야 {name}에게 전달돼요.",
+  "quickAsk.cut.awaitingNamedOwner": "{owner} 님이 이 대화를 승인해야 {name}에게 전달돼요.",
   "quickAsk.cut.closed": "이 대화는 {name}에게 전달되지 않아요.",
   "quickAsk.cut.off": "이 서버에서는 지금 {name}에게 전달하지 못해요.",
   "quickAsk.bar.answer": "새 답",

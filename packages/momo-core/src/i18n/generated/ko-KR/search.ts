@@ -476,7 +476,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화에는 없어요"
+      "value": " 님과의 대화에는 없어요"
     }
   ],
   "search.noResults.thisChannel": [
@@ -700,7 +700,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화에서 검색"
+      "value": " 님과의 대화에서 검색"
     }
   ],
   "search.placeholder.thisChannel": [

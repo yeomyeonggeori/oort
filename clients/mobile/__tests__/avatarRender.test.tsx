@@ -181,7 +181,8 @@ describe('아바타가 선다 — 그리고 코어가 말한 그대로 선다', 
     // 사람이다」를 확인된 사실처럼 말하게 된다.
     const style = flatten(view.getByTestId('avatar-unknown', HIDDEN).props.style);
     expect(style.backgroundColor).toBeUndefined();
-    expect(style.borderColor).toBe(color.border);
+    // 웹의 「없는 사람」과 같은 점선이다. 이어진 선이면 빈 동그라미로 보인다(#8126).
+    expect([style.borderStyle, style.borderColor]).toEqual(['dashed', color.textFaint]);
   });
 
   it('이니셜이 자기 채움 위에서 읽힌다 — 두 종류 모두 AA', () => {
