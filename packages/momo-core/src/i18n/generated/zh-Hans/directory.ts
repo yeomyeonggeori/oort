@@ -546,6 +546,12 @@ export const catalog: MessageCatalog = {
       "value": "已超过一天没有查看信号。如果在助手里删除了，请重新邀请"
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "查看对话"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,
