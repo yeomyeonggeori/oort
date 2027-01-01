@@ -1641,22 +1641,15 @@ async fn old_handoffs_of_a_moved_item_name_nothing() {
             "before: {page}"
         );
     }
-    // No route moves an item yet (WV-7) and the guard refuses it, so the move is written past both.
-    let mut tx = s.su.begin().await.expect("begin");
-    sqlx::query("SET LOCAL session_replication_role = replica")
-        .execute(&mut *tx)
-        .await
-        .expect("replica");
-    sqlx::query(
-        "UPDATE work_item SET home_channel_id = NULL, project_id = $2, title = '옮긴 뒤 제목', \
-                accepted_at = now() WHERE workspace_id = $1 AND number = 1",
+    let request = transfer::confirm(&s, &s.lead, home, id_of(&project), &[1]).await;
+    s.ok(&s.lead, Method::POST, transfer::PATH, request).await;
+    s.ok(
+        &s.lead,
+        Method::PATCH,
+        "/work-items/1",
+        json!({"title":"옮긴 뒤 제목"}),
     )
-    .bind(s.ws)
-    .bind(id_of(&project))
-    .execute(&mut *tx)
-    .await
-    .expect("move");
-    tx.commit().await.expect("commit");
+    .await;
     for (path, key) in lists {
         let page = s.ok(&s.owner, Method::GET, path, Value::Null).await;
         assert_eq!(
@@ -1751,3 +1744,6 @@ async fn with_the_switch_off_no_project_owns_work() {
         (vec![], json!({"open": 0, "done": 0}))
     );
 }
+
+#[path = "project_work_items/transfer.rs"]
+mod transfer;

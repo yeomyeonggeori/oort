@@ -74,6 +74,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("bins/momo-server/src/routes/push_reply.rs", "reply", "message", 1, Write, "the lock-screen reply's target check (ADR-0204 증보 7): the notified message, in the reply's own tenant transaction with the requester bound; below the floor it is the same 403 as an unknown id"),
     ("bins/momo-server/src/routes/work_controls.rs", "card_thread_root_in_tx", "message", 1, Floor, "work control route"),
     ("bins/momo-server/src/routes/work_instructions.rs", "replay_in_tx", "message", 2, Floor, "work instruction route"),
+    ("bins/momo-server/src/routes/work_item_transfer.rs", "reads_message_sql", "message", 1, Floor, "실행과 승인 글의 순번을 지금 멤버의 기록 시작점과 대조해요."),
     ("bins/momo-server/src/routes/work_item_events.rs", "append_event_in_tx", "message", 1, Write, "work item event ref_message_id target check in the caller's tenant tx; below the floor, deleted, or outside the home channel answers the same 400 as an unknown id"),
     ("bins/momo-server/src/routes/work_item_events.rs", "list_events_in_tx", "message", 1, Floor, "merged work item event read LEFT JOINs message so below-floor or deleted ref_message_id is cleared"),
     ("bins/momo-server/src/routes/work_sessions.rs", "session_agent_in_tx", "message", 1, Floor, "이어서 쓸 때 세션의 에이전트를 확인해요"),

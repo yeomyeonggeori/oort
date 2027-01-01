@@ -2947,6 +2947,15 @@ pub fn build_app(state: AppState) -> Router {
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
         )
         .route(
+            "/v1/workspaces/{ws}/work-items/transfer",
+            post(routes::work_item_transfer::transfer)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/transferred-work-items",
+            get(routes::work_item_transfer::list),
+        )
+        .route(
             "/v1/workspaces/{ws}/work-items/accept",
             post(routes::work_item_steps::accept)
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),

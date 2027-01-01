@@ -631,7 +631,7 @@ pub(crate) fn checked_text_no_cf(
 }
 
 /// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」.
-fn checked_title(raw: &str) -> Result<String, ApiError> {
+pub(super) fn checked_title(raw: &str) -> Result<String, ApiError> {
     checked_text_no_cf(raw, TITLE_MAX_CHARS, BAD_TITLE)
 }
 
