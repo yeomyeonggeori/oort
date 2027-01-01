@@ -212,12 +212,14 @@ describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
     for (const { engine, browser } of rigs) {
       const page = await openApp(browser);
       try {
+        // 연결 안내는 조금 늦게 서서 목록의 자리를 더 좁힌다. 가장 좁을 때를 잰다.
+        await page.locator('[data-testid="sidebar-channel-pane"]').getByText("연결 중").first().waitFor({ timeout: 30_000 });
         for (const height of HEIGHTS) {
           await page.setViewportSize({ width: 1100, height });
           const at = `${engine} ${height}`;
           expect(await scrollersInColumn(page), at).toHaveLength(1);
-          // 목록의 뼈대가 걷히는 동안에는 끝 줄이 아직 제자리가 아니다. 잴 때마다 다시 끝까지 민다.
-          await expect.poll(() => lastIsReachable(page, "a"), { message: `${at}: 끝 줄`, timeout: 5_000 }).toBe(true);
+          expect(await lastIsReachable(page, "a"), `${at}: 끝 줄`).toBe(true);
+          expect(await page.locator('[data-testid="open-in-app"]').isVisible(), `${at}: 「앱에서 열기」는 낮은 창에서 물러난다`).toBe(height >= 480);
           await expect.poll(() => roomForEdge(page, '[data-testid="channel-list"] a'), { message: `${at}: 고른 줄의 테가 설 자리`, timeout: 5_000 }).toBe("ok");
         }
       } finally {

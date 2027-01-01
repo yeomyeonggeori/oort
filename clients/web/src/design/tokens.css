@@ -7420,6 +7420,10 @@
     &:active {
       background-color: color-mix(in srgb, var(--ink) 12%, transparent);
     }
+    /* 낮은 창에서는 목록의 자리가 먼저다: 연결 안내와 함께 서면 목록에 세 줄도 남지 않는다. */
+    @media (height < 480px) {
+      display: none;
+    }
   }
   &[data-placement="rail"] {
     justify-content: center;
