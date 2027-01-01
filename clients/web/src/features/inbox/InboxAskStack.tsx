@@ -6,12 +6,14 @@ import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import { seatWords, type HostedSeatInboxRow } from "@momo/core/features/inbox/serverInbox";
 import { askDecisionMode } from "@momo/core/features/timeline/requestBundle";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
+import { uuidEq } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
 import { ListRow } from "@/design/ui/list-row";
 import { useMovedGuard } from "@/features/common/arrivalGuard";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { AskValues } from "@/features/timeline/RequestBundleCard";
 import { settledApprovalFor, useSettledApprovalsVersion } from "@/features/timeline/settledApprovals";
+import { useHidden } from "@/features/moderation/hiddenContext";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { inboxTargetPath, watchForMessage } from "./anchor";
@@ -31,6 +33,7 @@ export function InboxAskStack({ entries, seats, records, active, directory, view
   onDecided: (outcome: DecisionOutcome, id: string) => void;
 }) {
   const t = useFormatMessage();
+  const { blocks } = useHidden();
   const [picked, pick] = useState<string>();
   const list = useRef<HTMLUListElement>(null);
   const guard = useMovedGuard(list);
@@ -79,7 +82,9 @@ export function InboxAskStack({ entries, seats, records, active, directory, view
           const control = task && approvalRowControl(task, { viewerId: viewer, offline });
           const question = words?.asks ?? task?.agentCall?.question ??
             (task?.approvalAction ? t("timeline.requestBundle.ask", { action: task.approvalAction }) : row.preview);
-          const requester = memberFor(directory, task?.onBehalfOf);
+          // 승인은 차단해도 그대로다. 부탁한 사람의 이름만 뺀다(ADR-0241 D6).
+          const asker = task?.onBehalfOf;
+          const requester = blocks.some((one) => uuidEq(one.memberId, asker)) ? null : memberFor(directory, asker);
           const request = requester && (requester.id.toLowerCase() === viewer.toLowerCase()
             ? t("timeline.origin.requesterSelf") : t("timeline.origin.requester", { name: requester.displayName }));
           const source = [row.actor, request, row.channelLabel].filter(Boolean).join(" · ");

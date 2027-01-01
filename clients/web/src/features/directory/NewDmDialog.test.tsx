@@ -620,6 +620,28 @@ describe("여럿이 하는 대화", () => {
     renameGroupDm.mockReset();
   });
 
+  it.each([
+    [{ defaultIdentity: true, asleep: true }, "정해진 말만 해요 · AI를 붙이면 깨어나요"],
+    [{ paused: true }, "일시정지"],
+    [{ hostOnline: false }, "연결이 꺼져 있어요"],
+    [{ brainUnavailableReason: "paused" }, "지금은 부를 수 없어요."],
+  ] as const)("꺼진 비서 한 명을 찾으면 까닭을 보여 주고 Enter로도 고르지 않는다 (%j)", async (state, reason) => {
+    roster.push(member("off", { kind: "agent", displayName: "잠든 비서", handle: "sleep", ...state }));
+    try {
+      await openDialog(await mount(ko, true));
+      const input = byTest("new-dm-search");
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "sleep");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(rowFor("off")?.textContent).toContain(reason);
+      expect(rowFor("off").hasAttribute("disabled")).toBe(true);
+      key(input, "Enter");
+      expect(chips()).toHaveLength(0);
+      expect((input as HTMLInputElement).value).toBe("sleep");
+    } finally { roster.pop(); }
+  });
+
   it("아홉 번째 칩을 백 번 넣고 빼도 상한과 다시 고르기가 함께 풀려요", async () => {
     const size = roster.length;
     try {

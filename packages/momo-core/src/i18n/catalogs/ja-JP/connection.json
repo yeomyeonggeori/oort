@@ -2,6 +2,7 @@
   "connection.approval.offline": "オフラインのため今は決定できません。再接続後、ここで承認または拒否できます。",
   "connection.approval.serverUnreachable": "サーバーに接続できないため今は決定できません。再接続後、ここで承認または拒否できます。",
   "connection.load.reportsTitle": "報告を読み込めませんでした",
+  "connection.load.blocksTitle": "ブロックした人を読み込めませんでした",
   "connection.request.failed": "リクエストを完了できませんでした。しばらくしてからもう一度お試しください。",
   "connection.load.reasonServer": "サーバーに接続できませんでした。しばらくしてからもう一度お試しください。",
   "connection.session.expired": "セッションの有効期限が切れました。もう一度ログインしてください。",

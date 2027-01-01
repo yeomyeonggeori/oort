@@ -1,3 +1,4 @@
+import type {ConversationAnchor} from '../nav/state';
 import {ApiError, openDirectMessage, uuidEq} from '@momo/core/lib/api';
 import {NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import {blend} from '@momo/core/design/scrim';
@@ -357,7 +358,7 @@ export default function SidebarScreen({
   /** 「대화에서 나갔어요.」 영수증 - 사람이 닫을 때까지 목록 위에 선다(되돌리기 단추 없음, D21). */
   dmLeftReceipt?: string | null;
   onDismissDmLeftReceipt?: () => void;
-  onOpenConversation: (channelId: string, title: string, anchor?: {messageId: string; seq?: number}) => void;
+  onOpenConversation: (channelId: string, title: string, anchor?: ConversationAnchor) => void;
   /**
    * Open 메시지 검색, optionally carrying what was already typed here.
    *
@@ -1309,10 +1310,10 @@ export default function SidebarScreen({
         />
       ) : newHome ? (
         <LatestHome
-          projectPage={projects.offered ? (
-            <ProjectPage model={projects} panes={panes} visible={visible} homeTap={homeTap} clearance={clearance}
+          projectPage={projects.offered ? waiting => (
+            <ProjectPage waiting={waiting} model={projects} panes={panes} visible={visible} homeTap={homeTap} clearance={clearance}
               offerMenu={offerProjectMenu} onOpenItem={onOpenWorkItem} />
-          ) : null}
+          ) : undefined}
           columns={columns}
           panes={panes}
           directory={directoryQuery.directory}

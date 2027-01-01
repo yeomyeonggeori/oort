@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { reportScene } from "@momo/core/features/moderation/report";
 import { uuidEq, type Message } from "@momo/core/lib/api";
+import { Ban } from "lucide-react";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
@@ -8,6 +9,8 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { foldedStandInSelector, messageIdSelector } from "@/features/inbox/anchor";
 import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { canBlockMember } from "@momo/core/features/moderation/blocks";
+import { BlockedLine, BlockStage } from "./BlockParts";
 import { useHidden } from "./hiddenContext";
 import { ReportFields, ReportResult } from "./ReportForm";
 import { usePressGuard } from "./usePressGuard";
@@ -28,6 +31,8 @@ export interface ReportRequest {
   list: HTMLElement | null;
   /** 닫으면 초점이 갈 자리. */
   opener: DialogFocusTarget;
+  /** 글의 메뉴에서 「차단하기」를 눌렀다. 신고를 건너뛰고 묻는 데서 시작한다. */
+  step?: "block";
 }
 
 export function ReportCard({ request, onClose }: { request: ReportRequest | null; onClose: () => void }) {
@@ -38,12 +43,12 @@ export function ReportCard({ request, onClose }: { request: ReportRequest | null
   const shown = last.current;
   return (
     <Popover open={request !== null} modal onOpenChange={(open) => !open && !sending.current && onClose()}>
-      {shown !== null && <Card key={shown.message.id} request={shown} sending={sending} />}
+      {shown !== null && <Card key={`${shown.message.id}:${shown.step ?? ""}`} request={shown} sending={sending} onClose={onClose} />}
     </Popover>
   );
 }
 
-function Card({ request, sending }: { request: ReportRequest; sending: { current: boolean } }) {
+function Card({ request, sending, onClose }: { request: ReportRequest; sending: { current: boolean }; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const box = useRef<DOMRect>(rectOf(0, 0, 0, 0));
   const anchor = useRef({
@@ -61,16 +66,41 @@ function Card({ request, sending }: { request: ReportRequest; sending: { current
         // 새 글이 오거나 줄이 가린 글로 바뀌면 글의 자리가 옮겨진다. 짧게 떠 있는 한 장이라 그림마다 다시 잰다.
         updatePositionStrategy="always"
         className="report-card rounded-lg p-0"
-        aria-label={useFormatMessage()("moderation.report.action")}
+        aria-label={useFormatMessage()(request.step === "block" ? "moderation.block.action" : "moderation.report.action")}
         data-testid="report-card"
       >
-        <CardBody message={request.message} sending={sending} />
+        <CardSteps request={request} sending={sending} onClose={onClose} />
       </PopoverContent>
     </>
   );
 }
 
-function CardBody({ message, sending }: { message: Message; sending: { current: boolean } }) {
+/** 신고 → 「○○ 님 차단하기」 → 차단할까요 → 차단했어요. 글의 메뉴에서 바로 차단하면 묻는 데서 시작한다. */
+function CardSteps({ request: { message, step: first }, sending, onClose }: { request: ReportRequest; sending: { current: boolean }; onClose: () => void }) {
+  const { workspaceId, session } = useSession();
+  const { canBlock, blocks } = useHidden();
+  const { directory } = useDirectory(workspaceId);
+  const author = memberFor(directory, message.authorMemberId);
+  const [step, setStep] = useState<"report" | "block" | "blocked">(first ?? "report");
+  const guard = usePressGuard(step);
+  if (author !== null && step !== "report") {
+    return (
+      <div onClickCapture={guard}>
+        {step === "block" ? (
+          <BlockStage member={author} sending={sending} onCancel={onClose} onDone={() => setStep("blocked")} />
+        ) : (
+          <div className="report-body" data-done="">
+            <BlockedLine member={author} sending={sending} onUndone={onClose} />
+          </div>
+        )}
+      </div>
+    );
+  }
+  const blockable = canBlock && canBlockMember(author, session.member.id) && !blocks.some((one) => uuidEq(one.memberId, author?.id));
+  return <CardBody message={message} sending={sending} blockName={blockable ? author?.displayName : undefined} onBlock={() => setStep("block")} />;
+}
+
+function CardBody({ message, sending, blockName, onBlock }: { message: Message; sending: { current: boolean }; blockName: string | undefined; onBlock: () => void }) {
   const { workspaceId } = useSession();
   const t = useFormatMessage();
   const { hide } = useHidden();
@@ -91,9 +121,17 @@ function CardBody({ message, sending }: { message: Message; sending: { current: 
   return (
     <div onClickCapture={guard} className="report-body" data-done={outcome === null ? undefined : ""}>
       {outcome !== null ? (
-        <div ref={result} tabIndex={-1} className="rounded-md focus-visible:focus-ring">
-          <ReportResult outcome={outcome} target="message" />
-        </div>
+        <>
+          <div ref={result} tabIndex={-1} className="rounded-md focus-visible:focus-ring">
+            <ReportResult outcome={outcome} target="message" />
+          </div>
+          {blockName !== undefined && (
+            <Button type="button" size="sm" variant="secondary" className="report-wide text-danger" onClick={onBlock} data-testid="report-then-block">
+              <Ban aria-hidden="true" />
+              <span className="truncate">{t("moderation.block.actionNamed", { name: blockName })}</span>
+            </Button>
+          )}
+        </>
       ) : (
         <>
           <ReportFields

@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
 import type { Channel, ReadState, RosterMember } from "@momo/core/lib/api";
 import { runTopEscapeLayer } from "@/design/ui/escapeLayer";
-import { HiddenContext } from "@/features/moderation/hiddenContext";
+import { HiddenContext, NO_HIDING } from "@/features/moderation/hiddenContext";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import type { MessageNewEvent } from "@/lib/realtime";
@@ -43,6 +43,7 @@ let host: HTMLElement;
 let path = "";
 let input: Record<string, Partial<ChannelActivityInput>>;
 let reported: ReadonlySet<string> | null;
+let blocked: ReadonlySet<string>;
 const fetched = vi.fn();
 
 beforeAll(async () => {
@@ -55,6 +56,7 @@ beforeEach(() => {
   fetched.mockReset();
   input = { [ROOM]: {} };
   reported = new Set();
+  blocked = new Set();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -81,7 +83,7 @@ function Where() {
 function mount() {
   const paneRef = createRef<HTMLDivElement>();
   const link = (id: string) => createElement("a", { key: id, href: "#", "data-sidebar-row": "", "data-channel-id": id }, "#출시");
-  const book = reported === null ? null : { reported };
+  const book = reported === null ? null : { reported, blocked };
   act(() =>
     root.render(
       createElement(LocaleProvider, {
@@ -94,7 +96,7 @@ function mount() {
             { client: new QueryClient() },
             createElement(
               HiddenContext.Provider,
-              { value: { book, canReport: true, hide() {}, report() {} } },
+              { value: { ...NO_HIDING, book, canReport: true } },
               createElement("div", { ref: paneRef }, link(ROOM), link(NEXT)),
               createElement(ChannelActivityCard, { paneRef, directory, selfMemberId: ME, inputFor }),
               createElement(Where)
@@ -157,6 +159,17 @@ describe("무엇이 보이나", () => {
     reported = null;
     mount();
     expect(card()).toBeNull();
+  });
+
+  it("차단한 사람의 마지막 글도 이름과 글을 비운다", async () => {
+    input[ROOM] = { counts: { unreadCount: 1, mentionCount: 0 } };
+    say("차단한 사람의 글");
+    blocked = new Set([ANN]);
+    mount();
+    await hover();
+    expect(line("news")?.textContent).toContain("가린 글");
+    expect(document.body.textContent).not.toContain("차단한 사람의 글");
+    expect(line("news")?.textContent).not.toContain("이도현");
   });
 });
 

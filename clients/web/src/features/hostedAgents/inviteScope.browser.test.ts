@@ -354,6 +354,7 @@ async function openApp(rig: Rig, options: Options = {}): Promise<{ context: Brow
     if (path.endsWith("/approvals")) return json(route, { approvals: [] });
     if (path.endsWith("/messages")) return json(route, { messages: [] });
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     if (path.endsWith("/hosted-team-agents/addable")) return refuse(route, 409, "hosted_delivery_disabled");
     if (path.endsWith(`/workspaces/${WS}`)) {
       return json(route, {

@@ -15,7 +15,7 @@ import {
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
 import { markOurRuns } from "@momo/core/features/agents/ourRuns";
 import { useSession } from "@/app/session";
-import { useHiddenText } from "@/features/moderation/useHiddenText";
+import { askedBy, useHiddenText } from "@/features/moderation/useHiddenText";
 import { agentTurnsInChannel, useAgentWorkingSignals } from "@/features/agents/agentWorkingSignal";
 
 // =============================================================================
@@ -207,7 +207,7 @@ export function useChannelMemberNow(
   const hiddenText = useHiddenText();
   const received = usable ? query.data?.runs : undefined;
   const runs = useMemo(
-    () => received?.map((run) => ({ ...run, triggerSummary: hiddenText(run.triggerMessageId, run.triggerSummary) })),
+    () => received?.map((run) => ({ ...run, triggerSummary: hiddenText(run.triggerMessageId, run.triggerSummary, askedBy(run)) })),
     [received, hiddenText]
   );
   const lines = useMemo(

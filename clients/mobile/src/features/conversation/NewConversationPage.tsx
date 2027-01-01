@@ -1,5 +1,5 @@
 import {
-  dmRecipients, dmStart, MAX_DM_RECIPIENTS, newGroupDmDraft, seedDmRecipients, toggleDmRecipient,
+  dmRecipientDisabledReason, dmRecipientOptions, dmStart, MAX_DM_RECIPIENTS, newGroupDmDraft, seedDmRecipients, toggleDmRecipient,
   type GroupDmDraft,
 } from '@momo/core/features/directory/groupDm';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
@@ -60,7 +60,7 @@ function Picker({from, onOpenConversation, onClose}: Props): React.JSX.Element {
   const failed = t(online ? 'memberList.groupDm.failed' : 'memberList.groupDm.offline');
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<GroupDmDraft | null>(null);
-  const candidates = useMemo(() => dmRecipients(directory.members, selfId), [directory, selfId]);
+  const candidates = useMemo(() => dmRecipientOptions(directory.members, selfId), [directory, selfId]);
   const sections = useMemo(() => {
     const needle = query.trim().replace(/^@/, '').toLowerCase();
     const matches = candidates.filter(person =>
@@ -82,7 +82,8 @@ function Picker({from, onOpenConversation, onClose}: Props): React.JSX.Element {
   const selected = new Set(picked.map(person => idKey(person.id)));
   const mode = dmStart(picked, selfId);
   const full = picked.length >= MAX_DM_RECIPIENTS;
-  const stale = picked.some(person => !candidates.some(item => idKey(item.id) === idKey(person.id)));
+  const stale = picked.some(person => !candidates.some(item =>
+    idKey(item.id) === idKey(person.id) && !dmRecipientDisabledReason(item, selfId)));
   const canStart = online && !roster.isError && !roster.isPending && !direct.isPending &&
     (mode === 'direct' || mode === 'group') && !stale;
   function toggle(person: RosterMember) {
@@ -147,15 +148,16 @@ function Picker({from, onOpenConversation, onClose}: Props): React.JSX.Element {
                 renderSectionHeader={({section}) => <View style={styles.section}><GroupLabel>{section.title}</GroupLabel></View>}
                 renderItem={({item}) => {
                   const chosen = selected.has(idKey(item.id));
+                  const reason = dmRecipientDisabledReason(item, selfId);
                   return (
                     <ListRow title={nameOf(item)} tone={item.kind === 'agent' ? 'agent' : 'default'}
-                      detail={chosen && item.kind === 'agent' && mode === 'group' ? t('memberList.groupDm.consent') : undefined}
+                      detail={reason ? t(reason) : chosen && item.kind === 'agent' && mode === 'group' ? t('memberList.groupDm.consent') : undefined}
                       leading={<Avatar directory={directory} memberId={item.id} size={AVATAR_SIZE} />}
                       leadingWidth={AVATAR_SIZE} accessibilityRole="checkbox" checked={chosen}
                       trailing={<View style={[styles.mark, chosen && styles.checked]}>
                         {chosen && <Image source={CONV_ICONS.check} style={styles.check} />}
                       </View>}
-                      disabled={direct.isPending || (full && !chosen)}
+                      disabled={direct.isPending || !!reason || (full && !chosen)}
                       onPress={() => toggle(item)} testID={`group-pick-${item.id}`} />
                   );
                 }}

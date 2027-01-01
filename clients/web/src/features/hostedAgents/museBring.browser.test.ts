@@ -378,6 +378,7 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
       return json(route, { messages: [line(1, PEER, "좋은 아침이에요."), line(2, PEER, "오늘 배송은 42건이에요."), ...(id === GENERAL ? backend.lines : [])] });
     }
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     if (path.endsWith(`/workspaces/${WS}`)) {
       return json(route, {
         workspace: {

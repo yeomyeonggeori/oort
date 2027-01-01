@@ -53,7 +53,7 @@ export function useThreadFind({
   // 가린 글은 찾지 않는다(ADR-0241 D5): 찾은 줄에 서는 것만으로 그 말이 들어 있다는 것이 비친다.
   const verdictOf = useHiddenVerdict();
   const matches = useMemo(
-    () => (isOpen && query !== "" ? findThreadMatches([root, ...replies].filter(({ id }) => verdictOf(id) === null), query) : []),
+    () => (isOpen && query !== "" ? findThreadMatches([root, ...replies].filter((message) => verdictOf(message.id, message) === null), query) : []),
     [isOpen, query, root, replies, verdictOf]
   );
 

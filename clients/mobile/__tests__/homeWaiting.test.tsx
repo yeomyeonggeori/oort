@@ -1,5 +1,5 @@
 import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react-native';
-import {AccessibilityInfo, type ScrollView} from 'react-native';
+import {AccessibilityInfo, Dimensions, type ScrollView} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -16,10 +16,16 @@ import {installAppClock, jsonResponse, settle, SHELL_WAIT_TEST_TIMEOUT_MS} from 
 // 「누르지 않은 것이 나가지 않는다」이다.
 
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
+// Jest 기본 배율은 2다. 고정 카드의 규칙만 기본 글자에서 재고 큰 글자 목록은 homeLatest에서 잰다.
+const original = {window: Dimensions.get('window'), screen: Dimensions.get('screen')};
+function regularText() {
+  act(() => Dimensions.set({window: {...original.window, fontScale: 1}, screen: {...original.screen, fontScale: 1}}));
+}
 beforeEach(() => installAppClock());
 afterEach(() => {
   connect(true);
   cleanup();
+  act(() => Dimensions.set(original));
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -81,6 +87,7 @@ describe('한 장', () => {
   });
 
   it('두 칸의 위에 한 번만 서고, 칸을 넘겨도 그 자리다. 승인을 부르는 것은 카드의 단추 하나뿐이고 줄에는 없다', async () => {
+    regularText();
     const state = world({approvals: [approval('ap-1', {channelId: 'ch-ship'}), approval('ap-2')]});
     await openHome(state);
     await screen.findByTestId('home-waiting-approve-ap-1');
@@ -120,6 +127,25 @@ describe('갈래마다 단추와 가는 곳이 다르다', () => {
     expect(front()).toEqual(['ap-2']);
     expect(screen.getByTestId('home-waiting-approve-ap-2')).toBeTruthy();
     await waitFor(() => expect(badge()).toContain('1'));
+    expect(decided(state)).toEqual([['ap-1', true]]);
+  });
+
+  it('큰 글자에서 칸을 넘겨도 보내는 중인 승인을 다시 정할 수 없다', async () => {
+    const state = two();
+    let finish!: () => void;
+    state.answer = ({path}) => path.endsWith('/ap-1/decision')
+      ? new Promise(resolve => { finish = () => resolve(jsonResponse(200, {approvalId: 'ap-1', status: 'approved', decidedBy: ME, decidedAtMs: 1})); })
+      : undefined;
+    await openHome(state);
+    await ask('ap-1');
+    fireEvent.press(screen.getByTestId('home-approval-ap-1-confirm-commit'));
+    await waitFor(() => expect(decided(state)).toHaveLength(1));
+    toPane('rooms');
+    await settle(ARRIVAL_GUARD_MS + 40);
+    const other = within(screen.getByTestId('home-list-rooms'));
+    expect(other.getByTestId('home-approval-ap-1-reject')).toBeDisabled();
+    await act(async () => finish());
+    await other.findByTestId('home-waiting-receipt-ap-1');
     expect(decided(state)).toEqual([['ap-1', true]]);
   });
 
@@ -239,6 +265,7 @@ describe('정한 뒤의 한마디', () => {
 });
 
 describe('카드의 크기', () => {
+  beforeEach(regularText);
   it('하단 줄 위까지만 큰다. 긴 물음은 카드 안에서 굴러가고 두 대답은 그 밖에 늘 서 있다', async () => {
     await openHome(two());
     await ask('ap-1');

@@ -1,6 +1,7 @@
 import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { PinnedMessageWire } from "../../lib/api";
+import { messageRefStubsFromWire, type MessageRefStub } from "./originRef";
 import { copyWithoutInvites } from "../../lib/inviteMask";
 import {
   absoluteDayLabel,
@@ -52,6 +53,8 @@ export interface PinnedMessage {
   /** Where the pin came from. Not permission — anyone in the channel may unpin. */
   pinnedBy: string;
   pinnedAtMs: number;
+  /** 고정한 글의 참조 자리표(ADR-0241 D5). 「○○ 님 요청」 글인지 안다. */
+  refs?: MessageRefStub[];
 }
 
 /** `message id (lowercase) -> the pin`. */
@@ -66,6 +69,7 @@ function fold(id: string): string {
 }
 
 function foldEntry(wire: PinnedMessageWire): PinnedMessage {
+  const refs = messageRefStubsFromWire(wire.refs);
   return {
     messageId: fold(wire.messageId),
     channelId: fold(wire.channelId),
@@ -77,6 +81,7 @@ function foldEntry(wire: PinnedMessageWire): PinnedMessage {
     createdAtMs: wire.createdAtMs,
     pinnedBy: fold(wire.pinnedBy),
     pinnedAtMs: wire.pinnedAtMs,
+    ...(refs.length > 0 ? { refs } : {}),
   };
 }
 
