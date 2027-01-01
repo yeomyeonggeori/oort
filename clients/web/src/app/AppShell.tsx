@@ -66,14 +66,15 @@ import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices"
 import { useGroupDmEnabled } from "@/features/directory/groupConversations";
 import { NewDmProvider } from "@/features/directory/NewDmProvider";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileProvider";
-import { AddChannelMemberDialog } from "@/features/channels/LazyAddChannelMemberDialog";
-import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
 import { DesktopNotifications } from "@/features/notifications/DesktopNotifications";
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
 import { WorkConfirmationsLiveSync } from "@/features/inbox/useWorkConfirmations";
 import { ReadStateLiveSync } from "@/features/workspace/ReadStateLiveSync";
+import { QuietReceiptLine } from "@/features/chat/QuietReceiptLine";
+import { QuietEndsSync } from "@/features/chat/useQuietEnds";
+import { LatestLinesSync } from "@/features/sidebar/LazyChannelActivity";
 import { DmMembersLiveSync } from "@/features/workspace/DmMembersLiveSync";
 import { WorkspaceDefaultAppearanceSync } from "@/features/workspace/WorkspaceDefaultAppearanceSync";
 import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
@@ -107,9 +108,7 @@ import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
 import { useSessionSendLine } from "@/features/timeline/sendLine";
 import { lazyScreen } from "@/features/common/lazyScreen";
-import { RARE_PARTS, TALK_PARTS } from "@/app/pressedParts";
-import { OFTEN_OPENED } from "@/app/screens";
-import { preloadWhenIdle } from "@/lib/preloadWhenIdle";
+import { PreloadAfterChannels } from "@/app/PreloadAfterChannels";
 
 // 데스크탑 셸에만 있는 도크라 브라우저가 받을 까닭이 없다(#8029). 데스크탑에서는 앱 안 파일이라 셸과 거의 함께 선다.
 const ConnectedTerminalDock = lazyScreen(
@@ -390,8 +389,6 @@ export function AppShell({
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
 
-  useEffect(() => (stress ? undefined : preloadWhenIdle([...TALK_PARTS, ...OFTEN_OPENED, MemberProfileDialog, AddChannelMemberDialog, ...RARE_PARTS], 2_000)), [stress]);
-
   return (
     <SessionProvider
       value={{
@@ -598,6 +595,8 @@ export function AppShell({
                  * 다른 쪽에서 열 수 없고, 두 벌을 두면 같은 run에 대해 두 로그가
                  * 생긴다. */}
                 {!stress && !isSettingsSurface && <AgentWorkPanel />}
+                {/* 조용히 하기를 바꾼 뒤의 한 줄. 사이드바에서도 대화 머리에서도 여기 하나가 말한다(#4344). */}
+                {!stress && <QuietReceiptLine />}
                 {/* 관제 서랍은 라우트 상자를 덮는다(tokens.css `ade-drawer`).
                  * 작업 패널과 형제인 것이 요점이다: 카드를 누르면 서랍이 닫히고
                  * 그 자리에 패널이 서므로 둘이 겹쳐 있는 순간이 없다. */}
@@ -616,6 +615,7 @@ export function AppShell({
           {/* Global keyboard paths that must work from any route (R-1 §2). */}
           <DecisionStageHost />
           <InboxHotkeys />
+          {!stress && <PreloadAfterChannels workspaceId={session.member.workspaceId} />}
           {/* Renders nothing; watches the rail so a mention or an approval
            * request reaches the OS while the window is in the background
            * (MOMO-607). */}
@@ -628,6 +628,10 @@ export function AppShell({
           {!stress && <InviteNoticesLiveSync />}
           {/* 나를 부른 새 글이 오면 읽음 투영(독 배지·메뉴 막대 점·탭 제목의 수)을 바로 다시 읽는다(#5660). */}
           {!stress && <ReadStateLiveSync />}
+          {/* 늘 듣는 방의 마지막 글을 적어 둔다: 채널 줄의 작은 카드가 읽는다(#4276). 아무것도 그리지 않는다. */}
+          {!stress && <LatestLinesSync />}
+          {/* 조용히 하기가 끝나는 때에 채널 목록을 다시 읽는다(#4344). 아무것도 그리지 않는다. */}
+          {!stress && <QuietEndsSync workspaceId={session.member.workspaceId} />}
           <WorkspaceDefaultAppearanceSync workspaceId={session.member.workspaceId} />
           {/* 사이드바 줄의 「통화 중」 표지를 개인 채널의 허들 신호로 다시 읽는다(#2766). */}
           {!stress && <HuddleChannelListSync />}

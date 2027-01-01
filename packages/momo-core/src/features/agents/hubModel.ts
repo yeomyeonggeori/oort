@@ -178,6 +178,21 @@ export function isPersonalAgentOwner(viewer: AgentViewer | null | undefined, age
   return uuidEq(agent.ownerHumanId ?? agent.owner?.id, viewer.id);
 }
 
+/**
+ * 이름을 바꿀 수 있는 사람: 그 에이전트의 소유자이거나 워크스페이스 owner/admin(개인 에이전트는 주인만).
+ * 서버(`PATCH /agents/{agent}`, ADR-0186 증보 V4)와 같은 판정이다. 서버가 최종 판정이므로 이것은 고치는
+ * 길을 보일지 정하는 것일 뿐 권한의 근거가 아니다.
+ */
+export function canEditAgentIdentity(
+  viewer: AgentViewer,
+  agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">
+): boolean {
+  if (viewer.kind !== "human") return false;
+  if (isPersonalAgent(agent)) return isPersonalAgentOwner(viewer, agent);
+  if (viewer.role === "owner" || viewer.role === "admin") return true;
+  return uuidEq(agent.ownerHumanId, viewer.id);
+}
+
 export function canReadAgentPrivateSettings(viewer: AgentViewer | null | undefined, agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">): boolean {
   return !isPersonalAgent(agent) || isPersonalAgentOwner(viewer, agent);
 }

@@ -169,7 +169,6 @@ export const messageKeys = [
   "channels.menu.markUnreadFailed",
   "channels.menu.muteFailed",
   "channels.menu.muteOff",
-  "channels.menu.muteOn",
   "channels.menu.topicView",
   "channels.nameRule.edge",
   "channels.nameRule.hidden",
@@ -194,6 +193,16 @@ export const messageKeys = [
   "channels.preview.notFound",
   "channels.preview.notFoundDetail",
   "channels.preview.openHint",
+  "channels.quiet.always",
+  "channels.quiet.didOff",
+  "channels.quiet.didOn",
+  "channels.quiet.didUntil",
+  "channels.quiet.hour",
+  "channels.quiet.morning",
+  "channels.quiet.off",
+  "channels.quiet.on",
+  "channels.quiet.undo",
+  "channels.quiet.until",
   "channels.rename.action",
   "channels.rename.aria",
   "channels.rename.busy",
@@ -215,8 +224,6 @@ export const messageKeys = [
   "channels.rowReceipt.leave",
   "channels.rowReceipt.markRead",
   "channels.rowReceipt.markUnread",
-  "channels.rowReceipt.mute",
-  "channels.rowReceipt.unmute",
   "channels.topic.title",
   "channels.topic.tooLong"
 ] as const;
@@ -457,7 +464,6 @@ export const argumentSpecs = {
   "channels.menu.markUnreadFailed": {},
   "channels.menu.muteFailed": {},
   "channels.menu.muteOff": {},
-  "channels.menu.muteOn": {},
   "channels.menu.topicView": {},
   "channels.nameRule.edge": {},
   "channels.nameRule.hidden": {},
@@ -492,6 +498,20 @@ export const argumentSpecs = {
   "channels.preview.notFound": {},
   "channels.preview.notFoundDetail": {},
   "channels.preview.openHint": {},
+  "channels.quiet.always": {},
+  "channels.quiet.didOff": {},
+  "channels.quiet.didOn": {},
+  "channels.quiet.didUntil": {
+    "when": "string"
+  },
+  "channels.quiet.hour": {},
+  "channels.quiet.morning": {},
+  "channels.quiet.off": {},
+  "channels.quiet.on": {},
+  "channels.quiet.undo": {},
+  "channels.quiet.until": {
+    "when": "string"
+  },
   "channels.rename.action": {},
   "channels.rename.aria": {
     "name": "string"
@@ -519,8 +539,6 @@ export const argumentSpecs = {
   "channels.rowReceipt.leave": {},
   "channels.rowReceipt.markRead": {},
   "channels.rowReceipt.markUnread": {},
-  "channels.rowReceipt.mute": {},
-  "channels.rowReceipt.unmute": {},
   "channels.topic.title": {},
   "channels.topic.tooLong": {
     "max": "number"
@@ -697,7 +715,6 @@ export interface MessageArgs {
   "channels.menu.markUnreadFailed": Record<string, never>;
   "channels.menu.muteFailed": Record<string, never>;
   "channels.menu.muteOff": Record<string, never>;
-  "channels.menu.muteOn": Record<string, never>;
   "channels.menu.topicView": Record<string, never>;
   "channels.nameRule.edge": Record<string, never>;
   "channels.nameRule.hidden": Record<string, never>;
@@ -722,6 +739,16 @@ export interface MessageArgs {
   "channels.preview.notFound": Record<string, never>;
   "channels.preview.notFoundDetail": Record<string, never>;
   "channels.preview.openHint": Record<string, never>;
+  "channels.quiet.always": Record<string, never>;
+  "channels.quiet.didOff": Record<string, never>;
+  "channels.quiet.didOn": Record<string, never>;
+  "channels.quiet.didUntil": { when: string };
+  "channels.quiet.hour": Record<string, never>;
+  "channels.quiet.morning": Record<string, never>;
+  "channels.quiet.off": Record<string, never>;
+  "channels.quiet.on": Record<string, never>;
+  "channels.quiet.undo": Record<string, never>;
+  "channels.quiet.until": { when: string };
   "channels.rename.action": Record<string, never>;
   "channels.rename.aria": { name: string };
   "channels.rename.busy": Record<string, never>;
@@ -743,8 +770,6 @@ export interface MessageArgs {
   "channels.rowReceipt.leave": Record<string, never>;
   "channels.rowReceipt.markRead": Record<string, never>;
   "channels.rowReceipt.markUnread": Record<string, never>;
-  "channels.rowReceipt.mute": Record<string, never>;
-  "channels.rowReceipt.unmute": Record<string, never>;
   "channels.topic.title": Record<string, never>;
   "channels.topic.tooLong": { max: number };
 }

@@ -8,6 +8,7 @@ import {
   participantCount,
   type HuddleHeaderSlot,
 } from './callModel';
+import {useRoomDoor} from '../conversation/roomDoor';
 import {useHuddlePeers, useOptionalHuddleCall} from './huddleCallSession';
 import {alertConfirmSwitch, confirmAndStartOrJoin, type ConfirmSwitch} from './huddleSwitch';
 import {useChannelHuddle} from './useChannelHuddle';
@@ -43,6 +44,7 @@ export function useHuddleHeaderSlot({
   const active = channel.active;
   const status = channel.status;
   const refreshing = channel.refreshing;
+  const {locked} = useRoomDoor();
   const callNow = huddle?.call ?? null;
   const setCallOpen = huddle?.setCallOpen;
   const toggleMicrophone = huddle?.toggleMicrophone;
@@ -97,6 +99,8 @@ export function useHuddleHeaderSlot({
       return {...base, link, micOff: false, speaking: self?.speaking ?? false};
     }
     if (offline || status !== 'ready') return undefined;
+    // 새 말을 받지 않는 1:1이면 시작도 참가도 흐리고 안 눌린다(ADR-0241 D11). 이미 들어가 있는 통화는 위에서 그대로 섰다.
+    if (locked) return {state: 'idle', label: formatMessage('huddles.control.start'), disabled: true, onPress: () => {}};
     if (active !== null) {
       const count = active.participants.length;
       const full = huddleIsFull(active);
@@ -126,5 +130,5 @@ export function useHuddleHeaderSlot({
       label: formatMessage('huddles.control.start'),
       onPress: () => void request(),
     };
-  }, [active, agentDm, callNow, channelId, formatMessage, huddle, leave, offline, peers, refreshing, request, selfMemberId, setCallOpen, status, toggleMicrophone]);
+  }, [active, agentDm, callNow, channelId, formatMessage, huddle, leave, locked, offline, peers, refreshing, request, selfMemberId, setCallOpen, status, toggleMicrophone]);
 }

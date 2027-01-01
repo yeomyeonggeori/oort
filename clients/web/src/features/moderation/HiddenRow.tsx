@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
-import { CornerUpLeft, EyeOff, Flag } from "lucide-react";
+import { Ban, CornerUpLeft, EyeOff, Flag } from "lucide-react";
+import type { HiddenMark } from "@momo/core/features/moderation/hidden";
 import type { HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
 import { hiddenOpenLabel, mistGlyphs } from "@momo/core/features/moderation/hiddenLook";
 import type { Message } from "@momo/core/lib/api";
@@ -55,15 +56,16 @@ export function HiddenRow({
 }) {
   const formatMessage = useFormatMessage();
   const count = run?.ids.length ?? 1;
-  const label = hiddenOpenLabel(count);
+  const label = hiddenOpenLabel(count, run?.mark);
+  const Icon = run?.mark === "blocked" ? Ban : Flag;
   const open = (event: MouseEvent<HTMLElement>) => {
     if (run === undefined) return;
     reveal.set(run.ids, true);
     focusMessage(event.currentTarget, run.ids[0]!);
   };
   const face = (
-    <span aria-hidden="true" className="hidden-face">
-      {run !== undefined && <Flag className="size-4" />}
+    <span aria-hidden="true" className="hidden-face" data-mark={run?.mark}>
+      {run !== undefined && <Icon className="size-4" />}
     </span>
   );
   return (
@@ -110,8 +112,13 @@ export function HiddenRow({
 }
 
 /** 펼친 글의 이름 옆에 작게 남는 표시. */
-export function HiddenNameMark() {
-  return <Flag role="img" aria-label={useFormatMessage()("moderation.hidden.mark")} data-testid="hidden-name-mark" className="size-3 shrink-0 text-ink-muted" />;
+export function HiddenNameMark({ mark = "reported" }: { mark?: HiddenMark }) {
+  const t = useFormatMessage();
+  return mark === "blocked" ? (
+    <Ban role="img" aria-label={t("moderation.hidden.markBlocked")} data-testid="hidden-name-mark" className="size-3 shrink-0 text-danger" />
+  ) : (
+    <Flag role="img" aria-label={t("moderation.hidden.mark")} data-testid="hidden-name-mark" className="size-3 shrink-0 text-ink-muted" />
+  );
 }
 
 /** 펼친 묶음의 끝에 서는 「다시 가리기」. */
@@ -138,13 +145,14 @@ export function HideAgain({ run, reveal }: { run: HiddenRun; reveal: Reveal }) {
  * 가린 글을 가리키는 인용의 머리. 이름 없이 「답장」과 무늬만 있다. 누르면 원본으로 가지 않고 이 자리에서 펼친다: 누구의 무슨 말에 단
  * 답인지 모르는 채로 옮겨 가면 읽던 자리만 잃는다.
  */
-export function HiddenQuote({ targetId, onOpen }: {
+export function HiddenQuote({ targetId, mark, onOpen }: {
   targetId: string;
+  mark?: HiddenMark;
   /** 없으면 펼치지 못하는 자리다(쓰고 있는 답장의 인용). */
   onOpen?: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const label = hiddenOpenLabel(1);
+  const label = hiddenOpenLabel(1, mark);
   return (
     <button
       type="button"

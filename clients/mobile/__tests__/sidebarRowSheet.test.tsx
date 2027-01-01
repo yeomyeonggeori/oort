@@ -415,10 +415,10 @@ describe('길게 누르기가 시트를 연다', () => {
   });
 
   it.each([
-    ['켜짐 — 종(bell)', 'ch-general', CONV_ICONS.bell, 2],
-    ['꺼짐 — 빗금 종(bell-off)', 'ch-quiet', CONV_ICONS.bellOff, 3],
+    ['켜진 대화 — 빗금 종(끄기)', 'ch-general', CONV_ICONS.bellOff, 2],
+    ['꺼진 대화 — 종(켜기)', 'ch-quiet', CONV_ICONS.bell, 3],
   ] as const)(
-    '알림 줄의 아이콘 %s: 지금 상태를 말하고 20pt 다 (#5776 · #8126)',
+    '알림 줄의 아이콘 %s: 하는 일을 말하고 20pt 다 (#4344)',
     async (_name, channelId, source, scale) => {
       const ratio = jest.spyOn(PixelRatio, 'get').mockReturnValue(scale);
       try {
@@ -517,6 +517,7 @@ describe('항목이 서버에 닿는다', () => {
     const before = channelListFetches;
     longPress('sidebar-row-channel:ch-general');
     fireEvent.press(screen.getByTestId('channel-sheet-mute-toggle'));
+    fireEvent.press(screen.getByTestId('channel-sheet-quiet-always'));
     await waitFor(() => expect(calls.some(call => call.url.endsWith('/notification-pref'))).toBe(true));
     const put = calls.find(call => call.url.endsWith('/notification-pref'))!;
     expect(put.url).toContain('/channels/ch-general/notification-pref');

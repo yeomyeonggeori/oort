@@ -63,6 +63,7 @@ export function DmAgentsButton({
   messages,
   membershipRevision,
   agents,
+  locked = false,
   onAddChannel,
   onChanged,
   onSeedMention,
@@ -79,6 +80,8 @@ export function DmAgentsButton({
   /** 들어옴 · 나감 · 답하는 방식이 바뀐 줄들. 값이 바뀌면 스위치를 다시 읽는다. */
   membershipRevision: string;
   agents: readonly RosterMember[];
+  /** 막힌 1:1(차단): 부르기는 서버가 늘 거절하니 더하는 문을 세우지 않는다(ADR-0241). */
+  locked?: boolean;
   onAddChannel?: (opener: HTMLButtonElement, onClose: () => void) => void;
   /** 명단이 바뀌었다. 대화와 명부를 다시 읽는다. */
   onChanged: () => Promise<unknown>;
@@ -148,7 +151,7 @@ export function DmAgentsButton({
     [isDm, channel, directory, selfId, messages, sent, onlyMeLabel]
   );
 
-  const canAdd = isDm ? canAddDmAgent(picks) : onAddChannel !== undefined;
+  const canAdd = isDm ? !locked && canAddDmAgent(picks) : onAddChannel !== undefined;
   const addChannel = () => {
     if (!trigger.current || !onAddChannel) return;
     setOpen(false);

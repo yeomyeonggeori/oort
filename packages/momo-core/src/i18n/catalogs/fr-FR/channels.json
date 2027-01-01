@@ -132,5 +132,15 @@
   "channels.archive.network": "Échec de l’opération. {reason}",
   "channels.archive.networkFixed": "Échec de l’opération. Le serveur est injoignable. Vérifiez l’adresse et le réseau, puis réessayez.",
   "channels.archive.generic": "Échec de l’opération. Réessayez.",
-  "channels.archive.named": "{name} · Archivé"
+  "channels.archive.named": "{name} · Archivé",
+  "channels.quiet.off": "Désactiver les notifications",
+  "channels.quiet.on": "Activer les notifications",
+  "channels.quiet.hour": "Une heure",
+  "channels.quiet.morning": "Jusqu’à demain matin",
+  "channels.quiet.always": "Toujours",
+  "channels.quiet.until": "Jusqu’à {when}",
+  "channels.quiet.didUntil": "Silencieux jusqu’à {when}",
+  "channels.quiet.didOff": "Notifications désactivées",
+  "channels.quiet.didOn": "Notifications activées",
+  "channels.quiet.undo": "Annuler"
 }

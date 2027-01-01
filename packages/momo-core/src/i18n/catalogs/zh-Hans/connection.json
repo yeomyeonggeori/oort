@@ -2,6 +2,7 @@
   "connection.approval.offline": "当前离线，无法决定。重新连接后可在此批准或拒绝。",
   "connection.approval.serverUnreachable": "无法连接服务器，现在无法决定。重新连接后可在此批准或拒绝。",
   "connection.load.reportsTitle": "无法加载举报",
+  "connection.load.blocksTitle": "无法加载已屏蔽的人",
   "connection.request.failed": "未能完成请求。请稍后重试。",
   "connection.load.reasonServer": "无法连接到服务器。请稍后重试。",
   "connection.session.expired": "登录已过期。请重新登录。",

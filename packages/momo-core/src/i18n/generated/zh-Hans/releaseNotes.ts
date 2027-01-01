@@ -1863,6 +1863,138 @@ export const catalog: MessageCatalog = {
       "value": "如果你是项目负责人，在 Mac 的“项目设置”里选一个“动态频道”试试。"
     }
   ],
+  "releaseNotes.v0157.agentsLine1": [
+    {
+      "type": 0,
+      "value": "“新对话”也会列出暂时无法呼叫的助手，并说明原因。"
+    }
+  ],
+  "releaseNotes.v0157.agentsLine2": [
+    {
+      "type": 0,
+      "value": "在手机上调大字号后，审批卡片会随列表一起滚动，内容依然能看全。"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleChanged": [
+    {
+      "type": 0,
+      "value": "点按隐藏的消息就能查看。在一对一对话中，双方都无法再给对方发新消息。"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTitle": [
+    {
+      "type": 0,
+      "value": "隐藏已屏蔽的人的消息和通知"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTryIt": [
+    {
+      "type": 0,
+      "value": "在个人资料或消息菜单中选择“屏蔽”。要取消屏蔽，请在设置中打开“已屏蔽的人”，选择“取消屏蔽”。"
+    }
+  ],
+  "releaseNotes.v0157.channelCardChanged": [
+    {
+      "type": 0,
+      "value": "小卡片会显示正在工作的智能体，或是你还没读的最后一条消息。"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTitle": [
+    {
+      "type": 0,
+      "value": "一眼了解频道动态"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTryIt": [
+    {
+      "type": 0,
+      "value": "在左侧频道列表中，把鼠标移到有新消息的频道名称上。"
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在窄屏幕上用Safari打开对话时，马上就能看到最新消息。"
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "在手机首页点按你在回复中呼叫的助手所在的那一行，就能打开对应的讨论串。"
+    }
+  ],
+  "releaseNotes.v0157.editProfileChanged": [
+    {
+      "type": 0,
+      "value": "在手机上，你可以在同一页修改头像和名称。选好的照片只在保存时上传。"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTitle": [
+    {
+      "type": 0,
+      "value": "一起修改头像和名称"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTryIt": [
+    {
+      "type": 0,
+      "value": "点按设置顶部的头像，修改“显示名称”并保存。"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationChanged": [
+    {
+      "type": 0,
+      "value": "每个对话都可以选择关闭一小时、到明天早上或一直关闭。菜单中还会显示恢复通知的时间。"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTitle": [
+    {
+      "type": 0,
+      "value": "自己决定关闭通知多久"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTryIt": [
+    {
+      "type": 0,
+      "value": "在对话菜单中选择“关闭通知”，再选“一小时”。你也可以立即点按“撤销”。"
+    }
+  ],
+  "releaseNotes.v0157.settingsLine1": [
+    {
+      "type": 0,
+      "value": "如果设置里有“发一条试试”，就可以发送测试通知，看看手机能否收到。"
+    }
+  ],
+  "releaseNotes.v0157.settingsLine2": [
+    {
+      "type": 0,
+      "value": "手机上传头像前会先移除拍摄地点等拍摄信息。"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsChanged": [
+    {
+      "type": 0,
+      "value": "输入韩语或英语时，能识别的含义从30种增加到154种。符合语境的表情和动图会一起出现。"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTitle": [
+    {
+      "type": 0,
+      "value": "输入时能看到更多合适的表情"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTryIt": [
+    {
+      "type": 0,
+      "value": "如果团队有表情，在对话中原样输入一个表情标签，看看输入框上方的推荐。"
+    }
+  ],
+  "releaseNotes.v0157.summary": [
+    {
+      "type": 0,
+      "value": "你可以屏蔽某人来隐藏对方的消息和通知，也可以为每个对话选择关闭通知的时长。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -16,7 +16,9 @@ export function useMaskEntry(): (entry: MailboxEntry) => MailboxEntry {
   const text = useFormatMessage()("moderation.hidden.text");
   return useCallback(
     (entry) => {
-      if (verdictOf(entry.saidInMessageId ?? entry.messageId) === null) return entry;
+      // 처리할 일(승인 · 업무)은 차단해도 그대로다(D6). 신고한 카드의 줄만 비운다.
+      const said = entry.kind === "task" ? undefined : { authorMemberId: entry.actorMemberId, refs: entry.refs };
+      if (verdictOf(entry.saidInMessageId ?? entry.messageId, said) === null) return entry;
       const { actorMemberId: _face, requester: _asked, ...rest } = entry;
       return {
         ...rest,

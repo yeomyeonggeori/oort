@@ -18,6 +18,8 @@
   "teamAi.consent.cancel": "Ne pas envoyer",
   "teamAi.consent.sent": "Envoyé à {to}",
   "teamAi.consent.join": "Autoriser l’IA de l’équipe à lire mes messages",
+  "teamAi.consent.companies": "entreprises d’IA",
+  "teamAi.consent.joinNotice": "Nous envoyons aux {companies} les messages nécessaires à la réponse",
   "teamAi.consent.destinations": "Nous transmettons à {to} les messages nécessaires aux réponses.",
   "teamAi.consent.allow": "Autoriser",
   "teamAi.consent.decline": "Refuser",

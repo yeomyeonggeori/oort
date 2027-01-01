@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createReminder,
@@ -13,6 +13,7 @@ import {
   type ReminderPage,
 } from "@momo/core/features/reminders/model";
 import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
+import { useReminderAuthors } from "./useReminderAuthors";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
@@ -32,14 +33,7 @@ export function useReminders(workspaceId: string) {
   // 읽기 하나를 나눠 쓰므로 여기서 비운다.
   const verdictOf = useHiddenVerdict();
   const hiddenText = useFormatMessage()("moderation.hidden.text");
-  return useQuery({
-    select: useCallback(
-      (page: ReminderPage): ReminderPage => ({
-        ...page,
-        reminders: page.reminders.map((row) => (verdictOf(row.messageId) === null ? row : { ...row, messagePreview: hiddenText })),
-      }),
-      [verdictOf, hiddenText]
-    ),
+  const query = useQuery({
     queryKey: remindersQueryKey(workspaceId),
     queryFn: () => listReminders(workspaceId, { state: "pending" }),
     refetchInterval: REMINDERS_POLL_MS,
@@ -51,6 +45,20 @@ export function useReminders(workspaceId: string) {
     refetchOnWindowFocus: "always",
     retry: false,
   });
+  const authorOf = useReminderAuthors(workspaceId, query.data?.reminders);
+  const page = query.data;
+  const authors = page?.reminders.map(authorOf);
+  const waiting = authors?.includes(undefined);
+  const data = useMemo<ReminderPage | undefined>(
+    () =>
+      waiting || page === undefined
+        ? undefined
+        : { ...page, reminders: page.reminders.map((row, index) => (verdictOf(row.messageId, authors?.[index]) === null ? row : { ...row, messagePreview: hiddenText })) },
+    // 글쓴이는 다 모인 다음에 한 번 바뀐다(`waiting`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [page, waiting, verdictOf, hiddenText]
+  );
+  return { ...query, data };
 }
 
 export function useReminderMutations(workspaceId: string) {

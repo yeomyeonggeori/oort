@@ -129,6 +129,7 @@ it('limits raw queries to existing callers', () => {
     'features/channelBrowse/useChannelBrowse.ts useChannelBrowseList.useInfiniteQuery useHomeBrowseCandidates.useQuery useChannelPreviewQuery.useQuery',
     'features/conversation/AiConnectSuggestion.tsx AiConnectSuggestion.useQuery',
     'features/conversation/appsTail.ts useAppsTailContext.useQuery useAppsTailContext.useQuery useAppNotice.useQuery',
+    'features/conversation/roomDoor.tsx useRoomDoorState.useQuery',
     'features/conversation/useDmDeliveryHint.ts useDmDeliveryHint.useQuery',
     'features/conversation/usePendingApprovals.ts usePendingApprovalLedger.useQuery usePendingApprovalLedgerKeeper.useQuery',
     'features/deviceKey/useDeviceKey.ts useDeviceKey.useQuery useDeviceKey.useQuery',

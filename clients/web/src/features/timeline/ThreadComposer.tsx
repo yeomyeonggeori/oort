@@ -85,6 +85,9 @@ import { useComposerBlockedLine } from "@/features/common/blockedLines";
 import { ScheduleDialog } from "@/features/scheduled/LazyScheduleDialog";
 import { ScheduledBanner } from "@/features/scheduled/ScheduledBanner";
 import { useComposerSchedule } from "@/features/scheduled/useComposerSchedule";
+import { LockedDock } from "@/features/chat/LazyLockedDock";
+import { useRoomDoor } from "@/features/chat/roomDoor";
+import { useReturnToInput } from "@/features/chat/useReturnToInput";
 import { grantBigEmojiPop } from "./bigEmojiPop";
 
 // =============================================================================
@@ -353,7 +356,9 @@ export function ThreadComposer({
   // 답글도 한 줄로 끝나지 않는다. 메인 컴포저가 1행에서 6행까지 자라는 것과 같은
   // 규칙이다 (R2 M4) — 다른 것은 이 창이 320px 패널 안에 있어서 접히는 줄이 더
   // 빨리 생긴다는 점뿐이다.
-  useAutoGrow(ref, draft, { minRows: 1, maxRows: COMPOSER_MAX_ROWS });
+  const door = useRoomDoor();
+  useAutoGrow(ref, door.locked ? "" : draft, { minRows: 1, maxRows: COMPOSER_MAX_ROWS });
+  useReturnToInput(door.locked, ref);
 
   // 파일만 보내는 답글도 답글이다. 채널 컴포저와 같은 규칙을 같은 함수로 판정한다. 그림만 있는 답글도 답글이다(글이 비어도 미리 본 그림이 나간다).
   // 미리 본 그림이 그 사이 숨겨졌거나 지워졌으면(`expressionGone`) 보내지 않는다 - 몰래 그림만 빼고 보내지 않고, 미리 보기가 한 문장으로 말한다.
@@ -610,6 +615,9 @@ export function ThreadComposer({
     ref.current?.focus();
   }
 
+  // 대화의 칸과 같다(ADR-0241 D11). 스레드의 초안은 글자마다 저장하지 않으므로 이 부품을 내리지 않고 칸만 바꾼다.
+  if (door.locked) return <LockedDock surface="thread-composer" directory={directory} blockedPeerId={door.blockedPeerId} releasing={door.releasing} unsent={draft} />;
+
   return (
     <div
       onDragEnter={drop.onDragEnter}
@@ -622,6 +630,7 @@ export function ThreadComposer({
         // 위 경계선이 항상 있던 예전 판이 카드 테두리와 겹쳐 「보더가 둘」로 보였다(#5324). 패널의 좌우 여백은 아래 `p-3` 이 쥔다 — 독의
         // `> form` 인셋(24)과 후보 목록의 `left-6` 규칙은 자식이 `<form>` 일 때만 닿으므로 이 `div` 에는 닿지 않고, 목록은 자기 `left-0` 을 쓴다.
         "composer-dock safe-area-bottom",
+        door.waiting && "opacity-0",
         drop.dragging && "bg-accent-soft"
       )}
       data-composer-shell=""

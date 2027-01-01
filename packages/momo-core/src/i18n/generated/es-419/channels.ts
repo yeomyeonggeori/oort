@@ -913,6 +913,74 @@ export const catalog: MessageCatalog = {
       "value": "Abre una vista previa de solo lectura de los mensajes recientes."
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "Siempre"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "Silenciado"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "Notificaciones activadas"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 0,
+      "value": "En silencio hasta "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "Una hora"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "Hasta mañana temprano"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "Silenciar"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "Activar notificaciones"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "Deshacer"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 0,
+      "value": "Hasta "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,

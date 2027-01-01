@@ -286,11 +286,12 @@ function useStamp(): (ms: number) => string {
   );
 }
 
-/** 내가 신고한 글(ADR-0241 D5)은 「가린 글」뿐이다. 참여하기 전이라 여기서는 펼치지 못한다. */
+/** 내가 신고한 글과 서버가 비운 차단한 사람의 글(ADR-0241 D5)은 「가린 글」뿐이다. 참여하기 전이라 여기서는 펼치지 못한다. */
 export function PreviewRow({message}: {message: PreviewMessage}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const hidden = useFormatMessage()('moderation.hidden.text');
-  if (useHiddenVerdict()(message.id) === null) return <ShownPreviewRow message={message} />;
+  const verdict = useHiddenVerdict()(message.id, null);
+  if (verdict === null && !message.hidden) return <ShownPreviewRow message={message} />;
   return (
     <View style={styles.msg} accessible accessibilityLabel={hidden} testID={`channel-preview-message-${message.id}`}>
       <Text style={styles.tombstone}>{hidden}</Text>

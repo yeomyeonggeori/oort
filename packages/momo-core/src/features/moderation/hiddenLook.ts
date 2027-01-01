@@ -1,10 +1,11 @@
 import type { MessageRef } from "../../i18n/keys";
+import type { HiddenMark } from "./hidden";
 
 // 가린 글의 모양과 말 (ADR-0241 D5). 가린 글이 하나라도 있을 때만 받는 묶음에 든다.
 
-/** 화면 읽기가 읽는 이름: 「신고한 글 보기」. 겹쳐 둔 것이 둘 이상일 때만 수가 붙는다. */
-export function hiddenOpenLabel(count: number): MessageRef<"moderation.hidden.open"> {
-  return { key: "moderation.hidden.open", values: { count } };
+/** 화면 읽기가 읽는 이름: 「신고한 글 보기」 · 「차단한 사람의 글 보기」. 겹쳐 둔 것이 둘 이상일 때만 수가 붙는다. */
+export function hiddenOpenLabel(count: number, mark: HiddenMark = "reported"): MessageRef<"moderation.hidden.open" | "moderation.hidden.openBlocked"> {
+  return { key: mark === "blocked" ? "moderation.hidden.openBlocked" : "moderation.hidden.open", values: { count } };
 }
 
 /** 받침 없는 한글 음절 하나. 사전에 둘 말이 아니라 모양만 빌린 글자다. */

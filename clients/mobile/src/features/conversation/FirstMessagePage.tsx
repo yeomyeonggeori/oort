@@ -1,3 +1,4 @@
+import {isDmUnavailable} from '@momo/core/features/moderation/dmUnavailable';
 import {emptyChannelCopy} from '@momo/core/features/timeline/model';
 import {openDmErrorMessage} from '@momo/core/features/directory/model';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
@@ -19,6 +20,8 @@ import {CONV} from './convDesign';
 import {ConversationHeader} from './ConversationHeader';
 import {ConversationLayout} from './ConversationLayout';
 import {channelDraftKey, clearDraft, saveDraft} from './drafts';
+import {LockedDock} from './LockedDock';
+import {isBlocked, useHidden} from '../moderation/hiddenContext';
 
 // =============================================================================
 // 아직 1:1 이 없는 사람에게 쓰는 첫 글 (#8126, owner 2026-12-23 「글을 보내기 전까지 만들지 않기」).
@@ -58,6 +61,10 @@ export function FirstMessagePage({
   const draftKey = firstMessageDraftKey(member.id);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<unknown | null>(null);
+  // 방이 없어 미리 물을 수 없다: 내가 차단한 사람이면 처음부터, 아니면 새 말을 받지 않는다는 답을 받은 그때 잠근다(ADR-0241 D6). 쓴 글은 초안에 남아 있다.
+  const {blocks} = useHidden();
+  const mine = isBlocked(blocks, member.id);
+  const refused = isDmUnavailable(failure);
   const busy = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -113,7 +120,7 @@ export function FirstMessagePage({
         <ConversationLayout
           list={
             <View style={[styles.list, {paddingTop: insets.top + CONV.headHeight}]}>
-              {failure !== null ? (
+              {failure !== null && !refused ? (
                 <NoticeBlock headline={openDmErrorMessage(formatMessage, failure, member.displayName)} testID="first-message-error" />
               ) : null}
               {sending ? (
@@ -124,7 +131,9 @@ export function FirstMessagePage({
             </View>
           }
           composer={
-            sending ? null : (
+            sending ? null : mine || refused ? (
+              <LockedDock surface="composer" directory={directory} draftKey={draftKey} blockedPeerId={mine ? member.id : null} />
+            ) : (
               <Composer
                 channelLabel={member.displayName}
                 dmAgent={member.kind === 'agent' ? member : null}

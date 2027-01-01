@@ -1863,6 +1863,138 @@ export const catalog: MessageCatalog = {
       "value": "如果你是專案負責人，在 Mac 的「專案設定」裡選一個「動態頻道」試試。"
     }
   ],
+  "releaseNotes.v0157.agentsLine1": [
+    {
+      "type": 0,
+      "value": "「新增對話」也會列出暫時無法呼叫的助手，並說明原因。"
+    }
+  ],
+  "releaseNotes.v0157.agentsLine2": [
+    {
+      "type": 0,
+      "value": "在手機上放大文字後，核准卡片會跟著清單捲動，內容依然能看完。"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleChanged": [
+    {
+      "type": 0,
+      "value": "點一下隱藏的訊息就能查看。在一對一對話中，雙方都無法再傳送新訊息給對方。"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTitle": [
+    {
+      "type": 0,
+      "value": "隱藏已封鎖的人的訊息和通知"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTryIt": [
+    {
+      "type": 0,
+      "value": "在個人資料或訊息選單中選擇「封鎖」。要解除封鎖，請在設定中開啟「已封鎖的人」，選擇「解除封鎖」。"
+    }
+  ],
+  "releaseNotes.v0157.channelCardChanged": [
+    {
+      "type": 0,
+      "value": "小卡片會顯示正在工作的代理，或是你還沒讀的最後一則訊息。"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTitle": [
+    {
+      "type": 0,
+      "value": "一眼掌握頻道動態"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTryIt": [
+    {
+      "type": 0,
+      "value": "在左側頻道清單中，將滑鼠移到有新訊息的頻道名稱上。"
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在窄螢幕上用Safari開啟對話時，馬上就能看到最新訊息。"
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "在手機首頁點選你在回覆中呼叫的助手所在的那一列，就能開啟對應的討論串。"
+    }
+  ],
+  "releaseNotes.v0157.editProfileChanged": [
+    {
+      "type": 0,
+      "value": "在手機上，你可以在同一個畫面修改大頭貼和名稱。選好的照片會等到儲存時才上傳。"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTitle": [
+    {
+      "type": 0,
+      "value": "一起修改大頭貼和名稱"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTryIt": [
+    {
+      "type": 0,
+      "value": "點一下設定最上方的大頭貼，修改「顯示名稱」後儲存。"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationChanged": [
+    {
+      "type": 0,
+      "value": "每個對話都能選擇關閉一小時、到明天早上或一直關閉。選單也會顯示恢復通知的時間。"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTitle": [
+    {
+      "type": 0,
+      "value": "自己決定要關閉通知多久"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTryIt": [
+    {
+      "type": 0,
+      "value": "在對話選單中選擇「關閉通知」，再選「一小時」。你也可以馬上點選「復原」。"
+    }
+  ],
+  "releaseNotes.v0157.settingsLine1": [
+    {
+      "type": 0,
+      "value": "如果設定裡有「傳一則試試」，就能傳送測試通知，看看手機能不能收到。"
+    }
+  ],
+  "releaseNotes.v0157.settingsLine2": [
+    {
+      "type": 0,
+      "value": "手機上傳大頭貼前會先移除拍攝地點等拍攝資訊。"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsChanged": [
+    {
+      "type": 0,
+      "value": "輸入韓文或英文時，能辨識的意思從30種增加到154種。符合語意的貼圖和動圖會一起出現。"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTitle": [
+    {
+      "type": 0,
+      "value": "輸入時能看到更多合適的貼圖"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTryIt": [
+    {
+      "type": 0,
+      "value": "如果團隊有貼圖，請在對話中照著輸入一個貼圖標籤，看看輸入框上方的推薦。"
+    }
+  ],
+  "releaseNotes.v0157.summary": [
+    {
+      "type": 0,
+      "value": "你可以封鎖某人來隱藏對方的訊息和通知，也可以為每個對話選擇要關閉通知多久。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

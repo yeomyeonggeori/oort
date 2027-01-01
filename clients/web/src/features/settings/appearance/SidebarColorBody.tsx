@@ -16,7 +16,10 @@ import { useUserThemes } from "@/design/userThemes";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 import { bandNextKey } from "./bandNext";
-import { SIDEBAR_COLOR_ROW_TEST_ID } from "./SidebarColorRow";
+import type { SIDEBAR_COLOR_ROW_TEST_ID } from "./SidebarColorRow";
+
+// 설정 화면 조각에서 값을 가져오지 않는다(까닭은 `MyThemesBody.tsx`의 같은 자리). 이름이 어긋나면 타입 검사가 빨개진다.
+const ROW_TEST_ID: typeof SIDEBAR_COLOR_ROW_TEST_ID = "sidebar-color-row";
 
 // 「사이드바 색」 줄의 몸통(#6186). **지연 청크**다(`SidebarColorRow`가 싣는다). 머리말은 `SidebarColorRow.tsx`.
 //
@@ -109,7 +112,7 @@ export default function SidebarColorBody() {
           ) : null}
         </>
       }
-      testId={SIDEBAR_COLOR_ROW_TEST_ID}
+      testId={ROW_TEST_ID}
       stack
     >
       {/* 컨트롤이 여럿이라(모드 · 견본 · 입력 · 처음 값으로) 처음부터 라벨 아래에 서고(`stack`), 좁은 카드에서는 줄을 바꾼다: 라벨이 눌리거나 어느 것도 카드 밖으로 밀리지 않는다. */}
