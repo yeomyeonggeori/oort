@@ -39,6 +39,47 @@ pub fn refusal(keys: &[&str]) -> Value {
     json!({"error": {"code": "ai_consent_required", "targets": targets}})
 }
 
+/// 앱이 하는 대로 409의 열쇠를 본인의 목록에서 찾아 그 판으로 모두 허락해요. `url`은 본인의 허락 주소예요.
+/// 목록에 없거나 답을 받지 않는 열쇠를 물었으면 여기서 멈춰요.
+pub async fn answer_all(door: &str, url: &str, token: &str, refused: &(u16, Value)) {
+    let (status, body) = refused;
+    let code = &body["error"]["code"];
+    assert_eq!(
+        (*status, code),
+        (409, &json!("ai_consent_required")),
+        "{door} {body}"
+    );
+    let targets = body["error"]["targets"].as_array().unwrap();
+    assert!(!targets.is_empty(), "{door}: 답할 곳이 있어야 해요");
+    let http = reqwest::Client::new();
+    let list: Value = http
+        .get(url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let choices = targets.iter().map(|target| {
+        let mut all = list["recipients"].as_array().unwrap().iter();
+        let mine = all.find(|r| r["key"] == target["key"]);
+        let mine = mine.unwrap_or_else(|| panic!("{door}: {target}이 본인 목록에 없어요. {list}"));
+        json!({"key": target["key"], "noticeVersion": mine["noticeVersion"], "allowed": true,
+               "expectedAt": mine["decidedAt"]})
+    });
+    let answers =
+        json!({"surface": "composer", "locale": "ko", "choices": choices.collect::<Vec<_>>()});
+    let saved = http.put(url).bearer_auth(token).json(&answers).send().await;
+    let saved = saved.unwrap();
+    assert_eq!(
+        saved.status().as_u16(),
+        200,
+        "{door} {}",
+        saved.text().await.unwrap()
+    );
+}
+
 pub async fn answer(su: &PgPool, ws: Uuid, member: Uuid, key: &str, allowed: bool) {
     sqlx::query(
         "INSERT INTO ai_consent (workspace_id,member_id,recipient_key,allowed,notice_version,locale,surface)

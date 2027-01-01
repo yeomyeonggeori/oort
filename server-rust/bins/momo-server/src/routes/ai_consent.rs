@@ -411,8 +411,7 @@ async fn handle_in_tx(
     } = recipients::load(conn, &config, ws, me, Audience::Me).await?;
     // 내 기기는 나만 답해요. 팀이 모두 답했는지 셀 때는 넣지 않아요.
     let team_keys = targets.keys().cloned().collect::<HashSet<_>>();
-    let spawns = state.device_keys.human_control_signature_required;
-    sending::add_hosts(conn, ws, me, spawns, &mut targets).await?;
+    sending::add_hosts(conn, ws, me, &mut targets).await?;
     let notice = state.ai_consent.notice_version;
     let mut mine = decisions(conn, ws, me).await?;
     match action {

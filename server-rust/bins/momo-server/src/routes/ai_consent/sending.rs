@@ -82,11 +82,14 @@ impl Config {
         let loaded = recipients::load(conn, self, ws, me, Audience::Calls(agents)).await?;
         let unknown = !loaded.unreadable.is_empty()
             || agents.iter().any(|agent| !loaded.seen.contains(agent));
-        self.judge(conn, ws, me, called(loaded.targets), unknown)
-            .await
+        if unknown {
+            return Ok(Err(unreadable()));
+        }
+        self.judge(conn, ws, me, called(loaded.targets)).await
     }
 
-    /// 기기에 맡기거나 이어서 쓰는 일이에요. 에이전트의 받는 곳을 알면 그곳을, 모르면 기기 연결을 확인해요.
+    /// 기기에 맡기거나 이어서 쓰는 일이에요. 에이전트의 받는 곳을 알면 그곳을, 어느 에이전트의 일인지 모르거나
+    /// 보낼 곳이 없으면 기기 연결을 확인해요. 주소가 있는데 읽지 못하면 기기로 바꿔 묻지 않고 보내지 않아요.
     pub(crate) async fn device_in_tx(
         &self,
         conn: &mut PgConnection,
@@ -101,12 +104,15 @@ impl Config {
         let mut targets = Vec::new();
         if let Some(agent) = agent {
             let loaded = recipients::load(conn, self, ws, me, Audience::Calls(&[agent])).await?;
+            if !loaded.unreadable.is_empty() {
+                return Ok(Err(unreadable()));
+            }
             targets = called(loaded.targets);
         }
         if targets.is_empty() {
             targets.push(device(ws, host));
         }
-        self.judge(conn, ws, me, targets, false).await
+        self.judge(conn, ws, me, targets).await
     }
 
     async fn judge(
@@ -115,27 +121,25 @@ impl Config {
         ws: Uuid,
         me: Uuid,
         recipients: Vec<AiRecipient>,
-        unknown: bool,
     ) -> Result<Result<(), ApiError>, DbError> {
         let (keys, versions): (Vec<_>, Vec<_>) = recipients
             .into_iter()
             .filter_map(|r| (self.ai_consent.notice_version)(&r).map(|version| (r.key, version)))
             .unzip();
-        let missing: Vec<String> = if keys.is_empty() {
-            Vec::new()
-        } else {
-            sqlx::query_scalar(
-                "SELECT k FROM unnest($3::text[], $4::int[]) AS r(k,v)
-                  WHERE NOT public.ai_consent_allows($1, $2, k, v) ORDER BY k",
-            )
-            .bind(ws)
-            .bind(me)
-            .bind(keys)
-            .bind(versions)
-            .fetch_all(conn)
-            .await?
-        };
-        if !unknown && missing.is_empty() {
+        if keys.is_empty() {
+            return Ok(Ok(()));
+        }
+        let missing: Vec<String> = sqlx::query_scalar(
+            "SELECT k FROM unnest($3::text[], $4::int[]) AS r(k,v)
+              WHERE NOT public.ai_consent_allows($1, $2, k, v) ORDER BY k",
+        )
+        .bind(ws)
+        .bind(me)
+        .bind(keys)
+        .bind(versions)
+        .fetch_all(conn)
+        .await?;
+        if missing.is_empty() {
             return Ok(Ok(()));
         }
         let targets = missing.into_iter().map(|key| AiConsentTarget { key });
@@ -143,13 +147,14 @@ impl Config {
     }
 }
 
-/// 자동 요약만 쓰는 곳에는 부른 에이전트가 없어요.
 fn called(targets: Targets) -> Vec<AiRecipient> {
     let targets = targets.into_values();
-    targets
-        .filter(|(_, agents)| !agents.is_empty())
-        .map(|(recipient, _)| recipient)
-        .collect()
+    targets.map(|(recipient, _)| recipient).collect()
+}
+
+/// 주소를 읽지 못했어요. 답해서 풀 수 있는 곳이 아니라 받는 곳을 싣지 않아요.
+fn unreadable() -> ApiError {
+    ApiError::consent_required(vec![])
 }
 
 /// 어느 에이전트의 일인지 모르면 받는 회사도 알 수 없어요. 기기마다 따로 물어요.
@@ -160,25 +165,21 @@ fn device(ws: Uuid, host: Uuid) -> AiRecipient {
 }
 
 /// [`Config::device_in_tx`]가 물을 수 있는 기기를 내 목록에 더해요. 여기 없는 곳을 물으면 답할 수 없어요.
-/// 새 일은 내 기기에만, 이어서 쓰기는 내 기기나 공간의 기기에 맡겨요.
+/// 살아 있는 내 기기와 공간의 기기예요. 남이 시작한 일도 공간의 기기에서 처음으로 이어 갈 수 있어요.
 pub(super) async fn add_hosts(
     conn: &mut PgConnection,
     ws: Uuid,
     me: Uuid,
-    spawns: bool,
     targets: &mut Targets,
 ) -> Result<(), DbError> {
     let hosts: Vec<Uuid> = sqlx::query_scalar(
         "SELECT h.id FROM work_host h
           WHERE h.workspace_id = $1 AND h.revoked_at IS NULL
             AND (h.scope <> 'member' OR h.owner_member_id = $2)
-            AND (($3 AND h.scope = 'member')
-                 OR EXISTS (SELECT FROM work_session s WHERE s.workspace_id = $1 AND s.member_id = $2))
           ORDER BY h.id",
     )
     .bind(ws)
     .bind(me)
-    .bind(spawns)
     .fetch_all(conn)
     .await?;
     for host in hosts {

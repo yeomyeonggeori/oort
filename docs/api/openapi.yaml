@@ -26205,9 +26205,15 @@ paths:
             caller made five requests for this agent here within a day.
             `dm_agent_nobody_to_ask`, `dm_agent_not_callable`, `dm_agent_room_full` and
             `dm_unavailable` as when calling.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and ask again. A call without a
+            message starts no work and is not asked about.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/AiConsentRequired'
         '429': {$ref: '#/components/responses/RateLimited'}
 
   /v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker:

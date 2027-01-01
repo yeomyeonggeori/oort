@@ -1603,7 +1603,11 @@ async fn going_on_with_a_task_waits_for_consent() {
     );
     assert_eq!(after, before);
 
-    ai_consent::answer(&s.su, s.workspace, s.person, &key, true).await;
+    let mine = format!(
+        "{}/v1/workspaces/{}/members/me/ai-consents",
+        s.base, s.workspace
+    );
+    ai_consent::answer_all("이어 쓰기와 이어 가기", &mine, &s.access, &refused).await;
     let (status, body, _) = s
         .instruct(session, "테스트 돌려 줘", InputMode::Queue)
         .await;

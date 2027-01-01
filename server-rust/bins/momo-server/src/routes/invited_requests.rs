@@ -213,10 +213,14 @@ pub(super) async fn lines_go_on_in_thread_in_tx(
                 continue;
             }
         }
-        if let LineWent::On(began) = line_goes_on_in_tx(conn, send, agent, root_id).await? {
-            wrote_on.handed.push(agent.member_id);
-            wrote_on.opener_has_it |= opened_it;
-            wrote_on.queued.extend(began);
+        match line_goes_on_in_tx(conn, send, agent, root_id).await? {
+            LineWent::On(began) => {
+                wrote_on.handed.push(agent.member_id);
+                wrote_on.opener_has_it |= opened_it;
+                wrote_on.queued.extend(began);
+            }
+            LineWent::NotTaken => wrote_on.opener_has_it |= opened_it,
+            LineWent::Nowhere => {}
         }
     }
     Ok(wrote_on)
@@ -226,6 +230,9 @@ pub(super) async fn lines_go_on_in_thread_in_tx(
 enum LineWent {
     /// With a call of its author. `Some`: that request takes no more, so the line began the next.
     On(Option<QueuedMention>),
+    /// To a call of its author, and it was not taken: the card keeps no more, or no request could begin. Said where a
+    /// refusal is said, and the agent is not woken with it once more.
+    NotTaken,
     /// Its author has no call there that this agent has yet to hear.
     Nowhere,
 }
@@ -258,7 +265,7 @@ async fn line_goes_on_in_tx(
                 let action = THREAD_WAKE_SKIPPED_ACTION;
                 thread_line_audit(conn, send, agent, action, why.as_str(), None).await?;
                 hosted_skip_notice(conn, send, agent, why).await?;
-                return Ok(LineWent::On(None));
+                return Ok(LineWent::NotTaken);
             }
             Some(_) => return Ok(LineWent::On(None)),
             // Decided while the line was on its way. With a yes the call is a request by now, and is looked for below.
@@ -279,10 +286,14 @@ async fn line_goes_on_in_tx(
             thread_coalesced_audit(conn, send, agent, run_id).await?;
             Ok(LineWent::On(None))
         }
-        Joined::TakesNoMore => Ok(LineWent::On(
-            begins_a_request_in_tx(conn, send, agent, connection_id, Addressing::ThreadReply)
-                .await?,
-        )),
+        Joined::TakesNoMore => {
+            let line = Addressing::ThreadReply;
+            let began = begins_a_request_in_tx(conn, send, agent, connection_id, line).await?;
+            Ok(match began {
+                Some(turn) => LineWent::On(Some(turn)),
+                None => LineWent::NotTaken,
+            })
+        }
         Joined::NoneWaits => Ok(LineWent::Nowhere),
     }
 }

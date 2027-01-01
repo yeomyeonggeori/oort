@@ -9,22 +9,22 @@ use momo_server::{build_app, AppState};
 use std::sync::{Arc, Mutex};
 
 /// 두 회사로 보낼 수 있는 에이전트와 그 에이전트가 있는 방 셋이에요.
-struct Scene {
-    w: World,
+pub(super) struct Scene {
+    pub(super) w: World,
     state: AppState,
-    handle: String,
+    pub(super) handle: String,
     /// 나 · 주인 · 에이전트가 함께 있는 채널이에요.
-    room: Uuid,
+    pub(super) room: Uuid,
     /// 나와 에이전트만 있어요.
-    dm: Uuid,
+    pub(super) dm: Uuid,
     /// 나와 주인이 에이전트를 데려온 대화예요.
     shared: Uuid,
 }
 
 /// 글을 올리면 늘어나는 것 전부예요. 순번 · 글 · outbox · 일감 · 붙은 파일 · 예약이에요.
-type Written = (i64, i64, i64, i64, i64, i64);
+pub(super) type Written = (i64, i64, i64, i64, i64, i64);
 
-async fn serve(state: AppState) -> String {
+pub(super) async fn serve(state: AppState) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let app = build_app(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
@@ -32,7 +32,7 @@ async fn serve(state: AppState) -> String {
     format!("http://{address}")
 }
 
-async fn state_with(consent: AiConsentSettings) -> AppState {
+pub(super) async fn state_with(consent: AiConsentSettings) -> AppState {
     AppState::new(
         momo_app_pool().await,
         TEST_JWT_SECRET.to_string(),
@@ -56,11 +56,11 @@ async fn state_with(consent: AiConsentSettings) -> AppState {
 }
 
 impl Scene {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::on(World::new().await).await
     }
 
-    async fn on(mut w: World) -> Self {
+    pub(super) async fn on(mut w: World) -> Self {
         let pool = momo_app_pool().await;
         let state = state_with(AiConsentSettings::at_start(&pool, true).await.unwrap()).await;
         w.base = serve(state.clone()).await;
@@ -83,7 +83,13 @@ impl Scene {
         }
     }
 
-    async fn call(&self, method: Method, path: &str, token: &str, body: Value) -> (u16, Value) {
+    pub(super) async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        token: &str,
+        body: Value,
+    ) -> (u16, Value) {
         let url = format!("{}/v1/workspaces/{}/{path}", self.w.base, self.w.ws);
         let request = reqwest::Client::new()
             .request(method, url)
@@ -99,12 +105,12 @@ impl Scene {
     }
 
     /// 새 글 하나예요. 올라가면 201이에요.
-    async fn say(&self, room: Uuid, text: &str) -> (u16, Value) {
+    pub(super) async fn say(&self, room: Uuid, text: &str) -> (u16, Value) {
         let body = json!({"clientMsgId": Uuid::new_v4(), "body": text});
         self.send(room, body).await
     }
 
-    async fn written(&self) -> Written {
+    pub(super) async fn written(&self) -> Written {
         sqlx::query_as(
             "SELECT (SELECT coalesce(sum(last_seq),0)::bigint FROM channel_seq WHERE workspace_id=$1),
                     (SELECT count(*) FROM message WHERE workspace_id=$1),
@@ -131,7 +137,7 @@ impl Scene {
     }
 
     /// 앱이 하는 대로 409에서 받은 열쇠를 읽고 그 판으로 답해요.
-    async fn choose(&self, keys: &[&str], allowed: bool) {
+    pub(super) async fn choose(&self, keys: &[&str], allowed: bool) {
         let now = self.w.get().await;
         let choices = keys.iter().map(|key| {
             let mut all = now["recipients"].as_array().unwrap().iter();
@@ -143,7 +149,7 @@ impl Scene {
         self.w.put(answers(choices.collect()), 200).await;
     }
 
-    async fn forget(&self) {
+    pub(super) async fn forget(&self) {
         sqlx::query("DELETE FROM ai_consent WHERE workspace_id=$1")
             .bind(self.w.ws)
             .execute(&self.w.db)
@@ -152,7 +158,7 @@ impl Scene {
     }
 
     /// 다른 사람이나 에이전트가 이미 올린 글이에요.
-    async fn wrote(&self, room: Uuid, author: Uuid, to: Option<Uuid>) -> Uuid {
+    pub(super) async fn wrote(&self, room: Uuid, author: Uuid, to: Option<Uuid>) -> Uuid {
         sqlx::query_scalar(
             "WITH s AS (UPDATE channel_seq SET last_seq=last_seq+1 WHERE channel_id=$2 RETURNING last_seq)
              INSERT INTO message (workspace_id,channel_id,seq,hlc_ts,hlc_count,author_member_id,type,body,reply_to_id)
@@ -181,7 +187,7 @@ impl Scene {
         .unwrap()
     }
 
-    async fn roster(&self, token: &str) -> Vec<Value> {
+    pub(super) async fn roster(&self, token: &str) -> Vec<Value> {
         let (status, body) = self.call(Method::GET, "roster", token, Value::Null).await;
         assert_eq!(status, 200, "{body}");
         body["members"].as_array().unwrap().clone()
@@ -646,7 +652,13 @@ async fn off_and_asking_send_as_before() {
 
 /// sqlx가 이 스레드에서 실행한 문장이에요. 시험 서버도 같은 스레드에서 돌아요.
 #[derive(Clone, Default)]
-struct Statements(Arc<Mutex<Vec<String>>>);
+pub(super) struct Statements(Arc<Mutex<Vec<String>>>);
+
+impl Statements {
+    pub(super) fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Statements {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {

@@ -27,6 +27,7 @@ const MAKES: &[&str] = &[
     "enqueue_granted_mention_job_in_tx",
     "enqueue_forwarded_teammate_job_in_tx",
     "insert_work_control_in_tx",
+    "insert_admission_in_tx",
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -65,11 +66,15 @@ const DOORS: &[(&str, &str, Door)] = &[
     ("bins/momo-server/src/routes/agent_mentions.rs", "in_place_grant_card", Elsewhere("보내기의 거래 안이에요. deliver_message_via_in_tx가 바로 뒤에 확인하고 함께 되돌려요")),
     ("bins/momo-server/src/routes/agent_mentions.rs", "route_agent_mentions_in_tx", Elsewhere("받을 에이전트를 부른 쪽에 알려요. 사람의 글은 deliver_message_via_in_tx가 확인해요")),
     ("bins/momo-server/src/routes/agent_port_tools.rs", "message_post", Elsewhere("에이전트가 쓴 글이에요")),
-    ("bins/momo-server/src/routes/agent_runs.rs", "create", Elsewhere("글을 올리지 않고 맡기는 일이에요. 일감을 넘길 때 부탁한 사람을 확인해요")),
+    ("bins/momo-server/src/routes/agent_runs.rs", "create", Checks { by: "check_in_tx", after: &["create_agent_run_from_in_tx", "admit_team_subscription_turn_in_tx"], before: &["emit_outbox"] }),
     ("bins/momo-server/src/routes/approvals.rs", "execute_workspace_action", Elsewhere("올릴 때 확인한 글이에요. 승인 뒤 일감을 넘길 때 다시 확인해요")),
     ("bins/momo-server/src/routes/deliver.rs", "deliver_message_in_tx", GoesTo(DELIVER)),
     ("bins/momo-server/src/routes/deliver.rs", "deliver_message_via_in_tx", Checks { by: "check_in_tx", after: &["route_agent_mentions_in_tx"], before: &[] }),
-    ("bins/momo-server/src/routes/dm_agents.rs", "insert_admission_in_tx", Elsewhere("보내기의 거래 안이에요. deliver_message_via_in_tx가 바로 뒤에 확인하고 함께 되돌려요")),
+    ("bins/momo-server/src/routes/dm_agent_calls.rs", "again_in_tx", Checks { by: "check_in_tx", after: &["callable_in_tx"], before: &["settle_overdue_in_tx", "insert_admission_in_tx"] }),
+    ("bins/momo-server/src/routes/dm_agents.rs", "insert_admission_in_tx", Elsewhere("승인 요청 한 줄을 만들어요. 부른 쪽이 이 목록에 있어요")),
+    ("bins/momo-server/src/routes/dm_agents.rs", "propose_in_tx", Elsewhere("보내기의 거래 안이에요. deliver_message_via_in_tx가 바로 뒤에 확인하고 함께 되돌려요")),
+    ("bins/momo-server/src/routes/dm_agents.rs", "propose_pre_admission_in_tx", Elsewhere("글 없이 자리만 줘요. 모두 허락해도 일감이 없어요")),
+    ("bins/momo-server/src/routes/dm_agents.rs", "propose_without_message_in_tx", Elsewhere("글 없이 자리만 줘요. 모두 허락해도 일감이 없어요")),
     ("bins/momo-server/src/routes/hosted_agent_connections.rs", "decide_teammate_forward", Elsewhere("올릴 때 확인한 글이에요. 확인 뒤 일감을 넘길 때 다시 확인해요")),
     ("bins/momo-server/src/routes/invited_requests.rs", "what_is_left_goes_on_in_tx", Elsewhere("올릴 때 확인한 글이 다시 제 길을 가요. 일감을 넘길 때 다시 확인해요")),
     ("bins/momo-server/src/routes/messages.rs", "send", GoesTo(DELIVER)),

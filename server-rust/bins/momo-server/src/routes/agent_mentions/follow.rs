@@ -244,13 +244,8 @@ async fn wake_in_tx(
 ) -> Result<Result<Option<QueuedMention>, ApiError>, DbError> {
     let addressing = Addressing::FollowUp(rule);
     let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
-    let closed = match teammate {
-        Some(TeammateRoute::Closed(reason)) => Some(reason.as_str()),
-        // Nobody called, so nobody is asked whether the call may go on.
-        Some(TeammateRoute::ConfirmFirst) => Some("wake_not_forwarded"),
-        _ => None,
-    };
-    if let Some(outcome) = closed {
+    // Nobody called, so nobody is asked whether the call may go on.
+    if let Some(outcome) = wake_closed(teammate) {
         skipped_in_tx(&mut *conn, send, agent, rule, SKIP_TEAMMATE_CALL_CLOSED).await?;
         record_teammate_call(&mut *conn, send, agent, None, outcome).await?;
         return Ok(Ok(None));
@@ -263,7 +258,6 @@ async fn wake_in_tx(
         skipped_in_tx(&mut *conn, send, agent, rule, gate.skip_reason()).await?;
         return Ok(Ok(None));
     };
-    handed.push(agent.member_id);
     // One thing said in two bubbles is one turn, while nobody has picked the first one up. A message that calls the agent
     // or quotes it says what it is about by itself, and a `routing` block is a choice the waiting turn did not make.
     //
@@ -284,6 +278,7 @@ async fn wake_in_tx(
         None
     };
     if let Some(run_id) = joined {
+        handed.push(agent.member_id);
         let why = "coalesced_into_queued_run";
         audit_in_tx(
             &mut *conn,
@@ -345,8 +340,12 @@ async fn wake_in_tx(
         &mut None,
     )
     .await?;
-    if queued.is_some() && teammate == Some(TeammateRoute::Teammate) {
-        record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
+    if queued.is_some() {
+        handed.push(agent.member_id);
+        if teammate == Some(TeammateRoute::Teammate) {
+            record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created")
+                .await?;
+        }
     }
     Ok(Ok(queued))
 }

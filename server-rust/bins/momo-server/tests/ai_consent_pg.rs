@@ -3,6 +3,8 @@
 mod apps_pg;
 #[path = "common/ai_consent.rs"]
 pub mod consent_common;
+#[path = "ai_consent/receiving.rs"]
+mod receiving;
 #[path = "ai_consent/sending.rs"]
 mod sending;
 

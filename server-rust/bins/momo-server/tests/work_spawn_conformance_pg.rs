@@ -4599,7 +4599,10 @@ async fn a_task_for_my_mac_waits_for_consent() {
     let named = format!("connection:{agent}");
     let device = Uuid::new_v5(&s.workspace, s.host.as_bytes());
     let device = format!("connection:{device}");
-    let consents = format!("/v1/workspaces/{}/members/me/ai-consents", s.workspace);
+    let mine = format!(
+        "{}/v1/workspaces/{}/members/me/ai-consents",
+        s.base, s.workspace
+    );
     for (agent, key) in [(Some(agent), named), (None, device)] {
         let mut req = s.req();
         req.agent = agent;
@@ -4628,12 +4631,7 @@ async fn a_task_for_my_mac_waits_for_consent() {
         assert_eq!(after, before);
 
         // 받은 열쇠에 그대로 답할 수 있고, 같은 서명으로 다시 보내면 돼요.
-        let choice = json!({"key": key, "noticeVersion": 1, "allowed": true, "expectedAt": null});
-        let answers = json!({"surface": "composer", "locale": "ko", "choices": [choice]});
-        let (status, saved) = s
-            .call(reqwest::Method::PUT, &consents, &s.access, Some(answers))
-            .await;
-        assert_eq!(status, 200, "{saved}");
+        ai_consent::answer_all("맡기기", &mine, &s.access, &refused).await;
         let (status, spawned) = s.post(&s.spawns_path(), &s.access, body).await;
         assert_eq!(status, 201, "{spawned}");
         assert_eq!(s.spawn_controls().await, before.0 + 1);

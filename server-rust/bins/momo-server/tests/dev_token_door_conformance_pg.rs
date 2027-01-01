@@ -201,6 +201,9 @@ const PUBLIC_TEMPLATES: &[&str] = &[
     "/v1/workspaces/{ws}/work-hosts/{host}/display-attach/validate",
     "/v1/centrifugo/subscribe",
     "/v1/join",
+    // #8177 (ADR-0251 3절): 참여하기 전에 팀의 AI가 글을 보내는 회사를 보여 줘요. `/v1/join`처럼 계정이 아직 없는
+    // 사람이 불러서 `Authorization`을 읽지 않고, 본문의 초대 코드가 유일한 근거예요.
+    "/v1/join/preview",
     "/v1/claim",
     "/v1/auth/device-link/redeem",
     "/v1/workspaces/{ws}/cloud-box-runner/claim",
@@ -2636,8 +2639,6 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
     (
         "ADR-0251에 따라 허락 스위치를 켰을 때만 열어요.",
         &[
-            ("GET", "/v1/workspaces/{}/members/me/ai-consents"),
-            ("PUT", "/v1/workspaces/{}/members/me/ai-consents"),
             ("PUT", "/v1/workspaces/{}/ai-consents/schedule"),
         ],
     ),
