@@ -13,6 +13,30 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "Los mensajes más recientes aún no están resumidos."
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "Cerrar resumen"
+    }
+  ],
+  "memory.missed.open": [
+    {
+      "type": 0,
+      "value": "Va a esta parte de la conversación"
+    }
+  ],
+  "memory.missed.summary": [
+    {
+      "type": 0,
+      "value": "Resumen"
+    }
+  ],
   "memory.phonePause.admin": [
     {
       "type": 0,

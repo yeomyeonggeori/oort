@@ -200,6 +200,13 @@ function scanCore() {
 // 코어 소스 한 조각과 그것이 받아야 하는 판정이다. `(A) 줄 기반`이 틀렸을 자리
 // 에는 그렇게 적어 두었다 — 이 표가 곧 (C)를 고른 근거다.
 const SELFTEST_CASES = [
+  ...[
+    ["working", "일하는 중", []], ["making", "정리하는 중", []],
+    ["other", "일하는 중", ["progress_word"]], ["working", "정리하는 중", ["progress_word"]],
+  ].map(([key, text, want]) => ({
+    want, file: "i18n/generated/ko-KR/timeline.ts", why: "#8092 " + key + " " + text,
+    src: 'export const ko = {"timeline.agentRail.' + key + '": [{"value": "' + text + '"}]};',
+  })),
   {
     want: ["legacy_term"],
     file: "features/onboarding/aiConnect.ts",

@@ -1,3 +1,4 @@
+import {consentLine, type EditorDraft} from '../aiConsent/consentLine';
 import {
   sendMessage,
   sendThreadReply,
@@ -60,6 +61,8 @@ export type SendLineEvent = SendRunnerEvent & {
 type Listener = (event: SendLineEvent) => void;
 
 interface Held {
+  /** 서버가 409로 돌려보낼 때만 쓴다. 저장하거나 요청에 싣지 않는다. */
+  readonly editorDraft?: EditorDraft;
   readonly workspaceId: string;
   readonly row: PendingMessage;
 }
@@ -115,6 +118,8 @@ const store: SendStore = {
 
 function emit(event: SendRunnerEvent): void {
   const one = held.get(event.clientMsgId);
+  if (event.type === 'confirmed') consentLine.confirmed(event.clientMsgId, event.result as Message);
+  if (event.type === 'failed' || event.type === 'gone' || event.type === 'dropped') consentLine.failed(event.clientMsgId);
   const out: SendLineEvent = {...event, row: one?.row ?? null};
   if (event.type === 'confirmed' || event.type === 'dropped' || event.type === 'gone') {
     held.delete(event.clientMsgId);
@@ -139,11 +144,20 @@ function line(): SendQueueRunner {
     post: row => {
       const one = held.get(row.clientMsgId);
       if (one === undefined || !authorIsHere(row)) return Promise.reject(new Error());
-      return postRow(one.workspaceId, row);
+      const check = consentLine.beforePost(row.clientMsgId);
+      if (!check) return postRow(one.workspaceId, row);
+      return check.then(() => {
+        if (one !== held.get(row.clientMsgId) || !authorIsHere(row)) throw new Error();
+        return postRow(one.workspaceId, row);
+      });
     },
     deviceOnline: deviceOnlineNow,
     store,
     onEvent: emit,
+    onConsentRequired: (rows, error) => {
+      const one = held.get(rows[0].clientMsgId);
+      if (one) consentLine.required(one.workspaceId, rows, error, one.editorDraft);
+    },
   });
   if (socketUp === false) runner.socketChanged(false);
   return runner;
@@ -153,7 +167,7 @@ function line(): SendQueueRunner {
  * 새 글을 줄에 세운다. 나갈 차례면 곧바로 요청이 나간다. 같은 열쇠의 글이 이미 줄에 있으면 아무것도 하지 않는다. 쓴 사람을 보고 있지 않으면 줄에 세우지 않고 그 사람의
  * 자리에 보내던 글로 적는다.
  */
-export function sendLineSend(workspaceId: string, row: PendingMessage): void {
+export function sendLineSend(workspaceId: string, row: PendingMessage, editorDraft?: EditorDraft): void {
   if (held.has(row.clientMsgId)) return;
   if (!authorIsHere(row)) {
     const now = Date.now();
@@ -162,13 +176,13 @@ export function sendLineSend(workspaceId: string, row: PendingMessage): void {
     });
     return;
   }
-  held.set(row.clientMsgId, {workspaceId, row: {...row, status: 'sending'}});
+  held.set(row.clientMsgId, {workspaceId, editorDraft, row: {...row, status: 'sending'}});
   line().send({...row, status: 'sending'});
 }
 
 /** 이 기기에 남은 글을 줄에 되살린다(이미 줄에 있는 글은 건너뛴다). 5분 안 · 날아갈 글이면 이어 보내고, 아니면 실패 줄이다(코어 `restoreDecision`). */
 export function restoreSendLine(workspaceId: string, stored: readonly StoredFailedSend[]): void {
-  const fresh = stored.filter(one => !held.has(one.row.clientMsgId));
+  const fresh = stored.filter(({row}) => !held.has(row.clientMsgId) && !consentLine.holds(row.clientMsgId));
   if (fresh.length === 0) return;
   for (const one of fresh) held.set(one.row.clientMsgId, {workspaceId, row: one.row});
   line().restore(fresh);
@@ -186,7 +200,8 @@ export function sendLineDiscard(clientMsgId: string): boolean {
     return true;
   }
   const result = runner.discard(clientMsgId);
-  if (result.discarded || result.refused === 'gone') held.delete(clientMsgId);
+  if (result.discarded) emit({type: 'dropped', clientMsgId});
+  else if (result.refused === 'gone') held.delete(clientMsgId);
   return result.discarded || result.refused === 'gone';
 }
 
@@ -258,6 +273,7 @@ export function listenSendLine(listener: Listener): () => void {
 
 /** 기기 온라인이 바뀌었다(연결 공급자의 NetInfo 보고). 꺼지면 요청을 하나도 내지 않고, 켜지면 기다리는 글을 곧바로 보낸다. */
 export function sendLineDeviceOnline(online: boolean): void {
+  if (!online) consentLine.reconnect();
   runner?.deviceOnlineChanged(online);
   for (const listener of [...onlineListeners]) listener();
 }
@@ -283,6 +299,7 @@ export function rejudgeSendLine(): void {
 /** 세션이 끝났다(로그아웃 · 계정이 바뀜 · 시험 사이). 줄을 거두고 들고 있던 행을 놓는다. 날아가 있는 요청의 답은 버린다. */
 export function stopSendLine(): void {
   runner?.stop();
+  consentLine.stop();
   runner = null;
   held.clear();
   socketUp = null;

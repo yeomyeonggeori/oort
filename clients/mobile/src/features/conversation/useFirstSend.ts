@@ -19,7 +19,7 @@ export interface FirstSend {
 
 export function sendFirstDirectly(workspaceId: string, authorMemberId: string, {channelId, body, options}: FirstSend): void {
   sendLineSend(workspaceId, {
-    clientMsgId: crypto.randomUUID(),
+    clientMsgId: options?.preparedRows?.[0]?.clientMsgId ?? crypto.randomUUID(),
     channelId,
     authorMemberId,
     body,

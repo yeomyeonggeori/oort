@@ -258,5 +258,13 @@
   "aiHub.agents.ownerNamed": "所有者：{owner}",
   "aiHub.agents.ownerTeam": "团队",
   "aiHub.overview.agentsPreviewLabel": "可见代理",
-  "aiHub.overview.agentsForbidden": "没有权限查看此空间的代理名册。"
+  "aiHub.overview.agentsForbidden": "没有权限查看此空间的代理名册。",
+  "aiHub.teamKeys.creditLeft": "剩余 {left} · 限额 {limit}",
+  "aiHub.teamKeys.limitResetDaily": "每日重置",
+  "aiHub.teamKeys.limitResetWeekly": "每周重置",
+  "aiHub.teamKeys.limitResetMonthly": "每月重置",
+  "aiHub.teamKeys.keyExpired": "密钥已过期",
+  "aiHub.teamKeys.keyExpiresToday": "今天过期",
+  "aiHub.teamKeys.keyExpiresInDays": "{days, number} 天后过期",
+  "aiHub.teamKeys.keyExpiresOn": "{date} 过期"
 }

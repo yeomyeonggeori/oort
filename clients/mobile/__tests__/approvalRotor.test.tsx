@@ -78,7 +78,7 @@ function member(id: string): RosterMember {
 
 const DIRECTORY = makeDirectory([member(SELF), member(AGENT)]);
 const ME = {id: SELF, workspaceId: WS, displayName: '한지후'} as Member;
-const GATE: ApprovalGate = {approvalId: 'ap-1', reversible: false, expiresAtMs: null};
+const GATE: ApprovalGate = {approvalId: 'ap-1', expiresAtMs: null};
 const GATES = new Map([['ap-1', GATE]]);
 
 function renderRow(props: {

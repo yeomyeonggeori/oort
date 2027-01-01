@@ -1229,7 +1229,7 @@ static UNTAKEN_CALL_PREDICATE: std::sync::LazyLock<String> = std::sync::LazyLock
 const CREDENTIAL_NOT_ENDED: &str = "AND (t.expires_at IS NULL OR t.expires_at > now()) ";
 
 /// Of `calls` (`(run, agent, connection)`), the ones that wait for their agent and that nobody has taken: since when each is
-/// the connection's to take. The others are not in the answer. One statement for all of them (ADR-0162 증보 26, #8092).
+/// the connection's to take. The others are not in the answer. One statement for all of them (ADR-0162 증보 27, #8092).
 pub async fn untaken_hosted_calls_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

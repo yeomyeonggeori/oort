@@ -20,7 +20,7 @@ import {
   type AiPillView,
 } from '@momo/core/features/settings/aiLinkPill';
 import {
-  errorMessage,
+  errorMessageKey,
   isOperatorDenied,
   maskedBearer,
 } from '@momo/core/features/settings/model';
@@ -518,7 +518,7 @@ export function AiConnectTeamSection({
     body = (
       <View style={styles.errorBox} testID={`${idPrefix}-team-error`}>
         <Sentence style={styles.errorText} accessibilityRole="alert">
-          {formatMessage('onboarding.phoneAiTeam.loadFailed', {reason: errorMessage(query.error)})}
+          {formatMessage('onboarding.phoneAiTeam.loadFailed', {reason: formatMessage(errorMessageKey(query.error))})}
         </Sentence>
         <OutlineButton
           onCard
@@ -616,7 +616,7 @@ function TeamRow({
 
   let result: RowResult | null = null;
   if (!offline && checkError !== null && !checking) {
-    result = {tone: 'bad', text: errorMessage(checkError)};
+    result = {tone: 'bad', text: formatMessage(errorMessageKey(checkError))};
   } else if (!offline && probe && !checking) {
     // 문장은 코어 `teamCheckResult` — 웹 설정 곁판과 같은 판정·같은 때 표기
     // (design-review #2945 R4-M1). 폰은 키를 받지 않으므로 실패에만 「맥·웹에서」.

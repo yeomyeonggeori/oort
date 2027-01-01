@@ -488,7 +488,7 @@ export async function readEntryRecord(page, timeoutMs = 20_000, windowMs = 2_000
   await page.waitForFunction(() => window.__stillEntry?.done === true, null, { timeout: timeoutMs });
   const raw = await page.evaluate(() => ({ raw: window.__stillEntry.raw, pillMounts: window.__stillEntry.pillMounts }));
   const picked = entryWindow(raw.raw, { windowMs });
-  return { frames: picked.frames, before: picked.before, hidden: picked.hidden, pillMounts: raw.pillMounts, pillAtStart: false };
+  return { frames: picked.frames, before: picked.before, hidden: picked.hidden, waited: picked.waited, pillMounts: raw.pillMounts, pillAtStart: false };
 }
 
 // ---------------------------------------------------------------------------------------------- 창 고르기 · 놓친 프레임 (순수)
@@ -516,7 +516,9 @@ export function entryWindow(raw, { windowMs }) {
     ms: Math.round(raw[start < 0 ? last : start].t - raw[attached].t),
     never: start < 0,
   };
-  if (start < 0) return { frames: [], before: raw.length, hidden };
+  // 가려 둔 프레임마다의 때와 바닥 거리: 무엇을 기다렸는지 비고에서 읽는다.
+  const waited = raw.slice(attached, start < 0 ? undefined : start).map((frame) => `${Math.round(frame.t - raw[attached].t)}:${frame.gap === undefined ? "-" : Math.round(frame.gap)}`);
+  if (start < 0) return { frames: [], before: raw.length, hidden, waited };
   const t0 = raw[start].t;
   const frames = raw
     .slice(start)
@@ -526,7 +528,7 @@ export function entryWindow(raw, { windowMs }) {
       if (frame.visible === false) shown.watch = Object.fromEntries(Object.keys(frame.watch ?? {}).map((name) => [name, null]));
       return shown;
     });
-  return { frames, before: start, hidden };
+  return { frames, before: start, hidden, waited };
 }
 
 /**

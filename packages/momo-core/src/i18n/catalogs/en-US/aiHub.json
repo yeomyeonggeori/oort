@@ -426,5 +426,13 @@
   "aiHub.agents.ownerNamed": "Owner: {owner}",
   "aiHub.agents.ownerTeam": "Team",
   "aiHub.overview.agentsPreviewLabel": "Visible agents",
-  "aiHub.overview.agentsForbidden": "You don’t have permission to view this workspace’s agent list."
+  "aiHub.overview.agentsForbidden": "You don’t have permission to view this workspace’s agent list.",
+  "aiHub.teamKeys.creditLeft": "{left} left · {limit} limit",
+  "aiHub.teamKeys.limitResetDaily": "Resets daily",
+  "aiHub.teamKeys.limitResetWeekly": "Resets weekly",
+  "aiHub.teamKeys.limitResetMonthly": "Resets monthly",
+  "aiHub.teamKeys.keyExpired": "Expired key",
+  "aiHub.teamKeys.keyExpiresToday": "Expires today",
+  "aiHub.teamKeys.keyExpiresInDays": "Expires in {days, plural, one {# day} other {# days}}",
+  "aiHub.teamKeys.keyExpiresOn": "Expires {date}"
 }

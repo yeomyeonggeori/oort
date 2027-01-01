@@ -1249,3 +1249,10 @@ describe("작업 세션 권한 요청 → OS 배너 (#5595)", () => {
     expect(untitled.show && untitled.notification.title).toBe("UI 검수");
   });
 });
+
+it("업무 소식은 알림 대상이 되어도 고정 문장만 싣는다", () => {
+  const decision = notifyDecision(event({
+    type: "system", body: "가린 결과", props: { kind: "project_news", mention_member_ids: [SELF] },
+  }), context());
+  expect(decision).toMatchObject({ show: true, notification: { body: "업무 소식이 있어요" } });
+});

@@ -16,6 +16,7 @@ import {
   type DecisionStageSource,
   type OpenDecisionStage,
 } from './openDecisionStage';
+import {TalkCovered} from '../agents/comettoFloor';
 import {requestLoopIndex} from '../conversation/requestLoop';
 import {useHiddenVerdict} from '../moderation/hiddenContext';
 import {useMaskCard} from '../moderation/maskCard';
@@ -23,6 +24,7 @@ const NO_RUNS: readonly AgentRunProgress[] = [];
 
 export function DecisionStageScope({
   children,
+  talkCovered,
   messages,
   runs = NO_RUNS,
   directory,
@@ -34,6 +36,7 @@ export function DecisionStageScope({
   onSettled,
 }: {
   children: React.ReactNode;
+  talkCovered?: boolean;
   messages: readonly Message[];
   runs?: readonly AgentRunProgress[];
   directory: Directory;
@@ -108,7 +111,7 @@ export function DecisionStageScope({
         accessibilityElementsHidden={request !== null}
         importantForAccessibility={request ? 'no-hide-descendants' : 'auto'}
       >
-        {children}
+        <TalkCovered.Provider value={talkCovered !== undefined && (talkCovered || request !== null)}>{children}</TalkCovered.Provider>
       </View>
       {request ? (
         <DecisionStage

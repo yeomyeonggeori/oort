@@ -401,16 +401,26 @@ describe('네이티브와의 약속', () => {
     expect(swift.match(/ledger\.\w+\(/g)).toEqual(['ledger.begin(', 'ledger.end(', 'ledger.begin(', 'ledger.cancel(']);
   });
 
-  it('매니페스트의 모으는 자료는 둘이고, 사람과 이어지지도 추적하지도 않는다', () => {
+  it('매니페스트에서 사용·충돌 집계만 사람과 연결하지 않고 모든 항목을 앱 기능에만 쓴다', () => {
     const plist = read('ios/MomoMobile/PrivacyInfo.xcprivacy');
     const block = plist.slice(plist.indexOf('NSPrivacyCollectedDataTypes</key>'), plist.indexOf('NSPrivacyTracking</key>'));
-    expect([...block.matchAll(/<key>NSPrivacyCollectedDataType<\/key>\s*<string>(\w+)<\/string>/g)].map(match => match[1])).toEqual([
-      'NSPrivacyCollectedDataTypeCrashData', 'NSPrivacyCollectedDataTypeProductInteraction',
-    ]);
-    expect(block.match(/<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<false\/>/g)).toHaveLength(2);
-    expect(block.match(/<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/g)).toHaveLength(2);
-    expect(block.match(/<string>NSPrivacyCollectedDataTypePurposeAppFunctionality<\/string>/g)).toHaveLength(2);
-    expect(block).not.toContain('<true/>');
+    const counts = ['CrashData', 'ProductInteraction'];
+    const linked = [
+      'EmailAddress', 'Name', 'UserID', 'OtherUserContent',
+      'PhotosorVideos', 'DeviceID', 'CustomerSupport', 'EmailsOrTextMessages',
+    ];
+    const entries = [...block.matchAll(/<dict>([\s\S]*?)<\/dict>/g)].map(match => match[1]);
+    expect(entries).toHaveLength(counts.length + linked.length);
+    for (const type of [...counts, ...linked]) {
+      const entry = entries.find(row => row.includes(`<string>NSPrivacyCollectedDataType${type}</string>`));
+      expect(entry).toContain('NSPrivacyCollectedDataTypeLinked</key>');
+      expect(entry?.replace(/\s/g, '')).toContain(
+        `NSPrivacyCollectedDataTypeLinked</key><${linked.includes(type) ? 'true' : 'false'}/>`,
+      );
+      expect(entry).toMatch(/NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/);
+      expect(entry?.match(/NSPrivacyCollectedDataTypePurpose\w+(?=<\/string>)/g))
+        .toEqual(['NSPrivacyCollectedDataTypePurposeAppFunctionality']);
+    }
   });
 });
 

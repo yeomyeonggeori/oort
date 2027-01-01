@@ -44,3 +44,10 @@ export function message(seq: number, over: Partial<Message> = {}): Message {
     ...over,
   };
 }
+
+/** 허락을 시험하지 않는 서버의 기본 조회 응답. 쓰기는 시험에서 명시해야 한다. */
+export function aiConsentOff(path: string, method = 'GET') {
+  if (method === 'GET' && path.endsWith('/members/me/ai-consents')) {
+    return {mode: 'off', onAt: null, recipients: []};
+  }
+}

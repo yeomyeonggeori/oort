@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { AttachmentList } from "./lazyRowCards";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -38,6 +39,7 @@ const RUN = "0199eeee-0000-7000-8000-00000000a001";
 const MSG = "0199eeee-0000-7000-8000-000000000601";
 
 let korean: AppLocale;
+beforeAll(() => AttachmentList.preload());
 beforeAll(async () => {
   korean = await koreanLocaleForTest();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

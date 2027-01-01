@@ -71,12 +71,12 @@ function mount(
 afterEach(cleanup);
 
 describe('PendingRow — 보내지 못한 메시지의 아이콘 둘 (#5210)', () => {
-  it('짧은 「전송 실패」 곁에 새로고침(다시 보내기)과 X(지우기)가 선다. 이름은 낭독이 읽고 단추 안에 글자는 없다', () => {
+  it('짧은 「보내지 못했어요」 곁에 새로고침(다시 보내기)과 X(지우기)가 선다. 이름은 낭독이 읽고 단추 안에 글자는 없다', () => {
     mount(failedRow(), {onResend: jest.fn(), onDiscard: jest.fn()});
     // 이유 줄은 늘 서 있지 않다(#6838): 옅은 말풍선을 누르면 펼쳐진다.
-    expect(screen.queryByText('전송 실패')).toBeNull();
+    expect(screen.queryByText('보내지 못했어요')).toBeNull();
     fireEvent.press(screen.getByTestId('message-bubble-press'));
-    expect(screen.getByText('전송 실패')).toBeTruthy();
+    expect(screen.getByText('보내지 못했어요')).toBeTruthy();
     const resend = screen.getByRole('button', {name: '다시 보내기'});
     const discard = screen.getByRole('button', {name: '지우기'});
     expect(resend.props.testID).toBe('pending-resend');
@@ -147,14 +147,14 @@ describe('PendingRow — 보내지 못한 메시지의 아이콘 둘 (#5210)', (
     discardOnly.unmount();
     mount(failedRow(), {});
     fireEvent.press(screen.getByTestId('message-bubble-press'));
-    expect(screen.getByText('전송 실패')).toBeTruthy();
+    expect(screen.getByText('보내지 못했어요')).toBeTruthy();
     expect(screen.queryByTestId('pending-resend')).toBeNull();
     expect(screen.queryByTestId('pending-discard')).toBeNull();
   });
 
   it('보내는 중인 행에는 아이콘이 없다: 이 키의 요청이 날아가는 중이라 지울 수 없다', () => {
     mount(failedRow({status: 'sending'}), {onResend: jest.fn(), onDiscard: jest.fn()});
-    expect(screen.queryByText('전송 실패')).toBeNull();
+    expect(screen.queryByText('보내지 못했어요')).toBeNull();
     expect(screen.queryByTestId('pending-resend')).toBeNull();
     expect(screen.queryByTestId('pending-discard')).toBeNull();
   });

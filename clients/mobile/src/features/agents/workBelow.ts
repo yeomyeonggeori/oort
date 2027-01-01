@@ -16,8 +16,7 @@ import type {View} from 'react-native';
 //
 // **맨 아래 줄이 정말 서 있을 때만** 비켜선다. 연결이 끊겨 그 줄이 없거나 신호를 못 받았으면 아무도 말하지 않게 되므로 예전대로 말한다.
 //
-// 기다리는 동안의 「앞에 N건」은 부른 글 바로 아래 줄이 말한다. 그 줄이 **보이는 동안** 입력창 위 줄은 비켜서고(`railHushed`), 화면 밖이면 입력창 위가 이어
-// 말한다. 승인을 기다릴 때는 비켜서지 않는다.
+// 1:1 머리에서 대기나 수령을 알린 실행은 글 아래에서 되풀이하지 않는다. 다른 실행과 승인·실패는 접지 않는다.
 //
 // 그 밖의 대화(채널 · 여럿의 대화)도 맨 아래 줄이 말한다. 거기에는 글 아래의 칸이 없으므로 `WorkBelow` 는 없고, 부른 글 곁의 칩(`chipRepeats`)과 입력창 위 줄
 // (`railRepeats`)이 비켜선다.
@@ -27,6 +26,8 @@ import type {View} from 'react-native';
 export interface WorkBelow {
   /** 줄이 서서 말하는 에이전트. 서 있지 않으면 없다. */
   memberId?: string;
+  /** 1:1 머리에서 이미 상태를 알리는 실행. 다른 부탁의 승인과 실패는 접지 않는다. */
+  headerRunId?: string;
   /** 하던 일이 사람을 기다린다. 줄은 비켰고, 글 아래 줄이 그 낱말을 곧 말한다. */
   waits: boolean;
   /**
@@ -71,6 +72,7 @@ export function requestQuiet(
     if (asked === undefined || below.sinceSeq === null) return undefined;
     return ('seq' in asked ? asked.seq <= below.sinceSeq : asked.createdAtMs <= below.atMs) ? 'folded' : undefined;
   }
+  if ((run.phase === 'queued' || run.phase === 'claimed') && below.headerRunId && same(below.headerRunId, run.id)) return 'folded';
   if (!isAtWork(run)) return undefined;
   if (below.waits || over(run.id)) return 'held';
   return below.memberId !== undefined && same(below.memberId, run.agentMemberId) ? 'folded' : undefined;
@@ -117,6 +119,7 @@ export function useWorkBelow(
   const turn = agentId === null || !live ? undefined : turns.find(each => same(each.memberId, agentId));
   const memberId = turn?.state === 'working' ? turn.memberId : undefined;
   const waits = turn?.state === 'awaiting_approval';
+  const headerRunId = waits || turn?.server?.leaseState === 'stale' ? undefined : turn?.runId;
   const run = memberId === undefined ? null : (turn?.runId ?? memberId).toLowerCase();
   const begin = () => ({channelId, run, sinceSeq: run === null ? null : lastSeq, atMs: Date.now()});
   const [seen, see] = useState(begin);
@@ -125,7 +128,7 @@ export function useWorkBelow(
   // 들어올 때 이미 일하고 있었으면 글을 읽은 뒤에야 순서를 안다.
   else if (run !== null && seen.sinceSeq === null && lastSeq !== null) see({...seen, sinceSeq: lastSeq});
   const {sinceSeq, atMs} = seen;
-  return useMemo(() => (agentId === null ? null : {memberId, waits, sinceSeq, atMs}), [agentId, memberId, waits, sinceSeq, atMs]);
+  return useMemo(() => (agentId === null ? null : {memberId, headerRunId, waits, sinceSeq, atMs}), [agentId, memberId, headerRunId, waits, sinceSeq, atMs]);
 }
 
 /** 입력창 위 줄이 비켜서는가. 칸은 그대로 남아 아무것도 움직이지 않는다. `waitingSeen`은 글 아래 「앞에 N건」 줄이 지금 보이는가이다. */

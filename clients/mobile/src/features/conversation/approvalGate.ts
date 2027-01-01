@@ -70,7 +70,9 @@ export interface ApprovalGate {
   /** 지금 보는 사람이 이 승인을 결정할 수 있는가(`canDecideApproval`). 생략 시 기존처럼 참으로 본다. */
   canDecide?: boolean;
   /** 서버가 **명시적으로** 가역이라 말했을 때만 참 (2R B1 의 fail-closed). */
-  reversible: boolean;
+  reversible?: boolean;
+  decisionMode?: Approval['decisionMode'];
+  onBehalfOf?: string;
   /** 서버가 기한을 실었을 때만. 없으면 모르는 것이고, 모르면 지어내지 않는다. */
   expiresAtMs: number | null;
 }
@@ -96,7 +98,9 @@ export function approvalGates(
     gates.set(approval.id, {
       approvalId: approval.id,
       canDecide: canDecideApproval(approval, viewerId),
-      reversible: approval.isReversible === true,
+      reversible: approval.isReversible,
+      decisionMode: approval.decisionMode,
+      onBehalfOf: approval.onBehalfOf,
       expiresAtMs: approval.expiresAtMs ?? null,
     });
   }

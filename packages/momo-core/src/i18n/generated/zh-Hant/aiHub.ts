@@ -1799,6 +1799,24 @@ export const catalog: MessageCatalog = {
       "value": "AI 服務"
     }
   ],
+  "aiHub.teamKeys.creditLeft": [
+    {
+      "type": 0,
+      "value": "剩餘 "
+    },
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": " · 限額 "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "aiHub.teamKeys.disconnect": [
     {
       "type": 0,
@@ -1829,6 +1847,39 @@ export const catalog: MessageCatalog = {
       "value": "已開啟"
     }
   ],
+  "aiHub.teamKeys.keyExpired": [
+    {
+      "type": 0,
+      "value": "金鑰已過期"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresInDays": [
+    {
+      "type": 2,
+      "value": "days",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 天後過期"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 過期"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresToday": [
+    {
+      "type": 0,
+      "value": "今天過期"
+    }
+  ],
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
@@ -1839,6 +1890,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "僅限內部 · 無法新建"
+    }
+  ],
+  "aiHub.teamKeys.limitResetDaily": [
+    {
+      "type": 0,
+      "value": "每日重設"
+    }
+  ],
+  "aiHub.teamKeys.limitResetMonthly": [
+    {
+      "type": 0,
+      "value": "每月重設"
+    }
+  ],
+  "aiHub.teamKeys.limitResetWeekly": [
+    {
+      "type": 0,
+      "value": "每週重設"
     }
   ],
   "aiHub.teamKeys.mockLine": [

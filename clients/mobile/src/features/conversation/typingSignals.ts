@@ -135,7 +135,7 @@ export function useTypists(options: {
   myMemberId: string;
   isEligible: (memberId: string) => boolean;
 }): string[] {
-  const list = useSyncExternalStore(subscribe, typingSnapshot, typingSnapshot);
+  const list = useTypingSnapshot();
   // 만료 판정은 **읽을 때** 한다. 명부에서 지우는 것과 화면에서 빼는 것은 다른
   // 일이고, 뒤엣것만으로 화면은 언제나 정직하다.
   return liveTypists(list, {
@@ -151,12 +151,8 @@ export function useTypistRule(directory: Directory): (memberId: string) => boole
   return useCallback((memberId: string) => memberFor(directory, memberId)?.kind === 'human', [directory]);
 }
 
-/**
- * 이 대화에 「작성 중」 줄이 서 있는가 (#8126). 시계를 따로 돌리지 않는다: 만료를 거두는 것은 줄이 제 시계로 하는 청소(`sweepTyping`) 하나라서, 줄이 지는
- * 그때 이 답도 바뀐다. 시계가 둘이면 어긋난 1초 동안 비켜 섰던 것이 줄 위로 먼저 내려앉는다.
- */
-export function useSomeoneTyping({channelId, myMemberId, directory}: {channelId: string; myMemberId: string; directory: Directory}): boolean {
-  return useTypists({channelId, myMemberId, isEligible: useTypistRule(directory), nowMs: 0}).length > 0;
+export function useTypingSnapshot(): TypingSignal[] {
+  return useSyncExternalStore(subscribe, typingSnapshot, typingSnapshot);
 }
 
 /** 1초 시계의 간격. 서버 만료(6초)에서 1초 안팎으로 줄이 내려가게 하는 값이다. */
@@ -169,7 +165,7 @@ const TYPING_TICK_MS = 1_000;
  * 이르므로 새 신호를 일찍 숨기는 일은 없고, 신호가 오면 바로 다시 잰다.
  */
 export function useTypingNow(): number {
-  const list = useSyncExternalStore(subscribe, typingSnapshot, typingSnapshot);
+  const list = useTypingSnapshot();
   const active = list.length > 0;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

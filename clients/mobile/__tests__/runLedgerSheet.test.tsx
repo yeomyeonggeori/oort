@@ -109,7 +109,7 @@ function wrap(ui: React.ReactElement): React.ReactElement {
 
 describe('요청 스레드의 생각 줄', () => {
   beforeEach(() => mockFetchEvents.mockResolvedValue({runId: RUN, events: []}));
-  it('빈 예약 칸·생각·승인·끝·사라짐의 높이는 같아요', () => {
+  it('빈 예약 칸·생각·승인·끝·사라짐의 높이는 같아요. 끝난 뒤에 연 글만 예약하지 않아요', () => {
     const view = render(wrap(<RequestThinkingLine directory={directory} nowMs={Date.now()} />));
     const height = () => StyleSheet.flatten(screen.getByTestId('request-thinking-slot').props.style).minHeight;
     const reserved = height();
@@ -120,6 +120,9 @@ describe('요청 스레드의 생각 줄', () => {
     }
     view.rerender(<QueryClientProvider client={client!}><RequestThinkingLine directory={directory} nowMs={Date.now()} /></QueryClientProvider>);
     expect(height()).toBe(reserved);
+    view.unmount();
+    render(wrap(<RequestThinkingLine progress={progress({phase: 'succeeded'})} directory={directory} nowMs={Date.now()} />));
+    expect(height()).toBeUndefined();
   });
   it('단계는 40자까지이고 국면이 바뀔 때만 낭독해요', () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
@@ -217,7 +220,7 @@ describe('폰 기록 시트 (#3824)', () => {
   // 낱말을 고르는 규칙은 코어 `runStateWord` 하나다(홈 카드·웹 패널 머리 칩·목록 칩과 같다). 시트의 칩이 그것을 부르는지
   // 세 장면으로 잰다(#4285 design-review r1 H5: 시트만 「대기 중」로 말하던 것).
   it.each([
-    ['가져가는 이 없이 5분을 넘은 사람 요청은 「아직 받지 않았어요」', 17 * 60 * MIN, {}, '아직 받지 않았어요'],
+    ['가져가는 이 없이 5분을 넘은 사람 요청은 「아직 못 봤어요」', 17 * 60 * MIN, {}, '아직 못 봤어요'],
     ['5분 안의 요청은 서버의 낱말 그대로 「대기 중」', 2 * MIN, {}, '대기 중'],
     [
       '부른 사람이 없는 시스템 작업은 오래 기다려도 「대기 중」 그대로',
@@ -406,7 +409,7 @@ describe('폰 메시지 아래 예외 줄 (#4620 D: 사람이 움직여야 할 �
     await waitFor(() => expect(screen.getByTestId('run-ledger-sheet')).toBeTruthy());
   });
 
-  it('줄은 네 가지다: 실패 · 신호 소실 · 아직 받지 않았어요(열림) · 서버가 그래서 끝낸 것(같은 낱말). 승인 대기·소식 끊긴 가져감은 줄이 아니다', async () => {
+  it('줄은 네 가지다: 실패 · 신호 소실 · 아직 못 봤어요(열림) · 서버가 그래서 끝낸 것(같은 낱말). 승인 대기·소식 끊긴 가져감은 줄이 아니다', async () => {
     const now = Date.now();
     mockFetchEvents.mockResolvedValue({runId: RUN, events: []});
     const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
@@ -434,7 +437,7 @@ describe('폰 메시지 아래 예외 줄 (#4620 D: 사람이 움직여야 할 �
     }
   });
 
-  it('시계가 없다: 간격 시계(setInterval)를 쓰지 않고, 유예 마감에 한 번만 다시 그려 「아직 받지 않았어요」가 선다', async () => {
+  it('시계가 없다: 간격 시계(setInterval)를 쓰지 않고, 유예 마감에 한 번만 다시 그려 「아직 못 봤어요」가 선다', async () => {
     mockFetchEvents.mockResolvedValue({runId: RUN, events: [{ordinal: 1, kind: 'queued', createdAtMs: Date.now()}]});
     const interval = jest.spyOn(global, 'setInterval');
     // 마감(5분)까지 0.4초 남은 대기: 처음에는 줄이 없고, 마감에 줄이 선다.

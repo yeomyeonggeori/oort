@@ -4,7 +4,7 @@ import {memberFor, type Directory} from '@momo/core/features/workspace/directory
 
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
-import {useAgentLiveness} from '../agents/useAgentLiveness';
+import {useAssistantStatus} from '../agents/useAssistantStatus';
 import type {SidebarRow} from './rows';
 
 /**
@@ -24,12 +24,13 @@ export function useRowStatusDot(row: SidebarRow, directory: Directory): StatusDo
       ? null
       : memberFor(directory, row.avatarMemberId);
   const agentId = peer?.kind === 'agent' ? peer.id : null;
-  const read = useAgentLiveness(agentId);
+  const status = useAssistantStatus(agentId);
+  if (agentId) return status;
   return dmPeerStatusDot({
     formatMessage,
     member: peer,
-    liveness: agentId === null ? undefined : read.liveness,
+    liveness: undefined,
     mayAct: mayActOnLiveness(memberFor(directory, member.id)?.role),
-    nowMs: agentId === null ? Date.now() : read.nowMs,
+    nowMs: Date.now(),
   });
 }

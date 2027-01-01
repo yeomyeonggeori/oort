@@ -47,6 +47,7 @@ export function StopRunControl({
   live,
   wording = STOP_WORDING,
   variant = "panel",
+  quiet = false,
   onSettled,
 }: {
   runId: string;
@@ -68,6 +69,8 @@ export function StopRunControl({
    * 호출·한 겹의 확인·캐럿 규칙은 셋이 같다.
    */
   variant?: "panel" | "inline" | "card";
+  /** 1:1 옆 자리(#8097)의 제목 줄: 테두리 없는 글 단추로 선다. 확인과 결과는 `inline`과 같다. */
+  quiet?: boolean;
   /**
    * 취소·중단이 **받아들여졌거나 이미 끝나 있었다**는 답이 선 순간 한 번 부른다(오류는 부르지 않는다: 다시 누를 수 있다). 대화 줄 안의
    * 이 단추(#4619)는 run이 취소로 넘어가는 순간 줄과 함께 사라지는데, 그 안의 결과 문장(`role="status"`)과 캐럿도 같이 사라진다
@@ -191,10 +194,10 @@ export function StopRunControl({
             <Button
               ref={armRef}
               type="button"
-              variant="secondary"
+              variant={quiet ? "ghost" : "secondary"}
               size="sm"
               // 폰 폭에서 44: 같은 확인 줄의 「취소 확정」은 이미 44(전역 규칙)라 안전한 쪽이 더 작은 표적이면 위험한 쪽이 더 크다.
-              className="tap-target"
+              className={cn("tap-target", quiet && "px-3")}
               aria-label={wording.armName}
               onClick={() => setArmed(true)}
               data-testid="agent-work-panel-stop-arm"

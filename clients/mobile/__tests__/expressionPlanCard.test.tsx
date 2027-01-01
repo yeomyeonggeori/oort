@@ -259,15 +259,21 @@ describe('더는 묻지 않는 카드와 읽을 수 없는 계획', () => {
 describe('행의 로터: 두 카드에는 일반 「승인」·「거부」를 세우지 않는다', () => {
   it('세트 카드·계획 카드의 행은 승인·거부 동작을 내놓지 않고, 같은 길의 다른 행동 승인은 그대로 낸다', async () => {
     const names = () =>
-      ((screen.getByTestId('message-row').props.accessibilityActions ?? []) as Array<{name: string}>).map(action => action.name);
+      [screen.getByTestId('message-row'), ...screen.queryAllByTestId('request-bundle-card')]
+        .flatMap(node => (node.props.accessibilityActions ?? []) as Array<{name: string}>)
+        .map(action => action.name);
     const control = await mount(null, {message: setMessage(null, {action: 'invite.create'})});
-    expect(names()).toEqual(expect.arrayContaining(['momoApprove']));
+    // 되돌릴 수 없는 일반 승인은 연 뒤에 두 동작이 생긴다.
+    expect(names()).toContain('openDecision');
+    expect(names().some(name => /approve|reject/i.test(name))).toBe(false);
+    fireEvent.press(screen.getByText('열어서 결정'));
+    expect(names()).toEqual(expect.arrayContaining(['approve', 'reject']));
     control.view.unmount();
     const plan = await mount(null, {message: planOf()});
-    expect(names().some(name => /Approve|Reject/.test(name))).toBe(false);
+    expect(names().some(name => /approve|reject|openDecision/i.test(name))).toBe(false);
     plan.view.unmount();
     await mount(FIXTURE_SET_NORMAL);
-    expect(names().some(name => /Approve|Reject/.test(name))).toBe(false);
+    expect(names().some(name => /approve|reject|openDecision/i.test(name))).toBe(false);
     await settle();
     expect(within(screen.getByTestId('expression-set')).queryByText('승인')).toBeNull();
   });

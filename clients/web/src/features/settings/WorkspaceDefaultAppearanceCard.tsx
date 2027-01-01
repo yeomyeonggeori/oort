@@ -19,7 +19,7 @@ import {
   WALLPAPER_SOLID_LABEL_KEYS,
 } from "@momo/core/design/wallpaper";
 import { patchWorkspaceSettings, type WorkspaceIdentity } from "@momo/core/features/settings/api";
-import { errorMessage, isWorkspaceOperator } from "@momo/core/features/settings/model";
+import { errorMessageKey, isWorkspaceOperator } from "@momo/core/features/settings/model";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { useDirectory, workspaceIdentityKey } from "@/features/workspace/useWorkspace";
@@ -295,7 +295,7 @@ export function WorkspaceDefaultAppearanceCard({
         {save.isError && (
           <div className="px-4 py-3">
             <p className="text-meta text-danger" role="alert" data-testid="workspace-default-appearance-error">
-              {errorMessage(save.error)}
+              {formatMessage(errorMessageKey(save.error))}
             </p>
           </div>
         )}

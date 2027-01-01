@@ -11,7 +11,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import {useLaunchLanding} from '../boot/launch';
+import {LAUNCH_VIEW} from '../boot/launchSky';
 import {AppBackground} from '../design/background/AppBackground';
 import {GlassSurface, useGlassMaterial} from '../design/glass';
 import {haptics} from '../lib/haptics';
@@ -313,6 +313,7 @@ export function ShellBottomBar({
   homeUnread = false,
   onSelect,
   onPlus,
+  projectPlus = false,
   plusOpen = false,
   plusRef,
   work,
@@ -328,6 +329,7 @@ export function ShellBottomBar({
   homeUnread?: boolean;
   onSelect: (tab: Tab) => void;
   onPlus: () => void;
+  projectPlus?: boolean;
   /** + 메뉴가 열려 있는가(보조기술의 「펼쳐짐」 · 아이콘 45도 회전). */
   plusOpen?: boolean;
   /** + 메뉴가 바깥 누름·escape로 닫힐 때 VoiceOver 초점을 되돌릴 + 단추 ref. */
@@ -385,6 +387,7 @@ export function ShellBottomBar({
         // 리퀴드 글래스는 자기 가장자리 빛을 그린다 — 1px 유리 선을 겹치면 이중선이 된다.
         // 선은 두께를 투명으로 남겨 안쪽 46 의 산수(1+3+46+3+1)를 지킨다.
         style={[styles.bar, (material === 'liquid' || material === 'blur') && styles.barLiquid]}
+        nativeID={LAUNCH_VIEW.bar}
         testID="shell-tabbar">
         <View style={styles.barRow}>
           {/* 끝의 칸이 탭이 아니면(얼굴 · 아직 모르는 업무) 자리를 잡아 주는 것이 없다. 폭은 칸의 수가 정한다. */}
@@ -425,7 +428,7 @@ export function ShellBottomBar({
           ) : null}
         </View>
       </GlassSurface>
-      <PlusButton onPress={onPlus} open={plusOpen} buttonRef={plusRef} covered={covered} />
+      <PlusButton project={projectPlus} onPress={onPlus} open={plusOpen} buttonRef={plusRef} covered={covered} />
     </View>
   );
 }
@@ -438,7 +441,7 @@ function emptyBefore(slots: readonly BarSlot[], at: number): number {
 }
 
 /** 하단 줄의 한 칸 — 탭과 부르기가 같은 크기 · 같은 누름 자리다. */
-function Slot({role, label, selected, width, onPress, style, pressedStyle, hidden = false, slotRef, testID, children}: {
+function Slot({role, label, selected, width, onPress, style, pressedStyle, hidden = false, slotRef, nativeID, testID, children}: {
   role: 'tab' | 'button';
   label: string;
   selected?: boolean;
@@ -448,6 +451,7 @@ function Slot({role, label, selected, width, onPress, style, pressedStyle, hidde
   pressedStyle: StyleProp<ViewStyle>;
   hidden?: boolean;
   slotRef?: React.RefObject<View | null>;
+  nativeID?: string;
   testID: string;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -461,6 +465,7 @@ function Slot({role, label, selected, width, onPress, style, pressedStyle, hidde
       onPress={onPress}
       style={({pressed}) => [styles.tab, {width}, style, pressed && pressedStyle]}
       {...coveredProps(hidden)}
+      nativeID={nativeID}
       testID={testID}>
       {children}
     </Pressable>
@@ -487,7 +492,6 @@ function SummonButton({summon, width, left, buttonRef, covered = false, docked =
   const reduceMotion = useReduceMotion(false);
   const foreground = useAppForeground();
   const {line, dot} = usePeekers(crew, reduceMotion);
-  const landing = useLaunchLanding();
   const name = formatMessage('quickAsk.ask.row', {name: summon.agent.displayName});
   return (
     <Slot
@@ -503,12 +507,13 @@ function SummonButton({summon, width, left, buttonRef, covered = false, docked =
       pressedStyle={styles.summonPressed}
       hidden={covered}
       slotRef={buttonRef}
+      nativeID={LAUNCH_VIEW.button}
       testID="shell-ask">
       {line.length === 0 ? (
-        // 앱을 켠 코메토가 뛰어들면 한 번 부푼다(#8097).
-        <Animated.View style={{transform: [{scale: landing}]}}>
+        // 앱을 켠 혜성이 앉는 자리다(#8097). 앉는 순간 얼굴이 여기서 피어나는 것은 네이티브가 한다.
+        <View nativeID={LAUNCH_VIEW.face} collapsable={false}>
           <Avatar directory={summon.directory} memberId={summon.agent.id} size={SHELL.face} squareRadius={radius.badge} />
-        </Animated.View>
+        </View>
       ) : (
         <AskPeek line={line} directory={summon.directory} moving={!reduceMotion && foreground && !covered} low={docked} />
       )}
@@ -615,6 +620,7 @@ function TabButton({
 export const PLUS_LABEL_KEY = 'sidebar.plus.title';
 
 function PlusButton({
+  project,
   onPress,
   open,
   buttonRef,
@@ -623,6 +629,7 @@ function PlusButton({
   onPress: () => void;
   open: boolean;
   buttonRef?: React.RefObject<View | null>;
+  project: boolean;
   covered: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -652,14 +659,14 @@ function PlusButton({
     <Pressable
       ref={buttonRef}
       accessibilityRole="button"
-      accessibilityLabel={formatMessage(PLUS_LABEL_KEY)}
+      accessibilityLabel={formatMessage(project ? 'workItems.panes.add' : PLUS_LABEL_KEY)}
       // 행은 역할·서버 표면에 따라 달라진다(새 채널·작업 콘솔). 힌트가 목록을 읊으면
       // 없는 행을 안내하게 되므로 무엇이 열리는지만 말한다(design-review M2).
       accessibilityHint={formatMessage('sidebar.plus.openHint')}
       accessibilityState={{expanded: open}}
       onPress={() => {
         // 메뉴가 **열리는** 누름에만 — 닫는 누름은 열림의 반대라 같은 말이 아니다.
-        if (!open) haptics.light();
+        if (!open && !project) haptics.light();
         onPress();
       }}
       style={({pressed}) => [

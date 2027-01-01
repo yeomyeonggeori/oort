@@ -192,7 +192,7 @@ describe("상태 어휘: 앞에 n건 / 가져감 / 진행 / 승인 필요 / 끝(
     const queued = serverFactsOf(progress({ queuePosition: 3, aheadTotal: 2 }));
     // 라벨이 「앞에 2건」이라고 말한다. 근거 줄은 되풀이하지 않는다.
     expect(runPhaseDetail(queued, NOW, ko)).toBe("11분째 기다려요");
-    // 낱말이 다른 말(「아직 받지 않았어요」)인 자리에서만 이어 말한다.
+    // 낱말이 다른 말(「아직 못 봤어요」)인 자리에서만 이어 말한다.
     expect(runPhaseDetail(queued, NOW, ko, { sayAhead: true })).toBe("11분째 기다려요 · 앞에 2건");
     const fresh = serverFactsOf(progress({ createdAtMs: NOW - 10_000, queuePosition: 1 }));
     // 1분 전에도 말한다(#3824): 「0분」을 지어내지 않고 초로 센다.

@@ -8,5 +8,200 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Valable 7 jours, pour 10 personnes au plus."
     }
+  ],
+  "memberList.groupDm.add": [
+    {
+      "type": 0,
+      "value": "Ajouter des personnes"
+    }
+  ],
+  "memberList.groupDm.badName": [
+    {
+      "type": 0,
+      "value": "Utilisez 60 caractères maximum, sans caractères de contrôle ni de formatage."
+    }
+  ],
+  "memberList.groupDm.badRecipients": [
+    {
+      "type": 0,
+      "value": "Création impossible. Choisissez de nouveau les destinataires."
+    }
+  ],
+  "memberList.groupDm.conflict": [
+    {
+      "type": 0,
+      "value": "La conversation a changé. Démarrez-en une autre."
+    }
+  ],
+  "memberList.groupDm.consent": [
+    {
+      "type": 0,
+      "value": "Rejoint après accord de tous"
+    }
+  ],
+  "memberList.groupDm.failed": [
+    {
+      "type": 0,
+      "value": "Échec de la demande. Réessayez."
+    }
+  ],
+  "memberList.groupDm.full": [
+    {
+      "type": 0,
+      "value": "10 membres maximum"
+    }
+  ],
+  "memberList.groupDm.human": [
+    {
+      "type": 0,
+      "value": "Choisissez au moins une personne"
+    }
+  ],
+  "memberList.groupDm.invalid": [
+    {
+      "type": 0,
+      "value": "Demande impossible. Vérifiez les informations."
+    }
+  ],
+  "memberList.groupDm.leave": [
+    {
+      "type": 0,
+      "value": "En partant, vous perdrez l’accès aux anciens messages."
+    }
+  ],
+  "memberList.groupDm.limit": [
+    {
+      "type": 0,
+      "value": "Trop de demandes. Réessayez plus tard."
+    }
+  ],
+  "memberList.groupDm.missing": [
+    {
+      "type": 0,
+      "value": "Conversation introuvable. Rouvrez la liste."
+    }
+  ],
+  "memberList.groupDm.name": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "memberList.groupDm.noMatch": [
+    {
+      "type": 0,
+      "value": "Aucun nom correspondant"
+    }
+  ],
+  "memberList.groupDm.offline": [
+    {
+      "type": 0,
+      "value": "Connexion perdue. Réessayez après reconnexion."
+    }
+  ],
+  "memberList.groupDm.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir la conversation"
+    }
+  ],
+  "memberList.groupDm.others": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memberList.groupDm.remove": [
+    {
+      "type": 0,
+      "value": "Retirer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memberList.groupDm.roomName": [
+    {
+      "type": 0,
+      "value": "Nom de la conversation"
+    }
+  ],
+  "memberList.groupDm.shortcut": [
+    {
+      "type": 0,
+      "value": "Nouvelle conversation (⌘⇧K)"
+    }
+  ],
+  "memberList.groupDm.start": [
+    {
+      "type": 0,
+      "value": "Démarrer la conversation"
+    }
+  ],
+  "memberList.groupDm.title": [
+    {
+      "type": 0,
+      "value": "Nouvelle conversation"
+    }
+  ],
+  "memberList.groupDm.unavailable": [
+    {
+      "type": 0,
+      "value": "Conversation indisponible. Vérifiez les destinataires."
+    }
+  ],
+  "memberList.groupDm.waiting": [
+    {
+      "type": 0,
+      "value": "Après accord de tous, arrivée de "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
   ]
 };

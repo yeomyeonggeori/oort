@@ -3,158 +3,6 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
-  "memoryGrantsAdmin.chip.ownerOptedOut": [
-    {
-      "type": 0,
-      "value": "エージェントの所有者がオフにしました"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descInside": [
-    {
-      "type": 0,
-      "value": "回答時、呼び出した人が見られる記憶項目と要約だけを読み取ります。根拠となったメッセージ原文はチャンネルの制限に従います。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descOutside": [
-    {
-      "type": 0,
-      "value": "このエージェントは oort サーバー外で実行されます。許可して送信条件がそろうと、記憶項目・要約・根拠メッセージが以下の送信先に送られます。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descOutsideLocal": [
-    {
-      "type": 0,
-      "value": "このエージェントは"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さんのコンピューターで実行されます。許可しても、現時点ではこのコンピューターにチーム記憶を送れません。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.offFooter": [
-    {
-      "type": 0,
-      "value": "オフにすると、チーム記憶を一切受け取りません。1対1のチャットでも呼び出した人の個人記憶は受け取りません。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideLocalLater": [
-    {
-      "type": 0,
-      "value": "今後送信できるようになっても、エージェントの所有者が直接呼び出したときだけ送信します。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
-    {
-      "type": 0,
-      "value": "サーバー運営者が外部送信をオフにしています。今許可しても、運営者がオンにして他の条件も満たすまでチーム記憶は送信されません。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
-    {
-      "type": 0,
-      "value": "エージェントの所有者が直接呼び出したときだけチーム記憶を外部へ送信します。他のチームメンバーの呼び出しでは送信しません。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideTeam": [
-    {
-      "type": 0,
-      "value": "チーム用エージェントには個人の所有者がいません。チャンネルで誰が呼び出しても、その人が見られるチーム記憶だけを外部へ送信します。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
-    {
-      "type": 0,
-      "value": "このエージェントが個人用かチーム用かまだ確認されていません。確認されるまでチーム記憶を外部へ送信しません。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalAdminAlert": [
-    {
-      "type": 0,
-      "value": "エージェントの所有者がチームメンバーも呼び出せるように変更すると、許可した管理者に通知が届き、通知から許可を取り消せます。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
-    {
-      "type": 0,
-      "value": "エージェントの所有者が見られないチャンネルの記憶も回答に使われることがありますが、その内容は所有者に共有されません。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
-    {
-      "type": 0,
-      "value": "現在はエージェントの所有者だけが呼び出せます。所有者がチームメンバーも呼び出せるように変更すると、各チームメンバーが見られるチーム記憶だけをその人の回答に使います。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
-    {
-      "type": 0,
-      "value": "現在は"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さんだけが呼び出せます。所有者がチームメンバーも呼び出せるように変更すると、各チームメンバーが見られるチーム記憶だけをその人の回答に使います。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalTeammates": [
-    {
-      "type": 0,
-      "value": "現在はチームメンバーも呼び出せます。呼び出した人が見られるチーム記憶だけを回答に使います。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.submit": [
-    {
-      "type": 0,
-      "value": "チーム記憶を許可"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.title": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "にチーム記憶の読み取りを許可しますか？"
-    }
-  ],
-  "memoryGrantsAdmin.empty.detail": [
-    {
-      "type": 0,
-      "value": "エージェントを作成または接続すると、ここでチーム記憶の許可を管理できます。"
-    }
-  ],
-  "memoryGrantsAdmin.error.grantFailed": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "にチーム記憶を許可できませんでした。"
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
-  "memoryGrantsAdmin.error.loadFailed": [
-    {
-      "type": 0,
-      "value": "チーム記憶の許可リストを読み込めませんでした。"
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,
@@ -175,30 +23,6 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
-  "memoryGrantsAdmin.fact.offLead": [
-    {
-      "type": 0,
-      "value": "オフにすると、エージェントはチーム記憶を一切受け取りません。"
-    }
-  ],
-  "memoryGrantsAdmin.fact.offPersonal": [
-    {
-      "type": 0,
-      "value": "1対1のチャットでも呼び出した人の個人記憶は受け取りません。"
-    }
-  ],
-  "memoryGrantsAdmin.fact.onScope": [
-    {
-      "type": 0,
-      "value": "オンにすると、回答時に呼び出した人が見られる記憶項目と要約だけを読み取ります。根拠となったメッセージ原文はチャンネルの制限に従います。"
-    }
-  ],
-  "memoryGrantsAdmin.fact.ownerControl": [
-    {
-      "type": 0,
-      "value": "エージェントの所有者は、自分のエージェントのチーム記憶を個別にオフにできます。"
-    }
-  ],
   "memoryGrantsAdmin.field.callableBy": [
     {
       "type": 0,
@@ -211,40 +35,16 @@ export const catalog: MessageCatalog = {
       "value": "チーム記憶の送信先"
     }
   ],
-  "memoryGrantsAdmin.field.executionPlace": [
-    {
-      "type": 0,
-      "value": "実行場所"
-    }
-  ],
-  "memoryGrantsAdmin.field.managedBy": [
-    {
-      "type": 0,
-      "value": "管理者"
-    }
-  ],
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
       "value": "誰の権限でAIを使いますか？"
     }
   ],
-  "memoryGrantsAdmin.field.modelName": [
-    {
-      "type": 0,
-      "value": "モデル"
-    }
-  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
       "value": "エージェントの所有者"
-    }
-  ],
-  "memoryGrantsAdmin.notice.openListAction": [
-    {
-      "type": 0,
-      "value": "許可一覧を開く"
     }
   ],
   "memoryGrantsAdmin.notice.revokeButton": [
@@ -315,6 +115,144 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "サーバー運営者が記憶を読み取るツールをオフにしています。オンになるまで、許可されたエージェントもリクエスト時に渡された記憶のみを使います。"
+    }
+  ],
+  "memoryGrantsAdmin.page.all": [
+    {
+      "type": 0,
+      "value": "すべてのエージェント"
+    }
+  ],
+  "memoryGrantsAdmin.page.ask": [
+    {
+      "type": 0,
+      "value": "チームの記憶をエージェントに読ませますか？"
+    }
+  ],
+  "memoryGrantsAdmin.page.blocked": [
+    {
+      "type": 0,
+      "value": "まだ送れません"
+    }
+  ],
+  "memoryGrantsAdmin.page.choose": [
+    {
+      "type": 0,
+      "value": "選ぶ"
+    }
+  ],
+  "memoryGrantsAdmin.page.confidential": [
+    {
+      "type": 0,
+      "value": "機密チャンネルがあります。個別にオンにしてください"
+    }
+  ],
+  "memoryGrantsAdmin.page.conflict": [
+    {
+      "type": 0,
+      "value": "他の管理者が先に設定しました"
+    }
+  ],
+  "memoryGrantsAdmin.page.count": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人を除く"
+    }
+  ],
+  "memoryGrantsAdmin.page.destination": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に送ります"
+    }
+  ],
+  "memoryGrantsAdmin.page.enable": [
+    {
+      "type": 0,
+      "value": "すべてオン"
+    }
+  ],
+  "memoryGrantsAdmin.page.enabled": [
+    {
+      "type": 0,
+      "value": "オンにしました"
+    }
+  ],
+  "memoryGrantsAdmin.page.except": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を除く"
+    }
+  ],
+  "memoryGrantsAdmin.page.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください"
+    }
+  ],
+  "memoryGrantsAdmin.page.later": [
+    {
+      "type": 0,
+      "value": "後で"
+    }
+  ],
+  "memoryGrantsAdmin.page.lead": [
+    {
+      "type": 0,
+      "value": "チャンネルのまとめを読んで答えます"
+    }
+  ],
+  "memoryGrantsAdmin.page.more": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人を除く"
+    }
+  ],
+  "memoryGrantsAdmin.page.outside": [
+    {
+      "type": 0,
+      "value": "外部に送ります"
+    }
+  ],
+  "memoryGrantsAdmin.page.separate": [
+    {
+      "type": 0,
+      "value": "個別にオン"
+    }
+  ],
+  "memoryGrantsAdmin.page.title": [
+    {
+      "type": 0,
+      "value": "チームの記憶"
+    }
+  ],
+  "memoryGrantsAdmin.page.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
     }
   ],
   "memoryGrantsAdmin.profile.loadError": [
@@ -407,116 +345,10 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
-  "memoryGrantsAdmin.section.description": [
-    {
-      "type": 0,
-      "value": "チーム記憶を読めるエージェントを選びます。最初はすべてオフです。"
-    }
-  ],
-  "memoryGrantsAdmin.section.title": [
-    {
-      "type": 0,
-      "value": "エージェント別のチーム記憶"
-    }
-  ],
-  "memoryGrantsAdmin.status.grantedBy": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さんが許可しました"
-    }
-  ],
-  "memoryGrantsAdmin.status.notGranted": [
-    {
-      "type": 0,
-      "value": "まだ許可されていません"
-    }
-  ],
-  "memoryGrantsAdmin.status.ownerOptedOut": [
-    {
-      "type": 0,
-      "value": "管理者が許可していますが、エージェントの所有者がオフにしたため現在はチーム記憶を受け取っていません。"
-    }
-  ],
-  "memoryGrantsAdmin.status.revoked": [
-    {
-      "type": 0,
-      "value": "許可を取り消しました"
-    }
-  ],
-  "memoryGrantsAdmin.status.revokedBy": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さんが許可を取り消しました"
-    }
-  ],
-  "memoryGrantsAdmin.switch.ariaLabel": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "のチーム記憶を許可"
-    }
-  ],
-  "memoryGrantsAdmin.value.callableAnyone": [
-    {
-      "type": 0,
-      "value": "チームメンバーなら誰でも"
-    }
-  ],
-  "memoryGrantsAdmin.value.callableOnlyPerson": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さんのみ"
-    }
-  ],
-  "memoryGrantsAdmin.value.modelNamed": [
-    {
-      "type": 0,
-      "value": "モデル "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "memoryGrantsAdmin.value.noOwner": [
     {
       "type": 0,
       "value": "未設定"
-    }
-  ],
-  "memoryGrantsAdmin.value.ownerComputer": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さんのコンピューター"
-    }
-  ],
-  "memoryGrantsAdmin.value.personName": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "さん"
     }
   ]
 };

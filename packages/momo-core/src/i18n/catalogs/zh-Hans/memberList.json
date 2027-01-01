@@ -1,3 +1,27 @@
 {
-  "memberList.add.inviteScope": "7 天内最多 10 人可用。"
+  "memberList.add.inviteScope": "7 天内最多 10 人可用。",
+  "memberList.groupDm.title": "新对话",
+  "memberList.groupDm.name": "姓名",
+  "memberList.groupDm.start": "开始对话",
+  "memberList.groupDm.open": "打开对话",
+  "memberList.groupDm.add": "添加成员",
+  "memberList.groupDm.remove": "移除{name}",
+  "memberList.groupDm.full": "最多10人",
+  "memberList.groupDm.human": "请至少选择一位用户",
+  "memberList.groupDm.consent": "所有人同意后加入",
+  "memberList.groupDm.waiting": "所有人同意后，{names}将加入{josa, select, other {}}",
+  "memberList.groupDm.others": "{names}等，另有{count}人",
+  "memberList.groupDm.roomName": "对话名称",
+  "memberList.groupDm.leave": "退出后将无法查看历史消息。",
+  "memberList.groupDm.noMatch": "没有匹配的姓名",
+  "memberList.groupDm.badName": "请输入不含控制字符或格式字符的名称，最多60个字符。",
+  "memberList.groupDm.badRecipients": "无法创建对话，请重新选择收件人。",
+  "memberList.groupDm.invalid": "无法处理请求，请检查内容。",
+  "memberList.groupDm.unavailable": "暂时无法对话，请检查收件人。",
+  "memberList.groupDm.missing": "找不到对话，请重新打开列表。",
+  "memberList.groupDm.conflict": "对话已更改，请开始新对话。",
+  "memberList.groupDm.limit": "请求过多，请稍后重试。",
+  "memberList.groupDm.offline": "连接已断开，请在连接后重试。",
+  "memberList.groupDm.failed": "处理失败，请重试。",
+  "memberList.groupDm.shortcut": "新对话 (⌘⇧K)"
 }

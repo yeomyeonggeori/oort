@@ -169,6 +169,18 @@ export function MemorySettingsSection({
     );
   }
 
+  if (location.hash === "#" + AGENT_TEAM_MEMORY_GRANTS_SECTION_ID && canChangeWorkspace) {
+    return (
+      <AgentTeamMemoryGrantsSection
+        workspaceId={workspaceId}
+        role={self?.role}
+        directory={directoryQuery.directory}
+        offline={offline}
+        operatorSwitches={settings.data.operatorSwitches}
+      />
+    );
+  }
+
   const { workspace, me } = settings.data;
   const busy = workspaceWrite.isPending || myWrite.isPending;
   const offlineReasonId = "memory-offline-reason";
@@ -360,16 +372,6 @@ export function MemorySettingsSection({
           </div>
         )}
       </SettingsSection>
-
-      <AgentTeamMemoryGrantsSection
-        workspaceId={workspaceId}
-        role={self?.role}
-        directory={directoryQuery.directory}
-        offline={offline}
-        offlineReasonId={offlineReasonId}
-        operatorSwitches={settings.data.operatorSwitches}
-        workspaceEnabled={workspace.enabled}
-      />
 
       {!(askingEnable && !workspace.enabled) && (
         <SettingsSection title={formatMessage("memory.settings.noticeTitle")} testId="memory-notice">

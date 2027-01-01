@@ -329,11 +329,11 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     expect(dalmuriHandle.className).toContain("agent-now-handle-collapse");
     expect(dalmuriHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
     expect(dalmuri.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe(
-      "@dalmuri·작업 중·설계 문서 읽는 중에이전트 보고·4분째"
+      "@dalmuri·일하는 중·설계 문서 읽는 중에이전트 보고·4분째"
     );
     expect(dalmuri.querySelector('[data-testid="channel-member-agent-report"]')?.textContent).toBe("에이전트 보고");
     expect(dalmuri.querySelector(".sr-only")?.textContent).toBe(
-      "달무리봇, @dalmuri, 에이전트, 작업 중, 설계 문서 읽는 중 (에이전트 보고), 4분째"
+      "달무리봇, @dalmuri, 에이전트, 일하는 중, 설계 문서 읽는 중 (에이전트 보고), 4분째"
     );
 
     const saebyeok = rowOf(SAEBYEOK)!;
@@ -344,19 +344,19 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     expect(saebyeok.querySelector('[data-testid="channel-member-request"]')?.textContent).toBe("「배포 준비 체크리스트」");
     expect(saebyeok.querySelector('[data-testid="channel-member-agent-report"]')).toBeNull();
     expect(saebyeok.querySelector(".sr-only")?.textContent).toBe(
-      "새벽봇, @saebyeok, 에이전트, 작업 중, 요청: 배포 준비 체크리스트, 2분째"
+      "새벽봇, @saebyeok, 에이전트, 일하는 중, 요청: 배포 준비 체크리스트, 2분째"
     );
 
     // 이 채널에 run이 없는 에이전트는 둘째 층에 「@핸들 · 생존 낱말」(#6527)이며 핸들이 접히지 않는다(#6571)
     const byeolbit = rowOf(BYEOLBIT)!;
     const byeolbitStack = byeolbit.firstElementChild!.children[1]!;
     expect(byeolbitStack.children[0]?.textContent).toBe("별빛봇");
-    expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     const byeolbitHandle = byeolbit.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
     expect(byeolbitHandle.textContent).toBe("@byeolbit");
     expect(byeolbitHandle.className).not.toContain("agent-now-handle-collapse");
-    expect(byeolbitHandle.nextElementSibling?.className).not.toContain("agent-now-handle-collapse");
-    expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.textContent).toMatch(/^@byeolbit·/);
+    expect(byeolbitHandle.nextElementSibling).toBeNull();
+    expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@byeolbit");
 
     // 사람(#6486): 첫 층은 이름·짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움).
     // 온라인·오프라인은 머리가 말한다(점의 낱말과 같은 「온라인」「오프라인」).
@@ -373,7 +373,7 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
   it.each([
     ["내가", { turnsAhead: 2 }],
     ["동료가", {}],
-  ])("우리 워커의 줄에서 오래 기다리는 일은 %s 부탁한 것이든 「받음」으로 남고 수를 말하지 않는다. 바깥 에이전트의 오래된 대기는 전처럼 빠진다 (ADR-0245 CQ7)", async (_who, number) => {
+  ])("%s 부탁한 내부 작업의 순서와 바깥 에이전트가 아직 못 본 요청을 구별한다", async (_who, number) => {
     const since = Date.now() - 6 * MIN;
     const waits = { phase: "queued" as const, status: "queued" as const, leaseState: "none" as const, startedAtMs: undefined, latestStage: undefined, createdAtMs: since };
     const ours = run({ ...waits, triggerSummary: "회의록 정리해 줘", ...number });
@@ -383,10 +383,20 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     await mount();
     await open();
     const now = (id: string) => rowOf(id)?.querySelector('[data-testid="channel-member-now"]')?.textContent;
-    expect(now(DALMURI)).toContain("받음·「회의록 정리해 줘」·6분째");
+    expect(now(DALMURI)).toContain(("turnsAhead" in number ? "앞의 일을 하는 중" : "부르는 중") + "·「회의록 정리해 줘」·6분째");
     expect(now(DALMURI)).not.toContain("앞에");
-    expect(now(SAEBYEOK)).not.toContain("받음");
+    expect(now(SAEBYEOK)).toContain("아직 못 봤어요");
     resetOurRuns();
+  });
+
+  it("다른 대화의 새 호출이 이 방에서 일하는 같은 비서의 상태를 바꾸지 않는다 #8092", async () => {
+    await mount();
+    const elsewhere = run({ channelId: OTHER_CH, phase: "queued", status: "queued", leaseState: "none", startedAtMs: undefined });
+    act(() => markAgentWorking(signalFromProgress(elsewhere)!));
+    await openKnown();
+    const text = rowOf(DALMURI)?.querySelector('[data-testid="channel-member-now"]')?.textContent;
+    expect(text).toContain("일하는 중");
+    expect(text).not.toContain("부르는 중");
   });
 
   it("다른 채널의 run은 제목도 수도 나오지 않는다", async () => {
@@ -410,7 +420,7 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     });
     await settle();
     expect(rowOf(DALMURI)!.dataset.memberGroup).toBe("working");
-    expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     expect(sections()[0]).toMatchObject({ group: "working", ids: [DALMURI, SAEBYEOK] });
 
     await close();
@@ -468,18 +478,18 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
       { group: "online", heading: "온라인 3", ids: [ME, SEOYEON, JUNHO] },
       { group: "offline", heading: "오프라인 1", ids: [YUNA] },
     ]);
-    expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     // 생존 답이 없는(404) 에이전트도 둘째 층이 비지 않고 @핸들이 선다(#6527)
     expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@saebyeok");
     const before = sections();
     await act(async () => answer({ runs: defaultRuns(), truncated: false, pages: 1 }));
     await settle();
-    // 답이 와도 묶음·차례·머리는 그대로이고, 일하는 두 줄의 둘째 줄만 「작업 중 …」으로 채워진다
+    // 답이 와도 묶음·차례·머리는 그대로이고, 일하는 두 줄의 둘째 줄만 「일하는 중 …」으로 채워진다
     expect(sections()).toEqual(before);
     expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("run");
     expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-request"]')?.textContent).toBe("「배포 준비 체크리스트」");
-    expect(rowOf(BYEOLBIT)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    expect(rowOf(BYEOLBIT)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
   });
 
   it("레일 신호가 아는 run이 있으면 답을 기다리지 않고 첫 열기에서도 「일하는 에이전트」를 가른다", async () => {
@@ -650,12 +660,12 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     await open();
   }
 
-  it("받아 둔 답이 60초보다 오래됐으면 새 답이 올 때까지 묶음에도 「작업 중」 줄에도 쓰지 않는다(60초를 글자로)", async () => {
+  it("받아 둔 답이 60초보다 오래됐으면 새 답이 올 때까지 묶음에도 「일하는 중」 줄에도 쓰지 않는다(60초를 글자로)", async () => {
     expect(MEMBER_NOW_ANSWER_MAX_AGE_MS).toBe(60_000);
     await mount();
     let answer: (value: unknown) => void = () => undefined;
     await openWithAnswerAged(MEMBER_NOW_ANSWER_MAX_AGE_MS + 2_000, () => new Promise((resolve) => { answer = resolve; }));
-    // 끝났을 수 있는 run이 「작업 중 · n분째」로 서지 않는다: 에이전트는 한 묶음, 줄 둘째 줄은 생존 라벨
+    // 끝났을 수 있는 run이 「일하는 중 · n분째」로 서지 않는다: 에이전트는 한 묶음, 줄 둘째 줄은 생존 라벨
     expect(sections().map((s) => [s.group, s.heading])).toEqual([
       ["agents", "에이전트 3"],
       ["online", "온라인 3"],
@@ -665,7 +675,7 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
       expect(rowOf(id)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).not.toBe("run");
       expect(rowOf(id)!.querySelector('[data-testid="channel-member-elapsed"]')).toBeNull();
     }
-    expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     // 생존 답이 없는(404) 에이전트도 둘째 층이 비지 않고 @핸들이 선다(#6527)
     expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@saebyeok");
@@ -678,7 +688,7 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("run");
   });
 
-  it("받아 둔 답이 60초 안이면 쓴다: 열 때부터 「일하는 에이전트」와 「작업 중」 줄", async () => {
+  it("받아 둔 답이 60초 안이면 쓴다: 열 때부터 「일하는 에이전트」와 「일하는 중」 줄", async () => {
     await mount();
     await openWithAnswerAged(MEMBER_NOW_ANSWER_MAX_AGE_MS - 2_000, () => new Promise(() => undefined));
     expect(sections().map((s) => [s.group, s.heading])[0]).toEqual(["working", "일하는 에이전트 2"]);

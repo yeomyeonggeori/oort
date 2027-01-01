@@ -88,6 +88,7 @@ export interface ProviderLink {
   bearerConfigured: boolean;
   /** Last 4 characters of the stored bearer. Absent unless source=database. */
   bearerLast4?: string;
+  keyExpiresAtMs?: number | null;
   availability: string;
   keyConfigured: boolean;
   /** 저장된 키 연결의 와이어(서버 GET이 준다, #2872). OAuth·환경값이면 없다. */
@@ -135,6 +136,9 @@ export interface ProviderRateLimit {
   tokensRemaining?: number;
 }
 
+/** `ProviderKeyCredit.limitReset`: 한도가 다시 차는 주기(#8108). */
+export type ProviderKeyCreditLimitReset = "daily" | "weekly" | "monthly";
+
 /** `ProviderKeyCredit`: OpenRouter `GET /key` (credits). `limit: null` = no cap. */
 export interface ProviderKeyCredit {
   limit: number | null;
@@ -143,6 +147,10 @@ export interface ProviderKeyCredit {
   /** #3886: 이 키가 이번 달(UTC) 쓴 크레딧. */
   usageMonthly?: number;
   isFreeTier?: boolean;
+  /** #8108: 한도가 다시 차는 주기. 없으면 생략. */
+  limitReset?: ProviderKeyCreditLimitReset;
+  /** #8108: 키 만료 시각(epoch ms). 없으면 생략. */
+  expiresAtMs?: number;
 }
 
 /** #3886: OpenRouter `GET /credits`. 관리 키로 확인했을 때만 온다(계정 전체 숫자). */
@@ -344,6 +352,7 @@ export interface ProviderChainEntry {
   enabled: boolean;
   bearerConfigured: boolean;
   bearerLast4?: string;
+  keyExpiresAtMs?: number | null;
   updatedAtMs?: number;
   updatedBy?: string;
 }
@@ -604,6 +613,8 @@ export interface WorkspaceIdentity {
   subscriptionAgentsEnabled: boolean;
   /** 미리 승인한 에이전트 초대를 이 서버가 받는가(ADR-0162 증보 18). 참으로 명시된 때만 켬이다. */
   agentInvitesEnabled?: boolean;
+  /** 서버가 그룹 대화 만들기와 이름 바꾸기를 열었을 때만 참이에요. */
+  groupDmEnabled?: boolean;
   /** 초대 만들기에서 고를 수 있는 분류 목록(ADR-0162 증보 18). `personal`이 있을 때만 고르개를 세운다. */
   agentInviteClassifications?: AgentInviteClassificationCapability[];
   /** 초대 · 연결에 실어 보낼 수 있는 비서 제품(ADR-0193 D28). 여기 없는 값을 보내면 옛 서버는 초대를 거절한다. */
@@ -661,6 +672,7 @@ export async function fetchWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (raw.groupDmEnabled !== true) delete normalized.groupDmEnabled;
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
   if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
@@ -713,6 +725,7 @@ export async function renameWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (raw.groupDmEnabled !== true) delete normalized.groupDmEnabled;
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
   if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;

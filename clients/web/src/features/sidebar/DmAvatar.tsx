@@ -1,3 +1,5 @@
+import { groupDmFaces, type Directory } from "@momo/core/features/workspace/directory";
+import type { Channel } from "@momo/core/lib/api";
 import { User } from "lucide-react";
 import { agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import { statusDotTooltip } from "@momo/core/features/presence/statusDot";
@@ -23,7 +25,7 @@ export function DmFace({
   px,
 }: {
   member: RosterMember | null;
-  px: typeof DM_AVATAR_PX | typeof HEAD_AVATAR_PX;
+  px: 16 | 18 | typeof DM_AVATAR_PX | typeof HEAD_AVATAR_PX;
 }) {
   const identity = avatarIdentity(
     member,
@@ -42,7 +44,7 @@ export function DmFace({
       data-brand-face={brandFace ?? officialMark ?? undefined}
       className={cn(
         "flex items-center justify-center overflow-hidden text-meta font-semibold",
-        px === HEAD_AVATAR_PX ? "size-head-face" : "size-6",
+        px === HEAD_AVATAR_PX ? "size-head-face" : px === 16 ? "size-4" : px === 18 ? "size-tag-face" : "size-6",
         identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
         officialMark !== null
           ? AGENT_BRAND_SURFACE[officialMark]
@@ -139,4 +141,27 @@ export function DmStatusText({
 }) {
   const dot = useDmStatusDot(member, mayAct, nowMs);
   return dot ? <span className="sr-only">{`, ${dot.label}`}</span> : null;
+}
+
+/** 같은 두 얼굴을 목록, 대화 위쪽, 정보 판에 비스듬히 놓아요. */
+export function GroupDmFaces({ channel, directory, selfId, place }: {
+  channel: Channel;
+  directory: Directory;
+  selfId: string;
+  place: "list" | "head" | "info";
+}) {
+  const faces = groupDmFaces(channel, directory, selfId);
+  const px = place === "list" ? 16 : place === "head" ? 18 : DM_AVATAR_PX;
+  return (
+    <span aria-hidden="true" data-head-icon="faces" data-testid="group-dm-faces"
+      className={cn("relative inline-flex shrink-0 items-center justify-center",
+        place === "list" ? "size-6" : place === "head" ? "size-head-face" : "size-field")}>
+      {faces.map((member, index) => (
+        <span key={member.id} data-member-id={member.id}
+          className={cn(faces.length > 1 && (index ? "absolute bottom-0 end-0 rounded-full ring-1 ring-surface" : "absolute start-0 top-0"))}>
+          <DmFace member={member} px={px} />
+        </span>
+      ))}
+    </span>
+  );
 }

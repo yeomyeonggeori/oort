@@ -200,8 +200,10 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     }
   }, 120_000);
 
-  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직인다. 끝난 한 줄은 1:1에만 서고, 사람들의 대화에서는 선 답이 끝을 말한다", async (engine, room) => {
+  it.each(TALKS.flatMap(([engine, room]) => (room === "dm" ? [2, 0] : [2]).map((searched) => [engine, room, searched] as const)))("%s · %s · 찾기 %i: 끝나면 답과 함께 한 번 움직인다. 끝난 한 줄은 한 일이 있는 1:1에만 서고, 사람들의 대화에서는 선 답이 끝을 말한다", async (engine, room, searched) => {
+    const line = room === "dm" && searched > 0;
     const page = await open(engine, 1280);
+    await page.evaluate((count) => (window as never as Global).comettoClear.worked(count), searched);
     await scene(page, { room, layout: "bubble", last: 4 });
     await run(page, "running");
     await standing(page);
@@ -209,12 +211,14 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
     const landed = await tops();
     await run(page, "succeeded");
-    if (room === "dm") await page.waitForSelector('[data-testid="request-thought-line"]');
-    else await page.waitForSelector('[data-testid="composer-working-text"]', { state: "detached" });
+    if (line) await page.waitForSelector('[data-testid="request-thought-line"]');
+    await page.waitForSelector('[data-testid="composer-working-text"]', { state: "detached" });
     const after = await tops();
     for (const [id, top] of Object.entries(landed)) expect([id, Math.abs((after[id] ?? top) - top) <= 0.5]).toEqual([id, true]);
-    expect(await saying(page)).toEqual(room === "dm" ? ["request-thought-line"] : []);
+    expect(await saying(page)).toEqual(line ? ["request-thought-line"] : []);
+    // 답과 함께 비운 칸은 줄이 물려받거나, 한 일이 없으면 빈 채로 남는다(접으면 글이 한 번 더 움직인다).
     expect(await page.locator('[data-testid="request-thought-line"], [data-testid="request-thought-reserved"]').count()).toBe(room === "dm" ? 1 : 0);
+    if (line) expect(await page.locator('[data-testid="request-thought-line"]').textContent()).toMatch(/ 2$/);
     // 끝은 늘 서 있는 입력창 위의 낭독 자리가 말한다(막 선 줄의 낭독은 놓치는 화면 읽기가 있다).
     expect(await aloud(page)).toHaveLength(1);
     expect(await page.locator('[data-testid="request-thought-slot"] [role="status"]').count()).toBe(0);

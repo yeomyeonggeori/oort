@@ -71,12 +71,12 @@ describe("ProfileAvatar", () => {
     expect(el.className).toContain("rounded-agent-face");
     expect(el.className).toContain(avatarSurfaceClass("agent", ID));
   });
-  it("사진이 있으면 --avatar-edge 테두리다", () => {
+  it("사진이 있으면 테두리가 없다", () => {
     const el = q(
       mount(createElement(ProfileAvatar, { member: member({ avatarUrl: "data:image/png;base64,AAAA" }), size: "row" })),
       "profile-avatar"
     );
-    expect(el.className).toContain("border-avatar-edge");
+    expect(el.className).not.toMatch(/(^|\s)border(-|\s|$)/);
   });
 });
 
@@ -107,11 +107,11 @@ describe("PresenceBadge(사이드바 하단 내 아바타)", () => {
     expect(el.className).not.toMatch(/(^|\s)bg-surface(\s|$)/);
     expect(el.className).toContain("rounded-full");
   });
-  it("사진이 있으면 --avatar-edge 테두리다", () => {
+  it("사진이 있으면 테두리가 없다", () => {
     const el = q(
       mount(createElement(PresenceBadge, { selfName: "한지후", effective: "online", memberId: ID, avatarUrl: "data:image/png;base64,AAAA" })),
       "presence-control"
     );
-    expect(el.className).toContain("border-avatar-edge");
+    expect(el.className).not.toMatch(/(^|\s)border(-|\s|$)/);
   });
 });

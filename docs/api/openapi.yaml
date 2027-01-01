@@ -16282,7 +16282,7 @@ paths:
     post:
       tags: [agents]
       operationId: recallAgentRun
-      summary: Announce a call that nobody has taken to its agent once more (ADR-0162 증보 26, #8092).
+      summary: Announce a call that nobody has taken to its agent once more (ADR-0162 증보 27, #8092).
       description: >
         The same call is told to the agent again: no message, run, job or sequence number is made. An agent whose script looks
         at its wake address gets a `v` it has not seen, no sooner than 60 seconds after the last one; one that oort sends
@@ -34584,7 +34584,7 @@ components:
           type: boolean
           enum: [true]
           description: >
-            ADR-0162 증보 26 (#8092). The caller may have the agent called again for this run now
+            ADR-0162 증보 27 (#8092). The caller may have the agent called again for this run now
             (`recallAgentRun`). Only on a run in `phase` `queued` that has waited three minutes, only
             when something can wake its agent, and only for the person who made the call and whoever
             manages the agent's connection; never for a guest. Absent otherwise, never false.
@@ -42115,7 +42115,7 @@ components:
             Whether its script went on looking for more than a minute after the agent had answered the first check, so that the
             hook runs by itself. The server cannot tell a look by hand from one of the script. Only with `by: look`.
 
-    # ---- Calling an agent again (ADR-0162 증보 26, #8092) ----------------------
+    # ---- Calling an agent again (ADR-0162 증보 27, #8092) ----------------------
     AgentRunRecallResponse:
       type: object
       additionalProperties: false

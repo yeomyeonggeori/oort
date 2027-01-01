@@ -394,6 +394,7 @@ export const messageKeys = [
   "aiHub.teamKeys.columnKey",
   "aiHub.teamKeys.columnStatus",
   "aiHub.teamKeys.columnUsedBy",
+  "aiHub.teamKeys.creditLeft",
   "aiHub.teamKeys.disconnect",
   "aiHub.teamKeys.emptyLine",
   "aiHub.teamKeys.emptyTopLine",
@@ -405,9 +406,16 @@ export const messageKeys = [
   "aiHub.teamKeys.firstKeyNote",
   "aiHub.teamKeys.hopOff",
   "aiHub.teamKeys.hopOn",
+  "aiHub.teamKeys.keyExpired",
+  "aiHub.teamKeys.keyExpiresInDays",
+  "aiHub.teamKeys.keyExpiresOn",
+  "aiHub.teamKeys.keyExpiresToday",
   "aiHub.teamKeys.keyNone",
   "aiHub.teamKeys.keysHeading",
   "aiHub.teamKeys.legacyKey",
+  "aiHub.teamKeys.limitResetDaily",
+  "aiHub.teamKeys.limitResetMonthly",
+  "aiHub.teamKeys.limitResetWeekly",
   "aiHub.teamKeys.mockLine",
   "aiHub.teamKeys.modelsClaude",
   "aiHub.teamKeys.modelsGpt",
@@ -936,6 +944,10 @@ export const argumentSpecs = {
   "aiHub.teamKeys.columnKey": {},
   "aiHub.teamKeys.columnStatus": {},
   "aiHub.teamKeys.columnUsedBy": {},
+  "aiHub.teamKeys.creditLeft": {
+    "left": "string",
+    "limit": "string"
+  },
   "aiHub.teamKeys.disconnect": {},
   "aiHub.teamKeys.emptyLine": {},
   "aiHub.teamKeys.emptyTopLine": {},
@@ -947,9 +959,20 @@ export const argumentSpecs = {
   "aiHub.teamKeys.firstKeyNote": {},
   "aiHub.teamKeys.hopOff": {},
   "aiHub.teamKeys.hopOn": {},
+  "aiHub.teamKeys.keyExpired": {},
+  "aiHub.teamKeys.keyExpiresInDays": {
+    "days": "number"
+  },
+  "aiHub.teamKeys.keyExpiresOn": {
+    "date": "string"
+  },
+  "aiHub.teamKeys.keyExpiresToday": {},
   "aiHub.teamKeys.keyNone": {},
   "aiHub.teamKeys.keysHeading": {},
   "aiHub.teamKeys.legacyKey": {},
+  "aiHub.teamKeys.limitResetDaily": {},
+  "aiHub.teamKeys.limitResetMonthly": {},
+  "aiHub.teamKeys.limitResetWeekly": {},
   "aiHub.teamKeys.mockLine": {},
   "aiHub.teamKeys.modelsClaude": {},
   "aiHub.teamKeys.modelsGpt": {},
@@ -1385,6 +1408,7 @@ export interface MessageArgs {
   "aiHub.teamKeys.columnKey": Record<string, never>;
   "aiHub.teamKeys.columnStatus": Record<string, never>;
   "aiHub.teamKeys.columnUsedBy": Record<string, never>;
+  "aiHub.teamKeys.creditLeft": { left: string; limit: string };
   "aiHub.teamKeys.disconnect": Record<string, never>;
   "aiHub.teamKeys.emptyLine": Record<string, never>;
   "aiHub.teamKeys.emptyTopLine": Record<string, never>;
@@ -1396,9 +1420,16 @@ export interface MessageArgs {
   "aiHub.teamKeys.firstKeyNote": Record<string, never>;
   "aiHub.teamKeys.hopOff": Record<string, never>;
   "aiHub.teamKeys.hopOn": Record<string, never>;
+  "aiHub.teamKeys.keyExpired": Record<string, never>;
+  "aiHub.teamKeys.keyExpiresInDays": { days: number };
+  "aiHub.teamKeys.keyExpiresOn": { date: string };
+  "aiHub.teamKeys.keyExpiresToday": Record<string, never>;
   "aiHub.teamKeys.keyNone": Record<string, never>;
   "aiHub.teamKeys.keysHeading": Record<string, never>;
   "aiHub.teamKeys.legacyKey": Record<string, never>;
+  "aiHub.teamKeys.limitResetDaily": Record<string, never>;
+  "aiHub.teamKeys.limitResetMonthly": Record<string, never>;
+  "aiHub.teamKeys.limitResetWeekly": Record<string, never>;
   "aiHub.teamKeys.mockLine": Record<string, never>;
   "aiHub.teamKeys.modelsClaude": Record<string, never>;
   "aiHub.teamKeys.modelsGpt": Record<string, never>;

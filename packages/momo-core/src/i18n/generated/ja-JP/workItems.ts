@@ -1395,6 +1395,72 @@ export const catalog: MessageCatalog = {
       "value": "業務"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "このチャンネルのメンバーに業務名と結果が表示されます"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "お知らせチャンネル"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "選べるチャンネルがありません"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "チャンネルを確認してもう一度お試しください"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "業務のお知らせがあります"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "接続中のチャンネル"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "スペース内の誰でも参加して閲覧できます"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "チャンネルの状態や接続した人の権限を確認してください"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "再接続"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "お知らせが停止しました"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,
@@ -1429,6 +1495,195 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "GitHub 基準"
+    }
+  ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "プロジェクトまたはグループを作成"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "すべてのデバイス"
+    }
+  ],
+  "workItems.panes.back": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": "に戻る"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "停止したか確認しています"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " はオフラインです"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "グループを編集"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "ターミナルを開いているコンピュータでの作業が止まります。"
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "まだプロジェクトはありません。"
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "グループ名"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "一覧から隠す"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "一覧を読み込めませんでした。"
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "応答が必要です"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "新しいグループ"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "開いているターミナルはありません。"
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "オフライン"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "開いているターミナル"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "このターミナルを停止しますか？"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "再接続"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "実行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "一覧に表示"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "停止できませんでした。状態をもう一度確認してください。"
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "停止中"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "ターミナル"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " で開いています。"
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "作業中"
     }
   ],
   "workItems.participants.addTitle": [

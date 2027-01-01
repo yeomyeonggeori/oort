@@ -225,7 +225,10 @@ describe("컴포저 공용 표면 (#1688)", () => {
       /^\[data-composer-frame\]:has\(\[data-attachment-card\]:focus-visible\)\s*\{\s*outline:\s*none;/m
     );
     // 글 칸의 옷은 한 상수(`COMPOSER_TEXTAREA_CLASS`)다 — 두 입력창이 같은 인셋·글자·안내 문구 색을 쓴다(#5324).
-    expect(channel).toMatch(/<textarea[\s\S]*?data-testid="composer-input"[\s\S]*?className=\{COMPOSER_TEXTAREA_CLASS\}/);
+    expect(card).toMatch(/function ComposerTextArea[\s\S]*?<textarea ref=\{ref\} \{\.\.\.props\}/);
+    for (const composer of [channel, source("./GroupDraftRoute.tsx")]) {
+      expect(composer).toMatch(/<ComposerTextArea[\s\S]*?data-testid="composer-input"[\s\S]*?className=\{COMPOSER_TEXTAREA_CLASS\}/);
+    }
     expect(thread).toMatch(/<textarea[\s\S]*?data-testid="thread-composer-input"[\s\S]*?className=\{COMPOSER_TEXTAREA_CLASS\}/);
     const textareaClass = card.match(/COMPOSER_TEXTAREA_CLASS =\s*"([^"]*)"/)?.[1];
     expect(textareaClass).toBeDefined();

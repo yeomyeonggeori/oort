@@ -122,7 +122,7 @@ export function InviteStage({
         <div title={issueError.detail}>
           <InlineBanner
             tone="error"
-            message={issueError.key ? formatMessage(issueError.key) : issueError.message}
+            message={formatMessage(issueError.key)}
             messageId={S2_ISSUE_ERROR_ID}
             actionLabel={formatMessage("common.action.retry")}
             onAction={handleIssue}

@@ -363,6 +363,7 @@ export function ConversationActivityRail({
   requesterIdByRunId,
   live,
   hushed = false,
+  onSheetChange,
   openRef,
   opensAgents = false,
   directory,
@@ -378,6 +379,8 @@ export function ConversationActivityRail({
   live: boolean;
   /** 대화의 맨 아래 줄이 이 일을 말하고 있다(#8126). 칸은 남고 글만 빈다. */
   hushed?: boolean;
+  /** The DM header handles announcements and pauses behind either sheet. */
+  onSheetChange?: (open: boolean) => void;
   /** 맨 아래 줄이 여는 문. */
   openRef?: React.RefObject<OpenWork | null>;
   /** 그 문이 늘 「일하는 에이전트」를 연다(채널). */
@@ -397,11 +400,12 @@ export function ConversationActivityRail({
     if (rail === null) setOpen(false);
   }, [rail]);
   // 국면이 바뀔 때만 알린다(처음 마운트는 알리지 않는다: 이미 일하는 대화에 들어온 것).
-  const phaseKey = railPhaseKey(rail);
+  useEffect(() => onSheetChange?.(open || record !== null), [onSheetChange, open, record]);
+  const phaseKey = railPhaseKey(onSheetChange ? null : rail);
   const seen = useRef(phaseKey);
   useEffect(() => {
     // 끊긴 동안 비는 것은 국면이 바뀐 것이 아니다: 다시 붙었을 때 같은 말을 또 읽지 않는다.
-    if (seen.current === phaseKey || (!live && rail === null)) return;
+    if (onSheetChange || seen.current === phaseKey || (!live && rail === null)) return;
     seen.current = phaseKey;
     if (rail !== null) {
       AccessibilityInfo.announceForAccessibility(live ? rail.label : `${rail.label} ${turnStaleSentence(formatMessage)}`);

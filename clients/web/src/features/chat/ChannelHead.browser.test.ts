@@ -149,7 +149,8 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
       expect(await read("on")).toEqual({ height: 40, faces: [[6, 6, 28, 28]], icon: null, name: 42, dot: [10, 0, 0], gaps: [], end: 16, flags: [] });
       expect(await read("off")).toMatchObject({ faces: [[6, 6, 28, 28]], name: 42, dot: [8, 0, 0], gaps: [9], end: 16 });
       expect(await read("mood")).toMatchObject({ name: 42, dot: [10, 0, 0], gaps: [8, 8, 9], end: 16, flags: [[14, 14], [14, 14]] });
-      expect(await read("agent")).toMatchObject({ faces: [[6, 6, 28, 28]], name: 42, dot: [10, 0, 0], gaps: [], end: 16 });
+      // 쉬는 비서는 점이 없다: 상태는 부르거나 일할 때만 말한다(#8092).
+      expect(await read("agent")).toMatchObject({ faces: [[6, 6, 28, 28]], name: 42, dot: null, gaps: [], end: 16 });
       expect(await read("many")).toMatchObject({ faces: [[6, 8, 24, 24], [24, 8, 24, 24]], name: 56, dot: null, gaps: [8, 9], end: 16, flags: [[14, 14]] });
       expect(await read("room")).toMatchObject({ height: 40, faces: [], icon: [14, 11, 18, 18], name: 40, gaps: [8, 8, 9], end: 16 });
     } finally {

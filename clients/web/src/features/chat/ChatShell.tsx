@@ -1,3 +1,4 @@
+import { newsRoom } from "@momo/core/features/projects/news";
 import { useEffectiveAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import {
@@ -7,7 +8,11 @@ import {
   type HeaderReserveRoomKind,
 } from "./headerReserveStore";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
-import { dmAnswersInTalk, idKey } from "@momo/core/features/workspace/directory";
+import { dmMembershipRevision } from "@momo/core/features/agents/dmAdmission";
+import { useGroupConversations } from "@/features/directory/groupConversations";
+import { ConversationInfo } from "./ConversationInfo";
+import { railAssistantBrand } from "@momo/core/features/workspace/avatar";
+import { dmAnswersInTalk, idKey, showGroupCount } from "@momo/core/features/workspace/directory";
 import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import {
@@ -97,6 +102,7 @@ import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote, HeadInfoButton } from "@/features/chat/ChannelHead";
+import { AgentDm, useAgentDmSide } from "./AgentDm";
 import { DmAgentsButton, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
 import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
 import { seedComposerMention } from "@/features/chat/draftStore";
@@ -164,6 +170,7 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
+import { AgentCard, ArtifactCard, AttachmentList, UnfurlCards, StartCards, MissedSummary, useHoldForRowCards } from "@/features/timeline/lazyRowCards";
 import { warmOn } from "@/lib/lazyPart";
 import { useOffline } from "@/features/common/useOffline";
 import { Button } from "@/design/ui/button";
@@ -174,7 +181,6 @@ import { openAiConnectReentry } from "@/features/welcome/aiConnectReentry";
 import { countActiveAgents } from "@/features/welcome/welcomeKickoff";
 import { useWelcomeKickoff } from "@/features/welcome/useWelcomeKickoff";
 import { WelcomeKickoffStage } from "@/features/welcome/WelcomeKickoffStage";
-import { StartCards } from "@/features/welcome/StartCards";
 import { shouldMountStartCards } from "@/features/welcome/startCardsModel";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import { AI_CONNECT_HUB_PATH, type AiConnectLine } from "@momo/core/features/commands/registry";
@@ -187,7 +193,6 @@ import {
   memoryEligibleRoom,
   wantsMissedSummary,
 } from "@momo/core/features/memory/presentation";
-import { MissedSummary } from "@/features/memory/MissedSummary";
 import { AppRunsNotice } from "@/features/appRuns/AppRunsNotice";
 import { CommandSuggestSlot, ExternalConnectSlot } from "@/features/timeline/commandSuggestSlot";
 import { registerLocalCardHost } from "./localCards";
@@ -203,8 +208,8 @@ import { registerLocalCardHost } from "./localCards";
 // that the existing not-found result is the honest answer this client has.
 const WORK_THREAD_ROOT_PAGE_LIMIT = 25;
 const NO_MESSAGES: Message[] = [];
-/** 대화에 마우스나 초점이 오면 답글이 여는 스레드 판을 받아 둔다(#8029). 줄이 직접 부르면 줄 하나가 판 전체를 끌고 온다. */
-const WARM_THREAD = warmOn(ThreadPanel);
+/** 대화에 마우스나 초점이 오면 스레드 판과 그 안에서 만날 수 있는 카드를 받아 둔다(#8029). */
+const WARM_TALK = warmOn(ThreadPanel, AgentCard, ArtifactCard, AttachmentList, UnfurlCards);
 
 // 서랍이 채널 표면 **옆 열**에서 표면 **위 오버레이**로 바뀌는 문턱 (#1421). 이
 // 값은 tokens.css의 `work-pane`/`thread-pane`가 절대 배치로 넘어가는 폭과 **같아야**
@@ -268,14 +273,13 @@ function HeaderMemberCountSlot() {
 }
 
 /** 둘만의 DM 인가(참여자 둘 · 나 포함 · 그룹·에이전트가 앉은 키가 아님). 상대가 사람인지는 묻지 않는다 - 명부 없이 정해지는 모양이다. */
-function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string }, selfMemberId: string): boolean {
+function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string; isGroup?: boolean }, selfMemberId: string): boolean {
   const ids = channel.memberIds ?? [];
   const key = channel.dmKey ?? "";
   return (
     ids.length === 2 &&
     ids.some((id) => uuidEq(id, selfMemberId)) &&
-    !key.startsWith("group:") &&
-    !key.startsWith("admitted:")
+    !(channel.isGroup ?? (key.startsWith("group:") || key.startsWith("admitted:")))
   );
 }
 
@@ -379,7 +383,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     ? labelSpoken(formatMessage, labelParts, directory)
     : formatMessage("chat.shell.channelFallback");
   // 말을 거는 이름: 입력칸 · 대화의 소개. 함께 있는 에이전트는 여기에 섞이지 않는다(#8126).
-  const calledName = labelParts ? labelName(labelParts) : label;
+  // 여럿의 「N명」도 이름이 아니다: 「배송 준비 · 3명에 보내기」가 되지 않게 이름만 부른다.
+  const calledName = labelParts ? labelParts.group?.names ?? labelName(labelParts) : label;
   // 상대가 **진짜 하나**인 대화의 그 하나. 프로필 · 설정 · 나가기 · 기억의 자격이 이것을 읽는다. 에이전트가 함께 있으면 없다.
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
   // 머리의 얼굴 · 점 · 한 마디의 주인(#8126). 나 혼자인 대화에서는 나, 에이전트가 함께 있는 대화에서는 그 사람이라 `peer`와 갈린다.
@@ -456,10 +461,16 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     dmAgent,
   });
   const messages = stressCount > 0 ? stressMessages : timeline.state.messages;
-  // 글이 다 와도 제안 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
-  const cardsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
+  // 첫 대화의 시작 카드 묶음(#6840, ADR-0193 D26): 첫 대화 채널에서만, 글 목록 위. 킥오프 띠와
+  // 함께 설 수 있다(차례: 카드 묶음 → 글 → 띠 → 입력창). 「폰에서도」 카드도 이 묶음 안에 선다.
+  const startCardsMounted =
+    stressCount === 0 && channelId !== null && shouldMountStartCards(channel);
+  // 글이 다 와도 함께 서는 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
+  const suggestionsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
+  const rowsHeld = useHoldForRowCards(messages, timeline.status === "ready" && stressCount === 0, directory, timeline.unfurls, startCardsMounted);
+  const cardsHeld = suggestionsHeld || rowsHeld;
   const membershipQueryClient = useQueryClient();
-  const membershipRevision = messages.filter((m) => m.type === "system" && m.props?.kind === "dm_agent_membership").map((m) => m.id).join(",");
+  const membershipRevision = dmMembershipRevision(messages);
   const dmRoomChannelId = channel?.kind === "dm" ? channel.id : undefined;
   useEffect(() => {
     if (membershipRevision === "") return;
@@ -495,10 +506,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     directory,
     realtime: stressCount > 0 ? null : realtime,
   });
-  // 첫 대화의 시작 카드 묶음(#6840, ADR-0193 D26): 첫 대화 채널에서만, 글 목록 위. 킥오프 띠와
-  // 함께 설 수 있다(차례: 카드 묶음 → 글 → 띠 → 입력창). 「폰에서도」 카드도 이 묶음 안에 선다.
-  const startCardsMounted =
-    stressCount === 0 && channelId !== null && shouldMountStartCards(channel);
   const welcomeBandPhase =
     stressCount === 0 && channelId !== null && welcome.phase !== "hidden"
       ? welcome.phase
@@ -1224,6 +1231,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   // 작업 패널이 열려 있는 동안은 이 표면의 부차 패널이 물러난다. 상태는 그대로
   // 남아 있으므로 작업 패널을 닫으면 읽던 스레드가 그 자리에 돌아온다.
   const workPanelOpen = useWorkPanelTarget() !== null;
+  // 멘션 없이 답할지와 무관하다. 명부가 확인한 둘만의 방에서만 자리를 잡는다.
+  const companion = stressCount === 0 && channel && peer?.kind === "agent" && !railAssistantBrand(peer) && isOneToOneDm(channel, session.member.id) ? peer : null;
+  const [readingUp, setReadingUp] = useState(false);
+  const agentSide = useAgentDmSide(
+    coveredRef, companion ? session.member.id : null, thread !== null || workOpen || workPanelOpen || terminalPressed
+  );
   // 스레드 패널도 같은 문턱에서 같은 성질이 된다 (#1421). 앞 판은 이 절만 폰
   // 문턱(`useIsMobileShell`, 600px)을 읽었고, 그래서 600~899px에서 스레드는 채널
   // 옆에 320px 열로 서서 컴포저를 36px(700px 창)까지 밀었다. tokens.css
@@ -1722,10 +1735,11 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       huddle !== null &&
       huddleNamesTarget(huddle, offline) !== null);
 
+  const conversations = useGroupConversations();
   const profile = peer ?? labelParts?.person;
   const infoName = channel && (channel.kind !== "dm" || labelParts?.group) ? (
     <HeadInfoButton
-      key={channel.id}
+      key={`info-${channel.id}`}
       channel={channel}
       name={labelParts?.group?.names ?? labelParts?.text ?? label}
       directory={directory}
@@ -1733,6 +1747,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     />
   ) : null;
   const plainHeadName =
+    stressCount === 0 && conversations && channel?.kind === "dm" && !archived && (channel.isGroup === true || peer) ? (
+      // 이름과 바로 옆의 에이전트 단추는 한 부모의 형제다. 열쇠가 같으면 대화를 옮길 때 앞 대화의 이름이 남아 쌓인다.
+      <ConversationInfo key={`info-${channel.id}`} channel={channel} directory={directory} selfId={session.member.id}
+        peer={peer} name={labelParts?.group?.names ?? labelParts?.text ?? label} fullName={labelParts ? labelName(labelParts) : label}
+        onProfile={anchor => { if (peer) openMemberProfile(peer.id, anchor); }} />
+    ) :
     stressCount === 0 && channel?.kind === "dm" && profile ? (
       // DM 제목의 마우스 올림 글(`title`)은 핸들까지 담은 전체 이름(`label`)이다(#5206): 좁은 폭에서 구분용
       // 핸들이 통째로 숨어도 같은 이름의 두 DM을 마우스로 구별할 수 있다. 낭독 이름(단추의 `aria-label`)도 `label`이다.
@@ -1764,6 +1784,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       </h1>
     );
 
+  const agentHead = companion && channelId ? (
+    <AgentDm key={JSON.stringify([workspaceId, session.member.id, channelId, companion.id])}
+      peer={companion} channelId={channelId} messages={messages} directory={directory}
+      live={connStatus === "connected"} side={agentSide} name={labelParts?.text ?? calledName}
+      profile={plainHeadName} readingUp={readingUp} />
+  ) : null;
   const renderChannelHeader = (huddle: HuddleController | null) => (
     <>
       {/* 1줄 헤더 (#1865). 넓은 창에서는 떠 있는 판의 머리(DS2-6, 시안 A
@@ -1785,12 +1811,13 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               서랍이므로, 목록은 이 컨트롤로만 다시 열린다. */}
           <SidebarDrawerToggle />
           {/* 채널은 # · 자물쇠, 1:1은 상대의 얼굴 28 + 상태 점, 여럿은 겹친 얼굴 둘(#8126 ④). */}
-          <ChannelHeadMark
+          {!companion && <ChannelHeadMark
+            groupsEnabled={!!conversations}
             channel={stressCount === 0 ? channel : null}
             directory={directory}
             selfId={session.member.id}
             mayAct={mayActOnAgents}
-          />
+          />}
           {/* 제목 칸(`channel-head-body`): 서랍 단추·아이콘 뒤에서 남는 폭을 전부 받는다. 안에서는 제목이 글 폭만큼
               서고 토픽이 그 뒤 남은 자리를 받는다. 칸의 기본 폭은 0이라 긴 이름·긴 토픽이 윗 묶음의 폭을 부풀리지
               못한다(그래서 컨트롤 묶음을 밀어내지 못한다). */}
@@ -1806,10 +1833,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             >
               {infoName}
             </h1>
-          ) : plainHeadName}
+          ) : agentHead ?? plainHeadName}
+          {/* 「N명」은 이름에 붙은 말이라 에이전트 단추보다 먼저다. */}
+          {stressCount === 0 && channel && labelParts?.group && showGroupCount(channel, labelParts.group.count) && <GroupHeadNote count={labelParts.group.count} />}
           {stressCount === 0 && channel && (
             <DmAgentsButton
-              key={channel.id}
+              key={`agents-${channel.id}`}
               workspaceId={workspaceId}
               channel={channel}
               directory={directory}
@@ -1852,10 +1881,9 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             </span>
           )}
           {/* 이름 바로 옆: 고정 · 알림 끔. 그 뒤의 한 마디는 말이 필요할 때만 선다: 상대가 쓴 상태 글, 사람의 자리 비움 · 방해 금지 ·
-              오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4), 여럿의 「N명」. 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
+              오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4). 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
           {stressCount === 0 && channel && <ChannelHeadFlags channel={channel} />}
-          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}
-          {stressCount === 0 && labelParts?.group && labelParts.group.count > 1 && <GroupHeadNote count={labelParts.group.count} />}
+          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} channelId={channel.id} mayAct={mayActOnAgents} />}
           <span className="sr-only" data-testid="message-count">
             {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>
@@ -1957,6 +1985,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       <div
         ref={coveredRef}
         // 말풍선 꼴이라는 표시: 입력칸과 그 둘레가 말풍선의 양 끝(판 끝에서 24)과 한 선에 선다. 줄 보기에는 없다(`tokens.css` `talk-lane-pad`).
+        data-agent-side={agentSide.open ? "" : undefined}
         data-talk-lane={messageLayoutOf(bubbleChoice) === "bubble" ? "" : undefined}
         className="chat-region flex flex-1 flex-col"
         data-url-anchor-msg={
@@ -2095,7 +2124,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           // `overflow-clip`: `hidden`은 초점이 옮겨 갈 때 브라우저가 안쪽을 밀 수 있는 상자라, 입력칸 뒤로 들어간 몫만큼 목록이 통째로 올라간다.
           className="talk-bleed timeline-inset flex-1 overflow-clip timeline-strip"
           data-testid="chat-timeline"
-          {...WARM_THREAD}
+          {...WARM_TALK}
         >
           <ConversationWallpaper />
           {hasChannel ? (
@@ -2104,6 +2133,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             <FindHighlightContext.Provider value={find.highlight}>
             <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
+              projectNews={newsRoom(channel) ? timeline.projectNews : undefined}
+              typingChannelId={offline ? null : channelId}
               tail={
                 openCard ? (
                   <AiConnectCard
@@ -2183,6 +2214,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               peerSilent={peerSilent}
               dmGroup={dmGroup}
               answersInTalk={answersInTalk}
+              agentSide={agentSide.open}
+              onReadingUp={companion ? setReadingUp : undefined}
               reachedStart={timeline.reachedStart}
               canAddMember={!archived && canAddChannelMemberNow(
                 !directoryQuery.isPending,
@@ -2285,10 +2318,13 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             // 이름이라 「hermes에」가 아니라 「hermes에게」여야 한다. 상대가 명부에 없어
             // 「나간 멤버」여도 사람이다. 명부를 받는 중의 「불러오는 중」만 사람 이름이
             // 아니라서 에가 맞다(`channelLabelParts.kind`).
-            recipient={labelParts ? labelRecipientKind(labelParts) : "place"}
+            // 이름을 붙이지 않은 여럿은 사람 이름을 이은 것이라 「에게」다.
+            recipient={labelParts ? labelParts.group && !channel?.name ? "person" : labelRecipientKind(labelParts) : "place"}
             dmAgent={dmAgent}
+            agentCompanion={companion !== null}
             answersInTalk={answersInTalk}
             quote={quote}
+            onRestoreQuote={setQuote}
             onCancelQuote={() => setQuote(null)}
             onSend={timeline.send}
             personalCall={personalCall}
@@ -2303,6 +2339,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           workspaceId={workspaceId}
           channelId={channelId}
           root={threadRoot}
+          offline={offline}
           requestLanding={requestThreadLanding}
           realtime={realtime}
           directory={directory}

@@ -17,18 +17,178 @@
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="ComettoLaunch" translatesAutoresizingMaskIntoConstraints="NO" id="cMt-Lq-8Sx">
-                                <rect key="frame" x="93.5" y="239.5" width="188" height="188"/>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="LaunchSky" translatesAutoresizingMaskIntoConstraints="NO" id="sKy-im-000">
+                                <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.595" tag="35" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-00-img">
+                                <rect key="frame" x="56.335821" y="88.552632" width="3" height="3"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="188" id="cMt-wd-188"/>
-                                    <constraint firstAttribute="height" constant="188" id="cMt-ht-188"/>
+                                    <constraint firstAttribute="width" constant="3" id="sTr-00-wid"/>
+                                    <constraint firstAttribute="height" constant="3" id="sTr-00-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.72" tag="60" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-01-img">
+                                <rect key="frame" x="305.935821" y="132.415789" width="3.8" height="3.8"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="3.8" id="sTr-01-wid"/>
+                                    <constraint firstAttribute="height" constant="3.8" id="sTr-01-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.52" tag="20" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-02-img">
+                                <rect key="frame" x="103.377612" y="198.847368" width="2.2" height="2.2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2.2" id="sTr-02-wid"/>
+                                    <constraint firstAttribute="height" constant="2.2" id="sTr-02-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.57" tag="30" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-03-img">
+                                <rect key="frame" x="330.789552" y="256.647368" width="2.6" height="2.6"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2.6" id="sTr-03-wid"/>
+                                    <constraint firstAttribute="height" constant="2.6" id="sTr-03-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.67" tag="50" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-04-img">
+                                <rect key="frame" x="33.847761" y="305.189474" width="3.2" height="3.2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="3.2" id="sTr-04-wid"/>
+                                    <constraint firstAttribute="height" constant="3.2" id="sTr-04-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.495" tag="15" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-05-img">
+                                <rect key="frame" x="232.208955" y="72.263158" width="2" height="2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2" id="sTr-05-wid"/>
+                                    <constraint firstAttribute="height" constant="2" id="sTr-05-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.48" tag="12" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-06-img">
+                                <rect key="frame" x="271.48806" y="202.1" width="1.8" height="1.8"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="1.8" id="sTr-06-wid"/>
+                                    <constraint firstAttribute="height" constant="1.8" id="sTr-06-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.62" tag="40" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-07-img">
+                                <rect key="frame" x="162.879104" y="140.647368" width="2.6" height="2.6"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2.6" id="sTr-07-wid"/>
+                                    <constraint firstAttribute="height" constant="2.6" id="sTr-07-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.57" tag="30" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-08-img">
+                                <rect key="frame" x="75.292537" y="426.168421" width="2.4" height="2.4"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2.4" id="sTr-08-wid"/>
+                                    <constraint firstAttribute="height" constant="2.4" id="sTr-08-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.92" tag="100" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-09-img">
+                                <rect key="frame" x="309.267164" y="394.542105" width="4.6" height="4.6"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="4.6" id="sTr-09-wid"/>
+                                    <constraint firstAttribute="height" constant="4.6" id="sTr-09-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.87" tag="90" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-10-img">
+                                <rect key="frame" x="38.844776" y="161.115789" width="4.4" height="4.4"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="4.4" id="sTr-10-wid"/>
+                                    <constraint firstAttribute="height" constant="4.4" id="sTr-10-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.52" tag="20" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-11-img">
+                                <rect key="frame" x="346.014925" y="55.473684" width="2" height="2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2" id="sTr-11-wid"/>
+                                    <constraint firstAttribute="height" constant="2" id="sTr-11-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.47" tag="10" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-12-img">
+                                <rect key="frame" x="198.826866" y="232.726316" width="1.6" height="1.6"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="1.6" id="sTr-12-wid"/>
+                                    <constraint firstAttribute="height" constant="1.6" id="sTr-12-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.52" tag="20" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-13-img">
+                                <rect key="frame" x="135.19403" y="487.421053" width="2" height="2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2" id="sTr-13-wid"/>
+                                    <constraint firstAttribute="height" constant="2" id="sTr-13-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.545" tag="25" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-14-img">
+                                <rect key="frame" x="278.750746" y="478.163158" width="2.2" height="2.2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2.2" id="sTr-14-wid"/>
+                                    <constraint firstAttribute="height" constant="2.2" id="sTr-14-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.695" tag="55" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-15-img">
+                                <rect key="frame" x="20.88806" y="525.078947" width="3" height="3"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="3" id="sTr-15-wid"/>
+                                    <constraint firstAttribute="height" constant="3" id="sTr-15-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.52" tag="20" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-16-img">
+                                <rect key="frame" x="344.149254" y="533.210526" width="2" height="2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2" id="sTr-16-wid"/>
+                                    <constraint firstAttribute="height" constant="2" id="sTr-16-hei"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" alpha="0.52" tag="20" contentMode="scaleToFill" image="LaunchStar" translatesAutoresizingMaskIntoConstraints="NO" id="sTr-17-img">
+                                <rect key="frame" x="15.791045" y="41.736842" width="2" height="2"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="2" id="sTr-17-wid"/>
+                                    <constraint firstAttribute="height" constant="2" id="sTr-17-hei"/>
                                 </constraints>
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <color key="backgroundColor" name="LaunchNight"/>
                         <constraints>
-                            <constraint firstItem="cMt-Lq-8Sx" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="cMt-cx-000"/>
-                            <constraint firstItem="cMt-Lq-8Sx" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="cMt-cy-000"/>
+                            <constraint firstItem="sKy-im-000" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="sKy-le-000"/>
+                            <constraint firstItem="sKy-im-000" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="sKy-tr-000"/>
+                            <constraint firstItem="sKy-im-000" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="sKy-to-000"/>
+                            <constraint firstItem="sKy-im-000" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="sKy-bo-000"/>
+                            <constraint firstItem="sTr-00-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.154229" id="sTr-00-ctx"/>
+                            <constraint firstItem="sTr-00-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.135011" id="sTr-00-cty"/>
+                            <constraint firstItem="sTr-01-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.820896" id="sTr-01-ctx"/>
+                            <constraint firstItem="sTr-01-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.201373" id="sTr-01-cty"/>
+                            <constraint firstItem="sTr-02-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.278607" id="sTr-02-ctx"/>
+                            <constraint firstItem="sTr-02-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.299771" id="sTr-02-cty"/>
+                            <constraint firstItem="sTr-03-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.885572" id="sTr-03-ctx"/>
+                            <constraint firstItem="sTr-03-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.386728" id="sTr-03-cty"/>
+                            <constraint firstItem="sTr-04-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.094527" id="sTr-04-ctx"/>
+                            <constraint firstItem="sTr-04-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.459954" id="sTr-04-cty"/>
+                            <constraint firstItem="sTr-05-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.621891" id="sTr-05-ctx"/>
+                            <constraint firstItem="sTr-05-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.10984" id="sTr-05-cty"/>
+                            <constraint firstItem="sTr-06-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.726368" id="sTr-06-ctx"/>
+                            <constraint firstItem="sTr-06-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.304348" id="sTr-06-cty"/>
+                            <constraint firstItem="sTr-07-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.437811" id="sTr-07-ctx"/>
+                            <constraint firstItem="sTr-07-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.212815" id="sTr-07-cty"/>
+                            <constraint firstItem="sTr-08-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.20398" id="sTr-08-ctx"/>
+                            <constraint firstItem="sTr-08-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.640732" id="sTr-08-cty"/>
+                            <constraint firstItem="sTr-09-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.830846" id="sTr-09-ctx"/>
+                            <constraint firstItem="sTr-09-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.594966" id="sTr-09-cty"/>
+                            <constraint firstItem="sTr-10-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.109453" id="sTr-10-ctx"/>
+                            <constraint firstItem="sTr-10-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.244851" id="sTr-10-cty"/>
+                            <constraint firstItem="sTr-11-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.925373" id="sTr-11-ctx"/>
+                            <constraint firstItem="sTr-11-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.084668" id="sTr-11-cty"/>
+                            <constraint firstItem="sTr-12-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.532338" id="sTr-12-ctx"/>
+                            <constraint firstItem="sTr-12-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.350114" id="sTr-12-cty"/>
+                            <constraint firstItem="sTr-13-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.363184" id="sTr-13-ctx"/>
+                            <constraint firstItem="sTr-13-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.732265" id="sTr-13-cty"/>
+                            <constraint firstItem="sTr-14-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.746269" id="sTr-14-ctx"/>
+                            <constraint firstItem="sTr-14-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.718535" id="sTr-14-cty"/>
+                            <constraint firstItem="sTr-15-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.059701" id="sTr-15-ctx"/>
+                            <constraint firstItem="sTr-15-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.789474" id="sTr-15-cty"/>
+                            <constraint firstItem="sTr-16-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.920398" id="sTr-16-ctx"/>
+                            <constraint firstItem="sTr-16-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.800915" id="sTr-16-cty"/>
+                            <constraint firstItem="sTr-17-img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="trailing" multiplier="0.044776" id="sTr-17-ctx"/>
+                            <constraint firstItem="sTr-17-img" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.064073" id="sTr-17-cty"/>
                         </constraints>
                         <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
                     </view>
@@ -39,9 +199,10 @@
         </scene>
     </scenes>
     <resources>
-        <image name="ComettoLaunch" width="188" height="188"/>
-        <namedColor name="LaunchBackground">
-            <color red="0.96862745098039216" green="0.96470588235294119" blue="0.95294117647058818" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        <image name="LaunchSky" width="64" height="1024"/>
+        <image name="LaunchStar" width="16" height="16"/>
+        <namedColor name="LaunchNight">
+            <color red="0.129412" green="0.160784" blue="0.368627" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

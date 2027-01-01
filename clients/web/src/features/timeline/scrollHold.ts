@@ -263,6 +263,8 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   let lastViewport = scroller.clientHeight;
   let lastWidth = scroller.clientWidth;
   let lastContent = scroller.scrollHeight;
+  /** 키보드 · 스크립트가 아래로 옮기는 동안의 줄 높이 변화는 바로잡지 않는다. 그렇게 흘려보낸 밀림(px)과 그때다: 곧 되돌아오면 그 되돌아옴도 흘려보낸다. */
+  let skipped = { by: 0, at: Number.NEGATIVE_INFINITY };
   /** 마지막으로 적을 때의 scrollTop. 다음 스크롤 이벤트가 옮긴 거리 · 방향을 여기서 잰다. */
   let lastTop = scroller.scrollTop;
   let anchor = wasAtBottom ? null : readAnchor();
@@ -427,6 +429,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
 
   const onHandInput = (event: Event) => {
     lastHandInputAt = performance.now();
+    skipped.by = 0;
     // 위로 굴린 휠 · 터치는 사람이 이동을 넘겨받은 것이다: 바닥 마무리를 걷는다(아래로 굴린 휠은 같은 방향이라 그대로 둔다).
     if (event.type === "touchmove" || (event as WheelEvent).deltaY < 0) {
       endLanding();
@@ -436,6 +439,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   /** 키보드 스크롤(End · PageDown · 화살표 · 스페이스)은 사람의 손(휠 · 터치)이 아니다: 휠 직후여도 그 기억을 지운다. */
   const onKey = (event: KeyboardEvent) => {
     lastHandInputAt = Number.NEGATIVE_INFINITY;
+    skipped.by = 0;
     endLanding();
     // Enter · 스페이스는 단추를 누른 키일 수 있다. 나머지(화살표 · End · Tab)는 사람이 대화를 옮기려는 것이다.
     if (event.key !== "Enter" && event.key !== " ") stopFold();
@@ -499,9 +503,33 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     return true;
   };
 
+  /** 다시 적기 전에: 아래로 옮기는 스크립트 · 키보드 스크롤 중이라 바로잡지 않는 줄 높이 변화를 세어 둔다(가상 목록도 이 방향에서는 메우지 않는다). */
+  const noteSkipped = () => {
+    if (wasAtBottom || anchor === null || coOwner === undefined || coOwner.entering() || lastForeignDirection !== "down") return;
+    if (scroller.scrollHeight === lastContent || scroller.clientHeight !== lastViewport || anchor.token !== prependToken()) return;
+    const spot = spotOf(anchor);
+    if (spot === null) return;
+    const now = performance.now();
+    skipped = { by: (now - skipped.at <= SCRIPTED_WINDOW_MS ? skipped.by : 0) + spot - carried(anchor).top, at: now };
+  };
+  /**
+   * 흘려보낸 밀림이 되돌아오는 만큼은 바로잡지 않는다: 자랄 때는 두고 줄 때만 바로잡으면 읽던 자리가 그만큼 거꾸로 밀린다. 둘이 한 창(`SCROLLING_QUIET_MS`)에
+   * 드는지는 기기의 빠르기에 달려, 같은 PageDown 이 느린 기기에서만 120px 덜 갔다(리눅스 WebKit 실측: 496 가운데 376).
+   */
+  const lessSkipped = (from: Anchor): Anchor => {
+    if (skipped.by === 0 || performance.now() - skipped.at > SCRIPTED_WINDOW_MS) return from;
+    const spot = spotOf(from);
+    const off = spot === null ? 0 : spot - from.top;
+    if (off * skipped.by >= 0) return from;
+    const back = Math.sign(off) * Math.min(Math.abs(off), Math.abs(skipped.by));
+    skipped.by += back;
+    return { ...from, top: from.top + back };
+  };
+
   /** 이 모듈이 놓지 않은 스크롤이 목록을 `top` 으로 옮겼다. */
   const noteForeign = (top: number) => {
     if (top !== lastTop) lastForeignDirection = top < lastTop ? "up" : "down";
+    if (lastForeignDirection === "up") skipped.by = 0;
     lastForeignScrollAt = performance.now();
     activity.lastForeignScrollAt = lastForeignScrollAt;
   };
@@ -574,6 +602,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
       deferredContent = content;
       return;
     }
+    noteSkipped();
     remember();
   };
 
@@ -649,12 +678,13 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
       // 가상 목록에서는 **밀림으로 본다**: 거기서 이벤트 없이 달라진 scrollTop 은 목록의 두 번째 보정일 수 있고, 여기서 그것을 뜻한 이동으로
       // 두면 그대로 남는다(게이트 실측: 휠로 내리는 중 위 밖 줄이 120px 줄 때 보던 줄이 120px 더 올라감).
       // 접히는 동안 이벤트 없이 달라진 scrollTop 은 줄어든 높이에 브라우저가 당긴 것이다: 다시 펴지면 돌아갈 자리라 뜻한 이동으로 치지 않는다.
-      const held = coOwner === undefined && !folding ? carried(anchor) : anchor;
+      const held = coOwner === undefined && !folding ? carried(anchor) : lessSkipped(anchor);
       holdAnchor(held);
       remember(held);
       armSettle("anchor");
       return;
     }
+    noteSkipped();
     remember();
   });
 
@@ -665,7 +695,9 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     for (const box of options.contentBoxes(scroller)) {
       if (box && !watched.has(box)) {
         watched.add(box);
-        observer.observe(box);
+        // 안쪽 여백까지 본다: 가상 목록은 아직 재지 않은 줄의 몫을 줄 목록의 여백으로 두고, 다 재면 여백만 걷는다. 안쪽 크기만 보면 그 변화가 오지 않아,
+        // 글이 한 화면에 들어온 짧은 대화가 「위를 읽는 중」으로 남고 몰려온 새 글을 따라가지 못했다.
+        observer.observe(box, { box: "border-box" });
       }
     }
   };

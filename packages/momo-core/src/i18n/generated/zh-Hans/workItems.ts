@@ -1415,6 +1415,72 @@ export const catalog: MessageCatalog = {
       "value": "工作项"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "此频道的成员可以看到任务标题和结果"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "动态频道"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "断开连接"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "没有可选的频道"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "请检查频道后重试"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "有新的任务动态"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "已连接的频道"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "空间中的任何人都可以加入并查看"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "请检查频道状态和连接者的权限"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "动态已暂停"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,
@@ -1449,6 +1515,199 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "以 GitHub 为准"
+    }
+  ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "创建项目或分组"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "所有设备"
+    }
+  ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "正在确认终端是否已停止"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 已离线"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "编辑分组"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "这会停止打开此终端的电脑上正在进行的工作。"
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "还没有项目。"
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "分组名称"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "从列表中隐藏"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载列表。"
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "需要回复"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "新建分组"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "没有打开的终端。"
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "离线"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "已打开的终端"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "个人"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "要停止此终端吗？"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "运行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "在列表中显示"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "未能停止终端。请重新检查状态。"
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "正在停止"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "终端"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "已在 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 上打开。"
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "工作中"
     }
   ],
   "workItems.participants.addTitle": [

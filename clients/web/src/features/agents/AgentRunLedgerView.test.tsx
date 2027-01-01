@@ -116,8 +116,8 @@ describe("여러 run 목록", () => {
     expect(el.querySelector('[data-selected]')?.getAttribute("data-run-id")).toBe("r-q1");
   });
 
-  it("5분을 넘게 아무도 가져가지 않은 요청의 칩은 머리 칩·홈 카드와 같은 「아직 받지 않았어요」다 — 목록만 「앞에 n건」로 말하지 않는다", () => {
-    // design-review #4285 r1 H5: 패널의 머리 칩은 「아직 받지 않았어요」인데 같은 패널의 목록 칩이 「대기 중」이던 것.
+  it("5분을 넘게 아무도 가져가지 않은 요청의 칩은 머리 칩·홈 카드와 같은 「아직 못 봤어요」다 — 목록만 「앞에 n건」로 말하지 않는다", () => {
+    // design-review #4285 r1 H5: 패널의 머리 칩은 「아직 못 봤어요」인데 같은 패널의 목록 칩이 「대기 중」이던 것.
     const stale = [
       run("r-q-old", { queuePosition: 1, triggerSummary: "릴리스 노트", createdAtMs: T - 17 * 60 * MIN, updatedAtMs: T - 17 * 60 * MIN }),
       run("r-q-new", { queuePosition: 2, triggerSummary: "회의록", createdAtMs: T - 2 * MIN, updatedAtMs: T - 2 * MIN }),
@@ -132,12 +132,12 @@ describe("여러 run 목록", () => {
       })
     );
     const row = (id: string) => el.querySelector(`[data-run-id="${id}"]`)?.textContent ?? "";
-    expect(row("r-q-old")).toContain("아직 받지 않았어요");
+    expect(row("r-q-old")).toContain("아직 못 봤어요");
     expect(row("r-q-old")).not.toContain("대기 중");
     expect(row("r-q-new")).toContain("앞에 1건");
     // 부른 사람이 없는 시스템 작업은 「받지 않았어요」가 아니다(기다리는 사람이 없다) — 서버의 낱말 그대로.
     expect(row("r-q-sys")).toContain("앞에 2건");
-    expect(row("r-q-sys")).not.toContain("아직 받지 않았어요");
+    expect(row("r-q-sys")).not.toContain("아직 못 봤어요");
   });
 
   it("행을 누르면 그 run을 고른다", () => {

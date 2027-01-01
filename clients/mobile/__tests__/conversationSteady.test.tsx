@@ -464,7 +464,7 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
     expect(messageRowRenderCount()).toBe(0);
   });
 
-  it('타이핑·다른 방의 작업 신호·앱 전환이 쏟아져도 목록은 한 번도 다시 그려지지 않는다', async () => {
+  it('타이핑·다른 방의 작업 신호·앱 전환이 쏟아져도 쓰는 중 칸이 한 번 서고 메시지 줄은 한 번도 다시 그려지지 않는다', async () => {
     const probe = await openDm();
     const appStateHandlers: ((status: string) => void)[] = [];
     jest.spyOn(AppState, 'addEventListener').mockImplementation(((
@@ -524,9 +524,11 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
     }
 
     expect(probe.maxRecoveryRows()).toBe(0);
-    expect(probe.contentChanges() - changesAtRest).toBe(0);
-    expect(probe.corrections() - correctionsAtRest).toBe(0);
-    expect(timelineRenderItemCount()).toBe(0);
+    // 「쓰는 중」은 목록의 마지막 칸이라(#8126) 처음 설 때 한 번 바뀐다. 3초마다 되풀이되는 신호에는 그대로다.
+    expect(probe.contentChanges() - changesAtRest).toBe(1);
+    // 그 한 번만 끝을 따라 내려간다. 되풀이되는 신호에는 스크롤을 보정하지 않는다.
+    expect(probe.corrections() - correctionsAtRest).toBe(1);
+    expect(timelineRenderItemCount()).toBeLessThanOrEqual(1);
     expect(messageRowRenderCount()).toBe(0);
   });
 });
@@ -855,7 +857,7 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
     expect(screen.queryByTestId('connection-banner')).toBeNull();
   });
 
-  describe('안 읽은 동안 — 읽던 글을 밀지 않고 머리 밑에 뜬다 (#5436 · #8126)', () => {
+  describe('안 읽은 동안 — 새 글 알약이 함께 들고 읽던 글은 밀지 않는다 (#5436 · #8097)', () => {
     const DIGESTS = {
       digests: [{
         id: 'digest-1', channelId: DM, level: 'window' as const, fromSeq: HISTORY_COUNT - 5, toSeq: HISTORY_COUNT,
@@ -888,43 +890,68 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
       fireEvent(screen.getByTestId(testID), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 390, height}}});
     const room = () => flat(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop;
     const pills = () => flat(screen.getByTestId('timeline-top-pills').props.style).top;
-    const layer = () => screen.getByTestId('conversation-digest-layer');
+    /** 바닥에 앉아 구분선이 창 위쪽 밖에 있다 — 새 글 알약이 서는 자리. */
+    async function dividerAbove() {
+      const list = () => screen.getByTestId('timeline-list');
+      fireEvent(list(), 'contentSizeChange', 390, 4000);
+      fireEvent.scroll(list(), {nativeEvent: {contentOffset: {y: 3200}, contentSize: {height: 4000, width: 390}, layoutMeasurement: {height: 800, width: 390}}});
+      await settle(1_000);
+      const data = list().props.data as {key: string; kind: string}[];
+      const at = data.findIndex(item => item.kind === 'unread');
+      expect(at).toBeGreaterThanOrEqual(0);
+      const viewableItems = data.slice(at + 2).map((item, offset) => ({item, key: item.key, index: at + 2 + offset, isViewable: true}));
+      act(() => list().props.onViewableItemsChanged({viewableItems, changed: viewableItems}));
+    }
 
-    it('기다리는 동안에는 아무것도 서지 않고, 요약이 오면 머리 밑에 떠서 목록의 여백은 그대로 두고 알약만 비킨다', async () => {
+    it('요약이 오고 · 펴지고 · 닫혀도 목록의 여백과 알약의 자리는 그대로이고 글은 다시 그려지지 않는다', async () => {
       const arrive = await openUnread();
-      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+      await dividerAbove();
+      expect(screen.getByTestId('jump-unread')).toBeTruthy();
+      expect(screen.queryByTestId('summary-pill')).toBeNull();
       expect([room(), pills()]).toEqual([121, 121]);
       resetMessageRowRenderCount();
       resetTimelineRenderItemCount();
 
       await arrive(DIGESTS);
-      layoutOf('conversation-digest-layer', 62);
-      expect(within(layer()).getByTestId('missed-digest-card')).toBeTruthy();
-      expect(flat(layer().props.style)).toMatchObject({position: 'absolute', top: 121});
-      // 머리 덮개와 목록 안에는 없다 — 머리 높이도 목록의 첫 여백도 요약을 모른다.
-      expect(within(screen.getByTestId('conversation-header-overlay')).queryByTestId('missed-digest-card')).toBeNull();
-      expect(within(screen.getByTestId('timeline-list')).queryByTestId('missed-digest-card')).toBeNull();
-      expect([room(), pills()]).toEqual([121, 121 + 62]);
-
-      fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
-      layoutOf('conversation-digest-layer', 0);
-      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+      const pill = within(screen.getByTestId('timeline-top-pills')).getByTestId('summary-pill');
+      expect(pill).toBeTruthy();
+      expect(screen.queryByTestId('jump-unread')).toBeNull();
+      expect(within(screen.getByTestId('timeline-list')).queryByTestId('summary-pill')).toBeNull();
+      expect(within(screen.getByTestId('conversation-header-overlay')).queryByTestId('summary-pill')).toBeNull();
+      layoutOf('summary-pill', 44);
+      fireEvent.press(screen.getByTestId('summary-pill-more'));
+      fireEvent(screen.getByTestId('summary-pill-body'), 'contentSizeChange', 358, 132);
+      await settle(1_000);
+      layoutOf('summary-pill', 176);
+      expect(screen.getByText('사진은 열두 장으로 맞추기로 했어요')).toBeTruthy();
       expect([room(), pills()]).toEqual([121, 121]);
-      // 서고 걷히는 동안 글은 한 줄도 다시 그려지지 않았다.
+
+      fireEvent.press(screen.getByTestId('summary-pill-close'));
+      expect(screen.queryByTestId('summary-pill')).toBeNull();
+      expect(screen.getByTestId('jump-unread')).toBeTruthy();
+      expect([room(), pills()]).toEqual([121, 121]);
       expect([timelineRenderItemCount(), messageRowRenderCount()]).toEqual([0, 0]);
     });
 
-    it('요약이 없으면 끝까지 아무것도 서지 않는다', async () => {
+    it('요약이 없으면 지금 알약 그대로다', async () => {
       const arrive = await openUnread();
+      await dividerAbove();
       await arrive(NONE);
-      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
-      expect([room(), pills()]).toEqual([121, 121]);
+      expect(screen.getByTestId('jump-unread')).toBeTruthy();
+      expect(screen.queryByTestId('summary-pill')).toBeNull();
     });
 
-    it('연결 띠가 서면 요약은 그 밑에, 알약은 둘 다의 밑에 선다', async () => {
+    it('새 글 알약이 없으면 요약도 서지 않는다', async () => {
       const arrive = await openUnread();
       await arrive(DIGESTS);
-      layoutOf('conversation-digest-layer', 62);
+      expect(screen.queryByTestId('summary-pill')).toBeNull();
+      expect(screen.queryByText('사진은 열두 장으로 맞추기로 했어요')).toBeNull();
+    });
+
+    it('연결 띠가 서면 알약은 그 밑에 선다', async () => {
+      const arrive = await openUnread();
+      await dividerAbove();
+      await arrive(DIGESTS);
       const client = socket();
       await act(async () => {
         client.state = 'connecting';
@@ -932,19 +959,30 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
       });
       await settle(DISPLAY_GRACE_MS + 1_000);
       layoutOf('connection-banner-layer', 36);
-      expect([flat(layer().props.style).top, pills(), room()]).toEqual([121 + 36, 121 + 36 + 62, 121]);
+      expect([pills(), room()]).toEqual([121 + 36, 121]);
+      expect(screen.getByTestId('summary-pill')).toBeTruthy();
     });
 
-    it('대화 안에서 찾는 동안에는 숨고 자리도 내주지 않는다 — 걷지는 않아서 닫은 기억이 남는다', async () => {
+    it('찾는 동안에는 접혀 내려가고, 찾기를 끝내면 돌아온다. 닫은 요약은 돌아오지 않는다', async () => {
       const arrive = await openUnread();
+      await dividerAbove();
       await arrive(DIGESTS);
-      layoutOf('conversation-digest-layer', 62);
-      fireEvent.press(await screen.findByTestId('conversation-search'));
-      await waitFor(() => expect(screen.getByTestId('conversation-search-row')).toBeTruthy());
-      const hidden = screen.getByTestId('conversation-digest-layer', EVEN_HIDDEN);
-      expect(flat(hidden.props.style).display).toBe('none');
-      expect(within(hidden).getByTestId('missed-digest-card', EVEN_HIDDEN)).toBeTruthy();
-      expect(pills()).toBe(121);
+      const search = async () => {
+        fireEvent.press(await screen.findByTestId('conversation-search'));
+        await waitFor(() => expect(screen.getByTestId('conversation-search-row')).toBeTruthy());
+        expect(screen.queryByTestId('summary-pill')).toBeNull();
+        fireEvent.press(screen.getByTestId('conversation-search-close'));
+        await settle(1_000);
+      };
+      fireEvent.press(screen.getByTestId('summary-pill-more'));
+      await search();
+      expect(screen.getByTestId('summary-pill')).toBeTruthy();
+      expect(screen.queryByTestId('summary-pill-body')).toBeNull();
+      fireEvent.press(screen.getByTestId('summary-pill-more'));
+      fireEvent.press(screen.getByTestId('summary-pill-close'));
+      await search();
+      expect(screen.queryByTestId('summary-pill')).toBeNull();
+      expect(screen.getByTestId('jump-unread')).toBeTruthy();
     });
   });
 

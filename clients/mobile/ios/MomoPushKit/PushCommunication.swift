@@ -156,16 +156,19 @@ public enum PushPresentationPlanner {
             groupName: groupName,
             recipientCount: channel?.memberCount.map { max($0 - 1, 1) } ?? 2,
             isThreadReply: isThreadReply)
+        let groupTitle = channel?.isGroup == true ? groupName : nil
+        let preview = groupTitle == nil ? body : "\(author.displayName): \(body)"
         return PushPresentation(
-            display: PushDisplayContent(title: author.displayName, body: body),
+            display: PushDisplayContent(title: groupTitle ?? author.displayName, body: preview),
             communication: descriptor,
             showsResolvedText: showsResolvedText)
     }
 
-    /// A named room, and only when the push is not a direct message: a `dm` push is a conversation with
-    /// one person whatever an out-of-date cache says about the channel.
+    /// Only an explicit group marker can supply a DM title, even when just two people remain.
     static func groupName(reason: String, channel: MomoPushPresentationChannel?) -> String? {
-        guard reason != "dm", let channel, channel.kind != .dm, let name = channel.name else { return nil }
+        guard let channel, let name = channel.name else { return nil }
+        if channel.isGroup { return isMessage(reason) ? name : nil }
+        guard reason != "dm", channel.kind != .dm else { return nil }
         return PushPresentationCopy.channelPrefix + name
     }
 }

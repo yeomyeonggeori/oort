@@ -110,7 +110,7 @@ impl LeaseState {
     }
 }
 
-/// Whether the viewer may call the agent again for a run nobody has taken (ADR-0162 증보 26).
+/// Whether the viewer may call the agent again for a run nobody has taken (ADR-0162 증보 27).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecallOffer {
     Now,

@@ -75,7 +75,7 @@
             Whether its script went on looking for more than a minute after the agent had answered the first check, so that the
             hook runs by itself. The server cannot tell a look by hand from one of the script. Only with `by: look`.
 
-    # ---- Calling an agent again (ADR-0162 증보 26, #8092) ----------------------
+    # ---- Calling an agent again (ADR-0162 증보 27, #8092) ----------------------
     AgentRunRecallResponse:
       type: object
       additionalProperties: false

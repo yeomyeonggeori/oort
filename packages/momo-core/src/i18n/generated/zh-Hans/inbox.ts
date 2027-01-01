@@ -69,6 +69,97 @@ export const catalog: MessageCatalog = {
       "value": "已记录拒绝。"
     }
   ],
+  "inbox.keyExpiry.expired": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥已到期"
+    }
+  ],
+  "inbox.keyExpiry.many": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个团队 API 密钥即将到期"
+    }
+  ],
+  "inbox.keyExpiry.manyExpired": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个团队 API 密钥已到期"
+    }
+  ],
+  "inbox.keyExpiry.mixed": [
+    {
+      "type": 0,
+      "value": "团队 API 密钥中有 "
+    },
+    {
+      "type": 2,
+      "value": "expired",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个已到期，"
+    },
+    {
+      "type": 2,
+      "value": "soon",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个即将到期"
+    }
+  ],
+  "inbox.keyExpiry.soon": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥将在 "
+    },
+    {
+      "type": 2,
+      "value": "days",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 天后到期"
+    }
+  ],
+  "inbox.keyExpiry.team": [
+    {
+      "type": 0,
+      "value": "团队 API"
+    }
+  ],
+  "inbox.keyExpiry.today": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥今天到期"
+    }
+  ],
   "inbox.renotify.metaLine": [
     {
       "type": 1,

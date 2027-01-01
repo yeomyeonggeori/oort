@@ -4,6 +4,7 @@ import { approvalWaitingLine, requestBundleState, runBundleSnapshot } from "../t
 import { decidesInLine, type ChannelAsk } from "../approvals/channelAsks";
 import { mentionTokenAt } from "../routing/mentionSyntax";
 import { railWord } from "./activityRail";
+import { railStageLabel } from "./workTimeline";
 import type { RunException } from "./runException";
 import { approvalEndState, endReasonText, isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf } from "./runPhase";
 import { isUncollected, uncollectedWord } from "./runWaiting";
@@ -209,7 +210,7 @@ export function requestCardModel(run: AgentRunProgress, context: RequestCardCont
   const { ask, exception, formatMessage, nowMs } = context;
   const state = stateOf(run, context);
   const open = isOpenRunPhase(run.phase);
-  const stage = run.latestStage?.replace(/\s+/g, " ").trim() ?? "";
+  const stage = railStageLabel(run.latestStage?.trim() ?? "", formatMessage, !open);
   const plan = planCountsOf(run);
   let line: string | undefined;
   let reported = false;

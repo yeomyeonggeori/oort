@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { AgentCard as LazyAgentCard } from "@/features/timeline/lazyRowCards";
 import { forwardRef, useImperativeHandle, type ReactElement, type Ref } from "react";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -70,6 +71,7 @@ const pending = (message: Message) => ({
 let ko: AppLocale;
 let runs: AgentRunProgress[] = [];
 let ledger: unknown[] = [];
+beforeAll(() => LazyAgentCard.preload());
 beforeAll(async () => {
   ko = await koreanLocale();
   HTMLElement.prototype.scrollIntoView = () => undefined;
@@ -148,7 +150,7 @@ describe("두 사람과 에이전트의 대화 (#8097)", () => {
   it("부름부터 답까지 장이 서지 않고, 매 순간 어느 한 자리는 이 일을 말한다. 답은 대화에 선다", async () => {
     const next = await open([ME, YUN, COM], [call]);
     const steps: [string, Message[], AgentRunProgress[], unknown[], ReturnType<typeof speaking>][] = [
-      ["앞의 일을 기다림", [call], [work("queued", { turnsAhead: 1 })], [], { rail: "코메토 · 앞에 1건", card: 0, under: [] }],
+      ["앞의 일을 기다림", [call], [work("queued", { turnsAhead: 1 })], [], { rail: "코메토 · 앞의 일을 하는 중", card: 0, under: [] }],
       ["일하는 중", [call], [work("running")], [], { rail: "코메토 · 회의록 읽는 중", card: 0, under: [] }],
       ["승인을 기다림", [call, card()], [asking], [pending(card())], { rail: "초안을 올릴까요?", card: 1, under: [] }],
     ];
@@ -189,7 +191,7 @@ describe("두 사람과 에이전트의 대화 (#8097)", () => {
     await next([call, threaded], [work("succeeded", { finishedAtMs: Date.now() })]);
     const row = within(rowOf(call));
     expect(row.getByTestId("thread-anchor").textContent).toContain("1");
-    expect(speaking().under).toHaveLength(1);
+    expect(speaking().under).toHaveLength(0);
     expect(rowOf(threaded)).toBeNull();
     noSheet();
     // 승인도 스레드에 서 있으면 「보기」가 그 스레드를 연다: 카드가 어디 있는지는 주소가 찾는다.
@@ -206,7 +208,8 @@ describe("사람이 셋 이상인 대화는 그대로다", () => {
     await next([call], [work("running")]);
     expect(within(rowOf(call)).getByTestId("request-card").textContent).toContain("회의록 읽는 중");
     await next([call, answer({ rootId: call.id })], [work("succeeded", { finishedAtMs: Date.now() })]);
-    expect(within(within(rowOf(call)).getByTestId("request-card")).getByTestId("thread-anchor")).toBeTruthy();
+    expect(within(rowOf(call)).queryByTestId("request-card")).toBeNull();
+    expect(within(rowOf(call)).getByTestId("thread-anchor")).toBeTruthy();
   });
 });
 

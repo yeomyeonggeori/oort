@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
+  findNodeHandle,
   ActivityIndicator,
   Image,
   PixelRatio,
@@ -322,6 +323,7 @@ export function ListRow({
   accessibilityLabel,
   accessibilityHint,
   accessibilityRole,
+  checked,
   trailing,
   valueLines = 2,
   testID,
@@ -346,14 +348,14 @@ export function ListRow({
   leadingWidth?: number;
   accessory?: RowAccessory;
   /** `accessory="toggle"` 일 때 필수. */
-  toggle?: {value: boolean; onValueChange: (next: boolean) => void};
+  toggle?: {value: boolean; onValueChange: (next: boolean) => void; rowPressOnly?: boolean};
   /**
    * 제자리 펼침 행(`accessory="expand"`)이 보조기술에 말하는 상태이고, 펼치면 ⌄ 가 뒤집힌다(⌃). **주지 않으면 상태에
    * 넣지 않는다**(`false` 도 상태에 섞이는 `Pressable` 관용구 — 펼침이 아닌 행은 이 말을 하지 않는다).
    */
   expanded?: boolean;
   /** 파괴 행(나가기·지우기)은 글자가 위험색이다. */
-  tone?: 'default' | 'danger';
+  tone?: 'default' | 'danger' | 'agent';
   onPress?: () => void;
   /**
    * 누르면 시트를 **먼저 미끄러뜨려 내리고** 그 뒤에 `onPress` 를 한 번 부른다(`usePageSheetAction`).
@@ -370,6 +372,7 @@ export function ListRow({
    * 그랬다). 토글 행은 늘 `switch` 이고 이 값은 듣지 않는다. 눌리지 않는 행에는 역할이 없다.
    */
   accessibilityRole?: React.ComponentProps<typeof Pressable>['accessibilityRole'];
+  checked?: boolean;
   /**
    * 오른쪽 임의 노드 — 값(`value`) 뒤·셰브론 앞에 서는 칩·배지 같은 **표식**(AI 시트의 「내 맥 켜짐」·「개인」). 글자만
    * 이면 `value` 를 쓴다. **보조기술 이름에 들어가지 않는다**(`value` 만 기본 이름에 들어간다): 표식의 글자를 읽혀야 하면
@@ -397,7 +400,7 @@ export function ListRow({
   const titleText = (
     <Text
       lineBreakStrategyIOS="hangul-word"
-      style={[styles.rowTitle, tone === 'danger' && styles.rowTitleDanger]}>
+      style={[styles.rowTitle, tone === 'danger' && styles.rowTitleDanger, tone === 'agent' && styles.rowTitleAgent]}>
       {title}
     </Text>
   );
@@ -459,7 +462,8 @@ export function ListRow({
       ) : null}
       {accessory === 'copy' ? <RowEndImage glyph="copy" style={styles.copy} /> : null}
       {isToggle ? (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          pointerEvents={toggle.rowPressOnly ? 'none' : 'auto'}>
           <Switch
             value={toggle.value}
             onValueChange={toggle.onValueChange}
@@ -487,7 +491,7 @@ export function ListRow({
       accessibilityState={{
         disabled,
         busy,
-        ...(isToggle ? {checked: toggle.value} : null),
+        ...(isToggle ? {checked: toggle.value} : checked !== undefined ? {checked} : null),
         ...(expanded !== undefined ? {expanded} : null),
       }}
       disabled={disabled}
@@ -775,6 +779,7 @@ export function ConfirmStep({
   pending = false,
   confirmDisabled = false,
   confirmArmMs = 0,
+  focusCancel = false,
   cancelDisabled = false,
   detailReserve,
   cancelLabel = '취소',
@@ -807,6 +812,7 @@ export function ConfirmStep({
    * 읽고 누르는 데는 이보다 오래 걸린다). 취소는 처음부터 받는다. 기본 0 = 지금까지처럼 바로 받는다.
    */
   confirmArmMs?: number;
+  focusCancel?: boolean;
   /**
    * 「취소」를 잠근다 - 되돌릴 수 없는 요청이 떠 있어 취소가 소용없는 동안(1:1 대화 나가기 진행 중, #5826). 단추가 흐려지고
    * `accessibilityState.disabled` 가 서며 눌려도 `onCancel` 이 불리지 않는다. 진행은 위험 단추의 낱말·`busy` 가 말한다.
@@ -859,10 +865,17 @@ export function ConfirmStep({
   useEffect(() => {
     if (error) AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
+  const cancelRef = useRef<View>(null);
+  useEffect(() => {
+    if (!focusCancel || !cancelRef.current) return;
+    const node = findNodeHandle(cancelRef.current);
+    if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [focusCancel]);
   const Frame = inMenu ? View : GroupCard;
   const cancel = (
     <Pressable
       key="cancel"
+      ref={cancelRef}
       accessibilityRole="button"
       accessibilityLabel={cancelLabel}
       accessibilityState={cancelDisabled ? {disabled: true} : undefined}
@@ -906,7 +919,7 @@ export function ConfirmStep({
           <Sentence style={styles.confirmHeadline} testID={testID ? `${testID}-headline` : undefined}>
             {headline}
           </Sentence>
-          {detailReserve && detailReserve.length > 0 ? (
+          {!detail ? null : detailReserve && detailReserve.length > 0 ? (
             <View>
               <Sentence
                 style={[styles.confirmDetail, reserveHeight > 0 && {minHeight: reserveHeight}]}
@@ -1112,6 +1125,7 @@ const buildStyles = (color: Palette) =>
     choiceTitle: {flexShrink: 1},
     rowTitleLine: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm},
     rowTitle: {fontSize: font.body, lineHeight: line.body, color: color.text},
+    rowTitleAgent: {color: color.agent},
     rowTitleDanger: {color: color.danger, fontWeight: '600'},
     // 라디오 행(`ChoiceRow`): 고른 줄은 강조색 + 굵게(✓ 와 함께 세 신호).
     rowTitleSelected: {color: color.accentText, fontWeight: '600'},

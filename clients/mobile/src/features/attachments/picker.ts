@@ -15,7 +15,7 @@ export interface PickedAttachmentFile {
   sizeKnown: boolean;
   /** 앱이 만든 임시 파일인가(붙여넣기 단추 · 사진 정리본, #6367 · #7346) — 첨부를 빼거나 보낸 뒤 지운다. 고른 파일은 건드리지 않는다. */
   temporary?: boolean;
-  /** 사진·파일이 들어온 길(#7346). `'file'`이면 바이트를 손대지 않는다. */
+  /** 사진·파일이 들어온 길(#7346). `'file'`은 화소를 다시 압축하지 않는다. */
   uploadSource?: ImageUploadSource;
   /** OS/앨범이 알려 준 스크린샷 여부(#7346). 스크린샷은 줄이지 않고 정리만 한다. */
   isScreenshot?: boolean;

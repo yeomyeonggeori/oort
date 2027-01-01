@@ -215,7 +215,7 @@ function mountCard(
   directory = DIRECTORY
 ): HTMLElement {
   const card = agentCardModel(
-    message({ type: "approval_request", props, ...over } as Partial<Message>)
+    message({ type: "approval_request", props: { is_reversible: true, ...props }, ...over } as Partial<Message>)
   );
   if (card === null) throw new Error("no card for these props");
   mountHost = document.createElement("div");
@@ -1181,7 +1181,8 @@ describe("요청 묶음 카드", () => {
     expect(byTestId(host, "request-bundle-values")[0]?.querySelectorAll('[role="group"]')).toHaveLength(2);
     expect(byTestId(host, "approval-approve")).toHaveLength(1);
     expect(byTestId(host, "approval-reject")).toHaveLength(1);
-    expect(byTestId(host, "request-bundle-details")[0]?.textContent).toMatch(/시간 남음 · 자세히/);
+    expect(host.textContent).toMatch(/시간 남음/);
+    expect(byTestId(host, "request-bundle-details")[0]?.querySelector("summary")?.textContent).toContain("member · 1회");
     expect(host.querySelector("dt")).toBeNull();
     expect(byTestId(host, "agent-payload")).toHaveLength(0);
     openDetails(host);

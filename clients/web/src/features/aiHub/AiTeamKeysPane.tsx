@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/design/ui/button";
@@ -46,8 +46,13 @@ import {
   type TeamDefaultRowId,
 } from "@momo/core/features/settings/defaultAi";
 import type { AiDefaultsTeamKey } from "@momo/core/features/settings/aiDefaults";
-import { teamProbeDetail } from "@momo/core/features/settings/teamKeyForm";
-import { errorMessage, isOperatorDenied, maskedBearer, providerSourceLabel } from "@momo/core/features/settings/model";
+import {
+  describeKeyExpiry,
+  keyCreditLimitText,
+  limitsCompanyOf,
+} from "@momo/core/features/settings/keyLimits";
+import { teamProbeDetail, teamProbeDetailAt, type TeamProbeDetail } from "@momo/core/features/settings/teamKeyForm";
+import { errorMessageKey, isOperatorDenied, maskedBearer, providerSourceLabel } from "@momo/core/features/settings/model";
 import {
   isLoopbackProviderRefusal,
   isLoopbackProviderUrl,
@@ -121,6 +126,15 @@ interface PaneProps {
 
 export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== "#ai-team-keys-card-title") return;
+    const heading = document.getElementById("ai-team-keys-card-title");
+    // 제목이 아니라 그 카드를 올린다. 제목에 맞추면 옆의 그림과 카드 모서리가 위에서 잘린다.
+    heading?.closest('[data-testid="ai-hub-pane-teamKeys"]')?.scrollIntoView({ block: "start" });
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [hash]);
   const client = useQueryClient();
   const localeService = useLocaleService();
   const { formatMessage } = localeService;
@@ -278,6 +292,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
   }
 
   const showAdd = operator && link !== undefined && !hasRow && !editing;
+  const nowMs = Date.now();
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="ai-team-keys">
@@ -309,7 +324,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
       <Card
         role="group"
         aria-labelledby="ai-team-keys-card-title"
-        className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+        className="flex min-w-0 scroll-mt-4 flex-col gap-admin-card-gap p-card"
         data-testid="ai-hub-pane-teamKeys"
       >
         <CardHead
@@ -341,7 +356,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
           <NonOperatorNotice workspaceId={workspaceId} memberId={memberId} />
         ) : linkQuery.isError ? (
           <InlineBanner
-            message={errorMessage(linkQuery.error)}
+            message={formatMessage(errorMessageKey(linkQuery.error))}
             actionLabel={formatMessage("aiHub.teamKeys.retry")}
             onAction={() => void linkQuery.refetch()}
             testId="ai-team-keys-error"
@@ -377,7 +392,16 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       : null
                   }
                   uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
-                  limits={legacy ? null : <KeyConsoleLink testId="ai-link-limits" baseUrl={link.baseUrl} />}
+                  limits={
+                    legacy ? null : (
+                      <KeyLimitsLine
+                        testId="ai-link-limits"
+                        baseUrl={link.baseUrl}
+                        detail={!offline ? teamProbeDetailAt(probe, 0) : null}
+                        nowMs={nowMs}
+                      />
+                    )
+                  }
                   status={
                     <>
                       {pill && <AiPill tone={pill.tone}>{pill.text}</AiPill>}
@@ -498,7 +522,16 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       {formatMessage(hop.enabled ? "aiHub.teamKeys.hopOn" : "aiHub.teamKeys.hopOff")}
                     </AiPill>
                   }
-                  limits={hop.bearerConfigured ? <KeyConsoleLink testId="ai-team-hop-limits" baseUrl={hop.baseUrl} /> : null}
+                  limits={
+                    hop.bearerConfigured ? (
+                      <KeyLimitsLine
+                        testId="ai-team-hop-limits"
+                        baseUrl={hop.baseUrl}
+                        detail={!offline ? teamProbeDetailAt(probe, hop.position) : null}
+                        nowMs={nowMs}
+                      />
+                    ) : null
+                  }
                   actions={null}
                 />
               ))}
@@ -537,7 +570,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 <LoopbackRefusalBanner error={check.error} url={link.baseUrl} />
               ) : (
                 <p className="pt-2 text-meta text-danger" role="alert">
-                  {errorMessage(check.error)}
+                  {formatMessage(errorMessageKey(check.error))}
                 </p>
               ))}
             {!editing && !offline && probe && !check.isPending && (
@@ -585,7 +618,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 legacy={legacy}
                 busy={unlink.isPending}
                 offline={offline}
-                error={unlink.isError ? errorMessage(unlink.error) : null}
+                error={unlink.isError ? formatMessage(errorMessageKey(unlink.error)) : null}
                 onConfirm={() => {
                   if (unlink.isPending || offline) return;
                   unlink.mutate();
@@ -719,6 +752,48 @@ function KeyRow({
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       {limits}
     </li>
+  );
+}
+
+/** 키 줄 아래의 한도 자리: 콘솔 링크 곁에 남은 크레딧 · 한도 주기 · 만료일을 짧게 붙인다(#8108). 값이 없으면 아무것도 세우지 않는다. */
+function KeyLimitsLine({
+  testId,
+  baseUrl,
+  detail,
+  nowMs,
+}: {
+  testId: string;
+  baseUrl: string;
+  detail: TeamProbeDetail | null;
+  nowMs: number;
+}) {
+  const localeService = useLocaleService();
+  const company = limitsCompanyOf(baseUrl);
+  const limitText = keyCreditLimitText(detail, localeService);
+  const expiry = describeKeyExpiry(detail?.creditExpiresAtMs, nowMs, localeService);
+  if (company === null && limitText === null && expiry === null) return null;
+  if (limitText === null && expiry === null) {
+    return <KeyConsoleLink testId={testId} baseUrl={baseUrl} />;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid={`${testId}-row`}>
+      {company !== null && <KeyConsoleLink testId={testId} baseUrl={baseUrl} />}
+      {limitText !== null && (
+        <span className="text-meta text-ink-muted" data-testid={`${testId}-reset`}>
+          {limitText}
+        </span>
+      )}
+      {expiry !== null &&
+        (expiry.tone === "mute" ? (
+          <span className="text-meta text-ink-muted" data-testid={`${testId}-expiry`}>
+            {expiry.text}
+          </span>
+        ) : (
+          <span data-testid={`${testId}-expiry`}>
+            <AiPill tone={expiry.tone}>{expiry.text}</AiPill>
+          </span>
+        ))}
+    </div>
   );
 }
 

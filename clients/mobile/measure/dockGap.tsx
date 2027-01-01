@@ -10,7 +10,7 @@ const MEASURE_KO_FORMAT = createMessageService({messageLocale: 'ko-KR', catalog:
 const MEASURE_EN_FORMAT = createMessageService({messageLocale: 'en-US', catalog: enCatalog}).formatMessage;
 const THREAD_COMPOSER_PLACEHOLDER = MEASURE_KO_FORMAT(THREAD_COMPOSER_PLACEHOLDER_KEY);
 const THREAD_COMPOSER_PLACEHOLDER_EN = MEASURE_EN_FORMAT(THREAD_COMPOSER_PLACEHOLDER_KEY);
-import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
+import {Writers, type TypingItem} from '../src/features/conversation/TypingLiveBar';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, Settings, TextInput, useWindowDimensions, View} from 'react-native';
@@ -37,8 +37,7 @@ import {LongPressHint} from '../src/features/conversation/LongPressHint';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {
   conversationTailHeight,
-  TypingBar,
-  typingBandHeight,
+  TypingMini,
   typingSlotHeight,
 } from '../src/features/conversation/TypingBar';
 import {createMobileLocaleController} from '../src/i18n/controller';
@@ -55,10 +54,10 @@ import {usePinnedServerBase} from './stubServerBase';
 //   STATE   empty     빈 알약(쉬는 상태). 이 이슈가 재는 값의 정의다.
 //           typed     한 줄 글 — owner가 실기에서 본 장면(키보드 열림, 입력 중)
 //           multi     여러 줄 글 — 알약이 자라도 마지막 행이 안 가려지는가
-//           typing    남이 작성 중(「작성 중」 줄이 선 상태 — 맨 아래 바탕 없음)
+//           typing    다음 말풍선
 //           typing-two  이름 둘(긴 이름 + 짧은 이름) 작성 중
 //           typing-many 세 명 이상(「외 2명」) 작성 중
-//           scrolled  올려 읽는 중 작은 유리 알약(왼쪽 12 · 모서리 10 · 좌우 안쪽 8 · 최대 폭 칸 폭−24)
+//           scrolled  올려 읽는 중 왼쪽 아래 점 말풍선
 //           human     사람만 있는 대화 — 에이전트 레일 칸 없음(배율 1에서 마지막 행 → 알약 20pt, #6506)
 //           photo     마지막 행이 사진인 대화(사진 바이트는 `measure/photo-stub.mjs` 가 답한다 — `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993, #6506 · #6560)
 //           jump      「아래로」 단추(`JumpLatestDock`)를 목록 칸에 함께 세움(「작성 중」 줄과 간격·겹침 0 측정, #6506)
@@ -312,12 +311,7 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
         // 조각: 목록 꼬리 높이 · 도크 윗면 → 알약 위(도크 위 줄들 + 컴포저 위 여백 + 형제 줄).
         tailHeight: tail === null ? null : tail.h,
         dockTopToPill: dock === null || pillTop === null ? null : pillTop - dock.y,
-        // 맨 아래 글줄(또는 올려 읽는 중 유리 알약) 높이(#6506).
-        typingHeight: !hasTyping
-          ? 0
-          : scrolled
-            ? typingBandHeight(window.fontScale)
-            : typingSlotHeight(window.fontScale),
+        typingHeight: hasTyping ? typingSlotHeight(window.fontScale) : 0,
       };
       console.log(`GAP4264 ${JSON.stringify(record)}`);
       try {
@@ -354,13 +348,15 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
           ? ['Alex']
           : ['이도현']
         : [];
-  const typing = typingNames.length > 0 ? typingLineParts(format, typingNames, PHONE_TYPING_KEYS) : null;
-  // 스레드 패널은 도크에 「작성 중」·「작업 중」 줄을 안 세운다(`ThreadPanel`) — 같은 레이아웃에 목록과 컴포저뿐.
+  const writers = typingNames.map((name, index) => ({memberId: index ? `guest-${index}` : PEER, name, sentAtMs: NOW}));
+  const mini: TypingItem[] = writers.length > 2
+    ? [{kind: 'typing', key: 'summary', memberId: '', names: typingNames, atMs: NOW}]
+    : writers.map(({memberId, name}) => ({kind: 'typing', key: memberId, memberId, names: [name], atMs: NOW}));
   const tailGap = thread ? undefined : conversationTailHeight(window.fontScale);
   const overlay = thread ? undefined : (
     <>
       {withJump ? (
-        <JumpLatestDock typing={typing !== null}>
+        <JumpLatestDock>
           <JumpPill
             direction="down"
             newCount={2}
@@ -371,7 +367,7 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
           />
         </JumpLatestDock>
       ) : null}
-      <TypingBar parts={typing} scrolledUp={scrolled} />
+      {scrolled && mini.length ? <TypingMini tail={mini} directory={directory} /> : null}
     </>
   );
 
@@ -390,20 +386,19 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
       />
       <ConversationLayout
         list={
-          <Timeline
-            messages={messages}
-            directory={directory}
-            status="ready"
-            channelKind="dm"
-            myMemberId={SELF}
-            nowMs={NOW}
-            tailRef={tailRef}
-            // 대화 화면과 같다(`ConversationScreen`, #6149 · #6506): 배율 1에서 꼬리 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
-            // 「작성 중」은 목록 칸 아래 끝 왼쪽 12에 겹쳐 뜬다(올려 읽는 중 작은 유리 알약, 맨 아래 바탕 없음).
-            // 스레드 패널은 기본 꼬리 그대로다.
-            tailGap={tailGap}
-            bottomOverlay={overlay}
-          />
+          <Writers.Provider value={scrolled ? [] : writers}>
+            <Timeline
+              messages={messages}
+              directory={directory}
+              status="ready"
+              channelKind="dm"
+              myMemberId={SELF}
+              nowMs={NOW}
+              tailRef={tailRef}
+              tailGap={tailGap}
+              bottomOverlay={overlay}
+            />
+          </Writers.Provider>
         }
         composer={
           <View ref={dockRef} collapsable={false}>
@@ -415,7 +410,7 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
                 live
               />
             )}
-            {/* 대화 화면과 같은 자리: 작성 중 줄 뒤, 컴포저 앞(`ConversationScreen`). 6초 뒤에 스스로 물러나는 타이머는
+            {/* 대화 화면과 같은 자리: 컴포저 앞(`ConversationScreen`). 6초 뒤에 스스로 물러나는 타이머는
                 아무것도 안 하는 핸들러로 받아서 캡처 동안 서 있게 한다. */}
             {has('coach') && !thread ? <LongPressHint visible onDismiss={() => {}} /> : null}
             <Composer

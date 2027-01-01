@@ -15,11 +15,9 @@ import { type DialogFocusTarget } from "@/design/ui/dialog";
 import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useChannelArchiveSwitch } from "@/features/channels/useChannelArchive";
-import { ChannelTopicDialog } from "@/features/channels/LazyChannelDialogs";
-import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
-import { ChannelMemoryDialog } from "@/features/memory/ChannelMemoryDialog";
+import { ChannelMemoryDialog, ChannelTopicDialog, PinListMenu, RenameChannelDialog } from "@/features/channels/LazyChannelDialogs";
 import { lazyDialog } from "@/features/common/lazyDialog";
-import { PinListMenu } from "@/features/timeline/PinListMenu";
+import { warmOn } from "@/lib/lazyPart";
 import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentation";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { type Directory } from "@/features/workspace/useWorkspace";
@@ -246,6 +244,7 @@ export function ChannelHeaderMenu({
           <DropdownMenuTrigger asChild>
             <IconButton
               ref={setTriggerNode}
+              {...warmOn(PinListMenu, ChannelMemoryDialog, RenameChannelDialog, ChannelTopicDialog, ChannelGithubDialog)}
               size="default"
               label={menuLabel}
               tooltip={false}

@@ -1,5 +1,12 @@
+import type { LocaleService } from "../../i18n/context";
+import type { MessageKey } from "../../i18n/generated/messages";
 import { isPlaceholderModel } from "../routing/routingModel";
-import type { LimitsCompany, ProviderCompanyLimits, ProviderLimits } from "./api";
+import type {
+  LimitsCompany,
+  ProviderCompanyLimits,
+  ProviderKeyCreditLimitReset,
+  ProviderLimits,
+} from "./api";
 import type { TeamProbeDetail } from "./teamKeyForm";
 
 // =============================================================================
@@ -242,5 +249,130 @@ export function limitsBlock(input: {
     estimate,
     company,
     console: company ? CONSOLE_BILLING[company] : null,
+  };
+}
+
+// =============================================================================
+// 키의 한도 주기와 만료일 (#8108).
+// =============================================================================
+
+/** 만료일·한도 주기 문구를 짓는 데 필요한 언어 서비스의 일부. */
+export type KeyCreditLocale = Pick<LocaleService, "context" | "formatMessage" | "formatDate">;
+
+export type KeyExpiryKind = "expired" | "today" | "soon" | "later";
+
+export interface KeyExpiryView {
+  readonly kind: KeyExpiryKind;
+  /** `soon`일 때만 남은 날수(1~7). */
+  readonly days?: number;
+  /** 지났음은 `bad`, 오늘·7일 안은 `warn`, 그 밖은 `mute`. */
+  readonly tone: "bad" | "warn" | "mute";
+  readonly text: string;
+}
+
+const KEY_EXPIRY_SOON_DAYS = 7;
+
+const LIMIT_RESET_KEY = {
+  daily: "aiHub.teamKeys.limitResetDaily",
+  weekly: "aiHub.teamKeys.limitResetWeekly",
+  monthly: "aiHub.teamKeys.limitResetMonthly",
+} as const satisfies Record<ProviderKeyCreditLimitReset, MessageKey>;
+
+/** 모르는 주기는 버린다(#8108). */
+export function parseCreditLimitReset(value: unknown): ProviderKeyCreditLimitReset | undefined {
+  return value === "daily" || value === "weekly" || value === "monthly" ? value : undefined;
+}
+
+/**
+ * 한도가 다시 차는 주기 문구(#8108).
+ * 한도가 없는 키(`creditLimit === null`)나 모르는 주기에는 아무것도 보이지 않는다.
+ */
+export function keyCreditLimitResetText(
+  detail: Pick<TeamProbeDetail, "creditLimit" | "creditLimitReset"> | null | undefined,
+  locale: Pick<LocaleService, "formatMessage">
+): string | null {
+  if (!detail || detail.creditLimit === null) return null;
+  const reset = parseCreditLimitReset(detail.creditLimitReset);
+  if (!reset) return null;
+  return locale.formatMessage(LIMIT_RESET_KEY[reset]);
+}
+
+/**
+ * 남은 크레딧과 한도, 그리고 주기를 한 줄로(#8108): 「$31.20 남음 · 한도 $50.00 · 매달 다시 차요」.
+ * 공급사가 돌려준 값만 말한다. 한도가 없거나 남은 양을 모르면 그 조각은 빠진다.
+ */
+export function keyCreditLimitText(
+  detail: Pick<TeamProbeDetail, "creditLimit" | "creditRemaining" | "creditLimitReset"> | null | undefined,
+  locale: Pick<LocaleService, "formatMessage">
+): string | null {
+  const left =
+    typeof detail?.creditLimit === "number" && detail.creditRemaining !== undefined
+      ? locale.formatMessage("aiHub.teamKeys.creditLeft", { left: usd(detail.creditRemaining), limit: usd(detail.creditLimit) })
+      : null;
+  return [left, keyCreditLimitResetText(detail, locale)].filter((part) => part !== null).join(" · ") || null;
+}
+
+function localCalendarDay(epochMs: number, timeZone?: string): number {
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+      }).formatToParts(epochMs);
+      const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+      const year = part("year");
+      const month = part("month");
+      const day = part("day");
+      if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)) {
+        return Date.UTC(year, month - 1, day) / 86_400_000;
+      }
+    } catch {
+      // 잘못된 시간대면 아래 지역 시간으로 물러선다.
+    }
+  }
+  const date = new Date(epochMs);
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+}
+
+/**
+ * 키 만료일을 보는 사람의 지역 시간 기준으로 말로 바꾼다(#8108):
+ * 지났음 · 오늘 · 7일 안 · 그 밖. 값이 없으면 `null`.
+ */
+export function describeKeyExpiry(
+  expiresAtMs: number | null | undefined,
+  nowMs: number,
+  locale: KeyCreditLocale
+): KeyExpiryView | null {
+  if (typeof expiresAtMs !== "number" || !Number.isFinite(expiresAtMs)) return null;
+  if (expiresAtMs <= nowMs) {
+    return {
+      kind: "expired",
+      tone: "bad",
+      text: locale.formatMessage("aiHub.teamKeys.keyExpired"),
+    };
+  }
+  const days = localCalendarDay(expiresAtMs, locale.context.timeZone) - localCalendarDay(nowMs, locale.context.timeZone);
+  if (days <= 0) {
+    return {
+      kind: "today",
+      tone: "warn",
+      text: locale.formatMessage("aiHub.teamKeys.keyExpiresToday"),
+    };
+  }
+  if (days <= KEY_EXPIRY_SOON_DAYS) {
+    return {
+      kind: "soon",
+      days,
+      tone: "warn",
+      text: locale.formatMessage("aiHub.teamKeys.keyExpiresInDays", { days }),
+    };
+  }
+  const date = locale.formatDate(expiresAtMs, { month: "long", day: "numeric" });
+  return {
+    kind: "later",
+    tone: "mute",
+    text: locale.formatMessage("aiHub.teamKeys.keyExpiresOn", { date }),
   };
 }

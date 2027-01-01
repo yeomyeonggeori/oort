@@ -9,6 +9,7 @@ import {
   requestBundleModel,
   runBundleCanDecide,
   runBundleSnapshot,
+  withDecisionLedger,
 } from '@momo/core/features/timeline/requestBundle';
 import {
   memberFor,
@@ -30,12 +31,19 @@ export function hasRequestBundle(card: AgentApprovalCardModel): boolean {
   return (
     !card.isResumeOffer &&
     bundle !== undefined &&
-    (bundle.intent !== undefined ||
+    (card.isReversible !== undefined ||
+      bundle.intent !== undefined ||
       bundle.result !== undefined ||
       bundle.decisionMode !== undefined ||
       bundle.canDecide !== undefined ||
       card.action?.rows.some(row => row.after !== undefined) === true)
   );
+}
+
+// 대화에서는 옛 글도 같은 카드로 읽는다. 무대가 없는 별도 표면은 받은 정보로 판정한다.
+export function usesRequestCard(card: AgentApprovalCardModel, gate: ApprovalGate | null | undefined, inConversation: boolean) {
+  return !card.isResumeOffer && !card.action?.id.startsWith('expression.') &&
+    (inConversation || hasRequestBundle(card) || gate?.decisionMode !== undefined || gate?.reversible === false);
 }
 
 /** 낱말·상태·값은 코어가 정하고, 폰은 현재 원장의 문과 명부만 보태요. */
@@ -53,13 +61,15 @@ export function phoneRequestBundle(
 ) {
   const viewer = memberFor(directory, viewerMemberId);
   const status = receipt?.status ?? card.status;
+  const effective = withDecisionLedger(card, gate?.decisionMode, gate?.reversible);
   return requestBundleModel(
     {
-      ...card,
+      ...effective,
       status,
+      decidedByMemberId: receipt?.decidedByMemberId ?? card.decidedByMemberId,
       expiresAtMs: gate?.expiresAtMs ?? card.expiresAtMs,
       bundle: {
-        ...card.bundle,
+        ...effective.bundle,
         ...(receipt?.status ? {status: receipt.status} : {}),
       },
     },

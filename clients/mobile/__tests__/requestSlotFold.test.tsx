@@ -103,4 +103,21 @@ describe('칸의 접힘', () => {
     expect(slot()).toHaveTextContent('');
     expect(mockFetchEvents).toHaveBeenCalledTimes(1);
   });
+
+  it.each([['말하던 칸', undefined], ['답과 함께 연 빈 칸', 'held']] as const)('%s은 한 일 없이 끝나도 보는 앞에서 접지 않는다', async (_name, quiet) => {
+    const over = {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()} as const;
+    const view = render(line({progress: run({}), quiet}));
+    const {minHeight} = style();
+    expect(minHeight).toBeGreaterThanOrEqual(REQUEST_THINKING_HEIGHT);
+    view.rerender(line({progress: run(over)}));
+    expect(style().minHeight).toBe(minHeight);
+    await pass(200);
+    expect(style().minHeight).toBe(minHeight);
+    expect(slot()).toHaveTextContent('');
+    view.unmount();
+    // 끝난 뒤에 연 글에는 빈 칸이 없다.
+    render(line({progress: run(over)}));
+    await pass(200);
+    expect(style()).toEqual({});
+  });
 });

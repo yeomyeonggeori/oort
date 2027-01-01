@@ -1,3 +1,4 @@
+import { ConsentProvider } from "@/features/aiConsent/ConsentProvider";
 import { TeamExpressionsProvider } from "@/features/expressions/ExpressionsProvider";
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from "react";
 import { Outlet, useLocation } from "react-router-dom";
@@ -52,16 +53,18 @@ import {
   useSidebarCollapsed,
 } from "@/app/sidebarCollapseStore";
 import { useSidebarShortcut } from "@/app/useSidebarShortcut";
+import { ProjectDockSlot, ProjectPanesProvider } from "@/features/projects/useProjectPanes";
 import { Sidebar } from "@/features/sidebar/Sidebar";
 import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
-import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
-import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
+import { CreateChannelProvider } from "@/features/channels/CreateChannelProvider";
+import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseProvider";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceProvider";
 import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberProvider";
 import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
 import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
 import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices";
-import { NewDmProvider } from "@/features/directory/NewDmDialog";
+import { useGroupDmEnabled } from "@/features/directory/groupConversations";
+import { NewDmProvider } from "@/features/directory/NewDmProvider";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileProvider";
 import { AddChannelMemberDialog } from "@/features/channels/LazyAddChannelMemberDialog";
 import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
@@ -364,6 +367,7 @@ export function AppShell({
   });
 
   // 보내기 줄은 세션에 하나다(#6804): 셸이 쥐어 채널 화면이 내려가도(설정 · 다른 화면) 보내던 글을 이어 보낸다. 소켓의 붙음도 여기서 알린다.
+  const groupDmEnabled = useGroupDmEnabled(session.member.workspaceId, !stress);
   useSessionSendLine({
     workspaceId: session.member.workspaceId,
     memberId: session.member.id,
@@ -417,6 +421,7 @@ export function AppShell({
       {/* 연결 상태 모델은 앱에 하나다(#5220). 위의 connStatus(`?agentwork=` 덮어쓰기까지 거친 값)를 읽으므로
        * 세션 공급자 **안**에 서고, 쓰기 게이트(`useOffline`)와 연결 카드·띠가 모두 이 한 벌을 읽는다. */}
       <ConnectionProvider>
+      <ProjectPanesProvider key={session.member.workspaceId + "/" + session.member.id} enabled={!stress}>
       {/* 허들 통화의 수명은 셸이 진다(#2764): 채널을 옮겨도 나가지 않고, 셸이 내려갈 때(로그아웃)만 함께 끝난다. */}
       <HuddleSessionProvider workspaceId={session.member.workspaceId} realtime={realtime}>
       <TeamExpressionsProvider>
@@ -454,7 +459,7 @@ export function AppShell({
        * 설정으로 새던 것을 하나의 다이얼로그로 모으고, 스위처·인박스 단축키가
        * 이 모달 위에서 물러설 수 있게 열림 상태를 함께 내린다. */}
       <AddWorkspaceProvider>
-        <NewDmProvider>
+        <NewDmProvider groupDmEnabled={groupDmEnabled}>
         <AgentProfileProvider>
         <MemberProfileProvider>
         <ExternalAgentDoorProvider>
@@ -581,7 +586,11 @@ export function AppShell({
                     retryLabel="다시 시도"
                     onRetry={() => resetRouteQueries(currentQueryClient())}
                   >
-                    <Outlet />
+                    {stress ? <Outlet /> : (
+                      <ConsentProvider key={session.member.workspaceId + "/" + session.member.id} viewer={session.member}>
+                        <Outlet />
+                      </ConsentProvider>
+                    )}
                   </RenderErrorBoundary>
                 </div>
                 {/* 작업 패널(goal WEB-WP1)은 라우트 옆에 한 벌만 있다. 진입점이
@@ -602,7 +611,7 @@ export function AppShell({
             {/* 로컬 터미널(#2774 · #8091, ADR-0190 D1): 데스크탑 셸에서만. 브라우저 탭에는 로컬 PTY가 없으므로 판도,
              * ⌃` 키도 없다. 본문 판의 형제로 서서 자리와 크기를 스스로 셸에 건다(`DockFrame`): 열고 끌고 키워도 이 셸은
              * 다시 그려지지 않는다. */}
-            {localTerminal && !myWorkTab && <ConnectedTerminalDock />}
+            <ProjectDockSlot localTerminal={localTerminal}>{localTerminal && !myWorkTab && <ConnectedTerminalDock />}</ProjectDockSlot>
           </div>
           {/* Global keyboard paths that must work from any route (R-1 §2). */}
           <DecisionStageHost />
@@ -676,6 +685,7 @@ export function AppShell({
       </ShellNavProvider>
       </TeamExpressionsProvider>
       </HuddleSessionProvider>
+      </ProjectPanesProvider>
       </ConnectionProvider>
       </HiddenProvider>
       </MainAgentProvider>

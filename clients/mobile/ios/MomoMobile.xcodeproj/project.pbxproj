@@ -13,6 +13,8 @@
 		6015AC000000000000000002 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6015AC000000000000000001 /* SceneDelegate.swift */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		80970A012F5A000100C0E701 /* LaunchSky.png in Resources */ = {isa = PBXBuildFile; fileRef = 80970A022F5A000100C0E701 /* LaunchSky.png */; };
+		80970A032F5A000100C0E701 /* LaunchStar.png in Resources */ = {isa = PBXBuildFile; fileRef = 80970A042F5A000100C0E701 /* LaunchStar.png */; };
 		AB0000010000000000000010 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000001 /* NotificationService.swift */; };
 		AB0000010000000000000011 /* PushNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000002 /* PushNotification.swift */; };
 		AB0000010000000000000012 /* PushCommunication.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000007 /* PushCommunication.swift */; };
@@ -73,6 +75,8 @@
 		6015AC000000000000000001 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = MomoMobile/SceneDelegate.swift; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = MomoMobile/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = MomoMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		80970A022F5A000100C0E701 /* LaunchSky.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = LaunchSky.png; path = MomoMobile/LaunchSky.png; sourceTree = "<group>"; };
+		80970A042F5A000100C0E701 /* LaunchStar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = LaunchStar.png; path = MomoMobile/LaunchStar.png; sourceTree = "<group>"; };
 		AB0000010000000000000001 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotificationService.swift; path = NotificationService/NotificationService.swift; sourceTree = "<group>"; };
 		AB0000010000000000000002 /* PushNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PushNotification.swift; path = MomoPushKit/PushNotification.swift; sourceTree = "<group>"; };
 		AB0000010000000000000003 /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = NotificationService/Info.plist; sourceTree = "<group>"; };
@@ -142,6 +146,8 @@
 				AC4833000000000000000002 /* InfoPlist.strings */,
 				AB0000010000000000000005 /* MomoMobile.entitlements */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
+				80970A022F5A000100C0E701 /* LaunchSky.png */,
+				80970A042F5A000100C0E701 /* LaunchStar.png */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 			);
 			name = MomoMobile;
@@ -364,6 +370,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
+				80970A012F5A000100C0E701 /* LaunchSky.png in Resources */,
+				80970A032F5A000100C0E701 /* LaunchStar.png in Resources */,
 				AC4833000000000000000001 /* InfoPlist.strings in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3A6EE0990BECB4999B8B6237 /* PrivacyInfo.xcprivacy in Resources */,

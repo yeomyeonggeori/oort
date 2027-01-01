@@ -1374,7 +1374,7 @@ describe("avatar tones (#4148)", () => {
         expect(deltaE(pick(`avatar-${n}-soft`, scheme), pick("danger-soft", scheme)), `avatar-${n} vs danger-soft`).toBeGreaterThanOrEqual(0.02);
       }
     });
-    it(`${label}: 사진 테두리 --avatar-edge 가 --surface·--sheet 위에서 2:1 이상이고 --line 보다 짙다`, () => {
+    it(`${label}: 워크스페이스 사진 타일의 선 --avatar-edge 가 --surface·--sheet 위에서 2:1 이상이고 --line 보다 짙다`, () => {
       for (const ground of ["surface", "sheet", "pane"]) {
         const edge = contrast(pick("avatar-edge", scheme), pick(ground, scheme));
         expect(edge, `avatar-edge vs ${ground}`).toBeGreaterThanOrEqual(2);

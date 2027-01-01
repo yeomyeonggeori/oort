@@ -1,9 +1,10 @@
 import type {ComettoPlan} from '@momo/core/features/cometto/doing';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Easing, Image, StyleSheet, View, type ImageSourcePropType} from 'react-native';
 
 import {useAppForeground} from '../../features/readState/useViewingBeat';
 import {useReduceMotion} from '../../lib/useReduceMotion';
+import {between, ComettoDmEyes} from './ComettoDmEyes';
 import {COMETTO_HOP_MS, COMETTO_HOP_RISE} from '../motion';
 import {
   COMETTO_ASLEEP_FRAME,
@@ -58,7 +59,7 @@ const stands = (one: ComettoMove, other: ComettoMove) => (one === 'roll') !== (o
  * 창: 그림의 한 칸. 그림을 창 뒤에서 민다. `x` · `y` 는 민 거리(pt)이고, 수이면 그 자리에 서 있고 선이면 네이티브가 민다.
  * 굴리기는 서 있는 그림이라 앉은 그림의 자리에 맞춰 비켜 선다(`COMETTO_ROLL_AT`).
  */
-export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inset = 0, aside = false, x, y, shown = true, onLoad, testID}: {
+export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inset = 0, aside = false, x, y, shown = true, onLoad, onError, testID}: {
   source: ImageSourcePropType;
   columns?: number;
   rows: number;
@@ -71,6 +72,7 @@ export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inse
   y: number | Animated.AnimatedInterpolation<number>;
   shown?: boolean;
   onLoad?: () => void;
+  onError?: () => void;
   testID?: string;
 }): React.JSX.Element {
   const Picture = typeof x === 'number' && typeof y === 'number' ? Image : Animated.Image;
@@ -81,6 +83,7 @@ export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inse
         source={source}
         fadeDuration={0}
         onLoad={onLoad}
+        onError={onError}
         resizeMode="stretch"
         style={{width: columns * side, height: rows * side, transform: [{translateX: x}, {translateY: y}]}}
         testID={testID}
@@ -100,6 +103,7 @@ export function ComettoSprite({
   art,
   onReady,
   paused = false,
+  dm,
 }: {
   /** 여백까지 담은 정사각형의 한 변. */
   size: number;
@@ -119,6 +123,8 @@ export function ComettoSprite({
   onReady?: () => void;
   /** 지금 서 있는 장에서 멈춰 선다(하단 줄이 덮였거나, 오래 걸리는 일). */
   paused?: boolean;
+  /** 폰 1:1은 앉은 그림에서 눈만 대화 쪽으로 돌린다. */
+  dm?: 'rest' | 'wait' | 'work' | 'ask' | 'done';
 }): React.JSX.Element {
   /** 창(그림 한 칸)의 한 변. 나머지는 사방의 여백이다. */
   const side = size / (1 + 2 * pad);
@@ -164,6 +170,8 @@ export function ComettoSprite({
   // 바꿀 장이 다 풀렸으면 바꾼다. 같은 장을 다시 시키면 처음부터 돈다.
   const canShow = wanted === play.move ? wantedId !== play.id : ready.includes(wanted);
   const running = !still && foreground && !paused;
+  const glance = useMemo(() => dm && play.move === 'tap' && play.step === 10 ? between(620, 980) : 0, [dm, play]);
+  const resting = dm !== undefined && play.move === 'idle';
   /** 대본이 바뀌어 앉은 그림과 서 있는 그림을 오가면 한 번 뛰고 바꾼다. */
   const leaps = plan !== undefined && running && !play.hop && stands(play.move, wanted);
   useEffect(() => {
@@ -187,7 +195,7 @@ export function ComettoSprite({
   const ended = useRef({act: onActEnd, plan: onPlanEnd});
   ended.current = {act: onActEnd, plan: onPlanEnd};
   useEffect(() => {
-    if (!running) return undefined;
+    if (!running || resting) return undefined;
     if (play.hop) {
       const half = {duration: COMETTO_HOP_MS / 2, useNativeDriver: true} as const;
       Animated.sequence([
@@ -222,9 +230,9 @@ export function ComettoSprite({
       } else if (play.id !== NO_ACT) ended.current.act?.();
       else if (lastLoop) setPlay({...play, step: 0, hop: true});
       else setPlay({...play, step: 0, loops: play.loops + 1});
-    }, line[play.step]?.ms ?? 0);
+    }, (line[play.step]?.ms ?? 0) + glance);
     return () => clearTimeout(timer);
-  }, [running, play, line, lastLoop, next, rise, plan, steps, at, following, cue]);
+  }, [running, resting, glance, play, line, lastLoop, next, rise, plan, steps, at, following, cue]);
 
   const frame =
     doing === 'asleep' ? COMETTO_ASLEEP_FRAME : still ? COMETTO_SHEETS[play.move].still : line[play.step]?.frame ?? 0;
@@ -259,6 +267,9 @@ export function ComettoSprite({
           />
         );
       })}
+      {running && drawn && (resting || glance > 0) ? (
+        <ComettoDmEyes key={play.move} move={resting ? 'idle' : 'tap'} side={side} hold={glance} waiting={dm === 'wait'} asking={dm === 'ask'} />
+      ) : null}
     </Animated.View>
   );
 }

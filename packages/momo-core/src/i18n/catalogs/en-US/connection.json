@@ -83,5 +83,6 @@
   "connection.wait.unreachableDetail": "Your saved sign-in is still here, and we'll keep trying once you're connected.",
   "connection.wait.signIn": "Checking your sign-in.",
   "connection.http.timeout": "The server didn't respond within {seconds, plural, one {# second} other {# seconds}}. Check the address and network, then try again.",
-  "connection.http.unreachable": "We couldn't reach the server. Check the address and network, then try again."
+  "connection.http.unreachable": "We couldn't reach the server. Check the address and network, then try again.",
+  "connection.request.failed": "We couldn't complete your request. Try again in a moment."
 }

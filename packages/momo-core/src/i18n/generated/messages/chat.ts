@@ -18,6 +18,19 @@ export const messageKeys = [
   "chat.agent.input",
   "chat.agent.output",
   "chat.agent.withheld",
+  "chat.agentDm.assigned",
+  "chat.agentDm.checks",
+  "chat.agentDm.collapse",
+  "chat.agentDm.confirm",
+  "chat.agentDm.details",
+  "chat.agentDm.doing",
+  "chat.agentDm.done",
+  "chat.agentDm.expand",
+  "chat.agentDm.history",
+  "chat.agentDm.queued",
+  "chat.agentDm.received",
+  "chat.agentDm.record",
+  "chat.agentDm.steps",
   "chat.aiCard.addKey",
   "chat.aiCard.apiKey",
   "chat.aiCard.changeKey",
@@ -98,6 +111,7 @@ export const messageKeys = [
   "chat.composer.commandListTitle",
   "chat.composer.fieldLabelPerson",
   "chat.composer.fieldLabelPlace",
+  "chat.composer.hostConnected",
   "chat.composer.hostOffline",
   "chat.composer.insertEmoticon",
   "chat.composer.insertMention",
@@ -188,6 +202,7 @@ export const messageKeys = [
   "chat.jump.loadOlder",
   "chat.jump.memoryMissing",
   "chat.jump.memoryOlder",
+  "chat.jump.newCount",
   "chat.jump.notificationMissing",
   "chat.jump.pinMissing",
   "chat.jump.pinOlder",
@@ -351,6 +366,21 @@ export const argumentSpecs = {
   "chat.agent.withheld": {
     "count": "number"
   },
+  "chat.agentDm.assigned": {},
+  "chat.agentDm.checks": {},
+  "chat.agentDm.collapse": {},
+  "chat.agentDm.confirm": {},
+  "chat.agentDm.details": {},
+  "chat.agentDm.doing": {},
+  "chat.agentDm.done": {},
+  "chat.agentDm.expand": {},
+  "chat.agentDm.history": {
+    "count": "number"
+  },
+  "chat.agentDm.queued": {},
+  "chat.agentDm.received": {},
+  "chat.agentDm.record": {},
+  "chat.agentDm.steps": {},
   "chat.aiCard.addKey": {},
   "chat.aiCard.apiKey": {},
   "chat.aiCard.changeKey": {},
@@ -487,6 +517,7 @@ export const argumentSpecs = {
   "chat.composer.fieldLabelPlace": {
     "name": "string"
   },
+  "chat.composer.hostConnected": {},
   "chat.composer.hostOffline": {},
   "chat.composer.insertEmoticon": {},
   "chat.composer.insertMention": {},
@@ -615,6 +646,9 @@ export const argumentSpecs = {
   "chat.jump.loadOlder": {},
   "chat.jump.memoryMissing": {},
   "chat.jump.memoryOlder": {},
+  "chat.jump.newCount": {
+    "count": "number"
+  },
   "chat.jump.notificationMissing": {},
   "chat.jump.pinMissing": {},
   "chat.jump.pinOlder": {},
@@ -857,6 +891,19 @@ export interface MessageArgs {
   "chat.agent.input": { count: string };
   "chat.agent.output": { count: string };
   "chat.agent.withheld": { count: number };
+  "chat.agentDm.assigned": Record<string, never>;
+  "chat.agentDm.checks": Record<string, never>;
+  "chat.agentDm.collapse": Record<string, never>;
+  "chat.agentDm.confirm": Record<string, never>;
+  "chat.agentDm.details": Record<string, never>;
+  "chat.agentDm.doing": Record<string, never>;
+  "chat.agentDm.done": Record<string, never>;
+  "chat.agentDm.expand": Record<string, never>;
+  "chat.agentDm.history": { count: number };
+  "chat.agentDm.queued": Record<string, never>;
+  "chat.agentDm.received": Record<string, never>;
+  "chat.agentDm.record": Record<string, never>;
+  "chat.agentDm.steps": Record<string, never>;
   "chat.aiCard.addKey": Record<string, never>;
   "chat.aiCard.apiKey": Record<string, never>;
   "chat.aiCard.changeKey": Record<string, never>;
@@ -937,6 +984,7 @@ export interface MessageArgs {
   "chat.composer.commandListTitle": Record<string, never>;
   "chat.composer.fieldLabelPerson": { name: string };
   "chat.composer.fieldLabelPlace": { name: string };
+  "chat.composer.hostConnected": Record<string, never>;
   "chat.composer.hostOffline": Record<string, never>;
   "chat.composer.insertEmoticon": Record<string, never>;
   "chat.composer.insertMention": Record<string, never>;
@@ -1027,6 +1075,7 @@ export interface MessageArgs {
   "chat.jump.loadOlder": Record<string, never>;
   "chat.jump.memoryMissing": Record<string, never>;
   "chat.jump.memoryOlder": Record<string, never>;
+  "chat.jump.newCount": { count: number };
   "chat.jump.notificationMissing": Record<string, never>;
   "chat.jump.pinMissing": Record<string, never>;
   "chat.jump.pinOlder": Record<string, never>;

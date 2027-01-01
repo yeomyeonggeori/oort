@@ -3,6 +3,364 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.consent.allow": [
+    {
+      "type": 0,
+      "value": "允許"
+    }
+  ],
+  "teamAi.consent.allowSend": [
+    {
+      "type": 0,
+      "value": "允許並傳送"
+    }
+  ],
+  "teamAi.consent.answered": [
+    {
+      "type": 0,
+      "value": "已有 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 人回答"
+    }
+  ],
+  "teamAi.consent.backup": [
+    {
+      "type": 0,
+      "value": "備用金鑰 "
+    },
+    {
+      "type": 1,
+      "value": "slot"
+    }
+  ],
+  "teamAi.consent.cancel": [
+    {
+      "type": 0,
+      "value": "不傳送"
+    }
+  ],
+  "teamAi.consent.changed": [
+    {
+      "type": 0,
+      "value": "你寫給"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "的訊息之後會傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "teamAi.consent.channel": [
+    {
+      "type": 0,
+      "value": "你的請求和回答所需的對話會傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "teamAi.consent.closedDestination": [
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "teamAi.consent.contact": [
+    {
+      "type": 0,
+      "value": "聯絡我們"
+    }
+  ],
+  "teamAi.consent.decline": [
+    {
+      "type": 0,
+      "value": "不允許"
+    }
+  ],
+  "teamAi.consent.destinations": [
+    {
+      "type": 0,
+      "value": "回答所需的訊息會傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "teamAi.consent.details": [
+    {
+      "type": 0,
+      "value": "瞭解詳情"
+    }
+  ],
+  "teamAi.consent.device": [
+    {
+      "type": 0,
+      "value": "你的選擇只會儲存在這部裝置上。"
+    }
+  ],
+  "teamAi.consent.dm": [
+    {
+      "type": 0,
+      "value": "你寫給"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "的訊息會傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "teamAi.consent.earlier": [
+    {
+      "type": 0,
+      "value": "提前生效日期"
+    }
+  ],
+  "teamAi.consent.effective": [
+    {
+      "type": 0,
+      "value": "自 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 起生效。"
+    }
+  ],
+  "teamAi.consent.explain": [
+    {
+      "type": 0,
+      "value": "我們會傳送對話和檔案來產生回答，也會搜尋你能查看的其他頻道中的舊訊息。自動摘要也會使用你的訊息。你可以在設定的「AI 和我的訊息」中關閉。"
+    }
+  ],
+  "teamAi.consent.failed": [
+    {
+      "type": 0,
+      "value": "無法變更，請再試一次"
+    }
+  ],
+  "teamAi.consent.join": [
+    {
+      "type": 0,
+      "value": "允許團隊的 AI 讀取我的訊息"
+    }
+  ],
+  "teamAi.consent.legacy": [
+    {
+      "type": 0,
+      "value": "訊息會傳給這台伺服器（"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "）連接的 AI。"
+    }
+  ],
+  "teamAi.consent.local": [
+    {
+      "type": 0,
+      "value": "我們的伺服器"
+    }
+  ],
+  "teamAi.consent.localReply": [
+    {
+      "type": 0,
+      "value": "由我們的伺服器回答"
+    }
+  ],
+  "teamAi.consent.multiple": [
+    {
+      "type": 0,
+      "value": "如果只想問一位助理，請移除其他名字。"
+    }
+  ],
+  "teamAi.consent.omitted": [
+    {
+      "type": 0,
+      "value": "回答時略過了 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 則訊息"
+    }
+  ],
+  "teamAi.consent.primary": [
+    {
+      "type": 0,
+      "value": "主要金鑰"
+    }
+  ],
+  "teamAi.consent.privacy": [
+    {
+      "type": 0,
+      "value": "隱私權政策"
+    }
+  ],
+  "teamAi.consent.refresh": [
+    {
+      "type": 0,
+      "value": "請重新確認接收方。"
+    }
+  ],
+  "teamAi.consent.removed": [
+    {
+      "type": 0,
+      "value": "已中斷連線"
+    }
+  ],
+  "teamAi.consent.router": [
+    {
+      "type": 0,
+      "value": "OpenRouter 會將訊息轉交給其他 AI 公司。"
+    }
+  ],
+  "teamAi.consent.schedule": [
+    {
+      "type": 0,
+      "value": "設定生效日期"
+    }
+  ],
+  "teamAi.consent.send": [
+    {
+      "type": 0,
+      "value": "訊息會傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "teamAi.consent.sent": [
+    {
+      "type": 0,
+      "value": "已傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    }
+  ],
+  "teamAi.consent.stale": [
+    {
+      "type": 0,
+      "value": "選項已變更，請重新確認。"
+    }
+  ],
+  "teamAi.consent.summary": [
+    {
+      "type": 0,
+      "value": "我們會傳送你的請求，以及回答所需的對話和檔案。"
+    }
+  ],
+  "teamAi.consent.team": [
+    {
+      "type": 0,
+      "value": "你的訊息也會用來回答團隊成員的問題。"
+    }
+  ],
+  "teamAi.consent.terms": [
+    {
+      "type": 0,
+      "value": "服務條款"
+    }
+  ],
+  "teamAi.consent.title": [
+    {
+      "type": 0,
+      "value": "AI 和我的訊息"
+    }
+  ],
+  "teamAi.consent.unavailable": [
+    {
+      "type": 0,
+      "value": "位址不明"
+    }
+  ],
+  "teamAi.consent.unknown": [
+    {
+      "type": 0,
+      "value": "無法確認接收訊息的公司。"
+    }
+  ],
+  "teamAi.consent.via": [
+    {
+      "type": 0,
+      "value": "訊息會透過"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的電腦傳給"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "teamAi.consent.withdraw": [
+    {
+      "type": 0,
+      "value": "產生中的回答可能仍會完成，已傳送的訊息和回答會保留。"
+    }
+  ],
   "teamAi.delegation.chipAppIcon": [
     {
       "type": 1,

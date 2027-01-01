@@ -102,6 +102,7 @@ describe("광고 호출 자리는 헬퍼 한 곳이다", () => {
     expect(callers("advertiseReadState").sort()).toEqual(
       [
         "features/chat/ChatShell.tsx",
+        "features/chat/GroupDraftRoute.tsx",
         "features/chat/advertiseReadState.ts",
         "features/chat/channelActions.tsx",
         "features/inbox/useInbox.ts",

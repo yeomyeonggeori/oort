@@ -462,6 +462,12 @@ export const catalog: MessageCatalog = {
       "value": "진행 내역을 불러오지 못했어요"
     }
   ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
   "connection.send.failed": [
     {
       "type": 0,

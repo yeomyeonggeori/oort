@@ -1,3 +1,5 @@
+import { dmAutoReplyAgent } from "@momo/core/features/workspace/directory";
+import { useConsentSend } from "@/features/aiConsent/useConsentSend";
 import { useExpressions } from "@/features/expressions/context";
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
@@ -355,7 +357,28 @@ export function ThreadComposer({
 
   // 파일만 보내는 답글도 답글이다. 채널 컴포저와 같은 규칙을 같은 함수로 판정한다. 그림만 있는 답글도 답글이다(글이 비어도 미리 본 그림이 나간다).
   // 미리 본 그림이 그 사이 숨겨졌거나 지워졌으면(`expressionGone`) 보내지 않는다 - 몰래 그림만 빼고 보내지 않고, 미리 보기가 한 문장으로 말한다.
+  const channel = channels.find(item => item.id === channelId);
+  const consent = useConsentSend({
+    workspaceId, channelId, rootId, slot: accountSlot, members: directory.members, trayKey, offline,
+    dmAgent: channel ? dmAutoReplyAgent(channel, directory, viewer.id) : null,
+    draft: {text: draft, expression: livePending, suppressUnfurl: linkPreview.suppressed},
+    focus: () => ref.current?.focus(),
+    restore: original => {
+      draftRef.current = original.text;
+      setDraft(original.text);
+      writeThreadDraft(workspaceId, rootId, original.text, Date.now(), channelId, accountSlot);
+      setPicked(original.expression ? {scope, expression: original.expression} : null);
+      setError(null);
+      ref.current?.focus();
+    },
+    enqueue: (line, rows) => {
+      clearSubmitted();
+      void line.send(rows);
+      watchQueuedReply(line, rows);
+    },
+  });
   const canSend =
+    !consent.blocked &&
     !sending &&
     !offline &&
     attachBlock === null &&
@@ -404,6 +427,24 @@ export function ThreadComposer({
    * 서버에 확정된 **뒤에만** 나가고(`bundleMayPost`), 첫째가 실패하면 둘째도 함께 실패한다. 보내기 옵션(첨부 · 링크 미리보기 끄기)은 마지막 통(글)이
    * 나른다 - 코어 `bundleCarriesOptions`. 표현만 보내면 그 하나가 마지막이다.
    */
+  function watchQueuedReply(line: SendLineHandle["line"], rows: readonly PendingMessage[]) {
+    let ended = false;
+    let watch: ThreadReplyWatch | null = null;
+    watch = watchThreadReply(line, rows.map(row => row.clientMsgId), {
+      store(index, message) { expressionStore?.recordSuccess(rows[index].body, message.id); },
+      view: {
+        confirmed: () => undefined,
+        ended(end) {
+          if (end.type === "quiet") return;
+          ended = true;
+          if (watch) watchesRef.current.delete(watch);
+          if (!rowsShown && end.type === "sent" && scopeRef.current === scope) onSent();
+        },
+      },
+    });
+    if (!ended) watchesRef.current.add(watch);
+  }
+
   const sendOnLine = (
     messages: readonly SendBundleMessage[],
     sent: ReturnType<typeof peekSent>,
@@ -431,6 +472,19 @@ export function ThreadComposer({
         status: "sending",
       };
     });
+    if (consent.editorDraft) line.consent.remember(rows, consent.editorDraft);
+    const sendNormally = () => {
+      postReply(line, rows, messages, sent, suppressUnfurl, sentText);
+      if (rowsShown) clearSubmitted();
+    };
+    if (consent.beforeSend) return consent.beforeSend(rows, line, sendNormally);
+    sendNormally();
+  };
+
+  function postReply(
+    line: SendLineHandle["line"], rows: readonly PendingMessage[], messages: readonly SendBundleMessage[],
+    sent: ReturnType<typeof peekSent>, suppressUnfurl: boolean, sentText: string
+  ) {
     // 실패한 뒤 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(#6804 `retryPlan`): 줄에 실패로 남은 글은 다시 세우고(새 5분), 아직 날아가는 글은
     // 그대로 기다리며, 줄이 모르는 글만 새로 올린다. 같은 열쇠라 서버가 받고 답만 잃은 답글이 두 번 서지 않는다.
     const stale = rows.find((row) => {
@@ -447,20 +501,7 @@ export function ThreadComposer({
     if (rowsShown) {
       // 줄이 보내는 중 · 실패를 그린다(#6910): 입력창은 표현 사용 기록만 남긴다. 저장소(초안 · 트레이)는 보낼 때 이미 비웠다 - 확정 때 비우면
       // 그사이 새로 쓴 글을 지운다. 큰 이모지는 대기 줄이 보낸 때로 스스로 튄다(확정본에 다시 허락하면 두 번 튄다).
-      watch = watchThreadReply(line, rows.map((row) => row.clientMsgId), {
-        store: (index, message) => {
-          expressionStore?.recordSuccess(rows[index].body, message.id);
-        },
-        view: {
-          confirmed: () => undefined,
-          ended: (end) => {
-            if (end.type === "quiet") return;
-            ended = true;
-            if (watch !== null) watchesRef.current.delete(watch);
-          },
-        },
-      });
-      if (!ended) watchesRef.current.add(watch);
+      watchQueuedReply(line, rows);
       return;
     }
     setSendingFor(where);
@@ -494,6 +535,8 @@ export function ThreadComposer({
               if (watch !== null) watchesRef.current.delete(watch);
             }
             setSendingFor((current) => (current === where ? null : current));
+            if (end.type === "failed" && scopeRef.current === where &&
+                consent.recoverRetained(line, rows[end.index].clientMsgId)) return;
             if (end.type !== "sent") {
               // 조용한 기간이 끝났거나 실패로 남았다: 글 · 첨부는 입력창에 남고 이유는 기존 실패 줄에 선다(지금과 같다).
               failedReplyRef.current = { channelId, rootId, messages: messages.slice(end.index), attachmentIds: sent.attachmentIds, suppressUnfurl };
@@ -516,7 +559,7 @@ export function ThreadComposer({
       }
     );
     if (!ended) watchesRef.current.add(watch);
-  };
+  }
 
   const submit = () => {
     // 예약 요청이 나는 동안은 보내기도 잠긴다: 같은 글이 답글과 예약으로 둘 다 나가면 안 된다.
@@ -553,19 +596,19 @@ export function ThreadComposer({
     failedReplyRef.current = null;
     setError(null);
     sendOnLine(messages, sent, suppressUnfurl, draft.trim());
-    // 줄을 아직 잡지 못했으면(`sendOnLine`이 올리지 않았다) 글을 비우지 않는다 - 보낸 글이 행도 없이 사라지지 않게.
-    if (rowsShown && line !== undefined) {
-      // 대화의 입력창과 같다(#6910): 보낸 글은 대기 줄이 들고 있으니 입력창은 곧바로 빈다. 첨부는 줄의 행이 같은 id 로 다시 싣는다.
-      takeSent(trayKey);
-      clearThreadDraft(workspaceId, rootId, accountSlot);
-      draftRef.current = "";
-      setDraft("");
-      setPicked(null);
-      autocomplete.close();
-      format.dismiss();
-      ref.current?.focus();
-    }
   };
+
+  function clearSubmitted() {
+    // 대화의 입력창과 같다(#6910): 보낸 글은 대기 줄이 들고 있으니 입력창은 곧바로 빈다. 첨부는 줄의 행이 같은 id 로 다시 싣는다.
+    takeSent(trayKey);
+    clearThreadDraft(workspaceId, rootId, accountSlot);
+    draftRef.current = "";
+    setDraft("");
+    setPicked(null);
+    autocomplete.close();
+    format.dismiss();
+    ref.current?.focus();
+  }
 
   return (
     <div
@@ -666,6 +709,7 @@ export function ThreadComposer({
             onRetry={autocomplete.retryCatalog}
             className="left-0"
           />
+          {consent.panel}
           <ComposerCard
             testIdPrefix="thread-composer"
             inputRef={ref}
@@ -699,6 +743,7 @@ export function ThreadComposer({
                 onClick={submit}
                 disabled={!canSend}
                 busy={schedule.busy}
+                checkingConsent={consent.waiting}
                 // 전송 중에는 그릇의 opacity가 상태를 진다. 빈 초안처럼 그릇은 정상인 판에서는 버튼 자신이 채널 컴포저와 같은 50%로 흐려진다.
                 settledWhenDisabled={sending}
                 label={formatMessage("timeline.thread.sendReply")}

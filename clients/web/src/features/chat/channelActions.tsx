@@ -219,6 +219,11 @@ export interface ChannelActions {
   archive: { confirmOpen: boolean; open: () => void; close: () => void; error: string | null; pending: boolean; confirm: () => void };
 }
 
+/** 채널과 그룹 대화 모두 내 참여를 끝내는 길을 써요. */
+export function leaveOwnChannel(workspaceId: string, channelId: string) {
+  return leaveChannel(workspaceId, channelId);
+}
+
 export function useChannelActions({
   workspaceId,
   channel,
@@ -385,7 +390,7 @@ export function useChannelActions({
   };
   const leaveMutation = useMutation({
     // 본인 나가기 길(#5778). 관리자 전용 `removeChannelMember` 로 자기를 지우면 일반 멤버는 403 이다.
-    mutationFn: () => leaveChannel(workspaceId, channel.id),
+    mutationFn: () => leaveOwnChannel(workspaceId, channel.id),
     onSuccess: () => {
       setLeaveError(null);
       setConfirmLeave(false);

@@ -2,7 +2,7 @@ import type {MembershipRole, RosterMember} from '@momo/core/lib/api';
 import {mayActOnLiveness} from '@momo/core/features/agents/liveness';
 import {dmPeerStatusDot, type StatusDot} from '@momo/core/features/presence/statusDot';
 
-import {useAgentLiveness} from '../agents/useAgentLiveness';
+import {useAssistantStatus} from '../agents/useAssistantStatus';
 
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 // =============================================================================
@@ -23,13 +23,14 @@ export function useMemberStatusDot(
 ): StatusDot | null {
   const formatMessage = useFormatMessage();
   const agentId = member?.kind === 'agent' ? member.id : null;
-  const read = useAgentLiveness(agentId);
+  const status = useAssistantStatus(agentId);
+  if (agentId) return status;
   return dmPeerStatusDot({
     formatMessage,
     member,
-    liveness: agentId === null ? undefined : read.liveness,
+    liveness: undefined,
     mayAct: mayActOnLiveness(viewerRole),
     // 에이전트는 읽은 시각, 사람은 화면이 든 시각(방해 금지 만료 판정).
-    nowMs: agentId === null ? nowMs : read.nowMs,
+    nowMs: nowMs,
   });
 }

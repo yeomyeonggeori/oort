@@ -1,4 +1,5 @@
 import { subscribeRestOutcome as subscribeRealRestOutcome, type RestOutcome } from "../../lib/http";
+import { isConsentConflict } from "../aiConsent/api";
 import type { PendingMessage } from "../timeline/model";
 import type { SendMark, StoredFailedSend } from "./failedSendRecord";
 import { isLateWakeOutcome, isUnreachableOutcome } from "./restSignal";
@@ -6,6 +7,7 @@ import { isServerAnswer, type SendFailureKind } from "./sendFailure";
 import {
   EMPTY_SEND_QUEUE,
   adoptSendRecord,
+  bundleFollowers,
   discardSend,
   dueSends,
   enqueueFailedSend,
@@ -104,6 +106,8 @@ export interface SendRunnerDeps {
   readonly store?: SendStore | null;
   /** REST 결과 구독. 없으면 `lib/http.ts`의 실제 구독이다. */
   readonly subscribeRestOutcome?: (observer: (outcome: RestOutcome) => void) => () => void;
+  /** Opt in only when the host can restore the composer snapshot for these rows. */
+  readonly onConsentRequired?: (rows: readonly PendingMessage[], error: unknown) => void;
   readonly onEvent?: (event: SendRunnerEvent) => void;
 }
 
@@ -344,7 +348,27 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
     }
     sent.then(
       (result) => settle(clientMsgId, { ok: true }, result),
-      (error: unknown) => settle(clientMsgId, { ok: false, verdict: judgeSendFailure(error, deps.deviceOnline()) }, undefined)
+      (error: unknown) => {
+        if (stopped) return;
+        if (deps.onConsentRequired && isConsentConflict(error, "required")) {
+          // Detach the entire unsent chain before tick can post the next part.
+          const ids = [clientMsgId, ...bundleFollowers(queue, clientMsgId).map(entry => entry.clientMsgId)];
+          const pending = ids.flatMap(id => rows.get(id) ?? []);
+          for (const id of ids) {
+            queue = forgetSend(queue, id);
+            if (persisted.has(id)) store?.remove(id);
+            release(id);
+          }
+          try {
+            deps.onConsentRequired(pending, error);
+          } finally {
+            for (const id of ids) emit({ type: "dropped", clientMsgId: id });
+            tick();
+          }
+          return;
+        }
+        settle(clientMsgId, { ok: false, verdict: judgeSendFailure(error, deps.deviceOnline()) }, undefined);
+      }
     );
   }
 

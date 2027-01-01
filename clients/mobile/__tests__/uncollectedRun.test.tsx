@@ -231,15 +231,15 @@ describe('홈 카드: 누가 기다리는 일만 싣는다 (#4285)', () => {
 });
 
 describe('홈 카드: 아무도 가져가지 않은 채 5분을 넘은 사람 요청', () => {
-  it('낱말은 「아직 받지 않았어요」, 근거 줄은 서버의 생존 경고가 앞이고 경과 시간이 뒤다', () => {
+  it('낱말은 「아직 못 봤어요」, 근거 줄은 서버의 생존 경고가 앞이고 경과 시간이 뒤다', () => {
     const model = card(mapOf(signalOf({queuePosition: 1, aheadTotal: 0})), {
       liveness: liveness('woken_not_collected'),
     });
     expect(model?.uncollected).toBe(true);
-    expect(model?.liveText).toBe('아직 받지 않았어요');
+    expect(model?.liveText).toBe('아직 못 봤어요');
     expect(model?.detail).toBe('깨웠지만 아직 안 가져감 · 17시간째 기다려요');
     expect(model?.reason).toBe('연결이 꺼져 있을 수 있어요');
-    expect(model?.accessibilityLabel).toContain('아직 받지 않았어요');
+    expect(model?.accessibilityLabel).toContain('아직 못 봤어요');
     expect(model?.accessibilityLabel).toContain('연결이 꺼져 있을 수 있어요');
     expect(model?.accessibilityLabel).not.toContain('대기 중');
     expect(model?.runId).toBe(RUN);
@@ -249,7 +249,7 @@ describe('홈 카드: 아무도 가져가지 않은 채 5분을 넘은 사람 �
   it('호스티드가 아닌 에이전트(null)나 아직 읽는 중(undefined)이면 경고 문구도 이유도 지어내지 않는다', () => {
     for (const unknown of [null, undefined]) {
       const model = card(mapOf(signalOf({queuePosition: 1})), {liveness: unknown});
-      expect(model?.liveText).toBe('아직 받지 않았어요');
+      expect(model?.liveText).toBe('아직 못 봤어요');
       expect(model?.detail).toBe('17시간째 기다려요');
       expect(model?.reason).toBeNull();
     }
@@ -324,7 +324,7 @@ describe('끊긴 레일의 카드', () => {
     expect(offline?.reason).toBeNull();
     expect(offline?.accessibilityLabel).not.toContain('연결이 꺼져 있을 수 있어요');
     // 낱말과 근거 줄은 마지막으로 확인된 사실 그대로 남는다.
-    expect(offline?.liveText).toBe('아직 받지 않았어요');
+    expect(offline?.liveText).toBe('아직 못 봤어요');
     expect(offline?.detail).toBe('깨웠지만 아직 안 가져감 · 17시간째 기다려요');
   });
 });
@@ -412,16 +412,15 @@ describe('입력창 레일 (#4620)', () => {
     );
   }
 
-  it('아무도 가져가지 않은 채 유예(5분)를 넘은 사람 요청은 레일에서 빠진다 — 그 말은 메시지 아래 예외 줄이 한다', () => {
+  it('3분 넘게 가져가지 않은 요청은 아직 못 봤다고 한다', () => {
     rail([signalOf({queuePosition: 1})]);
-    // 줄도 빈 칸도 없다. 「아직 받지 않았어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
-    expect(screen.queryByTestId('composer-rail')).toBeNull();
-    expect(screen.queryByTestId('composer-working')).toBeNull();
+    // 줄도 빈 칸도 없다. 「아직 못 봤어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/아직 못 봤어요/);
   });
 
-  it('유예 안의 요청은 「받음」이고 분 단위 근거는 시트에서만 선다', () => {
+  it('유예 안의 요청은 「부르는 중」이고 분 단위 근거는 시트에서만 선다', () => {
     rail([signalOf({queuePosition: 1, createdAtMs: Date.now() - 2 * 60_000})]);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 받음/);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 부르는 중/);
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/\d/);
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(screen.getByTestId(`composer-working-row-${AGENT}`)).toHaveTextContent(/2분째 기다려요/);
@@ -454,7 +453,7 @@ describe('입력창 레일 (#4620)', () => {
 
   it('시스템 작업은 사람이 부른 요청이 아니라서 오래 기다려도 레일에 남는다 (카드만 숨기고 줄은 그대로)', () => {
     rail([signalOf({queuePosition: 1, system: true})]);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 받음/);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 부르는 중/);
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(screen.getByTestId(`composer-working-row-${AGENT}`)).toHaveTextContent(/17시간째 기다려요/);
   });

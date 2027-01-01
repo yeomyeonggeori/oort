@@ -1,4 +1,19 @@
 {
+  "chat.jump.newCount": "{count, plural, one {# mensaje nuevo} other {# mensajes nuevos}}",
+  "chat.jump.unreadCount": "Ver {count, plural, one {# mensaje nuevo arriba} other {# mensajes nuevos arriba}}",
+  "chat.agentDm.expand": "Mostrar panel lateral",
+  "chat.agentDm.collapse": "Ocultar panel lateral",
+  "chat.agentDm.doing": "En curso",
+  "chat.agentDm.queued": "En espera",
+  "chat.agentDm.assigned": "Tareas asignadas",
+  "chat.agentDm.history": "Tareas completadas ({count, number})",
+  "chat.agentDm.checks": "Por revisar",
+  "chat.agentDm.received": "Recibido",
+  "chat.agentDm.confirm": "Revisa la solicitud",
+  "chat.agentDm.done": "Listo",
+  "chat.agentDm.record": "Registro de trabajo",
+  "chat.agentDm.steps": "Ver el progreso",
+  "chat.agentDm.details": "Detalles de la tarea",
   "chat.composer.placeholderPlace": "Enviar mensaje a {name}",
   "chat.composer.placeholderPerson": "Enviar mensaje a {name}",
   "chat.composer.placeholderGroup": "Enviar mensaje a {name} y {count, plural, one {# persona más} other {# personas más}}",
@@ -46,5 +61,6 @@
   "chat.dmAgents.speakerNotAvailable": "No se puede elegir en este momento.",
   "chat.dmAgents.speakerUnavailable": "No se puede cambiar en esta conversación en este momento.",
   "chat.dmAgents.speakerNotFound": "No se puede cambiar en este momento.",
-  "chat.dmAgents.speakerRateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en un momento."
+  "chat.dmAgents.speakerRateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en un momento.",
+  "chat.aiCard.loadFailed": "No se pudo cargar la clave API del equipo. {reason}"
 }

@@ -67,6 +67,7 @@ function personal(id: string, handle: string, ownerId: string) {
     kind: 'agent',
     handle,
     displayName: handle,
+    aiConsentTargets: [{key: 'company:anthropic'}],
     personalAgent: {
       label: '내 Claude Code',
       ownerId,
@@ -137,6 +138,10 @@ function installFetch(): void {
     }
     if (path.includes('/work-sessions')) return reply(200, {workSessions: []});
     if (path.includes('/work-hosts')) return reply(200, {workHosts: [HOST]});
+    if (path.endsWith('/ai-consents')) return reply(200, {
+      mode: 'on', onAt: null, recipients: [{key: 'company:anthropic', label: 'Anthropic', companyUnknown: false,
+        agents: [], noticeVersion: 1, allowed: true, decidedAt: '2026-12-31T01:00:00Z'}],
+    });
     if (path.includes('/roster')) return reply(200, {members: ROSTER});
     if (path.includes('/signing-context')) {
       return reply(200, {

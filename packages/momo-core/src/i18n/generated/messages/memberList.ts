@@ -7,6 +7,30 @@ export const messageKeys = [
   "memberList.group.agents",
   "memberList.group.people",
   "memberList.group.suspended",
+  "memberList.groupDm.add",
+  "memberList.groupDm.badName",
+  "memberList.groupDm.badRecipients",
+  "memberList.groupDm.conflict",
+  "memberList.groupDm.consent",
+  "memberList.groupDm.failed",
+  "memberList.groupDm.full",
+  "memberList.groupDm.human",
+  "memberList.groupDm.invalid",
+  "memberList.groupDm.leave",
+  "memberList.groupDm.limit",
+  "memberList.groupDm.missing",
+  "memberList.groupDm.name",
+  "memberList.groupDm.noMatch",
+  "memberList.groupDm.offline",
+  "memberList.groupDm.open",
+  "memberList.groupDm.others",
+  "memberList.groupDm.remove",
+  "memberList.groupDm.roomName",
+  "memberList.groupDm.shortcut",
+  "memberList.groupDm.start",
+  "memberList.groupDm.title",
+  "memberList.groupDm.unavailable",
+  "memberList.groupDm.waiting",
   "memberList.newDm.close",
   "memberList.newDm.continueAction",
   "memberList.newDm.description",
@@ -40,6 +64,38 @@ export const argumentSpecs = {
   "memberList.group.agents": {},
   "memberList.group.people": {},
   "memberList.group.suspended": {},
+  "memberList.groupDm.add": {},
+  "memberList.groupDm.badName": {},
+  "memberList.groupDm.badRecipients": {},
+  "memberList.groupDm.conflict": {},
+  "memberList.groupDm.consent": {},
+  "memberList.groupDm.failed": {},
+  "memberList.groupDm.full": {},
+  "memberList.groupDm.human": {},
+  "memberList.groupDm.invalid": {},
+  "memberList.groupDm.leave": {},
+  "memberList.groupDm.limit": {},
+  "memberList.groupDm.missing": {},
+  "memberList.groupDm.name": {},
+  "memberList.groupDm.noMatch": {},
+  "memberList.groupDm.offline": {},
+  "memberList.groupDm.open": {},
+  "memberList.groupDm.others": {
+    "count": "number",
+    "names": "string"
+  },
+  "memberList.groupDm.remove": {
+    "name": "string"
+  },
+  "memberList.groupDm.roomName": {},
+  "memberList.groupDm.shortcut": {},
+  "memberList.groupDm.start": {},
+  "memberList.groupDm.title": {},
+  "memberList.groupDm.unavailable": {},
+  "memberList.groupDm.waiting": {
+    "josa": "string",
+    "names": "string"
+  },
   "memberList.newDm.close": {},
   "memberList.newDm.continueAction": {},
   "memberList.newDm.description": {},
@@ -79,6 +135,30 @@ export interface MessageArgs {
   "memberList.group.agents": Record<string, never>;
   "memberList.group.people": Record<string, never>;
   "memberList.group.suspended": Record<string, never>;
+  "memberList.groupDm.add": Record<string, never>;
+  "memberList.groupDm.badName": Record<string, never>;
+  "memberList.groupDm.badRecipients": Record<string, never>;
+  "memberList.groupDm.conflict": Record<string, never>;
+  "memberList.groupDm.consent": Record<string, never>;
+  "memberList.groupDm.failed": Record<string, never>;
+  "memberList.groupDm.full": Record<string, never>;
+  "memberList.groupDm.human": Record<string, never>;
+  "memberList.groupDm.invalid": Record<string, never>;
+  "memberList.groupDm.leave": Record<string, never>;
+  "memberList.groupDm.limit": Record<string, never>;
+  "memberList.groupDm.missing": Record<string, never>;
+  "memberList.groupDm.name": Record<string, never>;
+  "memberList.groupDm.noMatch": Record<string, never>;
+  "memberList.groupDm.offline": Record<string, never>;
+  "memberList.groupDm.open": Record<string, never>;
+  "memberList.groupDm.others": { count: number; names: string };
+  "memberList.groupDm.remove": { name: string };
+  "memberList.groupDm.roomName": Record<string, never>;
+  "memberList.groupDm.shortcut": Record<string, never>;
+  "memberList.groupDm.start": Record<string, never>;
+  "memberList.groupDm.title": Record<string, never>;
+  "memberList.groupDm.unavailable": Record<string, never>;
+  "memberList.groupDm.waiting": { josa: string; names: string };
   "memberList.newDm.close": Record<string, never>;
   "memberList.newDm.continueAction": Record<string, never>;
   "memberList.newDm.description": Record<string, never>;

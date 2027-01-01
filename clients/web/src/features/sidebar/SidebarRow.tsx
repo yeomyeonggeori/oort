@@ -381,6 +381,7 @@ export function SidebarSection({
   dropProps,
   headerDragProps,
   wrapList = true,
+  persistentActions = false,
 }: {
   title: string;
   sectionId: SidebarSectionId;
@@ -413,6 +414,8 @@ export function SidebarSection({
    * list). Default true: this section is the list. SKILL §6 `ul > li`.
    */
   wrapList?: boolean;
+  /** The project device filter remains visible even when the pointer leaves. */
+  persistentActions?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const touchSurface = useHoverNone();
@@ -535,7 +538,7 @@ export function SidebarSection({
         ) : collapsed && dot ? (
           <AttentionDot tone={dot} testId={`section-dot-${sectionId}`} />
         ) : null}
-        {showActions ? action : null}
+        {persistentActions || showActions ? action : null}
       </div>
       {collapsed ? null : wrapList ? (
         <ul id={listId} className="sidebar-stack">

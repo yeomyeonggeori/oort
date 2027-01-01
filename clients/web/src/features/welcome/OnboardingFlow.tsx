@@ -52,10 +52,13 @@ import { OnboardingAccessStep } from "./OnboardingAccessStep";
 import { OnboardingDoneStep } from "./OnboardingDoneStep";
 import { OnboardingLookStep } from "./OnboardingLookStep";
 import {
+  OnboardingAsideContext,
   OnboardingFlowSlotContext,
+  type OnboardingAsideHost,
   type OnboardingConnectedContext,
   type OnboardingFlowSlot,
   type OnboardingStepActions,
+  type OnboardingStepFrame,
 } from "./onboardingFlowSlot";
 import {
   clearOnboardingFlowStep,
@@ -78,6 +81,8 @@ import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
 // - 아래: 「지금은 건너뛰기」 · 「이전」 · 「계속」(끝 장은 「oort 시작하기」). 첫 장에는 「이전」이,
 //   끝 장에는 「지금은 건너뛰기」가 없다. DOM 차례가 곧 Tab 차례다(내용 → 건너뛰기 → 이전 → 계속).
 //   보이는 차례는 CSS가 정한다(이동 줄이 위, 건너뛰기가 아래).
+// - 오른쪽 자리(#8091): 장이 칸을 세울 때만 열린다(`OnboardingAside`). 창 크기는 바꾸지 않고, 점 · 장 ·
+//   이동 줄이 함께 왼쪽으로 비켜선다.
 // - Enter: 장의 단추 · 입력 · 대화 상자 밖에서 누르면 주 단추다.
 //
 // 끝 · 건너뜀의 표지(첫 에이전트 표지 · 첫 대화 주소)는 이 틀이 떠날 때 한 번 쓴다. 장이 자기 일로
@@ -122,6 +127,9 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   const [direction, setDirection] = useState<OnboardingTransitionDirection>("forward");
   const [connectedHandle, setConnectedHandle] = useState<string | null>(null);
   const [primaryDeemphasized, setPrimaryDeemphasized] = useState(false);
+  const [stepFrame, setStepFrame] = useState<OnboardingStepFrame | null>(null);
+  const [asideElement, setAsideElement] = useState<HTMLElement | null>(null);
+  const [asideOpen, setAsideOpen] = useState(false);
 
   const stepActionsRef = useRef<OnboardingStepActions | null>(null);
   const connectedContextRef = useRef<OnboardingConnectedContext | null>(null);
@@ -183,7 +191,9 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   const progress = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, state);
   const isLast = progress?.isLast ?? false;
 
+  const primaryDisabled = step === "local-agent" && stepFrame?.primaryDisabled === true;
   const primary = useCallback(() => {
+    if (primaryDisabled) return;
     if (step === "local-agent" && stepActionsRef.current) {
       stepActionsRef.current.primary();
       return;
@@ -193,7 +203,12 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       return;
     }
     next();
-  }, [finish, isLast, next, step]);
+  }, [finish, isLast, next, primaryDisabled, step]);
+
+  const backFromFrame = useCallback(() => {
+    if (step === "local-agent" && stepActionsRef.current?.back?.()) return;
+    back();
+  }, [back, step]);
 
   const skipFromFrame = useCallback(() => {
     if (step === "local-agent" && stepActionsRef.current) {
@@ -209,6 +224,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
         stepActionsRef.current = actions;
         if (actions === null) setPrimaryDeemphasized(false);
       },
+      setStepFrame,
       focusPrimary: () => primaryRef.current?.focus(),
       reportConnected: (handle, context) => {
         doneCandidateHandleRef.current = handle;
@@ -220,6 +236,11 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       },
     }),
     []
+  );
+
+  const aside = useMemo<OnboardingAsideHost>(
+    () => ({ element: asideElement, setOpen: setAsideOpen }),
+    [asideElement]
   );
 
   useEffect(() => {
@@ -350,7 +371,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       workspaceId,
       serverOrigin: startServer,
       harness: wireHarness,
-      hostToolLogin: null,
+      codexAttempt: ctx?.codexAttempt,
       localToolLogin,
       toolProfileEnabled,
       verifyThisMacOwnership: true,
@@ -439,70 +460,83 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   }
 
   const canGoBack = progress?.canGoBack ?? false;
+  const skipHidden = step === "local-agent" && stepFrame?.skipHidden === true;
+  const skipKey = (step === "local-agent" && stepFrame?.skipKey) || "onboarding.flow.skip";
   return (
     <OnboardingFlowSlotContext.Provider value={slot}>
-      <div
-        className="onboarding-flow onboarding-canvas text-ink"
-        data-testid="onboarding-flow"
-        data-step={step}
-        onKeyDown={onKeyDown}
-      >
-        <div className="onboarding-canvas-stars" aria-hidden="true" />
-        <div className="onboarding-flow-top" data-testid="onboarding-flow-top" {...titlebarDragProps(desktop)}>
-          <OnboardingDots dots={progress} />
-        </div>
-        <div className="onboarding-flow-stage" ref={stageRef} data-testid="onboarding-flow-stage">
-          <OnboardingSlideTransition
-            transitionKey={step}
-            direction={direction}
-            effect={reducedMotion ? "none" : "line-slide"}
-            className="onboarding-flow-content"
-          >
-            {content}
-          </OnboardingSlideTransition>
-        </div>
-        <div className="onboarding-flow-foot" data-testid="onboarding-flow-foot">
-          {!isLast && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="tap-target text-ink-muted"
-              onClick={skipFromFrame}
-              data-testid="onboarding-flow-skip"
-            >
-              {formatMessage("onboarding.flow.skip")}
-            </Button>
-          )}
-          <div className="onboarding-flow-nav">
-            {canGoBack && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon"
-                className="tap-target"
-                aria-label={formatMessage("onboarding.flow.back")}
-                onClick={back}
-                data-testid="onboarding-flow-back"
+      <OnboardingAsideContext.Provider value={aside}>
+        <div
+          className="onboarding-flow onboarding-canvas text-ink"
+          data-testid="onboarding-flow"
+          data-step={step}
+          onKeyDown={onKeyDown}
+        >
+          <div className="onboarding-canvas-stars" aria-hidden="true" />
+          <div className="onboarding-flow-main">
+            <div className="onboarding-flow-top" data-testid="onboarding-flow-top" {...titlebarDragProps(desktop)}>
+              <OnboardingDots dots={progress} />
+            </div>
+            <div className="onboarding-flow-stage" ref={stageRef} data-testid="onboarding-flow-stage">
+              <OnboardingSlideTransition
+                transitionKey={step}
+                direction={direction}
+                effect={reducedMotion ? "none" : "line-slide"}
+                className="onboarding-flow-content"
               >
-                <ArrowLeft aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              ref={primaryRef}
-              type="button"
-              variant={!isLast && primaryDeemphasized ? "secondary" : "default"}
-              size={isLast ? "lg" : "default"}
-              onClick={primary}
-              data-testid="onboarding-flow-next"
-              data-last={isLast ? "true" : undefined}
-            >
-              {formatMessage(isLast ? "onboarding.flow.start" : "onboarding.flow.continue")}
-              {!isLast && <ArrowRight aria-hidden="true" />}
-            </Button>
+                {content}
+              </OnboardingSlideTransition>
+            </div>
+            <div className="onboarding-flow-foot" data-testid="onboarding-flow-foot">
+              {!isLast && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={skipHidden ? "tap-target invisible" : "tap-target text-ink-muted"}
+                  onClick={skipFromFrame}
+                  data-testid="onboarding-flow-skip"
+                >
+                  {formatMessage(skipKey)}
+                </Button>
+              )}
+              <div className="onboarding-flow-nav">
+                {canGoBack && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    className="tap-target"
+                    aria-label={formatMessage("onboarding.flow.back")}
+                    onClick={backFromFrame}
+                    data-testid="onboarding-flow-back"
+                  >
+                    <ArrowLeft aria-hidden="true" />
+                  </Button>
+                )}
+                <Button
+                  ref={primaryRef}
+                  type="button"
+                  variant={!isLast && primaryDeemphasized ? "secondary" : "default"}
+                  size={isLast ? "lg" : "default"}
+                  disabled={primaryDisabled}
+                  onClick={primary}
+                  data-testid="onboarding-flow-next"
+                  data-last={isLast ? "true" : undefined}
+                >
+                  {formatMessage(isLast ? "onboarding.flow.start" : "onboarding.flow.continue")}
+                  {!isLast && <ArrowRight aria-hidden="true" />}
+                </Button>
+              </div>
+            </div>
           </div>
+          <div
+            ref={setAsideElement}
+            className="onboarding-flow-aside"
+            data-testid="onboarding-flow-aside"
+            data-open={asideOpen ? "" : undefined}
+          />
         </div>
-      </div>
+      </OnboardingAsideContext.Provider>
     </OnboardingFlowSlotContext.Provider>
   );
 }
