@@ -264,7 +264,7 @@ async function record(page, act) {
 async function still(page, label, act) {
   const { max, frames } = await record(page, act);
   const worst = Object.entries(max).sort((a, b) => b[1] - a[1])[0] ?? ["-", Infinity];
-  check(frames >= 10 && Object.keys(max).length >= 5, `${label}: 덜 쟀다(줄 ${Object.keys(max).length} · 프레임 ${frames})`);
+  check(frames >= 10 && Object.keys(max).length >= 5, `${label}: 덜 쟀다(줄 ${Object.keys(max).length} · 프레임 ${frames} · 지금 붙은 줄 ${await page.locator('[data-testid="timeline-message"]').count()})`);
   check(worst[1] <= 0.01, `${label}: ${worst[0]}가 ${worst[1]}px 움직였다`);
   console.log(`  ${label}: 최대 이동 ${worst[1]}px · 줄 ${Object.keys(max).length} · 프레임 ${frames}`);
 }

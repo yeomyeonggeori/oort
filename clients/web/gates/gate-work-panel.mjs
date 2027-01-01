@@ -1915,18 +1915,17 @@ async function exerciseHeadClauseBand(browser, width) {
  * 결함이라 고칠 자리도 다르다 — 관찰 대상에 글자 축을 더하는 결정이고, 그 결정은
  * 이 회전의 범위가 아니다.)
  *
- * 1280 -> 928 인 이유: 1280 은 base 에서 문장 전체가 넉넉히 드는 폭이고(그래서
- * 「사라졌다」의 출발점이 광고가 선 화면이다), 928 은 pane 이 320px 를 유지하는
- * 왼쪽 끝이며 키운 글자(17.5px, 문장 339px)가 글 상자(~318px)를 넘는 첫 띠다.
- * 옛 980 은 컴포저가 더 좁던 판의 눈금이었고, 900px 양보 이후 그 폭에서는 키운
- * 문장도 든다(실측 339 <= 370). 900 은 pane 이 이미 양보하는 폭이라 이 축의
- * 「첫 띠」가 아니다.
+ * 1280 -> 1076 인 이유: 1280 은 base 에서 문장 전체가 넉넉히 드는 폭이고(그래서
+ * 「사라졌다」의 출발점이 광고가 선 화면이다), 1076 은 글 상자가 340px 쯤이라 **옛 글자로는 들고 키운 글자로는 안 드는** 폭이다.
+ * 앞 판의 928 은 사이드바가 넓어진 뒤 글 상자가 284px 이 되어, 옛 글자로도 문장(리눅스 313 · 326px)이 안 들었다: 자가 늙어도 답이 같아
+ * 이 레인이 아무것도 재지 못했다.
  *
- * 넷을 잰다:
+ * 다섯을 잰다:
  *   1. base 에서 광고가 서 있다 — 안 그러면 아래 「사라졌다」가 아무것도 안 잰다.
  *   2. 키운 글자에서 이 폭이 정말 그 띠인가 — 문장 전체는 안 들고
  *   3. 머리 절은 든다(안 그러면 여기는 `exerciseHeadClauseBand` 의 띠다).
- *   4. 그 폭에서 광고가 통째로 사라졌다 — 자가 새 글자로 다시 쟀다는 뜻이다.
+ *   4. 옛 글자로 재면 문장이 든다 — 안 그러면 늙은 자와 새 자의 답이 같다.
+ *   5. 그 폭에서 광고가 통째로 사라졌다 — 자가 새 글자로 다시 쟀다는 뜻이다.
  */
 async function exerciseProbeRuler(browser, wideWidth, width) {
   const context = await browser.newContext({
@@ -2049,6 +2048,12 @@ async function exerciseProbeRuler(browser, wideWidth, width) {
   if (geometry.headWidth > geometry.available) {
     throw new Error(
       `probe-ruler-${width}: even the head clause no longer fits (${geometry.headWidth} > ${geometry.available}px), so this is the head-clause band, not the clause-dropping band. Lower the root font-size or widen the window.`
+    );
+  }
+  const staleWidth = Math.round((geometry.wholeWidth * Number.parseFloat(before.fontSize)) / Number.parseFloat(geometry.fontSize));
+  if (staleWidth > geometry.available) {
+    throw new Error(
+      `probe-ruler-${width}: the sentence would not fit even at the old font size (${staleWidth} > ${geometry.available}px), so a stale ruler and a fresh one give the same answer here. Widen the window.`
     );
   }
   if (geometry.placeholderText.includes(MENTION_AFFORDANCE)) {
@@ -2191,9 +2196,9 @@ async function main() {
       // 방 이름만 넉 자 길다.
       await exerciseHeadClauseBand(browser, 900);
       // 자를 움직이는 다른 축 — 같은 상자, 큰 글자 (#1422 수리 회전 M1). 1280 에서
-      // 글자를 키운 뒤 928 으로 좁힌다: 자를 늙게 하는 사건과 자를 쓰게 하는
+      // 글자를 키운 뒤 1076 으로 좁힌다: 자를 늙게 하는 사건과 자를 쓰게 하는
       // 사건이 따로 오는 그 순서가 이 결함이 화면에 나오는 순서다.
-      await exerciseProbeRuler(browser, 1280, 928);
+      await exerciseProbeRuler(browser, 1280, 1076);
       // 좁은 웹 창의 채널 컴포저 바닥 (#5093, #5048 D4). 사이드바가 324가 된 뒤 600~629px에서
       // 컴포저가 210px였다. 격자(폭 × 사이드바 × 스레드)와, 양보하는 열이 접힐 때의 전환.
       await exerciseNarrowShellComposerFloor(browser);
