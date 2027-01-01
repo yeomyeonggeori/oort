@@ -11,7 +11,7 @@ import {EASE_OUT} from '../../../design/motion';
 import {usePalette, useStyles} from '../../../design/theme';
 import {COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
-import {CircleCutout} from '../../../lib/edgeFade';
+import {GroupDmFaces} from '../../conversation/GroupDmFaces';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
 import {ComettoSpot, wearsCometto, type ComettoTurn} from '../../agents/ComettoSpot';
@@ -43,10 +43,6 @@ import type {PinMover} from './usePinOrder';
 const HOME_LIST = {letter: 22, bigLetter: 58} as const;
 /** 큰 얼굴에서도 점은 이 얼굴의 크기다 — 얼굴에 맞춰 키우면 이름보다 먼저 읽힌다. */
 const DOT_FACE = 32;
-/** 겹친 두 얼굴에서 뒤 얼굴이 파이는 원의 중심(앞 얼굴 중심, 뒤 얼굴 좌표)과 반지름(앞 얼굴 반지름 + 2pt). */
-const GROUP_CUT_CENTER = HOME_PANE.face - HOME_PANE.groupFace / 2;
-const GROUP_CUT_RADIUS = HOME_PANE.groupFace / 2 + HOME_PANE.groupCut;
-
 // ---- 얼굴 -------------------------------------------------------------------------
 
 /** 채널은 # 타일(비공개는 자물쇠), 여럿은 겹친 두 얼굴, 사람은 동그라미, 에이전트는 둥근 네모다. */
@@ -62,18 +58,8 @@ function RowFace({row, directory, ground}: {row: HomeRow; directory: Directory; 
     );
   }
   const groupFaces = row.row.groupFaceIds;
-  if (groupFaces !== undefined && groupFaces.length >= 2) {
-    const faceGround = ground === undefined ? 'lift' : 'muted';
-    return (
-      <View style={styles.face} testID="home-row-group-face">
-        <CircleCutout x={GROUP_CUT_CENTER} y={GROUP_CUT_CENTER} radius={GROUP_CUT_RADIUS} style={styles.groupBack} testID="home-group-face-back">
-          <Avatar directory={directory} memberId={groupFaces[0]!} size={HOME_PANE.groupFace} squareRadius={HOME_PANE.groupCorner} ground={faceGround} />
-        </CircleCutout>
-        <View style={styles.groupFront} testID="home-group-face-front">
-          <Avatar directory={directory} memberId={groupFaces[1]!} size={HOME_PANE.groupFace} squareRadius={HOME_PANE.groupCorner} ground={faceGround} />
-        </View>
-      </View>
-    );
+  if (groupFaces?.length) {
+    return <GroupDmFaces directory={directory} ids={groupFaces} size={HOME_PANE.face} ground={ground === undefined ? 'lift' : 'muted'} home />;
   }
   if (row.faceId === null) {
     return (
@@ -163,7 +149,7 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
         <View style={styles.head}>
           <Text numberOfLines={1} style={[styles.name, strong && styles.nameUnread]} testID="home-row-name">{groupNames ?? title}</Text>
           {memberCount === undefined ? null : (
-            <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={[styles.previewFont, styles.memberCount]} testID="home-row-count">{memberCount}</Text>
+            <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={[styles.previewFont, styles.memberCount]} testID="home-row-count">{row.row.countLabel ?? memberCount}</Text>
           )}
           {pinned ? <Image source={CONV_ICONS.pin} style={styles.mark} testID="home-row-pinned" /> : null}
           {muted ? <Image source={CONV_ICONS.bellOff} style={styles.mark} testID="home-row-muted" /> : null}
@@ -423,8 +409,6 @@ const buildStyles = (color: Palette) => {
   const {lift} = homeLook(color);
   return StyleSheet.create({
     face: {width: HOME_PANE.face, height: HOME_PANE.face},
-    groupBack: {position: 'absolute', left: 0, top: 0, width: HOME_PANE.groupFace, height: HOME_PANE.groupFace},
-    groupFront: {position: 'absolute', right: 0, bottom: 0, width: HOME_PANE.groupFace, height: HOME_PANE.groupFace},
     dotRoom: {position: 'absolute', right: 0, bottom: 0, width: DOT_FACE, height: DOT_FACE},
     tile: {
       width: HOME_PANE.face, height: HOME_PANE.face, borderRadius: radius.row, alignItems: 'center', justifyContent: 'center',

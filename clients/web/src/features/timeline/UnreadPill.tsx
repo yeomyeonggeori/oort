@@ -67,7 +67,7 @@ export function UnreadPill({
       className={UNREAD_PILL_CLASS}
     >
       <Arrow className="size-4 shrink-0" aria-hidden="true" />
-      <span>{label}</span>
+      <span className="min-w-0">{label}</span>
       {showBadge && (
         <span
           className={UNREAD_PILL_BADGE_CLASS}
@@ -147,15 +147,18 @@ export function useUnreadPillPresence(
 /** 타임라인 스크롤러 위/아래에 띄우는 자리. 클릭은 필만 받고 아래 행은 통과. */
 export function UnreadPillDock({
   side,
+  start = false,
   children,
 }: {
   side: "top" | "bottom";
+  start?: boolean;
   children: ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "pointer-events-none absolute inset-x-0 layer-content-float flex justify-center",
+        "pointer-events-none absolute inset-x-0 layer-content-float flex",
+        start ? "justify-start px-4" : "justify-center",
         side === "top" ? "talk-pill-top" : "talk-pill-bottom"
       )}
     >

@@ -1,4 +1,4 @@
-//! #8092 — ADR-0162 증보 26: a person calls an outside agent again, through the real router as `momo_app`.
+//! #8092 — ADR-0162 증보 27: a person calls an outside agent again, through the real router as `momo_app`.
 //!
 //! When a value is given is tested where it is pure (`momo_agent::wake_value`), and so is the count of turns
 //! (`momo_webhook::doorbell`); here is what the database makes of them.

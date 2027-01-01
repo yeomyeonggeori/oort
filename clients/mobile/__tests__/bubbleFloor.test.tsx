@@ -15,7 +15,7 @@ import SurfacesHarness from '../measure/surfaces';
 import {resolveAppearance} from '../src/design/appearanceState';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {darkPalette, lightPalette, type Palette} from '../src/design/tokens';
-import {conversationFloor, otherBubbleFill} from '../src/features/conversation/bubble';
+import {conversationFloor, conversationGround, otherBubbleFill} from '../src/features/conversation/bubble';
 
 // =============================================================================
 // #5421 (폰 디자인 검수 6a M1) — 밝은 테마에서도 상대 말풍선이 대화 바탕과 갈려 보인다.
@@ -233,11 +233,16 @@ describe.each([
 
 describe('화면이 같은 바닥을 읽는다 (#5421)', () => {
   it('ConversationScreen 의 screen 배경이 conversationFloor 를 읽고, 라이트 분기를 다시 적지 않는다', () => {
-    const source = fs.readFileSync(path.resolve(__dirname, '../src/screens/ConversationScreen.tsx'), 'utf8');
-    const screenBlock = /screen: \{[\s\S]*?\n {2}\},/.exec(source)?.[0] ?? '';
-    expect(screenBlock).toContain('experimental_backgroundImage');
-    expect(screenBlock).toContain('conversationFloor(color)');
-    expect(screenBlock).not.toMatch(/mode === 'light'/);
+    const read = (file: string) => fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8');
+    // 방과, 아직 방이 없는 첫 글 화면 둘이 같은 바탕 하나를 입는다.
+    for (const file of ['screens/ConversationScreen.tsx', 'features/conversation/GroupDraftPage.tsx', 'features/conversation/FirstMessagePage.tsx']) {
+      const screenBlock = /screen: \{[\s\S]*?\},?/.exec(read(file))?.[0] ?? '';
+      expect(screenBlock).toContain('...conversationGround(color)');
+      expect(screenBlock).not.toMatch(/mode === 'light'/);
+    }
+    for (const palette of [lightPalette, darkPalette]) {
+      expect(conversationGround(palette).experimental_backgroundImage).toContain(`${conversationFloor(palette)} 25%`);
+    }
     // 깨뜨리면: screen 배경 끝 색을 `color.bg` 나 인라인 `color.mode === 'light' ? …` 로 되돌리면 → 빨강.
   });
 });

@@ -165,6 +165,93 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.agentDm.assigned": [
+    {
+      "type": 0,
+      "value": "Assigned work"
+    }
+  ],
+  "chat.agentDm.checks": [
+    {
+      "type": 0,
+      "value": "Needs review"
+    }
+  ],
+  "chat.agentDm.collapse": [
+    {
+      "type": 0,
+      "value": "Hide side panel"
+    }
+  ],
+  "chat.agentDm.confirm": [
+    {
+      "type": 0,
+      "value": "Please review"
+    }
+  ],
+  "chat.agentDm.details": [
+    {
+      "type": 0,
+      "value": "Work details"
+    }
+  ],
+  "chat.agentDm.doing": [
+    {
+      "type": 0,
+      "value": "In progress"
+    }
+  ],
+  "chat.agentDm.done": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "chat.agentDm.expand": [
+    {
+      "type": 0,
+      "value": "Show side panel"
+    }
+  ],
+  "chat.agentDm.history": [
+    {
+      "type": 0,
+      "value": "Completed ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.agentDm.queued": [
+    {
+      "type": 0,
+      "value": "Waiting"
+    }
+  ],
+  "chat.agentDm.received": [
+    {
+      "type": 0,
+      "value": "Received"
+    }
+  ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "Work log"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "View progress"
+    }
+  ],
   "chat.aiCard.addKey": [
     {
       "type": 0,
@@ -981,6 +1068,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.composer.hostConnected": [
+    {
+      "type": 0,
+      "value": "Work host · Connected"
+    }
+  ],
   "chat.composer.hostOffline": [
     {
       "type": 0,
@@ -1760,6 +1853,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The source message is further up in this conversation"
+    }
+  ],
+  "chat.jump.newCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.jump.notificationMissing": [

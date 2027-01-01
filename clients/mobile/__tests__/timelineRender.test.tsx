@@ -372,7 +372,7 @@ describe('네 가지 상태', () => {
     ['그룹 사실이 없을 때', undefined],
     ['그룹 사실이 null 일 때', null],
     ['그룹 사실이 두 명일 때', {count: 2, agentCount: 0}],
-  ])('빈 두 사람 DM 의 안내 문장은 그대로다 — %s (#4912)', (_name, dmGroup) => {
+  ])('두 사람 DM에 따로 설명을 붙이지 않는다 — %s (#4912)', (_name, dmGroup) => {
     renderTimeline({
       messages: [],
       status: 'ready',
@@ -381,8 +381,8 @@ describe('네 가지 상태', () => {
       dmGroup,
     });
     expect(
-      screen.getByText('둘만 보는 대화예요.'),
-    ).toBeTruthy();
+      screen.queryByText('둘만 보는 대화예요.'),
+    ).toBeNull();
   });
 
   it('오류는 다시 시도를 준다', () => {
@@ -525,11 +525,11 @@ describe('행이 말하는 것', () => {
     expect(screen.queryByText('에이전트')).toBeNull();
     expect(screen.getByLabelText(/^헤르메스, 에이전트, /)).toBeTruthy();
     // ADR-0131: an agent has a human who is accountable for it.
-    expect(screen.getByText('한지후 님이 관리')).toBeTruthy();
+    expect(screen.getByText('· 한지후 님이 관리')).toBeTruthy();
     // 자리가 모자라면(큰 글자) 「○○님이 관리」가 다 줄어든 뒤에야 이름이 줄어든다 — 앞서는 이름이 0이 되고 이 줄만 남았다(#8126).
     const shrink = (text: string) => (StyleSheet.flatten(screen.getByText(text).props.style) as {flexShrink?: number}).flexShrink ?? 0;
     expect(shrink('헤르메스')).toBe(1);
-    expect(shrink('한지후 님이 관리')).toBeGreaterThanOrEqual(100);
+    expect(shrink('· 한지후 님이 관리')).toBeGreaterThanOrEqual(100);
   });
 
   // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다(#8126, 웹 `MessageRow.agentOwner.test`와 같은 판정). 글 행과 「작업 중」 행이 같다.
@@ -550,7 +550,7 @@ describe('행이 말하는 것', () => {
     for (const draw of rows) {
       const screenOf = draw();
       expect(screenOf.getByText('비서')).toBeTruthy();
-      expect(screenOf.queryAllByText('한지후 님이 관리')).toHaveLength(owned ? 1 : 0);
+      expect(screenOf.queryAllByText('· 한지후 님이 관리')).toHaveLength(owned ? 1 : 0);
       expect(screenOf.queryAllByLabelText(/님이 관리/)).toHaveLength(0);
       screenOf.unmount();
     }

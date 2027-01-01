@@ -1,8 +1,7 @@
 import type {DividerSegment} from '@momo/core/features/timeline/divider';
-import React, {useEffect, useRef} from 'react';
-import {Animated, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import React from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
-import {EASE_OUT, TYPING_BAND_ENTER_MS} from '../../design/motion';
 import {
   ds2Radius,
   font,
@@ -16,9 +15,7 @@ import {
 import {GlassSurface} from '../../design/glass';
 import {useStyles} from '../../design/theme';
 import {useKeyboardShown} from '../../lib/useKeyboardShown';
-import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {CONV} from './convDesign';
-import {typingBandHeight} from './TypingBar';
 
 // =============================================================================
 // 타임라인 점프 필 — 위는 안 읽음 문장, 아래는 44pt 유리 원 (#4789).
@@ -137,54 +134,13 @@ export function JumpPillDock({children}: {children: React.ReactNode}): React.JSX
 /** 쉬고 있을 때 「아래로」 단추의 아래 끝에서 입력 알약의 위 끝까지(#8126, 웹 `talk-pill-bottom` 과 같은 12). */
 export const JUMP_LATEST_GAP = space.md;
 
-/**
- * 「아래로」 단추의 아래 끝이 목록 칸 바닥에서 떨어지는 거리(#8126).
- *
- * 빈 레일 칸(16pt)을 없애 모든 대화에서 목록 바닥과 입력 알약 사이가 `CONV.composerTopAir`(8pt)이므로,
- * 쉴 때는 `JUMP_LATEST_GAP - CONV.composerTopAir`(12 - 8 = 4pt)에 서서 모든 대화에서 입력 알약과 같은 12pt 거리를 지킨다.
- * 누가 쓰는 중에는 목록 바닥에 뜬 「작성 중」 유리 알약만큼 올라가 겹치지 않는다.
- */
-export function jumpLatestBottom(
-  fontScale: number,
-  {typing}: {typing: boolean; emptyRail?: boolean},
-): number {
-  const rest = JUMP_LATEST_GAP - CONV.composerTopAir;
-  return typing ? rest + typingBandHeight(fontScale) : rest;
-}
-
-/**
- * 「아래로」 단추의 자리. 비켜 서고 돌아오는 것은 「작성 중」 띠가 서는 시간 그대로 미끄러지고, 처음 설 때와 동작 줄이기에서는 제자리에 바로 선다.
- *
- * 자리는 변환 하나가 든다. 레이아웃을 옮기고 변환으로 앞 자리에 되돌려 놓으면 둘이 다른 그림에 닿아, 올라가기 전에 한 번 아래로 튄다(시뮬레이터에서
- * 한 그림에 24pt).
- */
-export function JumpLatestDock({typing, children}: {
-  typing: boolean;
-  /** @deprecated 빈 레일 칸은 #8126 에서 걷었다. 호출부 호환용으로만 남겨 둔다. */
-  emptyRail?: boolean;
-  children: React.ReactNode;
-}): React.JSX.Element {
+/** 점 말풍선은 왼쪽에 서므로 가운데 단추는 입력 알약에서 늘 12다. */
+export function JumpLatestDock({children}: {children: React.ReactNode}) {
   const styles = useStyles(buildStyles);
-  const {fontScale} = useWindowDimensions();
-  const up = jumpLatestBottom(fontScale, {typing});
-  const translateY = useRef(new Animated.Value(-up)).current;
-  const reduceMotion = useReduceMotionRef();
-  const stood = useRef(up);
-  useEffect(() => {
-    if (stood.current === up) return undefined;
-    stood.current = up;
-    if (reduceMotion.current) {
-      translateY.setValue(-up);
-      return undefined;
-    }
-    const run = Animated.timing(translateY, {toValue: -up, duration: TYPING_BAND_ENTER_MS, easing: EASE_OUT, useNativeDriver: true});
-    run.start();
-    return () => run.stop();
-  }, [up, translateY, reduceMotion]);
   return (
-    <Animated.View pointerEvents="box-none" style={[styles.dock, styles.dockBottom, {transform: [{translateY}]}]} testID="jump-latest-dock">
+    <View pointerEvents="box-none" style={[styles.dock, styles.dockBottom]} testID="jump-latest-dock">
       {children}
-    </Animated.View>
+    </View>
   );
 }
 
@@ -192,7 +148,7 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     dock: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
     dockTop: {top: space.sm},
-    dockBottom: {bottom: 0},
+    dockBottom: {bottom: JUMP_LATEST_GAP - CONV.composerTopAir},
     pill: {
       minHeight: PILL_HEIGHT,
       flexDirection: 'row',

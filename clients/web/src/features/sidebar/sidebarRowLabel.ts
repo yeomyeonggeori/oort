@@ -4,6 +4,7 @@ import {
   channelLabelParts,
   dmAgentNote,
   labelSpoken,
+  showGroupCount,
   type Directory,
 } from "@momo/core/features/workspace/directory";
 
@@ -31,6 +32,13 @@ export function sidebarRowLabel(input: {
     input.selfMemberId,
     { rosterReady: input.rosterReady, selfName: input.selfName }
   );
+  if (input.channel.isGroup === true && label.group) {
+    const { names, count } = label.group;
+    return {
+      text: names, isAgent: false, spoken: label.text,
+      handle: showGroupCount(input.channel, count) ? input.formatMessage("common.members.count", { count }) : null,
+    };
+  }
   const agentNote =
     input.channel.kind === "dm"
       ? dmAgentNote(

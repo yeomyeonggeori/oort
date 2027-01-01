@@ -45,24 +45,6 @@ export const catalog: MessageCatalog = {
       "value": "팀원 누구나"
     }
   ],
-  "memoryGrants.confirm.cancel": [
-    {
-      "type": 0,
-      "value": "취소"
-    }
-  ],
-  "memoryGrants.confirm.closeLabel": [
-    {
-      "type": 0,
-      "value": "팀 기억 허용 확인 닫기"
-    }
-  ],
-  "memoryGrants.confirm.submitting": [
-    {
-      "type": 0,
-      "value": "허용 중"
-    }
-  ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
@@ -141,12 +123,6 @@ export const catalog: MessageCatalog = {
       "value": "팀"
     }
   ],
-  "memoryGrants.notice.rolloutPreview": [
-    {
-      "type": 0,
-      "value": "지금은 모든 에이전트의 팀 기억이 꺼져 있어요. 팀 기억을 읽을 에이전트를 골라 주세요."
-    }
-  ],
   "memoryGrants.notice.sender": [
     {
       "type": 0,
@@ -219,12 +195,6 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스에 에이전트가 생기면 여기서 팀 기억을 허용할 수 있어요."
     }
   ],
-  "memoryGrants.screen.lead": [
-    {
-      "type": 0,
-      "value": "팀 기억을 읽을 에이전트를 골라요. 처음에는 모두 꺼져 있어요."
-    }
-  ],
   "memoryGrants.screen.loadError": [
     {
       "type": 0,
@@ -249,18 +219,6 @@ export const catalog: MessageCatalog = {
       "value": "연결이 끊겨 있어요. 연결되면 팀 기억 허용을 바꿀 수 있어요."
     }
   ],
-  "memoryGrants.screen.offNoMemory": [
-    {
-      "type": 0,
-      "value": "끄면 팀 기억을 전혀 받지 않아요. 1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요."
-    }
-  ],
-  "memoryGrants.screen.onReadsSummary": [
-    {
-      "type": 0,
-      "value": "켜면 기억 항목과 요약을 읽어요. 근거가 된 메시지 원문은 채널에서 허용한 범위까지만 읽어요."
-    }
-  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
@@ -277,12 +235,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 기억 허용 닫기"
-    }
-  ],
-  "memoryGrants.screen.phoneDesktopOnlyNote": [
-    {
-      "type": 0,
-      "value": "내 에이전트의 팀 기억을 끄거나 다시 켜려면 웹이나 데스크탑 앱을 이용해 주세요."
     }
   ],
   "memoryGrants.screen.retry": [

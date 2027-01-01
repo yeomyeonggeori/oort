@@ -44,7 +44,7 @@ export function ProfileAvatar({
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         hero ? "avatar-hero" : "size-8 text-meta",
         identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
-        // 작은 얼굴은 목록·타임라인 아바타와 같은 문법이고(#4162), 히어로는 `avatar-hero` 가 자기 선·그림자를 두르므로
+        // 작은 얼굴은 목록·타임라인 아바타와 같은 문법이고(#4162), 히어로는 글자만 있을 때 `avatar-hero` 가 자기 선·그림자를 두르므로
         // 사람은 같은 색조 채움만 쓴다(에이전트·모르는 사람은 문법 그대로).
         hero && identity.kind === "human"
           ? avatarFillClass(member?.id)

@@ -1074,7 +1074,7 @@ struct ProgressAsk {
     projects: bool,
     /// ADR-0162 증보 22 (#8092): wake addresses are open.
     wake: bool,
-    /// ADR-0162 증보 26 (#8092): how an agent can be told again that it is called.
+    /// ADR-0162 증보 27 (#8092): how an agent can be told again that it is called.
     recall: super::agent_recall::Ways,
     /// `include=waiting`.
     with_waiting: bool,
@@ -1249,7 +1249,7 @@ struct QueuedCalls {
 }
 
 /// What the viewer is told of calls nobody has taken: why one may still wait, by agent, to whoever manages its connection
-/// (ADR-0162 증보 22 WK9), and by run whether its agent may be called again, to them and to whoever made the call (증보 26). Who the
+/// (ADR-0162 증보 22 WK9), and by run whether its agent may be called again, to them and to whoever made the call (증보 27). Who the
 /// viewer is comes first: for everybody else nothing more is read. No statement here is run once for each run or each agent.
 async fn said_of_queued_calls_in_tx(
     conn: &mut PgConnection,

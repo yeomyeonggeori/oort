@@ -176,7 +176,7 @@ describe("영어 화면 (#6473): 승인 카드 역할 이름·403 안내에 한�
         createdAtMs: 1_753_400_000_000,
         props: {
           approval_id: APPROVAL_ID,
-          status: "pending",
+          is_reversible: true, status: "pending",
           title: "Create channel",
           action_type: "workspace_action",
           action: {

@@ -222,7 +222,7 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
         createdAtMs: now - 300 * MINUTE, updatedAtMs: now - 300 * MINUTE,
       }]});
     }
-    // 바깥 에이전트라 생존 판정이 있다. 판정이 없으면 앱은 우리 서버의 에이전트로 읽고 「아직 받지 않았어요」를 세우지 않는다(ADR-0245 CQ7-9).
+    // 바깥 에이전트라 생존 판정이 있다. 판정이 없으면 앱은 우리 서버의 에이전트로 읽고 「아직 못 봤어요」를 세우지 않는다(ADR-0245 CQ7-9).
     // 쉬는 에이전트도 멤버 목록에 서고, 얼굴의 점이 그것을 말한다.
     if (members && path.endsWith('/liveness')) return answer(200, {agentMemberId: /agents\/([^/]+)\/liveness/.exec(path)?.[1], state: path.includes(MUSE) ? 'inactive' : 'alive_idle'});
     if (path.endsWith(`/${RECIPE}/liveness`)) return answer(200, {agentMemberId: RECIPE, state: 'work_waiting'});

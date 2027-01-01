@@ -63,7 +63,7 @@ function readLook(id: string): Look {
   };
 }
 
-export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
+export function ProjectPage({ view, views, tab: requested, ctx, notices, newSignal }: {
   view: ProjectView;
   tab: "list" | "flow" | "team";
   views: readonly ProjectView[];
@@ -75,6 +75,8 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const { project, detail } = view;
+  const personal = Boolean(project.personalOwnerId || detail?.project.personalOwnerId);
+  const tab = personal && requested === "team" ? "list" : requested;
   const asked = (useLocation().state as { newWork?: unknown } | null)?.newWork === true;
   const [look, setLook] = useState(() => readLook(project.id));
   const [composing, setComposing] = useState<string | null>(null);
@@ -177,7 +179,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
           {archived ? <span className="work-tag">{formatMessage("workItems.project.archivedTag")}</span> : null}
           <span className="work-goal">{project.goal}</span>
           <TryOnHeadSlot />
-          {people.length > 0 || agents.length > 0 ? (
+          {!personal && (people.length > 0 || agents.length > 0) ? (
             <Link to={projectTeamPath(project.id)} aria-label={[teamWord, names([...people, ...agents])].join(", ")} className="project-faces press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">
               <MemberFaces members={people} max={3} />
               <MemberFaces members={agents} max={4} />
@@ -192,7 +194,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
             items={[
               { id: "list", label: formatMessage("workItems.nav.title"), to: projectPath(project.id) },
               ...(flows ? [{ id: "flow" as const, label: formatMessage("workItems.flow.tab"), to: projectFlowPath(project.id) }] : []),
-              { id: "team", label: teamWord, to: projectTeamPath(project.id) },
+              ...(personal ? [] : [{ id: "team" as const, label: teamWord, to: projectTeamPath(project.id) }]),
             ]}
           />
         </div>
@@ -252,7 +254,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   );
 }
 
-/** 프로젝트의 일. 이끄는 사람에게는 설정과 보관이, 누구에게나 나가기가 선다. 보관한 뒤에는 나가기만 남는다. */
+/** 프로젝트의 일. 이끄는 사람에게는 설정과 보관이, 누구에게나 나가기가 선다. 보관한 뒤에는 연결 기록을 읽을 수만 있다. */
 function ProjectMenu({ view, me }: { view: ProjectView & { detail: NonNullable<ProjectView["detail"]> }; me: string }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
@@ -273,7 +275,7 @@ function ProjectMenu({ view, me }: { view: ProjectView & { detail: NonNullable<P
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {canEdit ? <DropdownMenuItem onSelect={() => setAsking("settings")}>{formatMessage("workItems.project.settings")}</DropdownMenuItem> : null}
+          {canEdit || (project.myRole === "lead" && detail.newsChannel?.linked) ? <DropdownMenuItem onSelect={() => setAsking("settings")}>{formatMessage("workItems.project.settings")}</DropdownMenuItem> : null}
           {canEdit ? <DropdownMenuItem onSelect={() => setAsking("archive")}>{formatMessage("workItems.project.archive")}</DropdownMenuItem> : null}
           {isLastLead(detail, me)
             ? canEdit ? null : <DropdownMenuItem disabled>{formatMessage("workItems.project.lastLead")}</DropdownMenuItem>

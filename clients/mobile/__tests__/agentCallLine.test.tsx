@@ -127,6 +127,22 @@ it('만료되면 부른 사람만 같은 줄에서 44의 「다시 요청」을 
   expect(screen.queryByTestId('agent-call-again')).toBeNull();
 });
 
+it('그룹을 만들 때 보낸 초대 줄과 두 승인 카드는 기다리는 한 줄이다', () => {
+  const invitation = row({type: 'system', body: '초대', props: {kind: 'agent_invited', actor_member_id: CALLER, agent_member_id: COM}});
+  draw(CALLER, [invitation, card(), card({target: THIRD})]);
+  expect(said()).toEqual(['코메토를 불렀어요 · 윤서 님 외 1명의 승인을 기다려요']);
+  expect(screen.queryByTestId('system-line')).toBeNull();
+  expect(buttons()).toHaveLength(0);
+});
+
+it('그룹을 만들 때 부른 에이전트의 승인자는 입장 뒤의 글만 보인다는 안내를 받는다', () => {
+  const invitation = row({type: 'system', body: '초대', props: {kind: 'agent_invited', actor_member_id: CALLER, agent_member_id: COM}});
+  draw(ASKED, [invitation, card()]);
+  expect(screen.getByTestId('agent-call-scope')).toHaveTextContent('들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요.');
+  expect(screen.getByTestId('agent-call-approve')).toBeEnabled();
+  expect(screen.queryByTestId('system-line')).toBeNull();
+});
+
 it('셋이 하는 대화의 카드 둘은 한 줄이다', () => {
   draw(CALLER, [row(), card(), card({target: THIRD})]);
   expect(said()).toEqual(['코메토를 불렀어요 · 윤서 님 외 1명의 승인을 기다려요']);

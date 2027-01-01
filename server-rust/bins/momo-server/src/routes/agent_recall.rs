@@ -1,4 +1,4 @@
-//! ADR-0162 증보 26 — a person calls an outside agent again (「다시 부르기」, #8092).
+//! ADR-0162 증보 27 — a person calls an outside agent again (「다시 부르기」, #8092).
 //!
 //! The same call is announced once more. There is no new message, run, job or sequence number: what is written is the request
 //! itself (`hosted_agent_doorbell_ring`, the ledger 「다시 깨우기」 counts in), one audit row, and for a connection oort sends

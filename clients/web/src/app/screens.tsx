@@ -35,6 +35,7 @@ export const OwnerOnboarding = lazyScreen(() => import("@/features/onboarding/Ow
 export const ClaimPage = lazyScreen(() => import("@/features/auth/ClaimPage").then((m) => m.ClaimPage), FULL);
 
 export const InboxRoute = lazyScreen(() => import("@/features/inbox/InboxRoute").then((m) => m.InboxRoute));
+export const GroupDraftRoute = lazyScreen(() => import("@/features/chat/GroupDraftRoute").then((m) => m.GroupDraftRoute));
 export const DraftsRoute = lazyScreen(() => import("@/features/drafts/DraftsRoute").then((m) => m.DraftsRoute));
 export const ScheduledRoute = lazyScreen(() => import("@/features/scheduled/ScheduledRoute").then((m) => m.ScheduledRoute));
 export const ActivityRoute = lazyScreen(() => import("@/features/activity/ActivityRoute").then((m) => m.ActivityRoute));

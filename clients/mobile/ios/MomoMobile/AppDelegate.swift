@@ -144,63 +144,24 @@ final class MomoDependencyProvider: RCTAppDependencyProvider {
 }
 
 class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
-  // The React root view is what a cold start shows between the launch screen
-  // and JS's first frame (the boot screen, `Booting` in App.tsx). React Native
-  // paints it `systemBackgroundColor` — pure white or pure black
-  // (RCTRootViewFactory.mm) — between two surfaces painted the token `bg`, and
-  // that gap is a blink on every launch. LaunchBackground is the colour asset
-  // LaunchScreen.storyboard paints; projectShape.test.ts holds it equal to the
-  // LIGHT `bg` (#2668).
+  // What shows through a gap in the app, if there ever is one. React Native paints its
+  // root view `systemBackgroundColor`, pure white or pure black (RCTRootViewFactory.mm);
+  // this paints it the app's own light `bg` (#2668). On a cold start nobody sees it:
+  // the night sky lies over the window until the first screen is up (#8097,
+  // SceneDelegate.swift), and the launch screen before it has its own colour,
+  // LaunchNight.
   //
-  // It is ONE colour with no dark variant, on purpose (#4526, ADR-0189 amendment
-  // 5, owner 2026-10-26): the phone's default scheme is light, and while this
-  // asset had a dark variant a dark device that never chose opened on a dark
-  // launch screen and then flipped to the light app. So neither the launch
-  // screen nor this root view follows the device's appearance any more. The
-  // cost is the mirror image and it is accepted: a phone that chose dark (or
-  // follows a dark system) sees this light surface until JS paints its first
-  // frame in dark. Reading the stored choice natively to shorten that step is a
-  // follow-up, not done here. Do not hand the asset a dark variant back, and do
-  // not pin the whole app's interface style (UIUserInterfaceStyle in Info.plist,
-  // overrideUserInterfaceStyle or traitOverrides here, Appearance.setColorScheme
-  // in JS) to get the same effect: that would freeze React Native's `Appearance`
-  // at light and make the 「시스템」 choice a lie. projectShape.test.ts holds these.
-  //
-  // The launch screen now carries one picture, Cometto standing by the star it is
-  // about to roll (#8097, owner 2026-12-25), and JS takes that picture over in the
-  // same place. React Native mounts its first views before their images are
-  // decoded, so between the launch screen and JS's first picture there are frames
-  // with no Cometto at all. The same storyboard view therefore lies BEHIND the
-  // React content: same file, same constraints, so it stands where the launch
-  // screen's did to the pixel. JS keeps its tree transparent until its own picture
-  // is up (src/boot/launch, at most half a second), then paints over this one.
-  // It is taken away once React content has been up for a while: nothing may ever
-  // see it through a gap in the app.
+  // It is ONE colour with no dark variant, on purpose (#4526, ADR-0189 amendment 5,
+  // owner 2026-10-26): the phone's default scheme is light. Do not hand the asset a dark
+  // variant back, and do not pin the whole app's interface style (UIUserInterfaceStyle in
+  // Info.plist, overrideUserInterfaceStyle or traitOverrides here, Appearance.setColorScheme
+  // in JS) to get the same effect: that would freeze React Native's `Appearance` at light
+  // and make the 「시스템」 choice a lie. projectShape.test.ts holds these.
   //
   // `super` first: Expo hands this call on to its subscribers.
   override func customize(_ rootView: UIView) {
     super.customize(rootView)
-    rootView.backgroundColor = UIColor(named: "LaunchBackground") ?? rootView.backgroundColor
-    layLaunchScene(behind: rootView)
-  }
-
-  private func layLaunchScene(behind rootView: UIView) {
-    guard let scene = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else {
-      return
-    }
-    scene.frame = rootView.bounds
-    scene.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    scene.isUserInteractionEnabled = false
-    scene.accessibilityElementsHidden = true
-    rootView.insertSubview(scene, at: 0)
-    var token: NSObjectProtocol?
-    token = NotificationCenter.default.addObserver(
-      forName: Notification.Name("RCTContentDidAppearNotification"), object: nil, queue: .main
-    ) { [weak scene] _ in
-      token.map(NotificationCenter.default.removeObserver)
-      token = nil
-      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { scene?.removeFromSuperview() }
-    }
+    rootView.backgroundColor = UIColor(named: "AppBackground") ?? rootView.backgroundColor
   }
 
   override func sourceURL(for bridge: RCTBridge) -> URL? {

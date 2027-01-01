@@ -7,6 +7,7 @@ import {
   matchedAlias,
   mentionableNames,
   mentionHandleLabel,
+  mentionTargetMap,
   parseAliases,
   preferredMentionName,
 } from "./helperAliases";
@@ -118,5 +119,55 @@ describe("mentionedAgents 와 별칭 (H2-6·H2-7)", () => {
     expect(mentionedAgents("@claude 안녕", [helper, agentClaude]).map((row) => row.id)).toEqual([
       "m-claude-agent",
     ]);
+  });
+});
+
+describe("mentionTargetMap", () => {
+  it("활성 사람과 에이전트를 핸들·별칭으로 풀고 지금 displayName을 돌려준다", () => {
+    const targets = mentionTargetMap([human, helper, grok]);
+    expect(targets.get("haneul")).toEqual({ member: human, name: "김하늘" });
+    expect(targets.get("oort-helper")).toEqual({ member: helper, name: "oort 도우미" });
+    expect(targets.get("oort")).toEqual({ member: helper, name: "oort 도우미" });
+    expect(targets.get("claude")).toEqual({ member: helper, name: "oort 도우미" });
+    expect(targets.get("grokbot")).toEqual({ member: grok, name: "그록봇" });
+    expect(targets.get("오르트")).toBeUndefined();
+    expect(targets.get("unknown")).toBeUndefined();
+  });
+
+  it("삭제·정지·초대 중 멤버는 풀지 않는다", () => {
+    const deleted = member({ id: "m-del", handle: "gone", status: "deleted", displayName: "떠난 사람" });
+    const suspended = member({
+      id: "m-sus",
+      kind: "agent",
+      handle: "paused-bot",
+      aliases: ["paused"],
+      status: "suspended",
+      displayName: "멈춘 봇",
+    });
+    const invited = member({ id: "m-inv", handle: "pending", status: "invited", displayName: "초대됨" });
+    const targets = mentionTargetMap([human, deleted, suspended, invited]);
+    expect(targets.get("gone")).toBeUndefined();
+    expect(targets.get("paused-bot")).toBeUndefined();
+    expect(targets.get("paused")).toBeUndefined();
+    expect(targets.get("pending")).toBeUndefined();
+    expect(targets.get("haneul")?.name).toBe("김하늘");
+  });
+
+  it("실제 핸들이 별칭보다 앞선다(삭제되지 않은 비활성 멤버 핸들도 별칭이 가로채지 못한다)", () => {
+    const realClaude = member({ id: "m-claude", kind: "human", handle: "claude", displayName: "클로드 사람" });
+    const suspendedOort = member({ id: "m-oort-sus", kind: "human", handle: "oort", status: "suspended", displayName: "정지" });
+    const targets = mentionTargetMap([helper, realClaude, suspendedOort]);
+    expect(targets.get("claude")).toEqual({ member: realClaude, name: "클로드 사람" });
+    expect(targets.get("oort")).toBeUndefined();
+    expect(targets.get("oort-helper")?.member.id).toBe("m-helper");
+  });
+
+  it("멤버의 이름이 바뀌면 새 이름을 보이고, displayName이 비었으면 핸들로 물러난다", () => {
+    const renamed = { ...helper, displayName: "코메토" };
+    const blank = member({ id: "m-blank", handle: "noname", displayName: "   " });
+    const targets = mentionTargetMap([renamed, blank]);
+    expect(targets.get("oort")?.name).toBe("코메토");
+    expect(targets.get("oort-helper")?.name).toBe("코메토");
+    expect(targets.get("noname")?.name).toBe("noname");
   });
 });

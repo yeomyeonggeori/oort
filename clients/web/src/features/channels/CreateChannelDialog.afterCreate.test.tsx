@@ -17,7 +17,8 @@ import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entr
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
-import { CreateChannelProvider } from "./CreateChannelDialog";
+import { CreateChannelDialog } from "@/features/channels/LazyChannelDialogs";
+import { CreateChannelProvider } from "./CreateChannelProvider";
 import { AddChannelMemberDialog } from "./LazyAddChannelMemberDialog";
 import { useOpenCreateChannel } from "./useCreateChannel";
 
@@ -191,6 +192,7 @@ async function createAs(kind: "public" | "private"): Promise<void> {
   await settle();
 }
 
+beforeAll(() => CreateChannelDialog.preload());
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   // 멤버 추가 창은 따로 받는다(#8092). 여기서는 받아 둔 뒤의 동작을 본다.

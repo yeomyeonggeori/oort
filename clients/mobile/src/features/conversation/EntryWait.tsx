@@ -18,14 +18,14 @@ import {useWait, waitNow} from '../waiting/useWait';
 // 글을 받는 동안(`timeline-loading`)과 받은 글이 자리에 앉는 동안(`timeline-entry-veil`)은 목록에게는 다른 화면이지만 사람에게는 한 번의 기다림이다. 그래서 시계도
 // 그림도 하나다. 0.3초 안에 열리면 아무것도 보이지 않고, 열리면 글이 바로 서고 코메토는 그 위에서 0.3초 물러난다.
 //
-// 앱을 켠 기다림이 이 대화로 이어졌으면(알림을 눌러 켰을 때) 켜는 코메토가 그대로 기다린다. 둘 다 창의 한가운데에 서므로 그림이 옮겨 가지 않는다.
+// 앱을 켠 기다림이 이 대화로 이어졌으면(알림을 눌러 켰을 때) 켤 때의 밤하늘이 글이 설 때까지 그대로 덮는다.
 // =============================================================================
 
 export function EntryWait({waiting}: {waiting: boolean}): React.JSX.Element | null {
   const formatMessage = useFormatMessage();
   const launching = useLaunching();
   const [lent] = useState(launching);
-  useLaunchHold(lent && waiting, {framed: true, speak: formatMessage, joins: true});
+  useLaunchHold(lent && waiting, {speak: formatMessage, joins: true});
   // 시계는 화면이 선 때부터 간다. 화면을 짜는 동안은 어차피 아무것도 그리지 못하고, 그 시간까지 세면 빨리 열린 대화에서도 코메토가 번쩍인다.
   const [stood, setStood] = useState(false);
   useEffect(() => setStood(true), []);

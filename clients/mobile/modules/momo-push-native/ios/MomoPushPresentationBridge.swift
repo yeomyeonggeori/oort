@@ -51,7 +51,7 @@ enum MomoPushPresentationBridge {
             png, server: baseURL, workspace: workspaceID, member: memberID, version: version)
     }
 
-    /// The workspace's whole channel list: `{id, kind: "public" | "private" | "dm", name?, memberCount?}`.
+    /// The workspace's whole channel list: `{id, kind: "public" | "private" | "dm", name?, memberCount?, isGroup?}`.
     /// An entry that does not have that shape is skipped, not an error.
     static func exportChannels(baseURL: String, workspaceID: String, channels: [[String: Any]]) -> Bool {
         guard let container else { return false }
@@ -61,7 +61,8 @@ enum MomoPushPresentationBridge {
                   let kind = MomoPushPresentationChannel.Kind(rawValue: rawKind)
             else { return nil }
             return MomoPushPresentationChannel(
-                id: id, kind: kind, name: entry["name"] as? String, memberCount: entry["memberCount"] as? Int)
+                id: id, kind: kind, name: entry["name"] as? String, memberCount: entry["memberCount"] as? Int,
+                isGroup: entry["isGroup"] as? Bool == true)
         }
         return container.cache.replaceChannels(server: baseURL, workspace: workspaceID, channels: parsed)
     }

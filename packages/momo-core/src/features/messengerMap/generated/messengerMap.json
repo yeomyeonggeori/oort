@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "f2a67fb5a03b16e64ab0204e44c3c0e564d8711453b814f9f8ae289815f4dff4",
+  "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
   "categories": [
     "commands",
     "settings",
@@ -43,10 +43,6 @@
       "symbol": "HELP_TOPICS"
     },
     {
-      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_51.ts",
-      "symbol": "RELEASE_NOTE_0_1_51"
-    },
-    {
       "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_52.ts",
       "symbol": "RELEASE_NOTE_0_1_52"
     },
@@ -57,6 +53,10 @@
     {
       "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_55.ts",
       "symbol": "RELEASE_NOTE_0_1_55"
+    },
+    {
+      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_56.ts",
+      "symbol": "RELEASE_NOTE_0_1_56"
     },
     {
       "file": "packages/momo-core/src/features/settings/notificationPrefs.ts",
@@ -84,7 +84,7 @@
     }
   ],
   "toc": {
-    "revision": "f2a67fb5a03b16e64ab0204e44c3c0e564d8711453b814f9f8ae289815f4dff4",
+    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
     "categories": [
       {
         "category": "commands",
@@ -99,7 +99,7 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 36
+        "count": 37
       },
       {
         "category": "help",
@@ -114,7 +114,7 @@
     ]
   },
   "index": {
-    "revision": "f2a67fb5a03b16e64ab0204e44c3c0e564d8711453b814f9f8ae289815f4dff4",
+    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1490,19 +1490,6 @@
         ]
       },
       {
-        "path": "news/0.1.51",
-        "category": "news",
-        "title": "업데이트 소식 0.1.51",
-        "summary": "폰에서도 코메토에게 바로 시켜요 · 폰의 대화 화면이 넓어졌어요 · 대화 정보에서 사진과 고정한 글을 바로 봐요 · 맡긴 요청을 폰에서 취소해요 · 단추가 또렷해졌어요 · 대화가 아주 많아도 나를 부른 글의 알림이 떠요",
-        "status": "live",
-        "available": true,
-        "keywords": [
-          "0.1.51",
-          "news",
-          "업데이트 소식 0.1.51"
-        ]
-      },
-      {
         "path": "news/0.1.52",
         "category": "news",
         "title": "업데이트 소식 0.1.52",
@@ -1539,6 +1526,19 @@
           "0.1.55",
           "news",
           "업데이트 소식 0.1.55"
+        ]
+      },
+      {
+        "path": "news/0.1.56",
+        "category": "news",
+        "title": "업데이트 소식 0.1.56",
+        "summary": "비서가 지금 무엇을 하는지 보여요 · 여럿이 함께 대화해요 · 에이전트의 물음에 그 자리에서 답해요 · 팀 기억을 한 장에서 켜고 꺼요 · 끝난 업무가 채널에 결과로 올라와요 · 안 읽은 글을 한눈에 봐요 · 처음 켤 때 옆 터미널에서 코딩 도구를 이어요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0.1.56",
+          "news",
+          "업데이트 소식 0.1.56"
         ]
       },
       {
@@ -1872,6 +1872,22 @@
           "screens",
           "workstreams",
           "작업 흐름"
+        ]
+      },
+      {
+        "path": "screens/settings/aiConsent",
+        "category": "screens",
+        "title": "AI와 내 글",
+        "summary": "이 워크스페이스에서 보여요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=aiConsent",
+          "AI와 내 글",
+          "aiConsent",
+          "screens",
+          "workspace-member",
+          "개인"
         ]
       },
       {
@@ -5755,113 +5771,6 @@
       }
     },
     {
-      "path": "news/0.1.51",
-      "category": "news",
-      "id": "0.1.51",
-      "title": "업데이트 소식 0.1.51",
-      "summary": "폰에서도 코메토에게 바로 시켜요 · 폰의 대화 화면이 넓어졌어요 · 대화 정보에서 사진과 고정한 글을 바로 봐요 · 맡긴 요청을 폰에서 취소해요 · 단추가 또렷해졌어요 · 대화가 아주 많아도 나를 부른 글의 알림이 떠요",
-      "status": "live",
-      "available": true,
-      "sources": [
-        {
-          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_51.ts",
-          "symbol": "RELEASE_NOTE_0_1_51"
-        }
-      ],
-      "details": {
-        "origin": "release_note",
-        "aliases": [
-          "새 기능",
-          "새로운 기능",
-          "신기능",
-          "새 소식",
-          "새로 뭐",
-          "새로 생",
-          "새로 나",
-          "새로 들어",
-          "뭐가 새로",
-          "뭐 바뀌",
-          "뭐가 바뀌",
-          "바뀐 거",
-          "바뀐 것",
-          "바뀐 점",
-          "달라진",
-          "업데이트",
-          "패치 노트",
-          "릴리스 노트",
-          "이번 판",
-          "최근 변경",
-          "what's new",
-          "whats new",
-          "new feature",
-          "new features",
-          "update",
-          "release notes",
-          "changelog",
-          "recent changes"
-        ],
-        "version": "0.1.51",
-        "releasedOn": "2026-12-24",
-        "items": [
-          {
-            "title": "폰에서도 코메토에게 바로 시켜요",
-            "changed": "폰 아래쪽 가운데의 얼굴을 누르면 그 자리에서 부탁할 수 있어요. 답과 승인 카드도 거기서 바로 받아요.",
-            "tryIt": "아래쪽 가운데 얼굴을 누르고 「오늘 놓친 이야기 정리해 줘」라고 적어 보세요. 코메토에 AI가 붙어 있어야 해요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          },
-          {
-            "title": "폰의 대화 화면이 넓어졌어요",
-            "changed": "대화에 들어가면 아래 막대가 빠지고, 위쪽의 이름과 단추는 유리처럼 떠서 글이 그 밑으로 지나가요. 내 말풍선의 색도 화면을 따라 이어져요.",
-            "tryIt": "폰에서 긴 대화를 열고 위아래로 밀어 보세요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          },
-          {
-            "title": "대화 정보에서 사진과 고정한 글을 바로 봐요",
-            "changed": "폰에서 대화 위쪽의 이름을 누르면 자주 쓰는 동작과 고정한 메시지, 사진이 한 화면에 모여 있어요. 사진은 누른 자리에서 커지고, 닫으면 그 자리로 돌아가요.",
-            "tryIt": "폰에서 대화 위쪽의 이름을 눌러 보세요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          },
-          {
-            "title": "맡긴 요청을 폰에서 취소해요",
-            "changed": "맡긴 지 5분이 지나도 에이전트가 시작하지 않은 요청은 폰의 홈에서 그 대화를 꾹 눌러 거둘 수 있어요. 한 번 더 묻고 나서 취소해요.",
-            "tryIt": "오래 시작하지 않는 요청이 있으면 홈에서 그 대화를 꾹 누르고 「요청 취소」를 골라 보세요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          },
-          {
-            "title": "단추가 또렷해졌어요",
-            "changed": "보조 단추에 테두리를 두르고, 나란히 선 단추는 가장 중요한 것을 오른쪽 끝에 뒀어요. 꼬리표는 단추로 보이지 않게 테두리를 뺐어요.",
-            "tryIt": "인박스에서 승인을 기다리는 카드를 열어 보세요.",
-            "surfaces": [
-              "phone",
-              "desktop"
-            ],
-            "requires": []
-          },
-          {
-            "title": "대화가 아주 많아도 나를 부른 글의 알림이 떠요",
-            "changed": "채널과 DM이 아주 많으면 데스크탑과 알림을 켠 웹에서 일부 알림이 빠지던 것을 고쳤어요. 한동안 열지 않은 대화에서 나를 불러도 알림이 와요.",
-            "tryIt": "설정의 알림에서 이 기기의 알림을 켜 두었는지 살펴보세요.",
-            "surfaces": [
-              "desktop"
-            ],
-            "requires": []
-          }
-        ]
-      }
-    },
-    {
       "path": "news/0.1.52",
       "category": "news",
       "id": "0.1.52",
@@ -6243,6 +6152,128 @@
             "title": "맥 앱의 업데이트가 창 하나로 끝나요",
             "changed": "무엇이 바뀌는지 읽고 그 자리에서 받아요. 다시 시작은 내가 누를 때만 해요.",
             "tryIt": "이 판 다음의 업데이트부터 새 창으로 보여요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "news/0.1.56",
+      "category": "news",
+      "id": "0.1.56",
+      "title": "업데이트 소식 0.1.56",
+      "summary": "비서가 지금 무엇을 하는지 보여요 · 여럿이 함께 대화해요 · 에이전트의 물음에 그 자리에서 답해요 · 팀 기억을 한 장에서 켜고 꺼요 · 끝난 업무가 채널에 결과로 올라와요 · 안 읽은 글을 한눈에 봐요 · 처음 켤 때 옆 터미널에서 코딩 도구를 이어요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_56.ts",
+          "symbol": "RELEASE_NOTE_0_1_56"
+        }
+      ],
+      "details": {
+        "origin": "release_note",
+        "aliases": [
+          "새 기능",
+          "새로운 기능",
+          "신기능",
+          "새 소식",
+          "새로 뭐",
+          "새로 생",
+          "새로 나",
+          "새로 들어",
+          "뭐가 새로",
+          "뭐 바뀌",
+          "뭐가 바뀌",
+          "바뀐 거",
+          "바뀐 것",
+          "바뀐 점",
+          "달라진",
+          "업데이트",
+          "패치 노트",
+          "릴리스 노트",
+          "이번 판",
+          "최근 변경",
+          "what's new",
+          "whats new",
+          "new feature",
+          "new features",
+          "update",
+          "release notes",
+          "changelog",
+          "recent changes"
+        ],
+        "version": "0.1.56",
+        "releasedOn": "2027-01-01",
+        "items": [
+          {
+            "title": "비서가 지금 무엇을 하는지 보여요",
+            "changed": "뮤즈, 닷츠, 그록봇, 피클, Hermes를 부르면 입력창 바로 위에서 움직여요. 누르면 하는 일이 그 자리에 열리고, 상태는 어디서나 같은 말로 보여요.",
+            "tryIt": "대화에 있는 비서를 부르고, 입력창 바로 위를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "여럿이 함께 대화해요",
+            "changed": "사람과 에이전트를 골라 나를 포함해 열 명까지 한 대화에 모여요. 대화에 이름도 붙일 수 있어요. 에이전트는 모두 승인하면 들어와요.",
+            "tryIt": "폰은 홈의 ＋에서, 맥은 다이렉트 메시지 옆의 ＋에서 「새 대화」를 열고 두 명 이상 골라 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "에이전트의 물음에 그 자리에서 답해요",
+            "changed": "누가 무엇을 하려는지 카드 한 장으로 물어요. 여럿이면 첫 물음만 펼쳐지고, 되돌릴 수 없는 일은 「열어서 결정」으로 한 번 더 살펴봐요.",
+            "tryIt": "인박스의 「처리할 일」에서 기다리는 물음을 열어 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "팀 기억을 한 장에서 켜고 꺼요",
+            "changed": "관리자가 팀 기억을 읽어도 되는 에이전트를 한 번에 켜거나 하나씩 골라요. 아직 정하지 않은 팀에는 인박스에서 한 번 물어요.",
+            "tryIt": "관리자라면 맥은 「AI」의 「기억」에서 「팀 기억」을, 폰은 인박스 카드의 「고르기」를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "끝난 업무가 채널에 결과로 올라와요",
+            "changed": "업무가 다음 단계로 넘어가거나 끝나면, 이어 둔 채널에 제목과 결과가 카드로 보여요.",
+            "tryIt": "프로젝트를 이끄는 사람이라면 맥의 「프로젝트 설정」에서 「소식 채널」을 골라 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": [
+              "projects"
+            ]
+          },
+          {
+            "title": "안 읽은 글을 한눈에 봐요",
+            "changed": "「새 메시지」 옆의 「요약」을 누르면 놓친 이야기가 그 자리에서 짧게 펼쳐져요. 줄을 누르면 그 글로 가요.",
+            "tryIt": "폰에서 글이 많이 쌓인 대화를 열고 「요약」을 눌러 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "처음 켤 때 옆 터미널에서 코딩 도구를 이어요",
+            "changed": "맥 앱이 이 맥의 Claude Code와 Codex를 찾아 줘요. 「계속」을 누르면 옆에 열린 터미널에서 로그인까지 차례로 이어 가요.",
+            "tryIt": "이미 쓰고 있다면 ⌘K를 누르고 「내 컴퓨터의 에이전트」를 찾아 보세요.",
             "surfaces": [
               "desktop"
             ],
@@ -6853,6 +6884,40 @@
         "desktopOnly": false,
         "surfaceId": "workstreams",
         "surfaceProvided": false,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/aiConsent",
+      "category": "screens",
+      "id": "aiConsent",
+      "title": "AI와 내 글",
+      "summary": "이 워크스페이스에서 보여요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:aiConsent"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/teamAi.json",
+          "symbol": "teamAi.consent.title"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=aiConsent",
+        "group": "개인",
+        "scope": "workspace-member",
+        "scopeLabel": "이 워크스페이스에서 보여요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
         "desktopAlways": false,
         "isLink": false,
         "linkTarget": null,
@@ -8377,6 +8442,13 @@
     }
   ],
   "unresolvedSources": [
+    {
+      "id": "settings.section.aiConsent",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/aiConsent",
+      "relatedPath": "screens/settings/aiConsent"
+    },
     {
       "id": "settings.section.code",
       "category": "settings",

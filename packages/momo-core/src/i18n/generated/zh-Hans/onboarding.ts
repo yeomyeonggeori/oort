@@ -191,6 +191,178 @@ export const catalog: MessageCatalog = {
       "value": "将 oort 连接到编程工具"
     }
   ],
+  "onboarding.agentConnect.answer": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 正在等待你的回答"
+    }
+  ],
+  "onboarding.agentConnect.cancel": [
+    {
+      "type": 0,
+      "value": "取消连接"
+    }
+  ],
+  "onboarding.agentConnect.checking": [
+    {
+      "type": 0,
+      "value": "正在检查 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.chooseAlias": [
+    {
+      "type": 0,
+      "value": "设置名称"
+    }
+  ],
+  "onboarding.agentConnect.connecting": [
+    {
+      "type": 0,
+      "value": "正在连接 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.doneDetail": [
+    {
+      "type": 0,
+      "value": "这台 Mac 开机时会回复。"
+    }
+  ],
+  "onboarding.agentConnect.doneOne": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 已连接"
+    }
+  ],
+  "onboarding.agentConnect.doneTwo": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " 和 "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 已连接"
+    }
+  ],
+  "onboarding.agentConnect.failed": [
+    {
+      "type": 0,
+      "value": "无法连接 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.group": [
+    {
+      "type": 0,
+      "value": "要连接的智能体"
+    }
+  ],
+  "onboarding.agentConnect.linked": [
+    {
+      "type": 0,
+      "value": "已连接"
+    }
+  ],
+  "onboarding.agentConnect.login": [
+    {
+      "type": 0,
+      "value": "正在等待 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 登录"
+    }
+  ],
+  "onboarding.agentConnect.lookRight": [
+    {
+      "type": 0,
+      "value": "请查看右侧的终端。"
+    }
+  ],
+  "onboarding.agentConnect.notInstalled": [
+    {
+      "type": 0,
+      "value": "未在这台 Mac 上找到。"
+    }
+  ],
+  "onboarding.agentConnect.permission": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 需要你的许可"
+    }
+  ],
+  "onboarding.agentConnect.prompt": [
+    {
+      "type": 0,
+      "value": "检查这台 Mac 上 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 的安装和登录状态，并告诉我需要亲自做什么。密码和登录码由我输入。"
+    }
+  ],
+  "onboarding.agentConnect.promptCopied": [
+    {
+      "type": 0,
+      "value": "已复制。请在这里完成智能体连接。"
+    }
+  ],
+  "onboarding.agentConnect.reopenBrowser": [
+    {
+      "type": 0,
+      "value": "重新打开浏览器"
+    }
+  ],
+  "onboarding.agentConnect.statusUnknown": [
+    {
+      "type": 0,
+      "value": "无法确认登录状态。"
+    }
+  ],
+  "onboarding.agentConnect.title": [
+    {
+      "type": 0,
+      "value": "连接本机上的智能体"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,
@@ -324,13 +496,25 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.aliasDialogDetail": [
     {
       "type": 0,
-      "value": "仅你可以在频道中使用 @别名 呼叫它。仅在本机开机时回复。"
+      "value": "仅您可以在频道中使用 @名称 呼叫它。仅在本机开机时回复。"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogLabel": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTaken": [
+    {
+      "type": 0,
+      "value": "此名称已被使用，请输入其他名称。"
     }
   ],
   "onboarding.localAgent.aliasDialogTitle": [
     {
       "type": 0,
-      "value": "设置 "
+      "value": "为 "
     },
     {
       "type": 1,
@@ -338,7 +522,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 的别名"
+      "value": " 取名"
     }
   ],
   "onboarding.localAgent.back": [
@@ -856,13 +1040,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.adapterDetail": [
     {
       "type": 0,
-      "value": "此 Mac 未安装 ACP 适配器。请复制下方命令在终端中安装后再重新检查。"
+      "value": "请复制下方命令，在终端中安装后重新检查。"
     }
   ],
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "工作主机的允许列表中不包含此工具。请在设置 › 设备中更新工作主机。"
+      "value": "请在设置 › 设备中更新此 Mac。"
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -903,52 +1087,106 @@ export const catalog: MessageCatalog = {
       "value": "已完成步骤"
     }
   ],
+  "onboarding.readiness.errAlready": [
+    {
+      "type": 0,
+      "value": "此 Mac 已注册，请重新检查。"
+    }
+  ],
+  "onboarding.readiness.errApp": [
+    {
+      "type": 0,
+      "value": "此应用无法注册此 Mac。请使用团队分发的应用。"
+    }
+  ],
+  "onboarding.readiness.errChanged": [
+    {
+      "type": 0,
+      "value": "此 Mac 的注册已更改，请重新注册。"
+    }
+  ],
+  "onboarding.readiness.errLinked": [
+    {
+      "type": 0,
+      "value": "通过二维码登录时无法注册。请在此 Mac 上用密码登录后再注册。"
+    }
+  ],
+  "onboarding.readiness.errName": [
+    {
+      "type": 0,
+      "value": "名称请输入 1 到 80 个字符。"
+    }
+  ],
+  "onboarding.readiness.errPinned": [
+    {
+      "type": 0,
+      "value": "此 Mac 上还有其他注册。请在设置 › 设备中查看。"
+    }
+  ],
+  "onboarding.readiness.errProgram": [
+    {
+      "type": 0,
+      "value": "未找到所需程序，请重新检查。"
+    }
+  ],
+  "onboarding.readiness.errRegister": [
+    {
+      "type": 0,
+      "value": "未能注册此 Mac，请重试。"
+    }
+  ],
+  "onboarding.readiness.errServer": [
+    {
+      "type": 0,
+      "value": "无法使用此服务器地址注册。请确认是 https 地址。"
+    }
+  ],
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "工作主机尚未就绪，请重新检查。"
+      "value": "花费的时间有点长，请重新检查。"
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "正在准备工作主机，请稍候。"
+      "value": "正在准备。"
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "已存在同名工作主机，请输入其他名称。"
+      "value": "已有同名的 Mac，请输入其他名称。"
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "工作主机名称"
+      "value": "此 Mac 的名称"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
     {
       "type": 0,
-      "value": "任务完成后会向您的所有设备发送通知。"
+      "value": "完成后通知您的设备"
     }
   ],
   "onboarding.readiness.hostNoticeRunHere": [
     {
       "type": 0,
-      "value": "您指派的任务将在此 Mac 上运行。"
+      "value": "只做您交代的事"
     }
   ],
   "onboarding.readiness.hostNoticeWorkFolder": [
     {
       "type": 0,
-      "value": "仅在指定的工作文件夹内运行。"
+      "value": "只在您指定的文件夹内工作"
     }
   ],
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "将此 Mac 注册为工作主机"
+      "value": "在此 Mac 上回答"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -960,7 +1198,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "启动工作主机"
+      "value": "开启"
     }
   ],
   "onboarding.readiness.later": [
@@ -972,7 +1210,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.localToolLoginRequired": [
     {
       "type": 0,
-      "value": "此 Mac 上该工具需要登录或登录已过期。请登录后重新检查。"
+      "value": "请登录后重新检查。"
     }
   ],
   "onboarding.readiness.openLoginAction": [
@@ -984,13 +1222,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "此 Mac 已被其他账号用作工作主机。"
+      "value": "其他账号正在使用此 Mac。"
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
     {
       "type": 0,
-      "value": "尚未能确认此 Mac 的工作主机归属状态。请重新检查。"
+      "value": "尚未确认谁在使用此 Mac。请重新检查。"
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -1030,6 +1268,120 @@ export const catalog: MessageCatalog = {
       "value": " 步"
     }
   ],
+  "onboarding.readiness.sceneAdapter": [
+    {
+      "type": 0,
+      "value": "还需要一个程序"
+    }
+  ],
+  "onboarding.readiness.sceneAllowlist": [
+    {
+      "type": 0,
+      "value": "此 Mac 还不能使用此工具"
+    }
+  ],
+  "onboarding.readiness.sceneAskAdmin": [
+    {
+      "type": 0,
+      "value": "请联系工作区管理员。"
+    }
+  ],
+  "onboarding.readiness.sceneAskAdminOn": [
+    {
+      "type": 0,
+      "value": "请询问工作区管理员。"
+    }
+  ],
+  "onboarding.readiness.sceneAskOperator": [
+    {
+      "type": 0,
+      "value": "请联系工作区运营者。"
+    }
+  ],
+  "onboarding.readiness.sceneChecking": [
+    {
+      "type": 0,
+      "value": "检查中"
+    }
+  ],
+  "onboarding.readiness.sceneHost": [
+    {
+      "type": 0,
+      "value": "要在此 Mac 上回答吗？"
+    }
+  ],
+  "onboarding.readiness.sceneLogin": [
+    {
+      "type": 0,
+      "value": "需要登录"
+    }
+  ],
+  "onboarding.readiness.sceneLoginUnknown": [
+    {
+      "type": 0,
+      "value": "尚未确认是否已登录"
+    }
+  ],
+  "onboarding.readiness.sceneOwnerUnknown": [
+    {
+      "type": 0,
+      "value": "尚未确认谁在使用此 Mac"
+    }
+  ],
+  "onboarding.readiness.sceneRelink": [
+    {
+      "type": 0,
+      "value": "重新连接此 Mac"
+    }
+  ],
+  "onboarding.readiness.sceneServer": [
+    {
+      "type": 0,
+      "value": "此服务器还不能调用您的电脑"
+    }
+  ],
+  "onboarding.readiness.sceneSigning": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为您的设备"
+    }
+  ],
+  "onboarding.readiness.sceneStopped": [
+    {
+      "type": 0,
+      "value": "在此 Mac 上回答已关闭"
+    }
+  ],
+  "onboarding.readiness.sceneToolMember": [
+    {
+      "type": 0,
+      "value": "尚未确认此工具是否已开启"
+    }
+  ],
+  "onboarding.readiness.sceneToolOff": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具"
+    }
+  ],
+  "onboarding.readiness.sceneUnknown": [
+    {
+      "type": 0,
+      "value": "尚未确认"
+    }
+  ],
+  "onboarding.readiness.sceneWaiting": [
+    {
+      "type": 0,
+      "value": "正在准备"
+    }
+  ],
+  "onboarding.readiness.sceneWaitingLong": [
+    {
+      "type": 0,
+      "value": "花费的时间有点长。"
+    }
+  ],
   "onboarding.readiness.serverNotAcceptingBanner": [
     {
       "type": 0,
@@ -1051,7 +1403,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingAction": [
     {
       "type": 0,
-      "value": "注册签名设备"
+      "value": "注册"
     }
   ],
   "onboarding.readiness.signingBusy": [
@@ -1063,7 +1415,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingDetail": [
     {
       "type": 0,
-      "value": "重新输入密码，并通过系统确认与 Touch ID 将此 Mac 注册为签名设备。不会保存密码。"
+      "value": "输入密码后，会依次显示确认窗口和 Touch ID。"
+    }
+  ],
+  "onboarding.readiness.signingDetailNoPassword": [
+    {
+      "type": 0,
+      "value": "会依次显示确认窗口和 Touch ID。"
     }
   ],
   "onboarding.readiness.signingPasswordLabel": [
@@ -1075,25 +1433,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingRelinkAction": [
     {
       "type": 0,
-      "value": "重新连接签名设备"
+      "value": "重新连接"
     }
   ],
   "onboarding.readiness.stepAdapter": [
     {
       "type": 0,
-      "value": "检查 ACP 适配器"
+      "value": "安装所需程序"
     }
   ],
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "检查工作主机允许列表"
+      "value": "检查此 Mac 可用的工具"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "检查工作主机连接"
+      "value": "检查此 Mac 的连接"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -1111,31 +1469,31 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "等待工作主机就绪"
+      "value": "准备回答"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
     {
       "type": 0,
-      "value": "检查服务器签名调用"
+      "value": "检查服务器"
     }
   ],
   "onboarding.readiness.stepSigningDevice": [
     {
       "type": 0,
-      "value": "注册签名设备"
+      "value": "将此 Mac 注册为我的设备"
     }
   ],
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "工作主机工具登录"
+      "value": "登录工具"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
     {
       "type": 0,
-      "value": "确认管理员工具许可"
+      "value": "确认管理员许可"
     }
   ],
   "onboarding.readiness.stepUnknownDetail": [
@@ -1147,37 +1505,37 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "将此 Mac 注册为工作主机"
+      "value": "在此 Mac 上回答"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "要在工作主机上使用此工具，需要单独登录。"
+      "value": "要在此 Mac 上回答，需要单独登录此工具。"
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "尚未确认工作主机上此工具的登录状态。"
+      "value": "尚未确认在此 Mac 上回答时使用的登录状态。"
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [
     {
       "type": 0,
-      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+      "value": "管理员已关闭此工具。请联系工作区管理员。"
     }
   ],
   "onboarding.readiness.toolProfileMemberLimitDetail": [
     {
       "type": 0,
-      "value": "普通成员权限无法在此页面查看工作区工具允许状态。请向工作区管理员确认此工具已启用。"
+      "value": "请向工作区管理员确认此工具是否已开启。"
     }
   ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,
-      "value": "尚未能确认管理员是否允许使用此工具。请重新检查。"
+      "value": "尚未确认管理员是否开启了此工具。请重新检查。"
     }
   ],
   "onboarding.readiness.upcomingListLabel": [

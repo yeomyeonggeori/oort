@@ -3,6 +3,103 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.agentDm.assigned": [
+    {
+      "type": 0,
+      "value": "Tâches confiées"
+    }
+  ],
+  "chat.agentDm.checks": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "chat.agentDm.collapse": [
+    {
+      "type": 0,
+      "value": "Masquer le panneau latéral"
+    }
+  ],
+  "chat.agentDm.confirm": [
+    {
+      "type": 0,
+      "value": "Merci de vérifier"
+    }
+  ],
+  "chat.agentDm.details": [
+    {
+      "type": 0,
+      "value": "Détails de la tâche"
+    }
+  ],
+  "chat.agentDm.doing": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "chat.agentDm.done": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "chat.agentDm.expand": [
+    {
+      "type": 0,
+      "value": "Afficher le panneau latéral"
+    }
+  ],
+  "chat.agentDm.history": [
+    {
+      "type": 0,
+      "value": "Tâches terminées ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.agentDm.queued": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
+  "chat.agentDm.received": [
+    {
+      "type": 0,
+      "value": "Bien reçu"
+    }
+  ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "Historique"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "Voir la progression"
+    }
+  ],
+  "chat.aiCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la clé API d’équipe. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,
@@ -232,6 +329,74 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Voir toutes les photos et vidéos de cette conversation."
+    }
+  ],
+  "chat.jump.newCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveau message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveaux messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.jump.unreadCount": [
+    {
+      "type": 0,
+      "value": "Voir "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveau message plus haut"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveaux messages plus haut"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.menu.media": [

@@ -243,7 +243,7 @@ function mine(body: string, minutesAgo: number): Message {
 function UncollectedDm(): React.JSX.Element {
   const now = Date.now();
   // 5분을 넘게 가져가는 이 없는 요청(#4620): 입력창 레일에서는 빠지고(칸은 예약된 채 비어 있다), 부른 메시지 아래 **예외 줄**이 말한다
-  // (「아직 받지 않았어요」 · 설정 열기 · 취소). 같은 run을 두 자리가 다르게 말하지 않는다.
+  // (「아직 못 봤어요」 · 설정 열기 · 취소). 같은 run을 두 자리가 다르게 말하지 않는다.
   const run = {
     id: RUN,
     channelId: 'dm-bot',

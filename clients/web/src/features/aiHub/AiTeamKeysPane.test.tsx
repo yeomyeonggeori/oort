@@ -806,3 +806,90 @@ describe("모델과 키: 비어 있는 요약 줄 (시안 10 H4)", () => {
     expect(q("ai-default-summary-resting-band")).not.toBeNull();
   });
 });
+
+describe("키 한도 주기와 만료일 (#8108)", () => {
+  function probeWithCredit(credit: Record<string, unknown>, checkedAtMs: number) {
+    return {
+      schema: "momo.provider_link.test.v0",
+      ok: true,
+      source: "database",
+      mode: "external-hermes",
+      endpointLabel: "https://api.anthropic.com/v1",
+      checkedAtMs,
+      entries: [
+        {
+          position: 0,
+          source: "provider_link",
+          mode: "external-hermes",
+          endpointLabel: "https://api.anthropic.com/v1",
+          enabled: true,
+          ok: true,
+          disposition: "ok",
+          probe: { outcome: "ok", method: "key", latencyMs: 50, probedAtMs: checkedAtMs, cached: false, credit },
+        },
+      ],
+    } as never;
+  }
+
+  it("한도 주기와 7일 안 만료일이 있으면 한도 줄 곁에 짧게 보이고 주의 꼴로 표시한다", async () => {
+    koreanMode = true;
+    const now = new Date(2026, 0, 7, 12, 0, 0).getTime();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      vi.mocked(testProviderLink).mockResolvedValue(
+        probeWithCredit({ limit: 20, limitRemaining: 12, usage: 8, limitReset: "monthly", expiresAtMs: now + 3 * 86_400_000 }, now)
+      );
+      mount();
+      await until("ai-link-row");
+      act(() => (q("ai-link-check") as HTMLButtonElement).click());
+      const reset = await until("ai-link-limits-reset");
+      const expiry = await until("ai-link-limits-expiry");
+      expect(reset.textContent).toBe("$12.00 남음 · 한도 $20.00 · 매달 다시 차요");
+      expect(expiry.textContent).toBe("3일 뒤 끝나요");
+      expect(expiry.querySelector('[data-tone="warn"]')).not.toBeNull();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("한도 없는 키(limit: null)에는 주기를 안 보이고, 지난 만료일은 끝난 키예요로 보인다", async () => {
+    koreanMode = true;
+    const now = new Date(2026, 0, 7, 12, 0, 0).getTime();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      vi.mocked(testProviderLink).mockResolvedValue(
+        probeWithCredit({ limit: null, limitRemaining: null, usage: 8, limitReset: "weekly", expiresAtMs: now - 86_400_000 }, now)
+      );
+      mount();
+      await until("ai-link-row");
+      act(() => (q("ai-link-check") as HTMLButtonElement).click());
+      const expiry = await until("ai-link-limits-expiry");
+      expect(q("ai-link-limits-reset")).toBeNull();
+      expect(expiry.textContent).toBe("끝난 키예요");
+      expect(expiry.querySelector('[data-tone="bad"]')).not.toBeNull();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("공급사가 한도도 만료일도 주지 않으면 아무것도 추가로 세우지 않는다", async () => {
+    koreanMode = true;
+    const now = new Date(2026, 0, 7, 12, 0, 0).getTime();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      vi.mocked(testProviderLink).mockResolvedValue(
+        probeWithCredit({ limit: null, limitRemaining: null, usage: 8 }, now)
+      );
+      mount();
+      await until("ai-link-row");
+      act(() => (q("ai-link-check") as HTMLButtonElement).click());
+      await until("ai-team-keys-checked");
+      expect(q("ai-link-limits")).not.toBeNull();
+      expect(q("ai-link-limits-row")).toBeNull();
+      expect(q("ai-link-limits-reset")).toBeNull();
+      expect(q("ai-link-limits-expiry")).toBeNull();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+});

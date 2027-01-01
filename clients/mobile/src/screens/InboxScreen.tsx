@@ -1,3 +1,5 @@
+import {ConsentTask} from '../features/aiConsent/TeamConsent';
+import {useConsent} from '../features/aiConsent/ConsentProvider';
 import {isCurrentSession, sessionStamp} from '@momo/core/lib/sessionStamp';
 import {decideHostedAgentSeat} from '@momo/core/features/hostedAgents/api';
 import {projectQueryKeys} from '@momo/core/features/projects/api';
@@ -61,7 +63,7 @@ import {
   FeedSectionHeader,
   FeedWell,
 } from '../design/feedRowParts';
-import {GroupLabel, useArmed} from '../design/sheetParts';
+import {GroupLabel} from '../design/sheetParts';
 import {CONV_ICONS, SHELL_ICONS} from '../design/icons';
 import {formatRenotifyClockLabel} from '@momo/core/features/timeline/mentionRenotify';
 import {useLocaleService} from '../i18n/useLocaleService';
@@ -79,12 +81,21 @@ import {
 } from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {useFormatMessage} from '../i18n/useFormatMessage';
+import {InboxAsk} from '../features/inbox/InboxAsk';
+import {useDecisionGuard} from '../features/inbox/useDecisionGuard';
 import {SET_ID} from '../features/expressions/setWords';
 import {
   ApprovalDecision,
   decisionReceiptCopy,
 } from '../features/inbox/ApprovalDecision';
 import {
+  findAgentArrivalLineBounded,
+  mergeWithAgentArrivals,
+  visibleAgentArrivals,
+  type AgentInviteNotice,
+} from '@momo/core/features/hostedAgents/inviteNotices';
+import {
+  agentArrivalRowView,
   feedItemRowView,
   HIDDEN_LEAD,
   mailboxRowView,
@@ -97,6 +108,8 @@ import {
   keepPlaces,
   partitionMessagesByDay,
   partitionTodoItems,
+  withAskRecords,
+  type AskRecord,
   sliceDoneTodoItems,
   todoCountOf,
   todosAbove,
@@ -121,6 +134,8 @@ import {
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {useConnectionGates} from '../features/connection/useConnectionGates';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
+import {agentDefaultAsk} from '@momo/core/features/inbox/needsMe';
+import {AgentDefaultAsk, useAgentAsk} from '../features/memory/AgentDefaultAsk';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkArrivals} from '../features/inbox/useWorkArrivals';
 import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
@@ -144,7 +159,13 @@ import {useOpenReports} from '../features/moderation/useOpenReports';
 import {seeProject} from '../features/workItems/useProjectSeen';
 import {useNow} from '../lib/useNow';
 import {
+  useAgentArrivals,
+  useInvalidateInviteNotices,
+  useReadInviteNotices,
+} from '../features/hostedAgents/useInviteNotices';
+import {
   useAgentFeed,
+  useFeedContext,
   useInvalidateApprovals,
   useInvalidateInboxLedgers,
   useMarkRead,
@@ -238,9 +259,11 @@ type MailboxListBlock =
       items: readonly InboxTodoEntry[];
       showSeeAll: boolean;
     }
+  | {kind: 'memory-reading'; key: string; notice: TeamMemoryAdminNotice}
   | {kind: 'quiet-messages'; key: string}
   | {kind: 'day-header'; key: string; section: 'today' | 'earlier'; label: string}
-  | {kind: 'message'; key: string; entry: MailboxEntry};
+  | {kind: 'message'; key: string; entry: MailboxEntry}
+  | {kind: 'agent-arrival'; key: string; notice: AgentInviteNotice};
 
 type TodoTabBlock =
   | {
@@ -256,17 +279,19 @@ type TodoTabBlock =
       hasMore: boolean;
     };
 
-function SeatTodo({row, directory, above, blocked, onResult}: {
+function SeatTodo({row, directory, above, blocked, onResult, onExpand}: {
+  onExpand?: () => void;
   row: HostedSeatInboxRow;
   directory: Directory;
   above: string;
   blocked: boolean;
-  onResult: (text: string) => boolean;
+  onResult: (text: string, settled: boolean) => boolean;
 }) {
   const {workspaceId, member} = useSession();
   const client = useQueryClient();
   const t = useFormatMessage();
-  const armed = useArmed(above);
+  const [reviewing, setReviewing] = useState(false);
+  const guard = useDecisionGuard([above, reviewing, blocked].join('|'));
   const styles = useStyles(buildStyles);
   const account = sessionStamp();
   const mutationKey = ['seat-decision', account.epoch, workspaceId, member.id, row.seatRequestId];
@@ -275,26 +300,21 @@ function SeatTodo({row, directory, above, blocked, onResult}: {
     mutationKey, retry: false, networkMode: 'always',
     mutationFn: (approve: boolean) => decideHostedAgentSeat(workspaceId, row, approve),
     onSuccess: async key => {
-      if (!isCurrentSession(account) || !onResult(t(key))) return;
+      if (!isCurrentSession(account) || !onResult(t(key), key === 'hostedAgents.entry.statusApproved' || key === 'hostedAgents.entry.statusDeclined')) return;
       await Promise.all([
         client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)}),
         client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
       ]);
     },
   });
-  const {owner, request, channel, agent, read, callers, risk} = seatWords(row, t);
-  const summary = [agent, read, callers].filter(Boolean).join(' · ');
-  const source = `${request} · ${channel}`;
+  const {owner, asks, channel, agent, read, callers, risk} = seatWords(row, t);
   return (
-    <FeedListRow
-      testID={`seat-row-${row.seatRequestId}`}
-      lead={{kind: 'member', directory, memberId: row.requester.memberId}}
-      title={owner} titleLines={0} source={source} time={relativeLabel(t, row.requestedAtMs, Date.now())}
-      unread preview={<Sentence style={styles.seatSummary}>{summary}</Sentence>}
-      footnote={risk ? <Sentence style={styles.note}>{risk}</Sentence> : undefined}
-      accessibilityLabel={`${owner} ${source}. ${summary} ${risk}`}
-      actions={
-        <View style={styles.signalActions}>
+    <InboxAsk testID={`seat-row-${row.seatRequestId}`} directory={directory} viewer={member.id}
+      actorId={row.requester.memberId} actor={owner} source={channel} question={asks} value={read}
+      details={[agent, callers, risk].filter(Boolean).join(' · ')} time={relativeLabel(t, row.requestedAtMs, Date.now())}
+      review onAsking={setReviewing} blocked={blocked} onExpand={onExpand}
+      actions={(
+        <View style={styles.signalActions} onLayout={guard.onLayout} onTouchStart={guard.onTouchStart}>
           {[false, true].map(approve => {
             const Action = approve ? PrimaryButton : OutlineButton;
             const disabled = blocked || sending || (approve && !row.read);
@@ -304,14 +324,14 @@ function SeatTodo({row, directory, above, blocked, onResult}: {
                 accessibilityLabel={t(approve ? 'inbox.approval.approveSubject' : 'inbox.approval.rejectSubject', {subject: `${agent} · ${channel}`})}
                 busyLabel={t('common.state.sending')} busy={sending && decision.variables === approve}
                 disabled={disabled}
-                onPress={armed(() => {
-                  if (!disabled && !client.isMutating({mutationKey}) && isCurrentSession(account)) decision.mutate(approve);
-                })}
+                onPress={() => {
+                  if (guard.ready() && !disabled && !client.isMutating({mutationKey}) && isCurrentSession(account)) decision.mutate(approve);
+                }}
               />
             );
           })}
         </View>
-      }
+      )}
     />
   );
 }
@@ -337,7 +357,7 @@ export default function InboxScreen({
     anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'},
   ) => void;
   /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
-  onOpenTeamMemoryGrants?: () => void;
+  onOpenTeamMemoryGrants?: (fromAsk?: boolean) => void;
   onOpenWorkItem?: (number: number) => void;
   onOpenMyWork?: () => void;
   /** #7471 신호 줄 단일 연결점(미지정 시 `useInboxSignals()`를 읽는다). */
@@ -350,7 +370,7 @@ export default function InboxScreen({
   initialConfirmApprovalId?: string;
 }): React.JSX.Element {
   const clearance = useTabBarClearance();
-  const {height: windowHeight} = useWindowDimensions();
+  const {height: windowHeight, width: windowWidth} = useWindowDimensions();
   const styles = useStyles(buildStyles);
   const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -420,7 +440,7 @@ export default function InboxScreen({
   const locale = useLocaleService();
   const formatMessage = useFormatMessage();
   const needsMe = usePhoneNeedsMe();
-  const confirmations = useWorkConfirmations();
+  const confirmations = useWorkConfirmations(visible);
   const refetchConfirmations = confirmations.refetch;
   // 내 확인 차례와 나에게 온 업무는 할 일이 섞이는 칩에 선다.
   const workHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
@@ -443,8 +463,13 @@ export default function InboxScreen({
       isMailboxViewTab(tab) ? tab : filter === 'mentions' ? 'mention' : 'all',
       tab,
       active,
+      visible,
     ),
   );
+  const feedContext = useFeedContext();
+  const agentArrivals = useAgentArrivals();
+  const readInviteNotices = useReadInviteNotices();
+  const refreshInviteNotices = useInvalidateInviteNotices();
   const signalHandlers = useMemo<MobileInboxSignalHandlers>(
     () => ({
       onClaim: item => {
@@ -548,6 +573,13 @@ export default function InboxScreen({
     role: viewerRole,
     hasHandler: onOpenTeamMemoryGrants !== undefined,
   });
+  const memoryAsk = useAgentAsk(workspaceId, member.id, agentDefaultAsk(confirmations.notices)?.id);
+  const showAsk = canShowTeamMemoryEntry && (tab === 'all' || tab === 'needs-action') && memoryAsk.visible;
+  const expiry = tab === 'all' || tab === 'needs-action' ? needsMe.keyExpiryTitle : undefined;
+  const consent = useConsent();
+  const showConsent = (tab === 'all' || tab === 'needs-action') && !!consent?.view?.inbox;
+  const hasCards = showConsent || showAsk || !!expiry;
+  const cardCount = Number(showConsent) + (showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0) + (expiry ? 1 : 0);
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterVisibleTeamMemoryNotices(
@@ -567,6 +599,39 @@ export default function InboxScreen({
     return map;
   }, [mailboxShown]);
 
+  const scope = `${workspaceId}|${member.id}`;
+  const [pickedAsk, pickAsk] = useState<string>();
+  const [records, setRecords] = useState<{scope: string; history: AskRecord[]; visit: Set<string>}>(
+    () => ({scope, history: [], visit: new Set()}),
+  );
+  const listHeight = useRef(0);
+  const [listFloor, setListFloor] = useState(0);
+  // 끝까지 내린 채 카드가 줄어도 OS가 굴림 양을 줄이지 않게 한다. 폭이 달라지면 다시 잰다.
+  const onContentSizeChange = useCallback((_width: number, height: number) => {
+    listHeight.current = height;
+  }, []);
+  useEffect(() => {
+    pickAsk(undefined);
+    listHeight.current = 0;
+    setListFloor(0);
+    setRecords(previous => ({scope, history: previous.scope === scope ? previous.history : [], visit: new Set()}));
+  }, [tab, visible, scope]);
+  useEffect(() => { listHeight.current = 0; setListFloor(0); }, [windowWidth]);
+  const remember = useCallback((key: string, note: string, position: number, action?: string, atMs?: number) => {
+    setListFloor(listHeight.current);
+    const record: AskRecord = {
+      kind: 'ask-record', key, position, settled: true, atMs: atMs ?? Date.now(),
+      note: [note, action].filter(Boolean).join(' · '),
+    };
+    setRecords(previous => previous.scope !== scope ? previous : {
+      scope, history: [record, ...previous.history.filter(row => row.key !== key)].slice(0, 200),
+      visit: new Set(previous.visit).add(key),
+    });
+    AccessibilityInfo.announceForAccessibility(note);
+  }, [scope]);
+  const placeRecords = useCallback((partition: ReturnType<typeof partitionTodoItems>) =>
+    records.scope === scope ? withAskRecords(partition, records.history, records.visit) : partition, [scope, records]);
+
   const mailboxTodoPartition = useMemo(() => {
     if (tab !== 'all' && tab !== 'unread') {
       return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};
@@ -578,17 +643,17 @@ export default function InboxScreen({
       tab === 'unread'
         ? signalItems.filter(signal => !signal.settled && signal.unread)
         : signalItems.filter(signal => !signal.settled);
-    return partitionTodoItems({
+    return placeRecords(partitionTodoItems({
       approvals: approvalItems,
       mailboxTaskByKey,
-      teamMemoryNotices: visibleTeamMemoryNotices,
+      teamMemoryNotices: visibleTeamMemoryNotices.filter(item => item.kind !== 'agent_default_reading'),
       signals: filteredSignals,
       seats: confirmations.seats,
       confirmations: confirmations.rows,
       arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: false,
-    });
-  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.seats, confirmations.rows, arrivals.shown]);
+    }));
+  }, [placeRecords, tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.seats, confirmations.rows, arrivals.shown]);
 
   // 답하는 동안에는 줄의 자리를 지킨다(#8202). 그 사이 온 줄은 아래에 서고 수만 바뀌며, 답하거나 취소하면 새것부터의 차례로 돌아간다.
   const [asking, setAsking] = useState<{count: number; places: readonly string[]} | null>(null);
@@ -598,9 +663,30 @@ export default function InboxScreen({
     return {all, shown: tab === 'all' ? all.slice(0, TODO_ALL_PREVIEW_CAP) : all};
   }, [mailboxTodoPartition.active, places, tab]);
 
+  const visibleAgentArrivalNotices = useMemo(
+    () =>
+      visibleAgentArrivals(agentArrivals, {
+        filter: tab,
+        hasMore: mailbox.hasMore,
+        oldestEntryAtMs: mailbox.entries.at(-1)?.atMs,
+      }),
+    [agentArrivals, tab, mailbox.hasMore, mailbox.entries],
+  );
+
   const mailboxMessages = useMemo(
-    () => mailboxShown.filter(entry => entry.kind !== 'task'),
-    [mailboxShown],
+    () =>
+      mergeWithAgentArrivals(
+        mailboxShown
+          .filter(entry => entry.kind !== 'task')
+          .map(entry => ({kind: 'message' as const, key: entry.key, atMs: entry.atMs, entry})),
+        visibleAgentArrivalNotices.map(notice => ({
+          kind: 'agent-arrival' as const,
+          key: `arrival:${notice.id}`,
+          atMs: notice.createdAtMs,
+          notice,
+        })),
+      ),
+    [mailboxShown, visibleAgentArrivalNotices],
   );
 
   const dayGroups = useMemo(
@@ -611,8 +697,18 @@ export default function InboxScreen({
   const mailboxBlocks = useMemo<MailboxListBlock[]>(() => {
     if (!mailboxActive) return [];
     const blocks: MailboxListBlock[] = [];
-    const hasTodo = mailboxTodo.all.length > 0;
-    const todoCount = todoCountOf(mailboxTodo.all);
+    const hasTodo = hasCards || mailboxTodo.all.length > 0;
+    const todoCount = todoCountOf(mailboxTodo.all) + cardCount;
+    const reading = visibleTeamMemoryNotices.filter(item => item.kind === 'agent_default_reading')
+      .map(item => ({kind: 'memory-reading' as const, key: item.id, notice: item}));
+
+    const pushMessageItem = (item: (typeof mailboxMessages)[number]) => {
+      if (item.kind === 'agent-arrival') {
+        blocks.push({kind: 'agent-arrival', key: item.key, notice: item.notice});
+      } else {
+        blocks.push({kind: 'message', key: item.entry.key, entry: item.entry});
+      }
+    };
 
     if (tab === 'all') {
       if (hasTodo) {
@@ -624,9 +720,10 @@ export default function InboxScreen({
           showSeeAll: hasTodoChip,
         });
       }
+      blocks.push(...reading);
       const today = dayGroups?.today ?? [];
       const earlier = dayGroups?.earlier ?? [];
-      if (hasTodo && today.length === 0 && earlier.length === 0) {
+      if (hasTodo && !reading.length && today.length === 0 && earlier.length === 0) {
         blocks.push({kind: 'quiet-messages', key: 'section:quiet'});
       }
       if (today.length > 0) {
@@ -636,9 +733,7 @@ export default function InboxScreen({
           section: 'today',
           label: formatMessage('inbox.section.today'),
         });
-        for (const entry of today) {
-          blocks.push({kind: 'message', key: entry.key, entry});
-        }
+        for (const item of today) pushMessageItem(item);
       }
       if (earlier.length > 0) {
         blocks.push({
@@ -647,9 +742,7 @@ export default function InboxScreen({
           section: 'earlier',
           label: formatMessage('inbox.section.earlier'),
         });
-        for (const entry of earlier) {
-          blocks.push({kind: 'message', key: entry.key, entry});
-        }
+        for (const item of earlier) pushMessageItem(item);
       }
       return blocks;
     }
@@ -663,12 +756,14 @@ export default function InboxScreen({
         showSeeAll: hasTodoChip,
       });
     }
-    for (const entry of mailboxMessages) {
-      blocks.push({kind: 'message', key: entry.key, entry});
-    }
+    blocks.push(...reading);
+    for (const item of mailboxMessages) pushMessageItem(item);
     return blocks;
   }, [
     mailboxActive,
+    hasCards,
+    cardCount,
+    visibleTeamMemoryNotices,
     mailboxTodo,
     tab,
     hasTodoChip,
@@ -682,16 +777,17 @@ export default function InboxScreen({
     if (mailboxActive || filter !== 'needs-action') {
       return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};
     }
-    return partitionTodoItems({
+    return placeRecords(partitionTodoItems({
       approvals: [...needsAction.items, ...settledApprovals.items],
-      teamMemoryNotices: visibleTeamMemoryNotices,
+      teamMemoryNotices: visibleTeamMemoryNotices.filter(item => item.kind !== 'agent_default_reading'),
       signals: signalItems,
       seats: confirmations.seats,
       confirmations: confirmations.rows,
       arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: true,
-    });
+    }));
   }, [
+    placeRecords,
     mailboxActive,
     filter,
     needsAction.items,
@@ -716,7 +812,7 @@ export default function InboxScreen({
 
   const todoTabBlocks = useMemo<TodoTabBlock[]>(() => {
     const blocks: TodoTabBlock[] = [];
-    if (todoTabActive.length > 0) {
+    if (hasCards || todoTabActive.length > 0) {
       blocks.push({kind: 'active', key: 'todo:active', items: todoTabActive});
     }
     if (todoTabPartition.settled.length > 0) {
@@ -730,7 +826,7 @@ export default function InboxScreen({
       });
     }
     return blocks;
-  }, [todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
+  }, [hasCards, todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
@@ -788,7 +884,7 @@ export default function InboxScreen({
   const refetchDesk = reports.refresh;
   const refetchCurrent = useCallback(() => {
     if (deskOpen) return refetchDesk();
-    if (mailboxActive) return Promise.all([mailbox.refetch(), refetchConfirmations()]);
+    if (mailboxActive) return Promise.all([mailbox.refetch(), refetchConfirmations(), refreshInviteNotices()]);
     if (filter === 'needs-action') {
       return Promise.all([
         needsAction.refetch(),
@@ -801,7 +897,7 @@ export default function InboxScreen({
       return Promise.all([feed.refetch(), mailbox.refetch()]);
     }
     return feed.refetch();
-  }, [deskOpen, refetchDesk, mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations]);
+  }, [deskOpen, refetchDesk, mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations, refreshInviteNotices]);
 
   const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
     refetchCurrent,
@@ -823,6 +919,17 @@ export default function InboxScreen({
   const refreshMailbox = useInvalidateMailbox();
 
   const wasActiveRef = useRef(false);
+  const wasVisibleRef = useRef(visible);
+  useEffect(() => {
+    const wasVisible = wasVisibleRef.current;
+    wasVisibleRef.current = visible;
+    // 인박스를 덮고 있던 대화에서 돌아오면 보이지 않는 사이 온 새 글도 바로 맞춘다(#8126).
+    if (!wasVisible && visible && active && wasActiveRef.current) {
+      void refreshMailbox();
+      void refreshInviteNotices();
+    }
+  }, [visible, active, refreshMailbox, refreshInviteNotices]);
+
   useEffect(() => {
     if (!active) {
       wasActiveRef.current = false;
@@ -832,16 +939,20 @@ export default function InboxScreen({
     wasActiveRef.current = true;
     void refreshMailbox();
     void refetchConfirmations();
+    void refreshInviteNotices();
     if (feedStateRef.current.isLoading || feedStateRef.current.absent) return;
     invalidateLedgers();
-  }, [active, invalidateLedgers, refetchConfirmations, refreshMailbox]);
+  }, [active, invalidateLedgers, refetchConfirmations, refreshInviteNotices, refreshMailbox]);
 
   useEffect(() => {
     if (!active) return undefined;
     return focusManager.subscribe(focused => {
-      if (focused) void refreshMailbox();
+      if (focused) {
+        void refreshMailbox();
+        void refreshInviteNotices();
+      }
     });
-  }, [active, refreshMailbox]);
+  }, [active, refreshInviteNotices, refreshMailbox]);
 
   const markRead = useMarkRead();
   const marking = useMutation({
@@ -866,18 +977,20 @@ export default function InboxScreen({
     if (askingRef.current === id) askingRef.current = null;
   }, []);
   const onDecided = useCallback(
-    (approvalId: string, outcome: DecisionOutcome) => {
+    (approvalId: string, outcome: DecisionOutcome, position: number, action?: string) => {
       stopAsking(approvalId);
       confirmScrollOffsetsRef.current.delete(approvalId);
       const note = decisionReceiptCopy(outcome, formatMessage);
-      setReceipts(previous => [
-        ...previous.filter(entry => entry.id !== approvalId),
-        {id: approvalId, note},
-      ]);
-      AccessibilityInfo.announceForAccessibility(note);
+      if (outcome.status && outcome.status !== 'pending') {
+        remember(`approval:${approvalId}`, note, position, action, outcome.decidedAtMs);
+      } else {
+        // 결과가 없는 응답은 끝난 일로 옮기지 않는다. 원장이 알려 줄 때까지 보낸 사실만 남긴다.
+        setReceipts(previous => [...previous.filter(entry => entry.id !== approvalId), {id: approvalId, note}]);
+        AccessibilityInfo.announceForAccessibility(note);
+      }
       invalidateApprovals();
     },
-    [formatMessage, invalidateApprovals, stopAsking],
+    [formatMessage, invalidateApprovals, stopAsking, remember],
   );
   const onConfirmed = useCallback(
     (stepId: string, note: string, title: string) => {
@@ -958,13 +1071,13 @@ export default function InboxScreen({
       testID="inbox-decision-note"
     />
   );
-  // 아래쪽 줄에 답하면 목록이 내려가 있다. 줄이 사라지고 영수증이 맨 위에 설 때 그것이 보이게 올린다.
+  // 업무의 답만 알림으로 올린다. 승인 목록은 보던 자리를 지킨다.
   const orphanId = orphanReceipt?.id;
   useEffect(() => {
-    if (orphanId === undefined || askingRef.current !== null) return;
+    if (orphanId === undefined || orphanReceipt?.title === undefined || askingRef.current !== null) return;
     const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
     activeList?.scrollToOffset({offset: 0, animated: true});
-  }, [orphanId, mailboxActive]);
+  }, [orphanId, orphanReceipt?.title, mailboxActive]);
   /** 묶음 머리의 수. 마지막으로 받은 줄이 「받았어요」를 말하는 동안에는 0이라 적지 않는다. */
   const headCount = (title: PlainMessageKey, count: number) =>
     count === 0 ? {} : {count, headerAccessibilityLabel: formatMessage('inbox.section.headerWithCount', {title: formatMessage(title), count})};
@@ -978,11 +1091,11 @@ export default function InboxScreen({
   // 한 승인 행의 결정 컨트롤. 전체(all) · 안 읽음(unread) · 처리할 일(needs-action) 양쪽에서
   // 확인 1회 뒤 요청 1회(취소 시 0회)로 동작하고, 에이전트 탭에서는 안내 문장만 세운다.
   const renderDecision = useCallback(
-    (item: FeedItem, allowInlineDecision: boolean): React.ReactNode => {
+    (item: FeedItem, allowInlineDecision: boolean, position = 0, place?: string): React.ReactNode => {
       if (item.kind !== 'approval' || !item.pending) return null;
       // 무엇을 허락하는지 가려진 채로는 정하지 않는다(ADR-0241 D5). 대화에서 펼친 다음에 정한다.
       if (item.hidden) return null;
-      const baseControl = approvalRowControl(item, {offline: false});
+      const baseControl = approvalRowControl(item, {offline: false, viewerId: member.id});
       if (baseControl.kind === 'none') return null;
       if (!approvalsProvided) {
         return (
@@ -995,7 +1108,7 @@ export default function InboxScreen({
         return (
           <View style={styles.openWrap}>
             <OutlineButton
-              label={formatMessage('inbox.approval.open')}
+              label={formatMessage('timeline.requestBundle.openDecision')}
               onPress={() =>
                 onOpenConversation(
                   item.channelId,
@@ -1019,15 +1132,9 @@ export default function InboxScreen({
       }
       if (baseControl.kind !== 'decide') return null;
       const approvalId = baseControl.approvalId;
-      const receipt = receipts.find(entry => entry.id === approvalId);
-      if (receipt) {
-        return (
-          <Sentence style={styles.receipt} testID={`decision-receipt-${item.key}`}>
-            {receipt.note}
-          </Sentence>
-        );
-      }
-      const control = approvalRowControl(item, {offline: !online});
+      const sent = receipts.find(entry => entry.id === approvalId);
+      if (sent) return <Sentence style={styles.receipt}>{sent.note}</Sentence>;
+      const control = approvalRowControl(item, {offline: !online, viewerId: member.id});
       if (control.kind === 'offline') {
         return (
           <Sentence style={styles.managed} testID={`decision-offline-${item.key}`}>
@@ -1042,15 +1149,16 @@ export default function InboxScreen({
           execution={item.execution ?? null}
           deadlinePassed={item.deadlinePassed}
           lead={null}
-          shape="pill"
-          confirmBeforeCommit
+          shape="request"
+          arrivalPlace={place}
+          confirmBeforeCommit={initialConfirmApprovalId === approvalId || item.execution != null}
           initialConfirm={
             initialConfirmApprovalId === approvalId ? 'approve' : null
           }
           onConfirmOpen={() => onConfirmOpen(approvalId)}
           onConfirmCancel={collapsedHeight => onConfirmCancel(approvalId, collapsedHeight)}
           onAsking={onAsking}
-          onSettled={outcome => onDecided(approvalId, outcome)}
+          onSettled={outcome => onDecided(approvalId, outcome, position, item.approvalAction)}
           testIDPrefix={`inbox-approval-${approvalId}`}
         />
       );
@@ -1059,15 +1167,43 @@ export default function InboxScreen({
       approvalsProvided,
       formatMessage,
       initialConfirmApprovalId,
+      member.id,
       onAsking,
       onConfirmCancel,
       onConfirmOpen,
       onDecided,
+      receipts,
       onOpenConversation,
       online,
-      receipts,
       styles,
     ],
+  );
+
+  // 초대를 받고 들어온 에이전트 줄: 누르면 도착 줄을 찾고 떠날 때 읽음으로 적는다(웹 `InboxRoute.tsx`와 같은 규칙, #8079 · #8126).
+  const openingAgentArrivalRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const openAgentArrival = useCallback(
+    async (notice: AgentInviteNotice) => {
+      if (openingAgentArrivalRef.current) return;
+      openingAgentArrivalRef.current = true;
+      const line = await findAgentArrivalLineBounded(workspaceId, notice);
+      openingAgentArrivalRef.current = false;
+      // 떠날 때 적는다: 먼저 적으면 「안 읽음」 탭에서 누른 줄이 손 밑에서 사라진 채 기다린다.
+      if (!notice.read && online) void readInviteNotices([notice.id]).catch(() => undefined);
+      if (!mountedRef.current) return;
+      onOpenConversation(
+        notice.channelId,
+        feedContext.labelFor(notice.channelId),
+        line === null ? undefined : {messageId: line.id, seq: line.seq},
+      );
+    },
+    [feedContext, onOpenConversation, online, readInviteNotices, workspaceId],
   );
 
   const client = useQueryClient();
@@ -1081,19 +1217,31 @@ export default function InboxScreen({
     [client, onOpenMyWork, onOpenWorkItem, workspaceId],
   );
 
-  const seatScope = `${workspaceId}|${member.id}`;
+  const seatScope = scope;
   const currentSeatScope = useRef(seatScope);
   currentSeatScope.current = seatScope;
   const [seatNote, setSeatNote] = useState<{scope: string; text: string} | null>(null);
   const renderTodoEntry = useCallback(
-    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string) => {
+    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string, position: number, onExpand?: () => void) => {
+      if (todo.kind === 'ask-record') {
+        return (
+          <View key={todo.key} style={styles.askRecord} testID={`decision-receipt-${todo.key}`}>
+            <Sentence style={styles.receipt} testID={todo.key.startsWith('seat:') ? 'seat-note' : undefined}>
+              {todo.note}{' · '}{relativeLabel(formatMessage, todo.atMs, nowMs)}
+            </Sentence>
+          </View>
+        );
+      }
       if (todo.kind === 'seat') {
         return (
-          <SeatTodo key={todo.key} row={todo.row} above={above} directory={directoryQuery.directory}
+          <SeatTodo key={todo.key + (onExpand ? '-line' : '-card')} onExpand={onExpand} row={todo.row} above={above} directory={directoryQuery.directory}
             blocked={!online || !connectionGates.canDecide || confirmations.isError}
-            onResult={text => {
+            onResult={(text, settled) => {
               if (currentSeatScope.current !== seatScope) return false;
-              setSeatNote({scope: seatScope, text});
+              if (settled) {
+                setSeatNote(null);
+                remember(todo.key, text, position, formatMessage('hostedAgents.entry.request'));
+              } else setSeatNote({scope: seatScope, text});
               return true;
             }}
           />
@@ -1161,7 +1309,32 @@ export default function InboxScreen({
           />
         );
       }
-      // 승인 줄
+      const item = todo.item;
+      if (!todo.settled && !item.hidden && !todo.mailboxEntry?.hidden) {
+        const directory = directoryQuery.directory;
+        const channel = allChannels.find(candidate => uuidEq(candidate.id, item.channelId));
+        const source = feedItemRowView({item, formatMessage, directory, channel}).source;
+        const question = item.agentCall?.question ?? (item.approvalAction
+          ? formatMessage('timeline.requestBundle.ask', {action: item.approvalAction}) : item.predicate);
+        const prefix = mode === 'mailbox' ? 'mailbox' : 'feed';
+        return (
+          <InboxAsk key={todo.key + (onExpand ? '-line' : '-card')} directory={directory} viewer={member.id} actor={item.actor}
+            actorId={item.actorMemberId} item={item} question={question} source={source}
+            value={item.agentCall?.scope ?? item.detail}
+            details={item.agentCall?.place}
+            time={item.timeLabel} testID={`${prefix}-row-${todo.key}`} sourceID={`${prefix}-source-${todo.key}`}
+            titleID={`${prefix}-title-${todo.key}`} previewID={`${prefix}-preview-${todo.key}`} onExpand={onExpand} onAsking={onAsking}
+            review={approvalsProvided && initialConfirmApprovalId !== item.approvalId &&
+              approvalRowControl(item, {offline: !online, viewerId: member.id}).kind === 'decide'}
+            onOpen={() => {
+              if (todo.mailboxEntry) markItemRead(todo.mailboxEntry);
+              onOpenConversation(item.channelId, item.channelLabel, item.messageId ? {messageId: item.messageId, seq: item.seq} : undefined);
+            }}
+            actions={expanded => renderDecision(item, true, position, [above, expanded].join('|'))}
+          />
+        );
+      }
+      // 끝난 일과 가린 글은 기존 표시를 지킨다.
       if (mode === 'mailbox' && todo.mailboxEntry !== undefined) {
         const entry = todo.mailboxEntry;
         return (
@@ -1171,7 +1344,7 @@ export default function InboxScreen({
             directory={directoryQuery.directory}
             channel={allChannels.find(candidate => uuidEq(candidate.id, entry.channelId))}
             selfMemberId={member.id}
-            decision={renderDecision(todo.item, true)}
+            decision={null}
             onPress={() => {
               markItemRead(entry);
               onOpenConversation(entry.channelId, entry.channelLabel);
@@ -1187,7 +1360,7 @@ export default function InboxScreen({
           channel={allChannels.find(candidate => uuidEq(candidate.id, todo.item.channelId))}
           busy={false}
           onPress={() => onRowPress(todo.item)}
-          decision={todo.settled ? null : renderDecision(todo.item, true)}
+          decision={null}
         />
       );
     },
@@ -1198,6 +1371,12 @@ export default function InboxScreen({
       connectionGates.canDecide,
       confirmations.isError,
       seatScope,
+      styles.askRecord,
+      styles.receipt,
+      remember,
+      formatMessage,
+      approvalsProvided,
+      initialConfirmApprovalId,
       canManageSignalAddress,
       channelsReady,
       directoryQuery.directory,
@@ -1222,9 +1401,27 @@ export default function InboxScreen({
   const renderTodos = (items: readonly InboxTodoEntry[], mode: 'mailbox' | 'ledger') => {
     const above = todosAbove(items, id => receipts.find(entry => entry.id === id)?.note);
     // 정해진 말이 목록 맨 위에 서면 목록이 스스로 맨 위로 올라가, 줄이 모두 움직인다.
-    return items.map((todo, at) => renderTodoEntry(todo, mode, [orphanId, above[at]].join('|')));
+    const asks = items.filter(todo => todo.kind === 'seat' || (todo.kind === 'approval' && !todo.settled && !todo.item.hidden && !todo.mailboxEntry?.hidden));
+    const first = asks.find(todo => todo.key === pickedAsk) ?? asks[0];
+    return items.map((todo, at) => renderTodoEntry(todo, mode, [orphanId, above[at]].join('|'), at,
+      todo === first ? undefined : () => pickAsk(todo.key)));
   };
 
+  const expiryCard = expiry ? (
+    <FeedListRow
+      testID="inbox-key-expiry"
+      lead={{kind: 'tile', icon: 'key', tone: 'neutral'}}
+      strong
+      title={expiry}
+      titleLines={0}
+      accessibilityLabel={expiry}
+    />
+  ) : null;
+  const consentCard = showConsent ? <ConsentTask offline={!canReachServer} /> : null;
+  const askCard = showAsk ? (
+    <AgentDefaultAsk ask={memoryAsk} directory={directoryQuery.directory} offline={!canReachServer}
+      choose={() => onOpenTeamMemoryGrants?.(true)} />
+  ) : null;
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
   const mailboxHasRows = mailboxBlocks.length > 0 || visibleMentionRenotify !== null;
   const todoTabHasRows = todoTabBlocks.length > 0;
@@ -1358,6 +1555,12 @@ export default function InboxScreen({
               ) : null,
             )}
             renderItem={({item: block}) => {
+              if (block.kind === 'memory-reading') {
+                const item = block.notice;
+                const agent = item.agentMemberId ? memberFor(directoryQuery.directory, item.agentMemberId) : null;
+                return <TeamMemoryNoticeRow notice={item} agentName={agent?.displayName} agentIsAgent={agent?.kind === 'agent'}
+                  nowMs={nowMs} onPress={() => {markTeamMemoryNoticeRead(item); onOpenTeamMemoryGrants?.();}} />;
+              }
               if (block.kind === 'todo-well') {
                 return (
                   <View testID="inbox-section-todo">
@@ -1378,6 +1581,9 @@ export default function InboxScreen({
                       actionTestID="inbox-todo-see-all"
                     />
                     <FeedWell variant="elevated" testID="inbox-todo-well">
+                      {consentCard}
+                      {expiryCard}
+                      {askCard}
                       {renderTodos(block.items, 'mailbox')}
                     </FeedWell>
                   </View>
@@ -1402,6 +1608,20 @@ export default function InboxScreen({
                   <FeedSectionHeader
                     title={block.label}
                     testID={`inbox-section-${block.section}`}
+                  />
+                );
+              }
+              if (block.kind === 'agent-arrival') {
+                return (
+                  <AgentArrivalRow
+                    notice={block.notice}
+                    directory={directoryQuery.directory}
+                    actorFor={feedContext.actorFor}
+                    placeFor={feedContext.placeFor}
+                    nowMs={nowMs}
+                    onPress={() => {
+                      void openAgentArrival(block.notice);
+                    }}
                   />
                 );
               }
@@ -1441,7 +1661,9 @@ export default function InboxScreen({
                 ) : null}
               </>
             }
-            contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            onContentSizeChange={onContentSizeChange}
+            maintainVisibleContentPosition={{minIndexForVisible: 0}}
+            contentContainerStyle={[styles.listContent, {minHeight: listFloor, paddingBottom: space.lg + clearance}]}
             // 수정 요청의 까닭을 쓰는 칸이 자판 뒤로 숨지 않고, 보내기를 한 번에 누른다.
             automaticallyAdjustKeyboardInsets
             keyboardShouldPersistTaps="handled"
@@ -1484,11 +1706,14 @@ export default function InboxScreen({
                 <View testID="inbox-section-active-todo">
                   <FeedSectionHeader
                     title={formatMessage('inbox.section.activeTodo')}
-                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items))}
+                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items) + cardCount)}
                     testID="inbox-section-active-todo-header"
                     countTestID="inbox-section-active-todo-count"
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
+                    {consentCard}
+                    {expiryCard}
+                    {askCard}
                     {renderTodos(block.items, 'ledger')}
                   </FeedWell>
                 </View>
@@ -1515,7 +1740,9 @@ export default function InboxScreen({
                 </View>
               )
             }
-            contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            onContentSizeChange={onContentSizeChange}
+            maintainVisibleContentPosition={{minIndexForVisible: 0}}
+            contentContainerStyle={[styles.listContent, {minHeight: listFloor, paddingBottom: space.lg + clearance}]}
             // 수정 요청의 까닭을 쓰는 칸이 자판 뒤로 숨지 않고, 보내기를 한 번에 누른다.
             automaticallyAdjustKeyboardInsets
             keyboardShouldPersistTaps="handled"
@@ -1694,6 +1921,53 @@ function MailboxRow({
         sourceTestID={`mailbox-source-${entry.key}`}
         previewTestID={`mailbox-preview-${entry.key}`}
         unreadTestID={`mailbox-unread-${entry.key}`}
+      />
+    </View>
+  );
+}
+
+function AgentArrivalRow({
+  notice,
+  directory,
+  actorFor,
+  placeFor,
+  nowMs,
+  onPress,
+}: {
+  notice: AgentInviteNotice;
+  directory: Directory;
+  actorFor: ReturnType<typeof useFeedContext>['actorFor'];
+  placeFor: ReturnType<typeof useFeedContext>['placeFor'];
+  nowMs: number;
+  onPress: () => void;
+}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  const view = agentArrivalRowView({
+    notice,
+    formatMessage,
+    directory,
+    actorFor,
+    placeFor,
+    nowMs,
+  });
+
+  return (
+    <View testID={`mailbox-row-arrival-${notice.id}`}>
+      <FeedListRow
+        lead={view.lead}
+        title={view.title}
+        source={view.source}
+        time={view.time}
+        preview={view.preview}
+        previewLines={view.previewLines}
+        unread={view.unread}
+        chevron={view.chevron}
+        onPress={onPress}
+        accessibilityLabel={view.accessibilityLabel}
+        titleTestID={`mailbox-title-arrival-${notice.id}`}
+        sourceTestID={`mailbox-source-arrival-${notice.id}`}
+        previewTestID={`mailbox-preview-arrival-${notice.id}`}
+        unreadTestID={`mailbox-unread-arrival-${notice.id}`}
       />
     </View>
   );
@@ -2123,7 +2397,7 @@ const buildStyles = (color: Palette) =>
     managed: {fontSize: font.meta, color: color.textFaint},
     receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
     openWrap: {alignSelf: 'flex-start'},
-    seatSummary: {fontSize: font.label, lineHeight: line.label, color: color.text},
+    askRecord: {minHeight: TOUCH_TARGET, justifyContent: 'center', padding: space.md},
     signalActions: {
       width: '100%',
       flexShrink: 1,

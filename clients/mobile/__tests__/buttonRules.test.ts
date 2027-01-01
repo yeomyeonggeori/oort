@@ -13,6 +13,7 @@ const SRC = join(__dirname, '../src');
 
 /** 공용 단추가 아닌 까닭이 있는 자리(파일#style). 까닭이 사라지면 지운다. */
 const NOT_A_BUTTON: Readonly<Record<string, string>> = {
+  'design/PickedField.tsx#chip': '고른 사람을 빼는 칩(칩 어디를 눌러도 빠진다)',
   'design/ThemeControl.tsx#solid': '배경 단색을 고르는 칸',
   'design/sheetParts.tsx#destructive': '확인 단계 부품 자신(누름을 받는 때를 스스로 잰다)',
   'design/sheetParts.tsx#secondary': '확인 단계 부품 자신',
@@ -23,11 +24,13 @@ const NOT_A_BUTTON: Readonly<Record<string, string>> = {
   'features/conversation/ConversationSearchRow.tsx#token': '찾는 칸 안에 선 고른 날짜(누르면 풀린다)',
   'features/conversation/JumpPill.tsx#pill': '목록 위에 떠 있는 이동 알약',
   'features/conversation/LongPressHint.tsx#coach': '눌러 닫는 안내 말풍선',
+  'features/conversation/RequestBundleCard.tsx#value': '변경 전후 값과 화살표로 상세를 여닫는 줄',
   'features/decisionStage/DecisionStage.tsx#thumbnail': '시안을 고르는 칸',
   'features/expressions/ExpressionSetApprovalCard.tsx#kindPill': '종류를 고르는 칩',
   'features/expressions/setCardParts.tsx#button': '동작 줄이기에서 표시기를 빼는 카드 단추(모양은 공용과 같다)',
   'features/home/latest/HomePane.tsx#fresh': '목록 위에 떠 있는 이동 알약',
   'features/inbox/ApprovalDecision.tsx#button': '승인 · 거부의 잠긴 모양(왜 못 누르는지 읽혀야 한다)',
+  'features/inbox/InboxAsk.tsx#value': '인박스에서 승인 근거를 여닫는 값 줄',
   'features/memory/EvidencePills.tsx#pill': '근거 글로 가는 줄 안의 작은 알약',
   'features/memory/MemoryProposalCard.tsx#evidenceRow': '근거 글 한 줄',
   'features/memory/MemoryReceiptChip.tsx#chip': '참고한 기억을 여는 줄 안의 작은 알약',
@@ -140,7 +143,12 @@ export function inspect(name: string, source: string): Found {
       const wordy = inside.some(t => WORDS.test(t)) && inside.every(t => WORDS.test(t) || GLYPH.test(t));
       if (PRESSABLE.test(tag) && wordy) {
         const body = Object.assign({}, ...entries) as Entry;
-        if (body.borderRadius !== undefined && (solid(body) || painted(body))) found.handmade.push(key);
+        if (body.borderRadius !== undefined && (solid(body) || painted(body))) {
+          // 승인 근거를 접는 두 줄은 펼침 상태를 알릴 때만 예외로 인정한다.
+          const disclosure = key.endsWith('#value') && key in NOT_A_BUTTON;
+          const expands = attribute(o, 'onPress') && /\bexpanded\b/.test(attribute(o, 'accessibilityState')?.getText() ?? '');
+          found.handmade.push(disclosure && !expands ? key + ':missing-expanded' : key);
+        }
         if (solid(body) && !/controlLook/.test(body.borderColor ?? '')) found.framed.push(key);
       }
       if (tag === 'View' && ts.isJsxElement(n) && entries.some(e => e.flexDirection === "'row'")) {

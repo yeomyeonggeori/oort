@@ -1,4 +1,19 @@
 {
+  "chat.jump.newCount": "新着メッセージ {count, number}件",
+  "chat.jump.unreadCount": "上にある新着メッセージ{count, number}件を表示",
+  "chat.agentDm.expand": "サイドパネルを開く",
+  "chat.agentDm.collapse": "サイドパネルを閉じる",
+  "chat.agentDm.doing": "進めていること",
+  "chat.agentDm.queued": "待っていること",
+  "chat.agentDm.assigned": "任せた仕事",
+  "chat.agentDm.history": "完了した仕事 {count, number}件",
+  "chat.agentDm.checks": "確認すること",
+  "chat.agentDm.received": "受け取りました",
+  "chat.agentDm.confirm": "確認してください",
+  "chat.agentDm.done": "終わりました",
+  "chat.agentDm.record": "作業記録",
+  "chat.agentDm.steps": "これまでの作業を見る",
+  "chat.agentDm.details": "作業の詳細",
   "chat.composer.placeholderPlace": "{name}にメッセージを送る",
   "chat.composer.placeholderPerson": "{name}にメッセージを送る",
   "chat.composer.placeholderGroup": "{name}ほか{count, number}名にメッセージを送る",
@@ -46,5 +61,6 @@
   "chat.dmAgents.speakerNotAvailable": "今は選べません。",
   "chat.dmAgents.speakerUnavailable": "今はこの会話では変更できません。",
   "chat.dmAgents.speakerNotFound": "今は変更できません。",
-  "chat.dmAgents.speakerRateLimited": "リクエストが多すぎます。少し待ってからもう一度お試しください。"
+  "chat.dmAgents.speakerRateLimited": "リクエストが多すぎます。少し待ってからもう一度お試しください。",
+  "chat.aiCard.loadFailed": "チームAPIキーを読み込めませんでした。{reason}"
 }

@@ -99,6 +99,7 @@
    *     늘 보정하면 웹의 토글이 띠 위에서 깎인다). 띠가 있으면(노을띠) 데스크탑 셸은 띠의 윗줄이 전폭으로 깔려
    *     (`tokens.css` `app-shell` 「띠의 윗줄」, #4591) 이 줄도 띠 위에 서므로 보정하지 않는다.
    *   · 「내 작업」 격자의 바닥: 본문이 투명이라 사진이 뒤에 깔리고 띠는 사이드바 열까지만 칠한다. */
+  :root[data-wallpaper-live]:not([data-wallpaper-band]) .app-shell > .dm-place,
   :root[data-wallpaper-live]:not([data-wallpaper-band]) .app-shell > .sidebar-drawer,
   :root[data-wallpaper-live]:not([data-wallpaper-band]) .app-shell > .app-titlebar,
   :root[data-wallpaper-live]:not([data-wallpaper-band]) .app-shell .settings-nav,

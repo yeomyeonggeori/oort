@@ -383,8 +383,8 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
       const roster: RosterMember[] = [makeMember(role)];
       const savedAgents: PersonalAgentSummary[] = [];
       let currentProbes: LocalToolProbe[] = [
-        { id: "claude", installed: false, auth: "unknown" },
-        { id: "codex", installed: true, auth: "needs_login" },
+        { id: "codex", installed: false, auth: "unknown" },
+        { id: "claude", installed: true, auth: "needs_login" },
         { id: "grok", installed: false, auth: "unknown" },
         { id: "antigravity", installed: false, auth: "unknown" },
       ];
@@ -429,23 +429,23 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
 
       await waitFor(
         () =>
-          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
+          document.querySelector('[data-testid="local-agent-action-codex"]')?.getAttribute("data-action") ===
           "install",
         "initial probes rendered"
       );
 
-      // ① 미설치 도구(Claude Code): 설치 안내 열기.
+      // ① 미설치 도구(Codex): 설치 안내 열기.
       act(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
       });
-      expect(openExternalUrl).toHaveBeenCalledWith(HARNESS_INSTALL_URL.claude);
+      expect(openExternalUrl).toHaveBeenCalledWith(HARNESS_INSTALL_URL.codex);
 
-      // ② 로그인 필요 도구(Codex): 공식 로그인 창 열기.
-      expect(document.querySelector('[data-testid="local-agent-chip-codex"]')?.textContent).toBe(
+      // ② 로그인 필요 도구(Claude Code): 공식 로그인 창 열기.
+      expect(document.querySelector('[data-testid="local-agent-chip-claude"]')?.textContent).toBe(
         koText("onboarding.localAgent.statusNeedsLogin")
       );
       act(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
       });
       await waitFor(
         () => document.querySelector('[data-testid="harness-login-dialog"]') !== null,
@@ -460,8 +460,8 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
 
       // 로그인 완료 후 상태 갱신(다시 찾기).
       currentProbes = [
-        { id: "claude", installed: false, auth: "unknown" },
-        { id: "codex", installed: true, auth: "logged_in" },
+        { id: "codex", installed: false, auth: "unknown" },
+        { id: "claude", installed: true, auth: "logged_in" },
         { id: "grok", installed: false, auth: "unknown" },
         { id: "antigravity", installed: false, auth: "unknown" },
       ];
@@ -480,11 +480,11 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
       });
       await waitFor(
         () =>
-          document.querySelector('[data-testid="local-agent-action-codex"]')?.getAttribute("data-action") ===
+          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
           "connect",
-        "codex logged in"
+        "claude logged in"
       );
-      expect(document.querySelector('[data-testid="local-agent-chip-codex"]')?.textContent).toBe(
+      expect(document.querySelector('[data-testid="local-agent-chip-claude"]')?.textContent).toBe(
         koText("onboarding.localAgent.statusLoggedIn")
       );
 
@@ -494,7 +494,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
 
       // ④ 연결 → 별칭 등록 창 → 별칭 입력 후 확인 → 멤버 수 +1.
       act(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
       });
       await waitFor(
         () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
@@ -502,7 +502,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
       );
       const aliasInput = document.querySelector<HTMLInputElement>('[data-testid="local-agent-alias-input"]');
       if (!aliasInput) throw new Error("missing alias input");
-      const chosenAlias = role === "owner" ? "op-codex" : "mem-codex";
+      const chosenAlias = role === "owner" ? "op-claude" : "mem-claude";
       act(() => {
         setNativeInputValue(aliasInput, chosenAlias);
       });
@@ -515,9 +515,9 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
         "alias dialog closed after enable"
       );
       expect(personalPort.enable).toHaveBeenCalledTimes(1);
-      expect(personalPort.enable).toHaveBeenCalledWith("codex", chosenAlias);
+      expect(personalPort.enable).toHaveBeenCalledWith("claude_code", chosenAlias);
       expect(roster).toHaveLength(2);
-      expect(document.querySelector('[data-testid="local-agent-chip-codex"]')?.textContent).toContain(
+      expect(document.querySelector('[data-testid="local-agent-chip-claude"]')?.textContent).toContain(
         `@${chosenAlias}`
       );
 
@@ -1083,8 +1083,15 @@ describe("들어온 뒤 온보딩 틀 안의 장 (#6816)", () => {
     vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
     const fake = fakeSlot();
     const stage = mountStage({ role: "owner", mode: "onboarding", flowSlot: fake.slot });
-    await waitFor(() => fake.actions() !== null, "actions");
+    await waitFor(() => document.querySelector('[data-testid="agent-connect-pick-claude"]') !== null, "tiles");
+    // 이을 것이 켜져 있으면 「계속」은 잇기다(#8091). 모두 끄면 장의 계속 손을 지난다.
+    act(() => {
+      for (const id of ["claude", "codex"]) {
+        document.querySelector<HTMLInputElement>(`[data-testid="agent-connect-pick-${id}"]`)?.click();
+      }
+    });
     act(() => fake.actions()?.primary());
+    expect(personalPort.enable).not.toHaveBeenCalled();
     expect(stage.onContinue).toHaveBeenCalledTimes(1);
     expect(readFirstAgentMarker(WS)).toBe("done");
     expect(takeFirstAgentResumeHash()).not.toBeNull();

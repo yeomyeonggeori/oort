@@ -587,7 +587,8 @@ describe('행 시트 — 실패 (D21)', () => {
     await openRowSheet(ROW.human);
     await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
     fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
-    await screen.findByTestId('channel-dm-leave-confirm');
+    // 예약 글 수가 오면 보호 시간이 새로 시작돼요. 단추가 열린 뒤부터 시간을 재요.
+    await waitFor(() => expect(screen.getByTestId('channel-dm-leave-confirm-button')).toBeEnabled());
     await arm();
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
     await waitFor(() => expect(leaveCalls()).toHaveLength(1));

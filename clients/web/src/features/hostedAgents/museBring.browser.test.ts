@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -353,6 +354,8 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     if (path.endsWith("/hosted-team-agents/addable")) return refuse(route, 409, "hosted_delivery_disabled");
     if (path.endsWith("/agent-owner-notifications")) return json(route, { notifications: [] });
     if (path.endsWith("/channels")) return json(route, { channels });
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster() });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
@@ -656,7 +659,11 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
       await consent.addInitScript({ content: FAKE_SOCKET });
       await consent.addInitScript({ content: MAC_AND_CLIPBOARD });
       await consent.goto(`${origin}/oauth/consent?request=fixture`, { waitUntil: "domcontentloaded" });
-      await consent.locator(`#oauth-channels-${GENERAL}`).check({ timeout: 60_000 });
+      const general = consent.getByTestId(`oauth-channel-pill-${GENERAL}`);
+      await general.click({ timeout: 60_000 });
+      expect(await general.getAttribute("aria-pressed")).toBe("true");
+      // 단추가 선 뒤 0.4초 안의 누름은 받지 않는다(ADR-0162 증보 26). 사람처럼 그 뒤에 누른다.
+      await consent.waitForTimeout(600);
       await consent.getByTestId("oauth-consent-approve").click();
       await consent.waitForURL(`${CALLBACK}**`);
       expect(backend.approvals.map((one) => one.approvedChannelIds)).toEqual([[GENERAL]]);

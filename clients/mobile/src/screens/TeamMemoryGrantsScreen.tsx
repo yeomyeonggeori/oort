@@ -1,24 +1,18 @@
-import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
-  agentTeamMemoryGrantStateKey,
-  agentTeamMemoryOperatorNoticeKey,
-  agentTeamMemoryWriteErrorReasonKey,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
   deriveAdminTeamMemoryGrantsEntry,
+  isTeamMemoryAdminRole,
   type AgentTeamMemoryGrant,
   type AgentTeamMemoryGrantQueryView,
 } from '@momo/core/features/memory/agentGrantsModel';
+import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import {memberFor} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  AccessibilityInfo,
-  findNodeHandle,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -36,37 +30,26 @@ import {
 } from '../design/atoms';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {PageHeader} from '../design/SheetChrome';
-import {GroupCard} from '../design/sheetParts';
+import {GroupCard, ListRow} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
-import {font, line, SAFE_GUTTER, space, type Palette} from '../design/tokens';
+import {DISABLED_OPACITY, font, line, SAFE_GUTTER, space, type Palette} from '../design/tokens';
 import {useOnline} from '../features/inbox/useOnline';
-import {AgentGrantConfirmSheet} from '../features/memory/AgentGrantConfirmSheet';
-import {formatPhoneGrantRowDetail} from '../features/memory/agentGrantsPhoneModel';
-import {
-  useAgentTeamMemoryGrants,
-  useGrantAgentTeamMemory,
-  useRevokeAgentTeamMemory,
-} from '../features/memory/agentGrantsQueries';
+import {grantFailureKey, grantPage, type GrantChange, type GrantRow} from '@momo/core/features/memory/agentGrantPage';
+import {useReduceMotion} from '../lib/useReduceMotion';
+import {Avatar} from '../features/conversation/Avatar';
+import {useAgentTeamMemoryGrants, useChangeAgentMemory} from '../features/memory/agentGrantsQueries';
 import {useMemorySettings} from '../features/memory/queries';
-import {SettingsNote, SwitchRow} from '../features/profile/settingsRows';
 import {useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {haptics} from '../lib/haptics';
 import {useLayerClose} from '../nav/EdgeSwipeBack';
 import {useSession} from '../session/useSession';
 
-// =============================================================================
-// Phone team-memory admin grant list page (scene G6 ②, #7411, ADR-0196 ·
-// ADR-0229 D2 · D3). Reached only from the inbox admin notice row.
-//
-// Turning ON always passes through `AgentGrantConfirmSheet` (scene G6 ③);
-// turning OFF revokes immediately. Owner opt-out and re-grant stay on web and
-// desktop (out of scope).
-// =============================================================================
-
 export default function TeamMemoryGrantsScreen({
   onClose,
+  fromAsk = false,
 }: {
+  fromAsk?: boolean;
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -83,34 +66,25 @@ export default function TeamMemoryGrantsScreen({
   const queryEnabled =
     teamMemoryProvided &&
     !directoryQuery.isPending &&
-    (viewerRole === 'owner' || viewerRole === 'admin');
+    isTeamMemoryAdminRole(viewerRole);
 
   const grantsQuery = useAgentTeamMemoryGrants(workspaceId, queryEnabled);
   const settingsQuery = useMemorySettings(workspaceId, queryEnabled);
-  const grantMutation = useGrantAgentTeamMemory(workspaceId);
-  const revokeMutation = useRevokeAgentTeamMemory(workspaceId);
-  const operatorSwitches = settingsQuery.data?.operatorSwitches;
-  const operatorNoticeKey = agentTeamMemoryOperatorNoticeKey(operatorSwitches);
-
-  const [pendingConfirmAgentId, setPendingConfirmAgentId] = useState<string | null>(null);
-  const [confirmErrorKey, setConfirmErrorKey] = useState<PlainMessageKey | null>(null);
-  // 거두기 실패는 목록 맨 위·아래가 아니라 **누른 줄 바로 밑**에 선다(긴 목록의 아래쪽 줄에서도 보이게).
-  const [actionError, setActionError] = useState<{agentId: string; key: PlainMessageKey} | null>(null);
-  const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
-
-  const rowRefs = useRef(new Map<string, React.ElementRef<typeof Pressable> | null>());
-
-  const restoreFocusToRow = useCallback((agentId: string | null) => {
-    if (agentId === null) return;
-    const node = findNodeHandle(rowRefs.current.get(agentId) ?? null);
-    if (node !== null) AccessibilityInfo.setAccessibilityFocus?.(node);
-  }, []);
+  const write = useChangeAgentMemory(workspaceId);
+  const reduceMotion = useReduceMotion();
+  const [wave, setWave] = useState<ReadonlyMap<string, boolean> | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stopWave = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+  useEffect(() => stopWave, []);
 
   const queryView = useMemo<AgentTeamMemoryGrantQueryView<AgentTeamMemoryGrant[]>>(() => {
     if (directoryQuery.isPending) return {status: 'pending'};
     if (grantsQuery.isPending) return {status: 'pending'};
     if (grantsQuery.isError) return {status: 'error', error: grantsQuery.error};
-    if (grantsQuery.data !== undefined) return {status: 'success', data: grantsQuery.data};
+    if (grantsQuery.data !== undefined) return {status: 'success', data: grantsQuery.data.agents};
     return {status: 'idle'};
   }, [
     directoryQuery.isPending,
@@ -135,92 +109,78 @@ export default function TeamMemoryGrantsScreen({
       await Promise.all([grantsQuery.refetch(), settingsQuery.refetch()]);
     },
     'team-memory-grants-refresh',
-    {active: true},
+    {active: queryEnabled},
   );
 
-  const pendingConfirmGrant = useMemo(() => {
-    if (pendingConfirmAgentId === null || entry.kind !== 'ready') return null;
-    return entry.agents.find(item => item.agentId === pendingConfirmAgentId) ?? null;
-  }, [pendingConfirmAgentId, entry]);
+  const page = grantsQuery.data && grantPage(grantsQuery.data, settingsQuery.data?.operatorSwitches,
+    formatMessage, write.isPending ? write.variables : undefined);
 
-  const handleCloseConfirm = useCallback(() => {
-    const returnId = pendingConfirmAgentId;
-    setPendingConfirmAgentId(null);
-    setConfirmErrorKey(null);
-    restoreFocusToRow(returnId);
-  }, [pendingConfirmAgentId, restoreFocusToRow]);
-
-  const handleToggle = useCallback(
-    (grant: AgentTeamMemoryGrant, next: boolean) => {
-      if (!online || busyAgentId !== null) return;
-      setActionError(null);
-      if (next) {
-        haptics.selection();
-        setConfirmErrorKey(null);
-        setPendingConfirmAgentId(grant.agentId);
-        return;
-      }
-      haptics.selection();
-      setBusyAgentId(grant.agentId);
-      revokeMutation.mutate(grant.agentId, {
-        onSuccess: result => {
-          AccessibilityInfo.announceForAccessibility?.(
-            formatMessage(agentTeamMemoryGrantStateKey(result.grant.grantState)),
-          );
-        },
-        onError: error => {
-          const key = agentTeamMemoryWriteErrorReasonKey(error);
-          setActionError({agentId: grant.agentId, key});
-          AccessibilityInfo.announceForAccessibility?.(
-            formatMessage(AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS.revoke, {
-              name: grant.displayName,
-              reason: formatMessage(key),
-            }),
-          );
-        },
-        onSettled: () => {
-          setBusyAgentId(null);
-        },
+  function toggle(change: GrantChange) {
+    if (!page || write.isPending || wave || !online) return;
+    if (change.kind === 'agent' || reduceMotion) {
+      haptics.light();
+    } else {
+      if (!grantsQuery.data) return;
+      const target = grantPage(grantsQuery.data, settingsQuery.data?.operatorSwitches, formatMessage, change);
+      const next = new Map([...target.inside, ...target.outside].map(row => [row.id, row.checked]));
+      const rows = [...page.inside, ...page.outside].filter(row => next.get(row.id) !== row.checked);
+      const step = Math.min(140, 560 / Math.max(1, rows.length));
+      const held = new Map(rows.map(row => [row.id, row.checked]));
+      setWave(new Map(held));
+      rows.forEach((row, index) => {
+        timers.current.push(setTimeout(() => {
+          held.delete(row.id);
+          setWave(new Map(held));
+        }, (index + 1) * step));
       });
-    },
-    [online, busyAgentId, revokeMutation, formatMessage],
-  );
-
-  const handleConfirmGrant = useCallback(() => {
-    if (pendingConfirmGrant === null || !online || busyAgentId !== null) return;
-    const targetId = pendingConfirmGrant.agentId;
-    setConfirmErrorKey(null);
-    setActionError(null);
-    setBusyAgentId(targetId);
-    grantMutation.mutate(targetId, {
-      onSuccess: result => {
-        setPendingConfirmAgentId(null);
-        setConfirmErrorKey(null);
-        AccessibilityInfo.announceForAccessibility?.(
-          formatMessage(agentTeamMemoryGrantStateKey(result.grant.grantState)),
-        );
-        restoreFocusToRow(targetId);
-      },
-      onError: error => {
-        setConfirmErrorKey(agentTeamMemoryWriteErrorReasonKey(error));
-      },
-      onSettled: () => {
-        setBusyAgentId(null);
+      timers.current.push(setTimeout(() => {
+        setWave(null);
+        haptics.light();
+      }, rows.length * step + 200));
+    }
+    write.mutate(change, {
+      onError: () => {
+        stopWave();
+        setWave(null);
+        timers.current.push(setTimeout(() => haptics.event('memoryChangeFailed'), 120));
       },
     });
-  }, [pendingConfirmGrant, online, busyAgentId, grantMutation, formatMessage, restoreFocusToRow]);
+  }
 
-  const closeLabel = formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.phoneCloseLabel);
-  const title = formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
+  const failed = write.isError ? write.variables : undefined;
+  const failedId = failed?.kind === 'agent' ? failed.id : failed ? 'all' : null;
+  function renderRow(item: GrantRow, seq?: number) {
+    const error = failedId === item.id;
+    const checked = wave?.get(item.id) ?? item.checked;
+    const change = (on: boolean) => toggle(seq === undefined
+      ? {kind: 'agent', id: item.id, on}
+      : {kind: 'default', seq, on, place: fromAsk ? 'one_time_ask' : 'settings'});
+    return (
+      <View key={item.id} style={item.locked && styles.dim}>
+        <ListRow
+          title={item.title}
+          detail={error ? formatMessage(grantFailureKey(write.error)) : item.detail}
+          detailTone={error ? 'warn' : 'default'}
+          leading={seq === undefined ? <Avatar directory={directoryQuery.directory} memberId={item.id} /> : undefined}
+          leadingWidth={AVATAR_SIZE}
+          accessory={item.locked ? 'none' : 'toggle'}
+          toggle={item.locked ? undefined : {value: checked, onValueChange: change, rowPressOnly: true}}
+          disabled={!online || write.isPending || !!wave}
+          busy={write.isPending || !!wave}
+          testID={'agent-grant-row-' + item.id}
+        />
+      </View>
+    );
+  }
+
+  const title = formatMessage('memoryGrantsAdmin.page.title');
 
   return (
     <Screen>
       <View style={styles.root} testID="team-memory-grants-screen">
       <PageHeader
         title={title}
-        closeLabel={closeLabel}
-        onClose={handleClose}
-        closeTestID="team-memory-grants-close"
+        back={{label: formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.phoneCloseLabel), onPress: handleClose, testID: 'team-memory-grants-close'}}
         titleTestID="team-memory-grants-title"
       />
 
@@ -233,7 +193,7 @@ export default function TeamMemoryGrantsScreen({
 
       {notice}
 
-      {directoryQuery.isPending || entry.kind === 'loading' ? (
+      {directoryQuery.isPending || entry.kind === 'loading' ? online && (
         <LoadingState
           label={formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.loading)}
           testID="team-memory-grants-loading"
@@ -283,92 +243,25 @@ export default function TeamMemoryGrantsScreen({
           {...scrollProps}
           testID="team-memory-grants-list">
           <Sentence style={styles.note} testID="team-memory-grants-lead">
-            {formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.lead)}
+            {formatMessage('memoryGrantsAdmin.page.lead')}
           </Sentence>
 
-          {operatorNoticeKey !== null ? (
-            <NoticeBlock
-              flush
-              headline={formatMessage(operatorNoticeKey)}
-              testID="team-memory-grants-operator-notice"
-            />
+          {page?.confidential ? (
+            <Sentence style={styles.note}>{formatMessage('memoryGrantsAdmin.page.confidential')}</Sentence>
           ) : null}
-
-          <GroupCard testID="team-memory-grants-card">
-            {entry.agents.map(grant => {
-              const rowError = actionError?.agentId === grant.agentId ? actionError.key : null;
-              const rowDetail = formatPhoneGrantRowDetail(grant, formatMessage);
-              const isRowBusy = busyAgentId === grant.agentId;
-              const locked = !online || busyAgentId !== null;
-              const row = (
-                <SwitchRow
-                  rowRef={node => {
-                    if (node) rowRefs.current.set(grant.agentId, node);
-                    else rowRefs.current.delete(grant.agentId);
-                  }}
-                  title={grant.displayName}
-                  detail={rowDetail}
-                  checked={grant.adminGranted}
-                  a11yDisabled={locked}
-                  accessibilityHint={rowDetail}
-                  onPress={() => handleToggle(grant, !grant.adminGranted)}
-                  control={
-                    isRowBusy
-                      ? {kind: 'loading', testID: `agent-grant-loading-${grant.agentId}`}
-                      : {
-                          kind: 'switch',
-                          value: grant.adminGranted,
-                          onValueChange: next => handleToggle(grant, next),
-                          disabled: locked,
-                          testID: `agent-grant-switch-${grant.agentId}`,
-                        }
-                  }
-                  testID={`agent-grant-row-${grant.agentId}`}
-                />
-              );
-              if (rowError === null) return <React.Fragment key={grant.agentId}>{row}</React.Fragment>;
-              return (
-                <View key={grant.agentId} testID={`agent-grant-row-group-${grant.agentId}`}>
-                  {row}
-                  {/* 어느 에이전트의 무엇을 못 했는지 + 까닭 — 웹과 같은 한 문장, 줄 바로 밑. */}
-                  <View style={styles.rowError} testID={`agent-grant-row-error-${grant.agentId}`}>
-                    <SettingsNote tone="danger">
-                      {formatMessage(AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS.revoke, {
-                        name: grant.displayName,
-                        reason: formatMessage(rowError),
-                      })}
-                    </SettingsNote>
-                  </View>
-                </View>
-              );
-            })}
-          </GroupCard>
-
-          <View style={styles.footNotes}>
-            <Sentence style={styles.note} testID="team-memory-grants-off-note">
-              {formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.offNoMemory)}
-            </Sentence>
-            <Sentence style={styles.note} testID="team-memory-grants-on-note">
-              {formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.onReadsSummary)}
-            </Sentence>
-            <Sentence style={styles.note} testID="team-memory-grants-desktop-note">
-              {formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.phoneDesktopOnlyNote)}
-            </Sentence>
-          </View>
+          {page?.all ? <GroupCard>{renderRow(page.all, page.all.seq)}</GroupCard> : null}
+          {page?.inside.length ? (
+            <GroupCard inset={AVATAR_SIZE} testID="team-memory-grants-card">
+              {page.inside.map(item => renderRow(item))}
+            </GroupCard>
+          ) : null}
+          {page?.outside.length ? (
+            <GroupCard inset={AVATAR_SIZE} label={formatMessage('memoryGrantsAdmin.page.separate')}>
+              {page.outside.map(item => renderRow(item))}
+            </GroupCard>
+          ) : null}
         </ScrollView>
       )}
-
-      {pendingConfirmGrant !== null ? (
-        <AgentGrantConfirmSheet
-          grant={pendingConfirmGrant}
-          online={online}
-          busy={busyAgentId === pendingConfirmGrant.agentId && grantMutation.isPending}
-          errorKey={confirmErrorKey}
-          operatorSwitches={operatorSwitches}
-          onConfirm={handleConfirmGrant}
-          onClose={handleCloseConfirm}
-        />
-      ) : null}
       </View>
     </Screen>
   );
@@ -385,10 +278,7 @@ const buildStyles = (color: Palette) =>
       gap: space.md,
       ...PULL_FILL,
     },
-    footNotes: {
-      gap: space.sm,
-      paddingHorizontal: space.xs,
-    },
+    dim: {opacity: DISABLED_OPACITY},
     note: {
       fontSize: font.label,
       lineHeight: line.label,
@@ -397,10 +287,6 @@ const buildStyles = (color: Palette) =>
     },
     errorWrap: {
       gap: space.sm,
-    },
-    rowError: {
-      paddingHorizontal: space.xs,
-      paddingBottom: space.sm,
     },
     retryWrap: {
       paddingHorizontal: SAFE_GUTTER,

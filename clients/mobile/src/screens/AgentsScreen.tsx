@@ -21,16 +21,9 @@ import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {font, radius, space, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {RUNNING_SESSION_PILL} from '@momo/core/features/agents/agentOps';
-import {
-  agentTurnBadgeCopy,
-  turnStaleSentence,
-  unknownAgentName,
-} from '@momo/core/features/agents/turnCopy';
-import {
-  memberFor,
-  memberNameParts,
-  type Directory,
-} from '@momo/core/features/workspace/directory';
+import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
+import {requestWord} from '@momo/core/features/agents/runPhase';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {Avatar} from '../features/conversation/Avatar';
 import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
 import {
@@ -39,8 +32,7 @@ import {
   type AgentRow,
 } from '../features/agents/rows';
 import {AgentLivenessLabel} from '../features/agents/AgentLivenessLabel';
-import {useAgentLiveness} from '../features/agents/useAgentLiveness';
-import {livenessView} from '@momo/core/features/agents/liveness';
+import {useAssistantStatus} from '../features/agents/useAssistantStatus';
 import {useWorkSessions} from '../features/agents/queries';
 import {
   AgentTurnBadge,
@@ -187,7 +179,7 @@ export default function AgentsScreen({
   // No ticking clock here, deliberately — unlike the conversation screen, which
   // prints an elapsed number and therefore needs one.
   //
-  // This row prints WORDS only (`agentTurnBadgeCopy` carries no digits; that is
+  // This row prints WORDS only (`assistantStatus` carries no digits; that is
   // a measurement the web sidebar made about a 240px row and the phone inherits
   // the shape). What it needs is a render whenever the truth changed, and the
   // store already causes one on every publish and every clear. The TTL still has
@@ -312,20 +304,11 @@ export default function AgentsScreen({
               usage={!usageQuery.data ? null : (() => {
                 const row = usageForAgent(usageQuery.data, item.memberId);
                 if (!row) return null;
-                const brain = directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain;
+                const brain = directoryQuery.directory.members.find(candidate => candidate.id.toLowerCase() === item.memberId.toLowerCase())?.brain;
                 return formatMessage('settings.agentUsage.titleLine', {line: agentUsageLine(formatMessage, row, brain)});
               })()}
               directory={directoryQuery.directory}
-              turn={agentTurnBadgeCopy(
-                agentTurnsForMember(signals, item.memberId, nowMs),
-                memberId =>
-                  memberNameParts(
-                    directoryQuery.directory,
-                    memberId,
-                    unknownAgentName(formatMessage),
-                  ),
-                formatMessage,
-              )}
+              turns={agentTurnsForMember(signals, item.memberId, nowMs)}
               railLive={railLive}
               onPress={() => onOpenAgent(item)}
             />
@@ -344,15 +327,14 @@ function Row({
   row,
   usage,
   directory,
-  turn,
+  turns,
   railLive,
   onPress,
 }: {
   row: AgentRow;
   usage: string | null;
   directory: Directory;
-  /** The one open turn this agent has, in words, or null when it has none. */
-  turn: ReturnType<typeof agentTurnBadgeCopy>;
+  turns: ReturnType<typeof agentTurnsForMember>;
   railLive: boolean;
   onPress: () => void;
 }): React.JSX.Element {
@@ -365,21 +347,17 @@ function Row({
   // 작업 세션 count already rides `agentRowMeta` rather than its own pill.
   // 지금 살아 있는가(ADR-0200 D4)도 같은 이유로 행의 문장에 접는다: 행은 한 접근성
   // 요소라 안쪽 라벨은 따로 낭독되지 않는다.
-  const {liveness, nowMs} = useAgentLiveness(row.memberId);
-  const aliveText =
-    liveness === null || liveness === undefined
-      ? null
-      : livenessView(liveness, nowMs, formatMessage).text;
+  const status = useAssistantStatus(row.memberId);
+  const hasTurn = turns.length > 0;
+  const approval = turns.some(turn => turn.state === 'awaiting_approval');
+  const word = approval ? requestWord('approval', formatMessage) : status?.label;
   // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826, 장면 K-10). 깨어났거나 서버가 판정을 적지 않았으면 없다.
   const asleepKey = defaultIdentityStatusKey(memberFor(directory, row.memberId));
   const asleepText = asleepKey ? formatMessage(asleepKey) : null;
   const known = asleepText ? `${row.accessibilityLabel}, ${asleepText}` : row.accessibilityLabel;
-  const base = aliveText ? `${known}, ${aliveText}` : known;
-  const label = turn
-    ? `${base}, ${
-        railLive ? turn.label : `${turn.label} ${turnStaleSentence(formatMessage)}`
-      }`
-    : base;
+  const label = word
+    ? [known, word, hasTurn && !railLive ? turnStaleSentence(formatMessage) : null].filter(Boolean).join(', ')
+    : known;
   return (
     <TapRow
       accessibilityLabel={usage ? `${label}, ${usage}` : label}
@@ -413,10 +391,10 @@ function Row({
         {usage && <Sentence style={styles.rowMeta}>{usage}</Sentence>}
         {/* 「활성」 같은 연결 상태가 아니라 지금 살아 있는가. 서버가 모르는 에이전트에는
             아무것도 서지 않는다. */}
-        <AgentLivenessLabel
+        {!hasTurn && <AgentLivenessLabel
           agentId={row.memberId}
           testID={`agent-liveness-${row.memberId}`}
-        />
+        />}
       </View>
       {/* Two pills, two facts, side by side and never merged.
 
@@ -426,11 +404,12 @@ function Row({
           a turn with no session — so a row that showed only one of them would be
           wrong half the time. The core owns both strings, which is what stops
           the phone and the web from drifting into different words for them. */}
-      {turn ? (
+      {hasTurn && word ? (
         <AgentTurnBadge
-          state={turn.state}
-          text={turn.text}
-          label={turn.label}
+          state={approval ? 'awaiting_approval' : status?.kind === 'working' ? 'working' : 'queued'}
+          kind={approval ? undefined : status?.kind}
+          text={word}
+          label={word}
           live={railLive}
           testID={`agent-turn-${row.memberId}`}
         />

@@ -112,7 +112,11 @@ export const PROGRESS_WORD_CATEGORY = {
   rule:
     "진행 낱말은 「명사 + 중」 (#1501 정본·#1511 게이트): 한자어 동작명사가 있으면 「저장 중」, " +
     "「-하는 중」은 고유어 어간 자리(NATIVE_HANEUN_STEMS)만 — 문장 꼴 「-하는 중입니다」는 검사 밖",
-  hit: (text) => {
+  hit: (text, file = "", key) => {
+    // #8092 비서 상태와 펼친 진행 내역. 확정한 사전 자리와 문구가 모두 맞을 때만 허용한다.
+    if (/(?:^|\/)i18n\/generated\/ko-KR\/timeline\.ts$/.test(file.split("\\").join("/")) &&
+        ((key === "timeline.agentRail.working" && text === "일하는 중") ||
+         (key === "timeline.agentRail.making" && text === "정리하는 중"))) return false;
     const t = text.trim();
     if (!/[가-힣]하는 중…?$/.test(t)) return false;
     return !NATIVE_HANEUN_RE.test(t);

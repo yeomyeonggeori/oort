@@ -268,7 +268,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.uncollected": [
     {
       "type": 0,
-      "value": "まだ受け取られていません"
+      "value": "まだ見ていません"
     }
   ],
   "sidebar.now.working": [

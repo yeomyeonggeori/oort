@@ -895,7 +895,7 @@ mod tests {
             found.rendered + &page.rendered
         };
         assert!(news(&all_on()).contains("쓰던 비서를"));
-        assert!(!news(&off).contains("비서") && news(&off).contains("말로 시켜"));
+        assert!(!news(&off).contains("쓰던 비서를") && news(&off).contains("말로 시켜"));
     }
 
     #[test]

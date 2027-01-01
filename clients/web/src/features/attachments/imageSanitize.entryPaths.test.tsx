@@ -38,6 +38,7 @@ vi.mock("./imageDimensions", () => ({
 
 const {
   addFiles,
+  uploadFirstAttachments,
   draftFile,
   readSurface,
   resetAttachmentDraftsForTest,
@@ -165,7 +166,8 @@ describe("every web and desktop image entry path sanitizes before upload (#7345)
     act(() => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await settle();
+    // 호버 없이 고르면 정리 모듈도 이때 처음 받는다.
+    await vi.waitFor(() => expect(readSurface(KEY).drafts[0]?.status).toBe("uploaded"));
 
     expect(createAttachmentUpload).toHaveBeenCalledTimes(1);
     expect(putAttachmentBytes).toHaveBeenCalledTimes(1);
@@ -301,7 +303,7 @@ describe("every web and desktop image entry path sanitizes before upload (#7345)
     expect(evaluation.afterFrameCount).toBe(3);
   });
 
-  it("uploads HEIC untouched with byte-for-byte identical bytes (file card path)", async () => {
+  it("uploads a clean HEIC file (file card path)", async () => {
     const heicBytes = loadFixtureBytes("photo-gps-meta.heic");
     const heicFile = makeFile(heicBytes, "IMG_0001.heic", "image/heic");
 
@@ -311,7 +313,19 @@ describe("every web and desktop image entry path sanitizes before upload (#7345)
     expect(putAttachmentBytes).toHaveBeenCalledTimes(1);
     const uploadedBlob = putAttachmentBytes.mock.calls[0]?.[1] as File;
     const uploadedBytes = await readFileBytes(uploadedBlob);
-    expect(uploadedBytes).toEqual(heicBytes);
+    expect(inspectImageMarkers(uploadedBytes).count).toBe(0);
+    expect(parseImageBinaryInfo(uploadedBytes).valid).toBe(true);
+  });
+
+  it.each(["thread", "group"])("cleans the %s attachment before PUT", async (path) => {
+    const key = surfaceKey(TARGET.workspaceId, TARGET.channelId, path === "thread" ? "root" : undefined);
+    const bytes = loadFixtureBytes("photo-gps-meta.jpg");
+    addFiles(key, path === "thread" ? TARGET : null, [makeFile(bytes, "p.jpg", "image/jpeg")]);
+    if (path === "group") await uploadFirstAttachments(key, TARGET);
+    else await settle();
+    expect(putAttachmentBytes).toHaveBeenCalledTimes(1);
+    const sent = await readFileBytes(putAttachmentBytes.mock.calls[0]![1]);
+    expect(evaluateSanitizeResult(bytes, sent).passed).toBe(true);
   });
 
   it("never uploads a corrupt image (0 upload requests, existing failed state, retry also sends 0 requests)", async () => {

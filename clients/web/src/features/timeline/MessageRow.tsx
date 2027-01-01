@@ -1,3 +1,5 @@
+import { ConsentNote } from "@/features/aiConsent/ConsentNote";
+import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { threadRollup, uuidEq, type Channel, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
@@ -17,11 +19,11 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
-import { AgentCard } from "./AgentCard";
+import { AgentCard, ArtifactCard, AttachmentList, MemoryReceiptChip, RunProposalCards, UnfurlCards } from "./lazyRowCards";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { runException } from "@momo/core/features/agents/runException";
 import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
-import { railSpeaksFor } from "@/features/agents/railSpeaks";
+import { assistantOnRail, railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { TeamAiDelegateStrip } from "./TeamAiDelegateStrip";
@@ -33,13 +35,14 @@ import { teamAiDelegatedAnswerOf } from "@momo/core/features/timeline/teamAiDele
 import { githubNoticeFor } from "@momo/core/features/github/model";
 import { GithubNoticeStrip } from "@/features/github/GithubNoticeStrip";
 import { useAppNotice, useAppsTailContext } from "./appsTail";
-import { ArtifactCard } from "./ArtifactCard";
-import { AttachmentList } from "./AttachmentList";
 import { AppIconAnswer } from "./AppIconAnswer";
 import { myAppIconPicturesOf } from "@momo/core/features/appIcon/card";
 import { isMacDesktop } from "@/lib/tauri";
 import { makeRequestLine } from "@momo/core/features/expressions/makeRequestLine";
-import { MessageBody } from "./MessageBody";
+import { MessageBody, MESSAGE_BODY_CLASS } from "./MessageBody";
+import { RespondingDots } from "@/features/agents/RespondingIndicator";
+import { typingLineParts } from "@/features/chat/typingLineParts";
+import type { TypingItem } from "./useTypingTail";
 import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
@@ -47,9 +50,7 @@ import { CascadeNotice } from "./CascadeNotice";
 import { NoticeActionLink } from "./NoticeActionLink";
 import { turnRecordRunId } from "@momo/core/features/timeline/cascadeModel";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
-import { MemoryReceiptChip } from "@/features/memory/MemoryReceiptChip";
 import { receiptRunIdFor } from "@/features/memory/receiptGate";
-import { RunProposalCards } from "@/features/memory/ProposalCard";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
 import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/streamStop";
 // 구분선의 판정은 코어가 갖는다 — 폰이 같은 값을 소비한다 (U1 M-2).
@@ -175,7 +176,6 @@ import { workSessionIdleNotice } from "@momo/core/features/work/workSessionModel
 import { selectionIsWithinRow } from "./messageContextMenuModel";
 import { useContextMenuYield } from "./useContextMenuYield";
 import type { MessageUnfurl } from "@momo/core/features/timeline/unfurl";
-import { UnfurlCards } from "./UnfurlCards";
 import { useSession } from "@/app/session";
 import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import {
@@ -418,6 +418,51 @@ export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, op
   );
 }
 
+export function TypingRow({ item, bubble, directory }: { item: TypingItem; bubble?: BubbleView; directory: Directory }) {
+  const messageAvatarSize = useMessageAvatarSize();
+  const author = memberFor(directory, item.authorMemberId);
+  const [name] = item.names;
+  const many = item.names.length > 2;
+  const parts = typingLineParts(useFormatMessage(), item.names);
+  const head = !many && (bubble ? bubble.showName : item.startsGroup);
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="typing-row"
+      data-typing-closing={item.closing || undefined}
+      data-bubble-side={bubble?.side}
+      data-bubble-shape={bubble?.shape}
+      data-bubble-flush={bubble?.flush ? "" : undefined}
+      data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
+      data-bubble-after-reactions={bubble?.afterReactions ? "" : undefined}
+      className={bubble ? "bubble-row" : cn("flex gap-2 mx-1 px-3", item.startsGroup ? ROW_GROUP_START_PAD_CLASS : ROW_CONTINUATION_PAD_CLASS)}
+    >
+      {!bubble && (
+        <div className={cn("shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
+          {head && <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />}
+        </div>
+      )}
+      <div data-row-body="" className="min-w-0 flex-1">
+        {head && (
+          <div className={bubble ? "bubble-name flex min-w-0 font-semibold text-ink-muted" : MESSAGE_HEAD_CLASS}>
+            <span className={bubble ? "truncate" : "truncate text-body font-semibold"}>{name}</span>
+          </div>
+        )}
+        <BubbleLine view={bubble} plain={false} author={author} atMs={null}>
+          <p className={cn(MESSAGE_BODY_CLASS, "typing-dots flex items-center text-ink-muted")}>
+            {many && parts ? (
+              <>
+                <span className="min-w-0 truncate">{parts.lead.map(p => p.text).join("")}</span>
+                <span className="whitespace-pre" data-numeric>{parts.tail}</span>
+              </>
+            ) : <RespondingDots human />}
+          </p>
+        </BubbleLine>
+      </div>
+    </div>
+  );
+}
+
 export interface MessageRowRemindRequest {
   readonly message: Message;
   readonly preview: string;
@@ -472,9 +517,11 @@ function OpenMessageRow({
   onEntranceConsumed,
   sendArriveKey,
   runStatus,
+  onExpandAsk,
   standingCards,
   showThought = false,
   railSpeaks = false,
+  agentSide = false,
   answered = false,
   saidHere,
   channelKind,
@@ -610,6 +657,7 @@ function OpenMessageRow({
    * 칩과 예외 줄이 예전대로 말한다.
    */
   standingCards?: ReadonlySet<string>;
+  onExpandAsk?: () => void;
   /** 요청 스레드 또는 답이 대화에 바로 서는 곳(`dmAnswersInTalk`)에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /**
@@ -617,6 +665,7 @@ function OpenMessageRow({
    * 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는 자리도 없어서 글 사이가 사람과의 1:1과 같다. 스레드에 선 답이 있으면 스레드 줄은 여기서도 그대로 선다.
    */
   railSpeaks?: boolean;
+  agentSide?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
   answered?: boolean;
   /** 사람들의 대화에 답이 바로 선 run들의 id(빈칸으로 이음). 그 답이 끝을 말하므로 끝난 한 줄도 그 자리도 없다. 답이 아직이거나 멈춤 · 실패면 남는다. */
@@ -722,10 +771,14 @@ function OpenMessageRow({
   // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 글 아래 줄이 「앞에 n건」을 말하는 run(ADR-0245 CQ7)과, 1:1에서 입력창 위 줄이
   // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
-  const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  const railed = (run: AgentRunProgress) => (railSpeaks && railSpeaksFor(run)) || assistantOnRail(run, directory, railSpeaks || standingCards !== undefined);
   const said = (run: AgentRunProgress) => saidHere?.split(" ").includes(run.id) === true;
   // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
   const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;
+  // 답과 함께 비워 둔 칸(아래 `request-thought-reserved`). 일이 끝나 그 자리를 줄이 물려받을 때, 한 일이 없어 줄이 서지 않아도 칸을 접지 않는다: 접으면 답이 선 뒤에 글이 한 번 더 움직인다.
+  const keptSlots = useRef(new Set<string>());
+  const keepsSlot = (run: AgentRunProgress) => railed(run) && answered && !said(run) && run.ours === undefined;
+  runStatus?.filter(keepsSlot).forEach((run) => keptSlots.current.add(run.id));
   const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
   const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
@@ -1259,6 +1312,11 @@ function OpenMessageRow({
       <article
       ref={rowRef}
       data-testid="timeline-message"
+      onClick={agentSide && bubble ? event => {
+        if (event.target instanceof Element && event.target.closest(".bubble-shape") && !event.target.closest("a, button, input, textarea")) {
+          event.currentTarget.focus({ preventScroll: true });
+        }
+      } : undefined}
       data-seq={message.seq}
       data-message-id={message.id.toLowerCase()}
       // 대리 착지의 열쇠 (U4-5 H-1). 공백으로 이은 목록이라 CSS `~=`가 낱개를
@@ -1656,6 +1714,8 @@ function OpenMessageRow({
         ) : (
           card && (
             <AgentCard
+              onExpandAsk={onExpandAsk}
+              askFace={!(agentSide && bubble) && author && <Avatar member={author} testId="ask-face" />}
               viewerMemberId={actions?.myMemberId ?? viewerMemberId}
               card={card}
               expressionProps={message.props}
@@ -1813,11 +1873,11 @@ function OpenMessageRow({
             )}
           </div>
         )}
-        {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
+        {!agentSide && showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
-            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
-            : answered && !said(run) && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
+            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} held={keptSlots.current.has(run.id)} />
+            : keepsSlot(run) && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div
             role="status"
@@ -1857,6 +1917,7 @@ function OpenMessageRow({
             )}
           </div>
         )}
+        {!deleted && !hidden && <ConsentNote message={message} isAgent={isAgent} />}
         {!pillRow && reactionChips(false)}
         {rowError && (
           <div
@@ -1880,7 +1941,7 @@ function OpenMessageRow({
             className="flex flex-wrap items-center gap-2 text-meta text-danger"
             data-testid="message-failed"
           >
-            {formatMessage("timeline.send.failed")}
+            {formatMessage(CONNECTION_KEYS.sendFailed)}
             {message.body && onResend && (
               <button
                 type="button"
@@ -1895,7 +1956,7 @@ function OpenMessageRow({
                 }}
                 className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:focus-ring disabled:opacity-50"
               >
-                {formatMessage(resending ? "timeline.message.resending" : "timeline.send.resend")}
+                {formatMessage(resending ? "timeline.message.resending" : CONNECTION_KEYS.resend)}
               </button>
             )}
           </span>
@@ -2067,28 +2128,27 @@ function DividerRow({
 }
 
 /**
- * Day separator. A rule with the date inline, not a centered pill.
+ * 두 자리에서 같은 날짜와 시각의 옷을 쓴다.
  *
  * **`nowMs`를 받는 것이 H-4의 수리다.** 「오늘」인지 아는 데는 그 행의 시각만으로
  * 부족하고, 그것이 1차가 절대 표기만 그린 이유였다 — 오늘 대화를 보면서 「2026년 8월
  * 5일」을 읽고 그게 오늘인지 스스로 계산해야 했다. 상대 표기 함수는 이 파일에 이미
  * 있었다(`relativeLabel`, 스레드 롤업이 쓰던 것 — 요약 줄에서 시간 문구가 빠지며 #4878이 지웠다).
  */
-export function DayDivider({ atMs, nowMs }: { atMs: number; nowMs: number }) {
+export function DayDivider({ atMs, nowMs, floating = false, withTime = false }: { atMs: number; nowMs: number; floating?: boolean; withTime?: boolean }) {
   const formatMessage = useFormatMessage();
   return (
-    <DividerRow
-      testId="day-divider"
-      segments={dayDividerSegments(formatMessage, atMs, nowMs)}
-      tone={DIVIDER_TONE.day}
-      padClass={DAY_DIVIDER_PAD_CLASS}
-      extra={{
-        // 눈은 「오늘」을 읽고 보조기술은 절대 날짜를 읽는다. 화면을 되돌아볼 수 없는
-        // 사람에게 상대 표현만 남기는 것은 정보를 빼는 것이다 (typing 줄과 같은 판단).
-        "aria-label": dayDividerLabel(formatMessage, atMs, nowMs),
-        role: "separator",
-      }}
-    />
+    <div
+      className={cn("text-center text-meta font-medium text-ink-muted", !floating && DAY_DIVIDER_PAD_CLASS)}
+      data-testid={floating ? "floating-day" : "day-divider"}
+      data-day-at={floating ? undefined : atMs}
+      role={floating ? undefined : "separator"}
+      aria-hidden={floating || undefined}
+      aria-label={floating ? undefined : dayDividerLabel(formatMessage, atMs, nowMs) + (withTime ? " " + timeLabel(atMs) : "")}
+    >
+      <DividerLabel segments={dayDividerSegments(formatMessage, atMs, nowMs)} />
+      {withTime && <span data-numeric> {timeLabel(atMs)}</span>}
+    </div>
   );
 }
 

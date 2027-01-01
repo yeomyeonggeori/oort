@@ -9,7 +9,7 @@ import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { ApiError } from "@momo/core/lib/api";
 import { slotScopedName } from "@momo/core/lib/accountSet";
 import { fetchProviderQuotaSnapshots } from "@momo/core/features/settings/api";
-import { errorMessage } from "@momo/core/features/settings/model";
+import { errorMessageKey } from "@momo/core/features/settings/model";
 import { getCurrentSlot } from "@/lib/session";
 import { StatusChip, type ChipTone } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
@@ -106,7 +106,7 @@ export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
   const liveError = query.isError
     ? quotaErrorCopy(
         query.error instanceof ApiError ? query.error.status : null,
-        errorMessage(query.error)
+        formatMessage(errorMessageKey(query.error))
       )
     : null;
 

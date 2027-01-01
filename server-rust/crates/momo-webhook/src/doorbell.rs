@@ -434,7 +434,7 @@ pub fn seconds_until(at: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
 }
 
 /// How often people have lately asked for one connection to be woken, on the database's clock. **The one count**: 「다시 깨우기」
-/// and 「다시 부르기」 (ADR-0162 증보 26) are both in `hosted_agent_doorbell_ring`, so going from one to the other gains nothing.
+/// and 「다시 부르기」 (ADR-0162 증보 27) are both in `hosted_agent_doorbell_ring`, so going from one to the other gains nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RingWindow {
     pub now: DateTime<Utc>,

@@ -4,6 +4,7 @@
 // 못 박는다(지금까지 사진만 있는 행을 그려 본 시험이 없었다). 「없다」 단정은 항상 「그려졌다」와 한 쌍이다.
 // 실시간 프레임은 `payloadToMessage` → `reconcileMessages` 를 지나 같은 행에 닿는다.
 
+import { AttachmentList } from "./lazyRowCards";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -22,6 +23,7 @@ import { MessageRow } from "./MessageRow";
 import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
 
 // 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => AttachmentList.preload());
 beforeAll(() => RemindDialog.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";

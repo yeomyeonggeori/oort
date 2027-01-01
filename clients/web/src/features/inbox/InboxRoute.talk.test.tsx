@@ -165,7 +165,7 @@ describe("에이전트가 든 대화의 줄 (#8126)", () => {
       id: signalId, signalId, installationId: "wh", channelId: ROOM, channelName: "배포", messageId: mid(ROOM, 2), messageSeq: 2, addressLabel: "배포 알림",
       assignedHumanId: ME, status, severity: "normal", automationStage: "triage_and_work", summary: "배포가 멈췄어요", createdAt: new Date(NOW).toISOString(),
     });
-    const notice = (id: string, readAt: string | null) => ({ id, kind: "rollout_required", summaryLine: "정해 주세요", createdAt: new Date(NOW).toISOString(), readAt });
+    const notice = (id: string, readAt: string | null) => ({ id, kind: "agent_default_ask", summaryLine: "정해 주세요", createdAt: new Date(NOW).toISOString(), readAt });
     server.asides = {
       signalItems: [signal("s-open", "failed"), signal("s-done", "resolved")],
       teamMemoryNotices: [notice("n-new", null), notice("n-old", new Date(NOW).toISOString())],
@@ -175,7 +175,7 @@ describe("에이전트가 든 대화의 줄 (#8126)", () => {
     await until(() => /2/.test(task.textContent!));
     expect(task.textContent).toBe("처리할 일2");
     await act(async () => { task.click(); });
-    await until(() => host.querySelector('[data-testid="inbox-signal-card-s-open"]') !== null && host.querySelector('[data-testid="inbox-team-memory-notice-n-new"]') !== null);
+    await until(() => host.querySelector('[data-testid="inbox-signal-card-s-open"]') !== null && host.querySelector('[data-testid="agent-default-ask"]') !== null);
     // 메뉴의 알약과 같은 셈(`useNeedsMeCount`)을 탭 제목에서 읽는다.
     expect(/^\((.+?)\)/.exec(document.title)?.[1]).toBe("2");
   });

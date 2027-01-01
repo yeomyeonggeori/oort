@@ -1,3 +1,4 @@
+import {aiConsentOff} from '@momo/core/testkit';
 import {WAITING_REREAD_MS} from '@momo/core/features/agents/ourRuns';
 import {LINK_ONCE_LEAD} from '@momo/core/features/approvals/secretOnce';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
@@ -244,6 +245,8 @@ function installFetch(): void {
         expires_at_ms: Date.now() + 600_000, created_at_ms: Date.now() - 1000, payload: {},
       }))});
     }
+    const consent = aiConsentOff(url, init?.method);
+    if (consent) return json(200, consent);
     if (url.includes('/inbox')) return json(404, {error: {code: 'not_found', message: 'not found'}});
     if (url.includes('/projects')) return world.workOn ? json(200, {projects: []}) : json(404, {error: {code: 'not_found', message: 'not found'}});
     return json(200, {});
@@ -1276,11 +1279,11 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     expect(screen.queryByText(/꺼져/, HIDDEN)).toBeNull();
   });
 
-  it('5분 넘게 아무도 가져가지 않으면 「아직 받지 않았어요」이고, 까닭은 서버가 아는 때에만 붙는다', async () => {
+  it('5분 넘게 아무도 가져가지 않으면 「아직 못 봤어요」이고, 까닭은 서버가 아는 때에만 붙는다', async () => {
     world.liveness = 'unresponsive';
     await askHermes('요즘 포장은 어떤지 알아봐 줘');
     await turnOf(HELPER, DM2, {state: 'queued', server: facts({phase: 'queued', aheadTotal: 0, queuedAtMs: Date.now() - 5 * 60_000 - 1})});
-    await waitFor(() => expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('아직 받지 않았어요연결이 꺼져 있을 수 있어요'));
+    await waitFor(() => expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('아직 못 봤어요연결이 꺼져 있을 수 있어요'));
     expect(screen.queryByTestId('quick-ask-working', HIDDEN)).toBeNull();
   });
 
@@ -1835,6 +1838,7 @@ describe('승인을 누르고 답이 오기 전에 떠나도 연결 코드를 �
     await ask('Hermes 데려와 줘');
     await waitFor(() => expect(world.sent).toHaveLength(1));
     await arrive(asked);
+    await pass(1000);
     fireEvent.press(await approveOf(APPROVAL));
     await waitFor(() => expect(world.decided).toHaveLength(1));
     await edited({...asked, props: {...(asked.props as object), status: 'approved', approval_status: 'approved', decided_by: ME, decided_at_ms: Date.now()}});
@@ -1878,6 +1882,7 @@ describe('잘못 눌리지 않는다', () => {
     await arrive(bundle(2, five));
     expect(screen.getAllByTestId('request-bundle-value', HIDDEN)).toHaveLength(5);
     expect(screen.queryByText(/외 \d+건/, HIDDEN)).toBeNull();
+    await pass(1000);
     fireEvent.press(await approveOf(APPROVAL));
     await waitFor(() => expect(world.decided).toEqual([[APPROVAL, true]]));
   });
@@ -2302,21 +2307,21 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
     expect(doing()).toBe('답하는 중');
   });
 
-  it('1:1 대화: 부른 글 아래 줄과 입력창 레일이 같은 수를 말하고, 시작하면 둘 다 비켜서고 맨 아래 줄이 잇는다', async () => {
+  it('1:1 대화에서는 이름 알약 하나가 차례를 말하고, 부른 글 아래와 입력창 위는 비운다', async () => {
     await askHermes(2);
     await tapAway();
     fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${DM2}`));
     await screen.findByTestId('conversation-pane');
     await pass(1_000);
-    const said = () => [screen.queryByTestId('request-waiting-line')?.props.accessibilityLabel ?? null, screen.getByTestId('composer-working-text')];
-    expect(said()[0]).toBe('Hermes · 앞에 2건');
-    expect(said()[1]).toHaveTextContent('Hermes · 앞에 2건');
-    // 글 아래 줄이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
+    const said = () => [screen.queryByTestId('request-waiting-line')?.props.accessibilityLabel ?? null, screen.getByTestId('conversation-info-button').props.accessibilityLabel];
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
+    expect(said()).toEqual([null, 'Hermes, 앞의 일을 하는 중']);
+    // 알약이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
     expect(screen.queryByTestId('request-status-chip')).toBeNull();
-    wait(1);
+    // 앞의 일이 끝나면 다시 읽은 답이 낱말을 바꾼다.
+    wait(0);
     await pass(WAITING_REREAD_MS);
-    expect(said()[0]).toBe('Hermes · 앞에 1건');
-    expect(said()[1]).toHaveTextContent('Hermes · 앞에 1건');
+    expect(said()).toEqual([null, 'Hermes, 부르는 중']);
     // 앱이 뒤에 있으면 읽지 않고, 돌아오면 한 번 읽는다.
     const before = reads();
     await app('background');
@@ -2328,9 +2333,11 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
 
     await frame('running');
     expect(screen.queryByTestId('request-waiting-line')).toBeNull();
-    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸도 남기지 않는다.
+    // 일이 시작되면 이름 알약만 말하고 아래는 점 셋만 뛴다. 레일은 빈 칸도 남기지 않는다.
     expect(screen.queryByTestId('composer-working-text')).toBeNull();
     expect(screen.queryByTestId('composer-rail')).toBeNull();
-    expect(screen.getByTestId('talk-doing')).toHaveTextContent('작업 중');
+    expect(said()[1]).toBe('Hermes, 일하는 중');
+    expect(screen.queryByTestId('talk-doing')).toBeNull();
+    expect(screen.getByTestId('typing-bubble', {includeHiddenElements: true})).toBeTruthy();
   });
 });

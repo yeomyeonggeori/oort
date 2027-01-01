@@ -127,6 +127,11 @@ export function memberNameParts(
     : { name: member.displayName };
 }
 
+/** 옛 서버에서만 셋 이상을 그룹으로 봐요. */
+export function isGroupDm(channel: Pick<Channel, "kind" | "memberIds" | "isGroup">): boolean {
+  return channel.kind === "dm" && (channel.isGroup ?? (channel.memberIds?.length ?? 0) > 2);
+}
+
 /**
  * The other participant of a 1:1 DM, resolved through the roster. A DM is fixed
  * to a participant pair by its dmKey (openapi `openDm`), so "the other one" is
@@ -138,14 +143,14 @@ export function dmPeer(
   selfMemberId: string
 ): RosterMember | null {
   if (channel.kind !== "dm") return null;
-  if ((channel.memberIds ?? []).length !== 2) return null;
+  if (isGroupDm(channel) || (channel.memberIds ?? []).length !== 2) return null;
   const other = (channel.memberIds ?? []).find(
     (id) => idKey(id) !== idKey(selfMemberId)
   );
   return memberFor(directory, other);
 }
 
-/** 셋 이상이 든 DM에서 나를 뺀 참여자를 사람과 에이전트로 가른 것. */
+/** 그룹에서 나를 뺀 참여자를 사람과 에이전트로 나눠요. */
 export interface DmCompany {
   /** 사람의 id. **명부에 없는 참여자도 여기다**: 모르는 것을 에이전트라 부르지 않는다(`dmGroupFacts`와 같은 규칙). */
   peopleIds: string[];
@@ -153,14 +158,14 @@ export interface DmCompany {
   agents: RosterMember[];
 }
 
-/** 셋 이상이 든 DM이면 나를 뺀 참여자를 가른다. 실제 1:1 · 나 혼자 · 채널이면 `null`이다. */
+/** 그룹에서만 나를 뺀 참여자를 나눠요. */
 export function dmCompany(
   channel: Channel,
   directory: Directory,
   selfMemberId: string
 ): DmCompany | null {
   const ids = channel.memberIds ?? [];
-  if (channel.kind !== "dm" || ids.length <= 2) return null;
+  if (!isGroupDm(channel)) return null;
   const company: DmCompany = { peopleIds: [], agents: [] };
   for (const id of ids) {
     if (idKey(id) === idKey(selfMemberId)) continue;
@@ -170,6 +175,21 @@ export function dmCompany(
     } else company.peopleIds.push(id);
   }
   return company;
+}
+
+/** 이름 옆에 사람 수를 따로 쓰는 자리예요. 옛 응답은 원래 모습대로 둬요. */
+export function showGroupCount(channel: Pick<Channel, "isGroup" | "name">, count: number): boolean {
+  return channel.isGroup === true ? !!channel.name?.trim() || count === 2 : count > 1;
+}
+
+/** 목록과 대화 위쪽, 정보 판에서 같은 두 사람을 골라요. 상대가 한 명이면 내 얼굴을 보태요. */
+export function groupDmFaces(channel: Channel, directory: Directory, selfId: string): RosterMember[] {
+  const company = dmCompany(channel, directory, selfId);
+  if (!company) return [];
+  return [...company.peopleIds, selfId]
+    .map(id => memberFor(directory, id))
+    .filter((member): member is RosterMember => member?.kind === "human")
+    .slice(0, 2);
 }
 
 /** 나와 사람 하나가 에이전트들과 함께 쓰는 대화. */
@@ -191,7 +211,7 @@ export function dmPersonWithAgents(
   selfMemberId: string
 ): DmPersonWithAgents | null {
   const company = dmCompany(channel, directory, selfMemberId);
-  if (company === null || company.agents.length === 0 || company.peopleIds.length !== 1) return null;
+  if (channel.isGroup === true || company === null || company.agents.length === 0 || company.peopleIds.length !== 1) return null;
   const person = memberFor(directory, company.peopleIds[0]);
   return person === null ? null : { person, agents: company.agents };
 }
@@ -227,13 +247,7 @@ export function dmFace(
     : dmCounterpart(channel, directory, selfMemberId);
 }
 
-/**
- * 셋 이상이 든 DM의 참여자 사실(ADR-0217: 모든 사람의 허락으로 에이전트가 들어와 그룹이 된 대화).
- *
- * `dmPeer`가 null이라는 사실만으로는 「그룹」과 「명부를 아직 못 받음」을 가를 수 없어서(둘 다 상대를 못 고른다) 인원은
- * 따로 센다. 판정은 `channelLabelParts`의 `kind: "group"`과 **같은 것**(`memberIds.length > 2`)이다. 화면이 세는 수는
- * 사람의 수다(`dmPeopleCount`): 머리와 소개 문구가 같은 함수를 읽어 다른 수를 말하지 않는다.
- */
+/** 대화 소개와 이름에 쓸 사람 수를 구해요. 그룹인지는 서버의 표시를 먼저 봐요. */
 export interface DmGroupFacts {
   /** 활성 참여자 전체(나 포함, 에이전트 포함). 채널 DTO의 `memberIds`는 활성 전체다. */
   count: number;
@@ -241,14 +255,14 @@ export interface DmGroupFacts {
   agentCount: number;
 }
 
-/** 셋 이상 DM이면 그 사실, 실제 1:1(둘 이하)이거나 DM이 아니면 null이다(그쪽은 `dmPeer`가 말한다). */
+/** 그룹이 아니면 null을 돌려줘요. */
 export function dmGroupFacts(
   channel: Channel,
   directory: Directory
 ): DmGroupFacts | null {
   if (channel.kind !== "dm") return null;
   const ids = channel.memberIds ?? [];
-  if (ids.length <= 2) return null;
+  if (!isGroupDm(channel)) return null;
   return {
     count: ids.length,
     agentCount: ids.filter((id) => memberFor(directory, id)?.kind === "agent")
@@ -398,7 +412,7 @@ export function channelLabelKind(
   options: Pick<ChannelLabelOptions, "rosterReady"> = {}
 ): ChannelLabelKind {
   if (channel.kind !== "dm") return "channel";
-  if ((channel.memberIds ?? []).length > 2) return "group";
+  if (isGroupDm(channel)) return "group";
   if (dmPeer(channel, directory, selfMemberId)) return "peer";
   const others = (channel.memberIds ?? []).filter(
     (id) => idKey(id) !== idKey(selfMemberId)
@@ -451,10 +465,20 @@ export function channelLabelParts(
   if (company !== null) {
     const base = { handle: null, isAgent: false, kind: "group" as const };
     if (!(options.rosterReady ?? directory.members.length > 0))
-      return { ...base, text: formatMessage(PENDING_MEMBER_LABEL_KEY) };
+      return { ...base, text: channel.name?.trim() || formatMessage(PENDING_MEMBER_LABEL_KEY) };
     const { peopleIds, agents } = company;
     const missing = formatMessage(GONE_MEMBER_LABEL_KEY);
     const seated = agents.length > 0 ? { agents } : {};
+    if (channel.isGroup === true) {
+      const first = memberNames(directory, peopleIds.slice(0, 3), missing);
+      const names = channel.name?.trim() || (peopleIds.length > 3
+        ? formatMessage("memberList.groupDm.others", { names: first, count: peopleIds.length - 3 })
+        : first || formatMessage("workspace.directory.self"));
+      const count = peopleIds.length + 1;
+      const group = { names, count };
+      const text = showGroupCount(channel, count) ? formatMessage("workspace.directory.groupDm", group) : names;
+      return { ...base, text, group, ...seated };
+    }
     if (peopleIds.length === 0) {
       const text = formatMessage("workspace.directory.self");
       return { ...base, text, group: { names: text, count: 1 }, ...seated };
@@ -588,7 +612,7 @@ export function dmAgentNote(
   selfMemberId: string
 ): string | null {
   const company = dmCompany(channel, directory, selfMemberId);
-  if (company === null || company.agents.length === 0) return null;
+  if (channel.isGroup === true || company === null || company.agents.length === 0) return null;
   const key = dmPeopleKey(channel, directory, selfMemberId);
   if (key === null) return null;
   const hasTwin = channels.some(

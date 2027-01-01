@@ -1162,6 +1162,8 @@ export interface RealtimeHandle {
        * 오는 `subscribed` 는 재연결이다. 붙는 자리에서 한 번 부른다.
        */
       onAttachedLive?: () => void;
+      /** 방의 실시간 구독이 끊기는 즉시 읽기 권한을 다시 확인해야 하는 내용을 걷는다. */
+      onInterrupted?: () => void;
     }
   ) => () => void;
   /**

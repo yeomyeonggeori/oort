@@ -11,12 +11,9 @@ import {
   type MemberPanelGroup,
 } from "@momo/core/features/channels/memberPanel";
 import { canRemoveFromChannel } from "@momo/core/features/channels/memberRemove";
-import type { RailPhase } from "@momo/core/features/agents/activityRail";
 import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import type { ChannelAgentNow } from "@momo/core/features/agents/channelAgentNow";
 import type { ElapsedParts } from "@momo/core/features/agents/runPhase";
-import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
-import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   statusDotTooltip,
   withOwnConnection,
@@ -30,7 +27,7 @@ import { AvatarWithPresence } from "@/features/presence/HumanPresence";
 import { useHumanPresenceDot } from "@/features/presence/useHumanPresenceDot";
 import { CustomStatusMark } from "@/features/sidebar/CustomStatusMark";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
-import { useDmStatusDot } from "@/features/sidebar/useDmStatusDot";
+import { useAssistantStatus } from "@/features/agents/useAssistantStatus";
 import { useChannelMemberNow, type ChannelMemberNow } from "./useChannelMemberNow";
 import { Button } from "@/design/ui/button";
 import {
@@ -139,7 +136,7 @@ export function ChannelTopicDialog({
 // 사람: 아바타 모서리 점(접속·자리 비움·방해 금지·접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이 쓴 상태 글
 // (`useCustomStatusView`: 기한이 지나면 안 보임). 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·입력 중 같은 자동
 // 활동은 싣지 않는다(owner 2026-11-12).
-// 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 @핸들 뒤에 코어 `channelAgentNow`의
+// 에이전트: 생존 점(DM 줄과 같은 `useAssistantStatus`)과, 이 채널에 안 끝난 run이 있으면 @핸들 뒤에 코어 `channelAgentNow`의
 // 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 →
 // ④ @핸들(과 그 뒤 가운뎃점) 통째로 접힘 → ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과
 // 경과 시간은 어느 폭·글자 크기에서도 온전하다(접힌 핸들과 조각은 화면 낭독에 남는다).
@@ -162,14 +159,6 @@ const NOW_LINE_CLASS = "flex h-lh min-w-0 items-center gap-1 overflow-hidden tex
 
 type Format = ReturnType<typeof useFormatMessage>;
 
-const PHASE_WORD_KEYS: Readonly<Record<RailPhase, PlainMessageKey>> = {
-  received: "timeline.memberPanel.phaseReceived",
-  woken: "timeline.memberPanel.phaseWoken",
-  claimed: "timeline.memberPanel.phaseClaimed",
-  working: "timeline.memberPanel.phaseWorking",
-  approval: "timeline.memberPanel.phaseApproval",
-  paused: "timeline.memberPanel.phasePaused",
-};
 
 function elapsedText(parts: ElapsedParts, formatMessage: Format): string {
   switch (parts.unit) {
@@ -184,7 +173,7 @@ function elapsedText(parts: ElapsedParts, formatMessage: Format): string {
 
 /** 에이전트 줄의 보조기술 문장 조각(보이는 조각과 같은 사실, 같은 차례). */
 function agentNowSpoken(line: ChannelAgentNow, formatMessage: Format): string[] {
-  const parts = [formatMessage(PHASE_WORD_KEYS[line.phase])];
+  const parts = [line.word];
   if (line.stage !== undefined) {
     parts.push(formatMessage("timeline.memberPanel.stageSpoken", { stage: line.stage }));
   } else if (line.request !== undefined) {
@@ -250,7 +239,7 @@ function AgentNowLine({
       </span>
       <span className={cn("shrink-0", collapseHandle && "agent-now-handle-collapse")} aria-hidden="true">·</span>
       <span className={cn("shrink-0 whitespace-nowrap", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
-        {formatMessage(PHASE_WORD_KEYS[line.phase])}
+        {line.word}
       </span>
       {line.stage !== undefined ? (
         <>
@@ -458,12 +447,11 @@ function HumanMemberRow({
 function AgentMemberRow({
   member,
   group,
-  line,
+  line: snapshot,
   stale,
   duplicateName,
   owner,
-  mayAct,
-  nowMs,
+  channelId,
   formatMessage,
 }: {
   member: RosterMember;
@@ -473,12 +461,12 @@ function AgentMemberRow({
   duplicateName: boolean;
   /** 데려온 비서의 주인(#8092). 일하는 동안의 줄은 하는 일이 자리를 쓰고, 낭독은 늘 말한다. */
   owner: string | null;
-  mayAct: boolean;
-  nowMs: number;
+  channelId: string;
   formatMessage: Format;
 }) {
   // 생존 점은 DM 줄과 같은 훅이다(같은 쿼리 키: 사이드바가 이미 읽은 에이전트는 다시 묻지 않는다).
-  const dot = useDmStatusDot(member, mayAct, nowMs);
+  const dot = useAssistantStatus(member.id, channelId);
+  const line = snapshot && !snapshot.needsHuman && dot ? { ...snapshot, word: dot.label } : snapshot;
   const spoken = [
     member.displayName,
     `@${member.handle}`,
@@ -544,11 +532,13 @@ function AgentMemberRow({
  * (창이 가려짐)에는 다시 정한다: 그때 줄이 옮겨 가도 아무도 밀리는 것을 보지 않는다.
  */
 function ChannelMemberList({
+  channelId,
   members,
   now,
   formatMessage,
   onRemove,
 }: {
+  channelId: string;
   members: RosterMember[];
   now: ChannelMemberNow;
   formatMessage: Format;
@@ -557,7 +547,6 @@ function ChannelMemberList({
   const { session, connStatus, workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
   const viewerRole = memberFor(directory, session.member.id)?.role;
-  const mayAct = mayActOnLiveness(viewerRole);
   const connected = connStatus === "connected";
   // 일하는 에이전트: 받아 둔 「지금」 답(같은 채널을 최근에 열었음)이나 레일 신호가 아는 run. 둘 다 없으면 에이전트는
   // 한 묶음(「에이전트 N」)이다 — 패널은 「지금」 읽기를 기다리지 않는다(수리 1회차, 검수 H1).
@@ -615,8 +604,7 @@ function ChannelMemberList({
                 stale={now.stale}
                 duplicateName={duplicateAgentNames.has(member.displayName.trim())}
                 owner={agentOwnerBadge(member, directory, session.member.id, formatMessage("hostedAgents.invite.scopePersonal"))}
-                mayAct={mayAct}
-                nowMs={now.nowMs}
+                channelId={channelId}
                 formatMessage={formatMessage}
               />
             ) : (
@@ -708,7 +696,7 @@ function ChannelMemberPanelBody({
               testId="channel-member-empty"
             />
           ) : showList ? (
-            <ChannelMemberList members={members} now={now} formatMessage={formatMessage} onRemove={onRemove} />
+            <ChannelMemberList channelId={channelId} members={members} now={now} formatMessage={formatMessage} onRemove={onRemove} />
           ) : null}
         </div>
       </DialogBody>

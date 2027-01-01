@@ -1,3 +1,4 @@
+import type {AssistantStatus} from '@momo/core/features/agents/assistantStatus';
 import {
   type AgentTurnState,
 } from '@momo/core/features/agents/workingSignal';
@@ -36,12 +37,14 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
  */
 export function AgentTurnBadge({
   state,
+  kind,
   text,
   label,
   live,
   testID,
 }: {
   state: AgentTurnState;
+  kind?: AssistantStatus["kind"];
   text: string;
   label: string;
   live: boolean;
@@ -56,14 +59,17 @@ export function AgentTurnBadge({
     <View
       style={[
         styles.badge,
+        live && kind === 'unseen' && styles.unseen,
         live && state === 'working' && styles.badgeWorking,
         live && state === 'awaiting_approval' && styles.badgeWaiting,
       ]}
       testID={testID}>
+      {live && kind === 'unseen' && <View style={styles.ring} />}
       <Text
         accessibilityLabel={accessibilityLabel}
         style={[
           styles.badgeText,
+          live && kind === 'disconnected' && styles.danger,
           live && state === 'working' && styles.badgeWorkingText,
           live && state === 'awaiting_approval' && styles.badgeWaitingText,
         ]}>
@@ -109,6 +115,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     // treatment, and only a live rail earns a colour.
     backgroundColor: color.tagFill,
   },
+  unseen: {flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: color.surfaceMuted},
+  ring: {width: 8, height: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: color.textMuted},
+  danger: {color: color.dangerText},
   badgeWorking: {backgroundColor: color.agentSurface},
   badgeWaiting: {backgroundColor: color.warnSurface},
   badgeText: {fontSize: font.meta, color: color.textMuted, fontWeight: '600'},

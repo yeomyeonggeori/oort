@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// GATE: #5567 — 두 사람 DM에서 상대 「작성 중」이 켜지고 꺼지는 동안 내가 입력해도 대화 목록이
-// 움직이지 않는다. 실제 번들 · 실제 가상 목록 · 실제 입력창을 **WebKit**(데스크탑 앱의 WKWebView와 같은
+// GATE: #5567 — 두 사람 DM에서 상대 「작성 중」이 켜지고 꺼지는 동안 내가 입력해도 입력창은 그대로이고,
+// 대화 목록은 그 칸이 설 때와 걷힐 때 한 번씩만 움직인다(#8126 B: 「작성 중」은 목록의 다음 칸이다). 실제 번들 · 실제 가상 목록 · 실제 입력창을 **WebKit**(데스크탑 앱의 WKWebView와 같은
 // 엔진)과 Chromium에서 잰다.
 //
 // 재는 것 (맨 아래에 붙은 상태에서):
@@ -378,10 +378,22 @@ async function startWindow(page) {
       if (J.on) J.heights.push({ t: Math.round(performance.now() - t0), h: input.style.height });
     });
     mo.observe(input, { attributes: true, attributeFilter: ["style"] });
+    // 그려진 모양만 센다(`gate-expression-jitter.mjs`와 같은 자): rAF 뒤로 DOM이 바뀌었으면 그 표본은 아직 그려지지 않은 중간 상태다.
+    let dirty = false;
+    const dirtyWatch = new MutationObserver(() => {
+      dirty = true;
+    });
+    dirtyWatch.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    J.intermediate = 0;
     // 그려진 모양: rAF 안에서 게시한 메시지는 그 프레임의 그리기(ResizeObserver 콜백 포함)가 끝난 뒤에 돈다.
+    let typingRow = null;
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       if (!J.on) return;
+      if (dirty) {
+        J.intermediate += 1;
+        return;
+      }
       const rows = scroller.querySelectorAll("[data-index]");
       const last = rows[rows.length - 1];
       J.frames.push({
@@ -393,15 +405,24 @@ async function startWindow(page) {
         inputH: Math.round(input.getBoundingClientRect().height * 1000) / 1000,
         actionsH: Math.round(actions.getBoundingClientRect().height * 1000) / 1000,
         dockH: Math.round(dock.getBoundingClientRect().height * 1000) / 1000,
-        typing: document.querySelector('[data-testid="composer-typing"], [data-testid="typing-line"][data-state="on"]') !== null,
+        typing: (typingRow = scroller.querySelector('[data-testid="typing-row"]')) !== null,
+        // 「작성 중」은 목록의 다음 칸이다(#8126 B). 칸 전체(가상 목록의 줄)의 높이와, 그 위 마지막 글의 바닥을 따로 잰다.
+        typingH: typingRow ? Math.round(typingRow.closest("[data-index]").getBoundingClientRect().height * 100) / 100 : 0,
+        messageBottom: (() => {
+          const messages = scroller.querySelectorAll('[data-testid="timeline-message"]');
+          const node = messages[messages.length - 1];
+          return node ? Math.round(node.closest("[data-index]").getBoundingClientRect().bottom * 100) / 100 : null;
+        })(),
       });
     };
     const tick = () => {
       if (!J.on) {
         scroller.removeEventListener("scroll", onScroll);
         mo.disconnect();
+        dirtyWatch.disconnect();
         return;
       }
+      dirty = false;
       channel.port2.postMessage(0);
       requestAnimationFrame(tick);
     };
@@ -421,6 +442,7 @@ async function stopWindow(page) {
       scrolls: J.scrolls,
       heights: J.heights,
       frames: J.frames,
+      intermediate: J.intermediate,
     };
   });
 }
@@ -442,6 +464,9 @@ async function publishPeerTyping(page, ttlMs) {
     { ws: workspaceId, ch: dmChannelId, who: peerId, ttl: ttlMs }
   );
 }
+
+/** 켠 표시가 꼭 걷힌 뒤 다시 켠다: 만료 700 + 저장소의 1초 훑기 + 글이 뒤따라올 수 있어 잡아 두는 420 + 여유(`useTypingTail`). */
+const OFF_AFTER_MS = 700 + 1_000 + 420 + 480;
 
 /** 상대 표시를 `cycles`번 켜고 끈다. 켜진 시간 ~ttl, 꺼짐은 저장소의 1초 훑기가 정한다. */
 async function togglePeer(page, { cycles, ttlMs = 700, gapMs = 1_600 }) {
@@ -475,8 +500,24 @@ function summarize(label, raw) {
   let drops = 0;
   let settles = 0;
   let maxDrop = 0;
+  // 「작성 중」 칸이 켜지고 꺼진 횟수와, 그 위 마지막 글이 움직인 횟수 · 방향. 칸이 설 때 한 번 위로, 걷힐 때 한 번 아래로만 간다.
+  let toggles = 0;
+  let strayMoves = 0;
+  let worstStray = 0;
   for (let i = 1; i < raw.frames.length; i += 1) {
+    const was = raw.frames[i - 1];
+    const now = raw.frames[i];
+    const closed = was.typing && !now.typing;
+    if (was.typing !== now.typing) toggles += 1;
+    // 글의 바닥은 칸이 켜지고 꺼지는 프레임과 입력창이 자라는 프레임에만 움직인다.
+    const moved = Math.abs(now.messageBottom - was.messageBottom);
+    const right = was.typing === now.typing ? moved <= 1 : now.typing ? was.messageBottom - now.messageBottom >= now.typingH : now.messageBottom - was.messageBottom >= was.typingH;
+    if (!right && now.inputH === was.inputH && now.ch === was.ch) {
+      strayMoves += 1;
+      worstStray = Math.max(worstStray, moved);
+    }
     const delta = raw.frames[i].top - raw.frames[i - 1].top;
+    if (closed) continue;
     if (delta < -1) {
       drops += 1;
       maxDrop = Math.max(maxDrop, -delta);
@@ -488,6 +529,10 @@ function summarize(label, raw) {
     label,
     frames: raw.frames.length,
     typingFrames,
+    intermediate: raw.intermediate,
+    toggles,
+    strayMoves,
+    worstStray,
     drops,
     settles,
     maxDrop,
@@ -603,7 +648,7 @@ async function runScenario(browser, engine, viewport) {
 
   // B. 상대 표시만 켜고 끄기 (입력 없음, 내 입력창은 빈 채).
   await record("B 표시만", async () => {
-    await togglePeer(page, { cycles: 3 });
+    await togglePeer(page, { cycles: 3, gapMs: OFF_AFTER_MS });
   });
   await wait(1_200);
 
@@ -613,10 +658,11 @@ async function runScenario(browser, engine, viewport) {
     // 초안이 두 줄로 접힌다 — 그것은 줄 늘기(D·E가 잰다)이지 흔들림이 아니다. 그래서 폰 폭은 한 줄에 드는 초안을 친다(#5582).
     const narrow = viewport.width < 600;
     const typing = (async () => {
-      await typeText(page, narrow ? "네 확인해 볼게요 " : "네 지금 확인해 볼게요 잠시만요 ");
-      await typeText(page, narrow ? "잠시만요" : "staging 로그부터 봅니다");
+      // 표시가 켜지고 꺼지고 다시 켜지는 동안 내내 친다.
+      await typeText(page, narrow ? "네 확인해 볼게요 " : "네 지금 확인해 볼게요 잠시만요 ", narrow ? 300 : 160);
+      await typeText(page, narrow ? "잠시만요" : "staging 로그부터 봅니다", narrow ? 300 : 160);
     })();
-    const toggles = togglePeer(page, { cycles: 3 });
+    const toggles = togglePeer(page, { cycles: 3, gapMs: OFF_AFTER_MS });
     await Promise.all([typing, toggles]);
   });
   await clearInput(page);
@@ -683,6 +729,10 @@ function judge(all) {
   for (const entry of all) {
     const { summary, engine, viewport } = entry;
     const where = `${engine} ${viewport} ${summary.label}`;
+    if (summary.frames < 20) failures.push(`${where}: 그려진 프레임을 ${summary.frames}장만 쟀다(중간 상태 ${summary.intermediate})`);
+    if (summary.strayMoves !== 0) {
+      failures.push(`${where}: 「작성 중」이 켜지거나 꺼진 것이 아닌데 마지막 글이 ${summary.strayMoves}번 움직였다(최대 ${summary.worstStray}px)`);
+    }
     if (summary.label.startsWith("D") || summary.label.startsWith("E")) {
       // 줄이 늘면 입력창이 자라고 목록은 그만큼 위로 간다(scrollTop 증가, 정상). 줄어드는 것은 목록이 입력창 뒤로
       // 내려앉은 것이고, 다음 줄에서 다시 붙으면 owner가 본 위아래 왕복이 된다.
@@ -702,12 +752,21 @@ function judge(all) {
       }
       continue;
     }
-    if (summary.scrollEvents !== 0 || summary.scrollTops.length !== 1) {
+    const shows = summary.label.startsWith("B") || summary.label.startsWith("C");
+    // 「작성 중」이 목록의 다음 칸이라(#8126 B) 켜지고 꺼질 때 목록은 그 칸만큼 움직인다. 그래도 모든 프레임에서 바닥에 붙어 있어야 한다:
+    // 칸이 입력창 뒤에 선 프레임이 있으면 글이 두 번 움직인 것이다.
+    if (shows) {
+      if (summary.maxGap > 1) failures.push(`${where}: 맨 아래에 붙은 목록이 ${summary.maxGap}px 떨어진 프레임이 있다`);
+      if (summary.drops !== 0) failures.push(`${where}: 칸이 걷힌 것이 아닌데 목록이 ${summary.drops}번 내려앉았다(최대 ${summary.maxDrop}px)`);
+      if (summary.toggles < 2) failures.push(`${where}: 「작성 중」이 켜졌다 꺼지지 않았다(시험이 장면을 못 만들었다)`);
+    }
+    if (!shows && (summary.scrollEvents !== 0 || summary.scrollTops.length !== 1)) {
       failures.push(
         `${where}: 맨 아래에 붙은 목록의 scrollTop이 움직였다 (scroll 이벤트 ${summary.scrollEvents}회, 값 ${JSON.stringify(summary.scrollEventTops)})`
       );
     }
-    if (summary.lastBottomSpread !== 0) {
+    // 마지막 행은 켜진 동안에는 「작성 중」 칸이고 꺼지면 마지막 글이다: 어느 쪽이든 같은 바닥에 선다(소수점 반올림 1px 안).
+    if (summary.lastBottomSpread > (shows ? 1 : 0)) {
       failures.push(`${where}: 마지막 행의 바닥이 ${summary.lastBottomSpread}px 흔들렸다 ${JSON.stringify(summary.lastBottoms)}`);
     }
     if (summary.inputHeights.length !== 1 || summary.distinctHeightWrites.length > 1) {

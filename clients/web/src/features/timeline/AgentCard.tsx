@@ -142,7 +142,7 @@ import {
   serverSurface,
 } from "@momo/core/features/capabilities/serverSurfaces";
 import { approvalBundleCard, approvalBundleContext, openApprovalDecisionStage } from "@/features/decisionStage/stageEntry";
-import { requestBundleModel, requestBundleState, runBundleCanDecide, type RequestBundleModel } from "@momo/core/features/timeline/requestBundle";
+import { requestBundleModel, requestBundleState, runBundleCanDecide, withDecisionLedger, type RequestBundleModel } from "@momo/core/features/timeline/requestBundle";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { RequestBundleCard } from "./RequestBundleCard";
 import { useBlockedReason } from "@/features/common/BlockedReason";
@@ -437,10 +437,10 @@ function ExpiredApprovalFooter({
 }) {
   const target = reproposeTarget(card, directory);
   return (
-    <div className="border-t border-line" data-testid="approval-expired">
-      <p className="px-3 py-2 text-meta text-ink-muted">{EXPIRED_CARD_COPY}</p>
+    <div data-testid="approval-expired">
+      <p className="sr-only">{EXPIRED_CARD_COPY}</p>
       {repropose && target !== null && (
-        <ReproposeButton target={target} className="flex flex-col gap-1 px-3 pb-2" />
+        <ReproposeButton target={target} className="flex flex-col gap-1" />
       )}
     </div>
   );
@@ -463,8 +463,8 @@ function ClosedCardNextAction({
   const target = reproposeTarget(card, directory);
   if (target === null) return null;
   return (
-    <div className="border-t border-line" data-testid="approval-closed-next">
-      <ReproposeButton target={target} reason={reason} className="flex flex-col gap-1 px-3 py-2" />
+    <div data-testid="approval-closed-next">
+      <ReproposeButton target={target} reason={reason} className="flex flex-col gap-1" />
     </div>
   );
 }
@@ -474,11 +474,15 @@ const NO_LEDGER_APPROVALS: readonly Approval[] = [];
 function ApprovalBody({
   card,
   directory,
+  askFace,
+  onExpandAsk,
   onOpenStage,
   viewerMemberId,
 }: {
   card: AgentApprovalCardModel;
   directory: Directory;
+  askFace?: React.ReactNode;
+  onExpandAsk?: () => void;
   onOpenStage?: () => void;
   viewerMemberId?: string;
 }) {
@@ -545,6 +549,8 @@ function ApprovalBody({
     card.approvalId === null
       ? undefined
       : pendingApprovals.find((candidate) => uuidEq(candidate.id, card.approvalId as string));
+  const effectiveCard = withDecisionLedger(card, ledgerApproval?.decisionMode, ledgerApproval?.isReversible);
+  const reversible = effectiveCard.isReversible;
   const ledgerCanDecide =
     ledgerApproval === undefined
       ? undefined
@@ -554,14 +560,8 @@ function ApprovalBody({
   const context = approvalBundleContext(card, session.member, directory, run, ledgerCanDecide);
   const isAdmin = context.isWorkspaceAdmin;
   const bundle = card.isResumeOffer ? undefined : requestBundleModel(
-    approvalBundleCard(card, receipt), { ...context, formatMessage, nowMs }
+    approvalBundleCard(effectiveCard, receipt), { ...context, formatMessage, nowMs }
   );
-  // open을 명시하지 않은 서버 카드는 인라인 [승인][거부]를 그대로 유지해요.
-  const openStage = card.bundle?.decisionMode === "open" ? (event?: React.MouseEvent<HTMLButtonElement>) => {
-    if (onOpenStage) { onOpenStage(); return; }
-    openApprovalDecisionStage({ formatMessage, card, member: session.member, directory, workspaceId,
-      opener: event?.currentTarget ?? null, source: () => cardRef.current });
-  } : undefined;
   const terminalStatus: Partial<Record<NonNullable<typeof bundle>["state"], ApprovalStatus>> = {
     done: "approved", executing: "approved", declined: "rejected", expired: "expired", failed: "cancelled", cancelled: "cancelled",
   };
@@ -625,6 +625,13 @@ function ApprovalBody({
     }`,
  }, formatMessage);
 
+  // 바로 정해도 되는지는 서버의 한 판정(`decision_mode`)이 먼저다. 그 말이 없는 카드는 되돌릴 수 있다고 확인된 일만 바로 정하고,
+  // 되돌릴 수 없다고 확인된 일은 언제나 열어서 정한다.
+  const openStage = note === null && bundle?.decisionMode === "open" ? (event?: React.MouseEvent<HTMLButtonElement>) => {
+    if (onOpenStage) { onOpenStage(); return; }
+    openApprovalDecisionStage({ formatMessage, card: effectiveCard, member: session.member, directory, workspaceId,
+      opener: event?.currentTarget ?? null, source: () => cardRef.current });
+  } : undefined;
   return (
     <CardFrame
       sectionRef={cardRef}
@@ -633,12 +640,15 @@ function ApprovalBody({
       title={approvalHeadTitle(formatMessage, card)}
       bundle={bundle}
       onOpenStage={openStage}
+      decisionTime={decidedAtMs === undefined ? undefined : timeLabel(decidedAtMs)}
+      askFace={askFace}
+      onExpandAsk={onExpandAsk}
       chip={<ApprovalChip status={status} />}
       status={status}
       kind="approval"
       // 오프라인에서는 y/n 단축키도 꺼진다. 켜 두면 키가 무장까지 하고 확정이
       // 나가지 않는, 화면이 설명하지 못하는 상태가 만들어진다.
-      keyboard={note === null && !expired && !settled && (bundle?.canDecide ?? true)}
+      keyboard={!onExpandAsk && !openStage && note === null && !expired && !settled && (bundle?.canDecide ?? true)}
       // y/n 은 한 번에 결정하지 않고 **버튼에 초점을 놓는다**(#3819): 키 하나로
       // 되돌릴 수 없는 결정이 나가지 않게, Enter/Space 가 결정을 만든다.
       // 이슈 1114: `y`도 버튼과 같은 문을 지난다. 자격 있는 호스트가 없으면 승인
@@ -674,7 +684,9 @@ function ApprovalBody({
             {/* 묶음 카드의 대기 줄이 같은 문장을 이미 말하면 한 번 더 세우지 않는다(#4920).
                 이 줄이 막는 일(결정 컨트롤·오프라인 문장·y/n 키)은 `note !== null`이 이어서
                 맡으므로 보이는 줄만 접는다. */}
-            {note.text !== bundle?.waitingFor && <ApprovalNoteLine note={note} />}
+            {note.text !== bundle?.waitingFor && (settled && note.kind === "receipt"
+              ? <div className="sr-only"><ApprovalNoteLine note={note} /></div>
+              : <ApprovalNoteLine note={note} />)}
             {/* 버튼이 있던 자리에 링크가 선다 (ADR-0182 ① · ADR-0186 D4).
                 영수증 **아래**인 것은 읽는 순서 때문이다: 방금 무엇이
                 기록됐는지가 먼저이고, 그 결과로 받은 값이 그다음이다. */}
@@ -711,7 +723,7 @@ function ApprovalBody({
             approvalId={card.approvalId}
             decisionLabel={bundle?.headline}
             lead={bundle ? "" : undefined}
-            className="decision-pills border-t border-line"
+            className="decision-pills p-0"
             execution={card.execution}
             forbiddenCopy={
               card.action?.requiredRole
@@ -840,7 +852,7 @@ function ApprovalBody({
             {approvalRoleCopy(card.action.requiredRole, formatMessage)}
           </LabeledRow>
         )}
-      {card.isReversible === false && (
+      {reversible === false && (
         <LabeledRow label={formatMessage("timeline.card.impact")} testId="approval-impact">
           {formatMessage("timeline.card.irreversible")}
         </LabeledRow>
@@ -1485,6 +1497,9 @@ export function CardFrame({
   onReject,
   sectionRef,
   bundle,
+  decisionTime,
+  askFace,
+  onExpandAsk,
   onOpenStage,
 }: {
   icon: React.ReactNode;
@@ -1509,6 +1524,9 @@ export function CardFrame({
    */
   sectionRef?: React.Ref<HTMLElement>;
   bundle?: RequestBundleModel;
+  decisionTime?: string;
+  askFace?: React.ReactNode;
+  onExpandAsk?: () => void;
   onOpenStage?: () => void;
 }) {
   return (
@@ -1539,9 +1557,23 @@ export function CardFrame({
       // conversation-card: the card has a measure. Let it run the full timeline
       // width and the numeric column ends up a screen away from its label,
       // which stops reading as a card and starts reading as a banner.
-      className="mt-2 conversation-card border border-line bg-surface-raised focus-visible:focus-ring"
+      className={cn("mt-2 conversation-card min-w-0 break-words focus-visible:focus-ring", bundle ? !onExpandAsk && "bg-surface-muted" : "border border-line bg-surface-raised")}
     >
-      {bundle ? <RequestBundleCard bundle={bundle} footer={footer} note={note} raw={<PayloadDisclosure detail={detail} />} onOpenStage={onOpenStage}>{children}</RequestBundleCard> : <>
+      {bundle ? (
+        <RequestBundleCard
+          key={onExpandAsk ? "folded" : bundle.state}
+          bundle={bundle}
+          face={askFace}
+          decisionTime={decisionTime}
+          onExpandAsk={onExpandAsk}
+          footer={footer}
+          note={note}
+          raw={<PayloadDisclosure detail={detail} />}
+          onOpenStage={onOpenStage}
+        >
+          {children}
+        </RequestBundleCard>
+      ) : <>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="shrink-0 text-ink-muted">{icon}</span>
         <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
@@ -1564,6 +1596,8 @@ export function AgentCard({
   directory,
   viewerMemberId,
   onOpenWorkSession,
+  askFace,
+  onExpandAsk,
   onOpenStage,
 }: {
   card: AgentCardModel;
@@ -1575,6 +1609,8 @@ export function AgentCard({
    * 그려지지 않는다 — 없는 방으로 가는 문을 그리지 않는다는 이 레포의 규율.
    */
   onOpenWorkSession?: OpenWorkSession;
+  askFace?: React.ReactNode;
+  onExpandAsk?: () => void;
   onOpenStage?: () => void;
 }) {
   const formatMessage = useFormatMessage();
@@ -1585,7 +1621,7 @@ export function AgentCard({
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
     if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} agentName={agentName} />;
     if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} agentName={agentName} />;
-    return <ApprovalBody card={card} directory={directory} onOpenStage={onOpenStage} viewerMemberId={viewerMemberId} />;
+    return <ApprovalBody askFace={askFace} onExpandAsk={onExpandAsk} card={card} directory={directory} onOpenStage={onOpenStage} viewerMemberId={viewerMemberId} />;
   }
   if (card.kind === "login_handoff") {
     return (

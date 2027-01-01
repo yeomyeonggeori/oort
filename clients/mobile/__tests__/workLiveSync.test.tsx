@@ -77,11 +77,15 @@ it('팀 기억 알림이 오면 인박스의 줄과 탭의 수가 함께 선다 
   fireEvent.press(screen.getByTestId('tab-inbox'));
   await settle(1_000);
   expect(badge()).toBeNull();
-  state.notices.push({id: 'tm-1', kind: 'rollout_required', summaryLine: '정해 주세요', createdAt: new Date(0).toISOString(), readAt: null});
+  state.notices.push({id: 'tm-1', kind: 'agent_default_ask', summaryLine: '정해 주세요', createdAt: new Date(0).toISOString(), readAt: null});
   await signal({type: TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, v: 1, payload: {}});
-  await waitFor(() => expect(screen.getByTestId('team-memory-notice-row-tm-1')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('agent-default-ask')).toBeTruthy());
   expect(badge()).toHaveTextContent('1');
   expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('1');
+  state.notices = [];
+  await signal({type: TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, v: 1, payload: {}});
+  await waitFor(() => expect(screen.queryByTestId('agent-default-ask')).toBeNull());
+  expect(badge()).toBeNull();
 });
 
 it('여럿이 한꺼번에 오면 한 번만 묻고, 끊이지 않고 와도 미루지 않는다', async () => {

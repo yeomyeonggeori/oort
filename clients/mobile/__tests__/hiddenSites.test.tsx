@@ -224,7 +224,7 @@ describe('받은함', () => {
 
   it('처리할 일의 승인: 카드 글을 신고했으면 무엇을 묻는지 비우고 그 자리에서 정하지 않는다', async () => {
     answers['/approvals'] = {approvals: [{
-      id: APPROVAL, workspaceId: WS, runId: RUN, channelId: CH, requestedBy: BOT, actionType: 'tool_call', status: 'pending', requestMessageId: messageId(BAD),
+      id: APPROVAL, workspaceId: WS, runId: RUN, channelId: CH, requestedBy: BOT, actionType: 'tool_call', decisionMode: 'inline', status: 'pending', requestMessageId: messageId(BAD),
       payload: {run_id: RUN, action_type: 'tool_call', tool_call: {call_id: 'c', name: 'work.session.end', arguments: '{}'}}, expiresAtMs: Date.now() + 3_600_000, createdAtMs: Date.now() - 60_000,
     }]};
     const client = makeQueryClient();
@@ -260,10 +260,10 @@ describe('홈', () => {
   });
 
   it('답할 것 카드: 신고한 카드 글이면 그 자리에서 허락할 수 없고 「보기」만 선다', async () => {
-    await openHome(homeWorld({approvals: [approval('ap-1')]}));
+    await openHome(homeWorld({approvals: [approval('ap-1', {decisionMode: 'inline'})]}));
     await screen.findByTestId('home-waiting-approve-ap-1');
     await drainRender();
-    await openHome(homeWorld({approvals: [approval('ap-1')], answer: reports('m-ap-1')}));
+    await openHome(homeWorld({approvals: [approval('ap-1', {decisionMode: 'inline'})], answer: reports('m-ap-1')}));
     await screen.findByTestId('home-waiting-go-ap-1');
     expect(screen.queryByTestId('home-waiting-approve-ap-1')).toBeNull();
   });

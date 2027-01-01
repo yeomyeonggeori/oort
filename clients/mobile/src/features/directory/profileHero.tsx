@@ -171,7 +171,7 @@ export function StatusChips({
         <View
           accessible
           accessibilityLabel={formatMessage('directory.profile.statusAccessible', {status: chip.label})}
-          style={[styles.chip, flat && styles.chipFlat]}
+          style={[styles.chip, (flat || (chip.kind === 'agent' && chip.tone === 'muted')) && styles.chipFlat]}
           testID={ids.chip}>
           {chip.tone !== null ? <StatusDot tone={chip.tone} kind={chip.kind} testID={ids.dot} /> : null}
           {/* 낱말을 자르지 않는다 — 「조용함 · 마지막 응답 5분 전」 같은 긴 판정이 큰 글씨·좁은 폭에서 한 줄이 못 되면 알약 안에서 접힌다. */}

@@ -15,10 +15,73 @@ export const catalog: MessageCatalog = {
       "value": "无法连接服务器，现在无法决定。重新连接后可在此批准或拒绝。"
     }
   ],
+  "connection.load.reasonServer": [
+    {
+      "type": 0,
+      "value": "无法连接到服务器。请稍后重试。"
+    }
+  ],
   "connection.load.reportsTitle": [
     {
       "type": 0,
       "value": "无法加载举报"
+    }
+  ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "未能完成请求。请稍后重试。"
+    }
+  ],
+  "connection.send.failed": [
+    {
+      "type": 0,
+      "value": "发送失败"
+    }
+  ],
+  "connection.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态，无法发送"
+    }
+  ],
+  "connection.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "服务器未接受该消息"
+    }
+  ],
+  "connection.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "无法连接到服务器，发送失败"
+    }
+  ],
+  "connection.send.resend": [
+    {
+      "type": 0,
+      "value": "重新发送"
+    }
+  ],
+  "connection.send.resendAll": [
+    {
+      "type": 0,
+      "value": "全部重新发送（"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "connection.session.expired": [
+    {
+      "type": 0,
+      "value": "登录已过期。请重新登录。"
     }
   ]
 };

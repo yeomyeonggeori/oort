@@ -1,5 +1,14 @@
 {
   "connection.approval.offline": "オフラインのため今は決定できません。再接続後、ここで承認または拒否できます。",
   "connection.approval.serverUnreachable": "サーバーに接続できないため今は決定できません。再接続後、ここで承認または拒否できます。",
-  "connection.load.reportsTitle": "報告を読み込めませんでした"
+  "connection.load.reportsTitle": "報告を読み込めませんでした",
+  "connection.request.failed": "リクエストを完了できませんでした。しばらくしてからもう一度お試しください。",
+  "connection.load.reasonServer": "サーバーに接続できませんでした。しばらくしてからもう一度お試しください。",
+  "connection.session.expired": "セッションの有効期限が切れました。もう一度ログインしてください。",
+  "connection.send.failed": "送信できませんでした",
+  "connection.send.resend": "再送信",
+  "connection.send.reasonOffline": "オフラインのため送信できませんでした",
+  "connection.send.reasonServer": "サーバーに接続できないため送信できませんでした",
+  "connection.send.reasonRejected": "サーバーが受け付けませんでした",
+  "connection.send.resendAll": "{count, number}件すべて再送信"
 }

@@ -187,6 +187,174 @@ export const catalog: MessageCatalog = {
       "value": "코딩 도구에 oort 연결"
     }
   ],
+  "onboarding.agentConnect.answer": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": "가 답을 기다려요"
+    }
+  ],
+  "onboarding.agentConnect.cancel": [
+    {
+      "type": 0,
+      "value": "연결 취소"
+    }
+  ],
+  "onboarding.agentConnect.checking": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 확인 중"
+    }
+  ],
+  "onboarding.agentConnect.chooseAlias": [
+    {
+      "type": 0,
+      "value": "이름 정하기"
+    }
+  ],
+  "onboarding.agentConnect.connecting": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 연결 중"
+    }
+  ],
+  "onboarding.agentConnect.doneDetail": [
+    {
+      "type": 0,
+      "value": "이 맥이 켜져 있을 때 답해요."
+    }
+  ],
+  "onboarding.agentConnect.doneOne": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": "가 연결됐어요"
+    }
+  ],
+  "onboarding.agentConnect.doneTwo": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "와 "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "가 연결됐어요"
+    }
+  ],
+  "onboarding.agentConnect.failed": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": "를 연결하지 못했어요"
+    }
+  ],
+  "onboarding.agentConnect.group": [
+    {
+      "type": 0,
+      "value": "연결할 에이전트"
+    }
+  ],
+  "onboarding.agentConnect.linked": [
+    {
+      "type": 0,
+      "value": "연결됨"
+    }
+  ],
+  "onboarding.agentConnect.login": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 로그인을 기다려요"
+    }
+  ],
+  "onboarding.agentConnect.lookRight": [
+    {
+      "type": 0,
+      "value": "오른쪽 터미널을 확인해 주세요."
+    }
+  ],
+  "onboarding.agentConnect.notInstalled": [
+    {
+      "type": 0,
+      "value": "이 맥에서 찾지 못했어요."
+    }
+  ],
+  "onboarding.agentConnect.permission": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": "에 허락이 필요해요"
+    }
+  ],
+  "onboarding.agentConnect.prompt": [
+    {
+      "type": 0,
+      "value": "이 맥에서 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 설치와 로그인 상태를 확인하고, 내가 직접 할 일을 알려 줘. 암호와 로그인 코드는 내가 입력할게."
+    }
+  ],
+  "onboarding.agentConnect.promptCopied": [
+    {
+      "type": 0,
+      "value": "복사했어요. 내 에이전트 연결은 여기서 마쳐요."
+    }
+  ],
+  "onboarding.agentConnect.reopenBrowser": [
+    {
+      "type": 0,
+      "value": "브라우저 다시 열기"
+    }
+  ],
+  "onboarding.agentConnect.statusUnknown": [
+    {
+      "type": 0,
+      "value": "로그인 상태를 확인하지 못했어요."
+    }
+  ],
+  "onboarding.agentConnect.title": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터의 에이전트 연결"
+    }
+  ],
   "onboarding.aiConnectCopy.commandAria": [
     {
       "type": 0,
@@ -1404,7 +1572,19 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.aliasDialogDetail": [
     {
       "type": 0,
-      "value": "채널에서 @별칭으로 나만 부를 수 있어요. 이 컴퓨터가 켜져 있을 때만 답해요."
+      "value": "채널에서 @이름으로 나만 부를 수 있어요. 이 컴퓨터가 켜져 있을 때만 답해요."
+    }
+  ],
+  "onboarding.localAgent.aliasDialogLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTaken": [
+    {
+      "type": 0,
+      "value": "이미 쓰는 이름이에요. 다른 이름을 적어 주세요."
     }
   ],
   "onboarding.localAgent.aliasDialogTitle": [
@@ -1414,7 +1594,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 별칭 정하기"
+      "value": " 이름 정하기"
     }
   ],
   "onboarding.localAgent.back": [
@@ -2136,13 +2316,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.adapterDetail": [
     {
       "type": 0,
-      "value": "이 맥에 ACP 어댑터가 없어요. 아래 명령을 복사해 터미널에서 설치한 뒤 다시 확인해 주세요."
+      "value": "아래 명령을 복사해 터미널에서 설치한 뒤 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "작업 호스트의 허용 목록에 이 도구가 없어요. 어댑터를 확인한 뒤 설정 › 기기에서 작업 호스트를 다시 맞춰 주세요."
+      "value": "설정 › 기기에서 이 맥을 다시 맞춰 주세요."
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -2183,52 +2363,106 @@ export const catalog: MessageCatalog = {
       "value": "마친 걸음"
     }
   ],
+  "onboarding.readiness.errAlready": [
+    {
+      "type": 0,
+      "value": "이 맥은 이미 등록돼 있어요. 다시 확인해 주세요."
+    }
+  ],
+  "onboarding.readiness.errApp": [
+    {
+      "type": 0,
+      "value": "이 앱으로는 이 맥을 등록할 수 없어요. 팀 배포 앱에서 해 주세요."
+    }
+  ],
+  "onboarding.readiness.errChanged": [
+    {
+      "type": 0,
+      "value": "이 맥의 등록이 바뀌었어요. 다시 등록해 주세요."
+    }
+  ],
+  "onboarding.readiness.errLinked": [
+    {
+      "type": 0,
+      "value": "QR로 연결한 로그인으로는 등록할 수 없어요. 이 맥에서 비밀번호로 로그인한 뒤 등록해 주세요."
+    }
+  ],
+  "onboarding.readiness.errName": [
+    {
+      "type": 0,
+      "value": "이름은 1자 이상 80자 이하로 적어 주세요."
+    }
+  ],
+  "onboarding.readiness.errPinned": [
+    {
+      "type": 0,
+      "value": "이 맥에 다른 등록이 남아 있어요. 설정 › 기기에서 확인해 주세요."
+    }
+  ],
+  "onboarding.readiness.errProgram": [
+    {
+      "type": 0,
+      "value": "필요한 프로그램을 찾지 못했어요. 다시 확인해 주세요."
+    }
+  ],
+  "onboarding.readiness.errRegister": [
+    {
+      "type": 0,
+      "value": "이 맥을 등록하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "onboarding.readiness.errServer": [
+    {
+      "type": 0,
+      "value": "이 서버 주소로는 등록할 수 없어요. https 주소인지 확인해 주세요."
+    }
+  ],
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "작업 호스트가 아직 준비되지 않았어요. 다시 확인해 주세요."
+      "value": "조금 오래 걸리고 있어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "작업 호스트를 준비하고 있어요. 잠시만 기다려 주세요."
+      "value": "준비하고 있어요."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "같은 이름의 작업 호스트가 있어요. 다른 이름을 넣어 주세요."
+      "value": "같은 이름의 맥이 있어요. 다른 이름을 넣어 주세요."
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "작업 호스트 이름"
+      "value": "이 맥의 이름"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
     {
       "type": 0,
-      "value": "작업이 끝나면 내 모든 기기에 알림이 가요."
+      "value": "끝나면 내 기기로 알려요"
     }
   ],
   "onboarding.readiness.hostNoticeRunHere": [
     {
       "type": 0,
-      "value": "이 맥에서 내가 시킨 작업이 돌아요."
+      "value": "내가 시킨 일만 해요"
     }
   ],
   "onboarding.readiness.hostNoticeWorkFolder": [
     {
       "type": 0,
-      "value": "정해진 작업 폴더 안에서만 일해요."
+      "value": "정한 폴더 안에서만 일해요"
     }
   ],
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "이 맥을 작업 호스트로 등록"
+      "value": "이 맥에서 답하기"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -2240,7 +2474,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "작업 호스트 켜기"
+      "value": "켜기"
     }
   ],
   "onboarding.readiness.later": [
@@ -2252,7 +2486,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.localToolLoginRequired": [
     {
       "type": 0,
-      "value": "이 맥에서 이 도구의 로그인이 만료됐거나 필요해요. 로그인한 뒤 다시 확인해 주세요."
+      "value": "로그인한 뒤 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.openLoginAction": [
@@ -2264,13 +2498,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "이 맥은 다른 계정의 작업 호스트로 쓰고 있어요."
+      "value": "이 맥은 다른 계정이 쓰고 있어요."
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
     {
       "type": 0,
-      "value": "이 맥이 누구의 작업 호스트인지 아직 확인하지 못했어요. 다시 확인해 주세요."
+      "value": "이 맥을 누가 쓰는지 아직 확인하지 못했어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -2306,6 +2540,120 @@ export const catalog: MessageCatalog = {
       "value": "걸음 남았어요"
     }
   ],
+  "onboarding.readiness.sceneAdapter": [
+    {
+      "type": 0,
+      "value": "프로그램이 하나 더 필요해요"
+    }
+  ],
+  "onboarding.readiness.sceneAllowlist": [
+    {
+      "type": 0,
+      "value": "이 맥에서 아직 이 도구를 쓸 수 없어요"
+    }
+  ],
+  "onboarding.readiness.sceneAskAdmin": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자에게 문의해 주세요."
+    }
+  ],
+  "onboarding.readiness.sceneAskAdminOn": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자에게 물어봐 주세요."
+    }
+  ],
+  "onboarding.readiness.sceneAskOperator": [
+    {
+      "type": 0,
+      "value": "워크스페이스 운영자에게 문의해 주세요."
+    }
+  ],
+  "onboarding.readiness.sceneChecking": [
+    {
+      "type": 0,
+      "value": "확인 중"
+    }
+  ],
+  "onboarding.readiness.sceneHost": [
+    {
+      "type": 0,
+      "value": "이 맥에서 답하게 할까요?"
+    }
+  ],
+  "onboarding.readiness.sceneLogin": [
+    {
+      "type": 0,
+      "value": "로그인이 필요해요"
+    }
+  ],
+  "onboarding.readiness.sceneLoginUnknown": [
+    {
+      "type": 0,
+      "value": "로그인했는지 확인하지 못했어요"
+    }
+  ],
+  "onboarding.readiness.sceneOwnerUnknown": [
+    {
+      "type": 0,
+      "value": "이 맥을 누가 쓰는지 확인하지 못했어요"
+    }
+  ],
+  "onboarding.readiness.sceneRelink": [
+    {
+      "type": 0,
+      "value": "이 맥을 다시 연결해요"
+    }
+  ],
+  "onboarding.readiness.sceneServer": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 아직 내 컴퓨터를 부를 수 없어요"
+    }
+  ],
+  "onboarding.readiness.sceneSigning": [
+    {
+      "type": 0,
+      "value": "이 맥을 내 기기로 등록해요"
+    }
+  ],
+  "onboarding.readiness.sceneStopped": [
+    {
+      "type": 0,
+      "value": "이 맥에서 답하기가 꺼져 있어요"
+    }
+  ],
+  "onboarding.readiness.sceneToolMember": [
+    {
+      "type": 0,
+      "value": "이 도구가 켜져 있는지 확인하지 못했어요"
+    }
+  ],
+  "onboarding.readiness.sceneToolOff": [
+    {
+      "type": 0,
+      "value": "관리자가 이 도구를 꺼 뒀어요"
+    }
+  ],
+  "onboarding.readiness.sceneUnknown": [
+    {
+      "type": 0,
+      "value": "아직 확인하지 못했어요"
+    }
+  ],
+  "onboarding.readiness.sceneWaiting": [
+    {
+      "type": 0,
+      "value": "준비하고 있어요"
+    }
+  ],
+  "onboarding.readiness.sceneWaitingLong": [
+    {
+      "type": 0,
+      "value": "조금 오래 걸리고 있어요."
+    }
+  ],
   "onboarding.readiness.serverNotAcceptingBanner": [
     {
       "type": 0,
@@ -2327,7 +2675,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingAction": [
     {
       "type": 0,
-      "value": "서명 기기 등록"
+      "value": "등록"
     }
   ],
   "onboarding.readiness.signingBusy": [
@@ -2339,7 +2687,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingDetail": [
     {
       "type": 0,
-      "value": "비밀번호를 다시 확인하고, 시스템 확인 창과 Touch ID를 거쳐 이 맥을 지시 서명 기기로 등록해요. 비밀번호는 저장하지 않아요."
+      "value": "비밀번호를 넣으면 확인 창과 Touch ID가 차례로 떠요."
+    }
+  ],
+  "onboarding.readiness.signingDetailNoPassword": [
+    {
+      "type": 0,
+      "value": "확인 창과 Touch ID가 차례로 떠요."
     }
   ],
   "onboarding.readiness.signingPasswordLabel": [
@@ -2351,25 +2705,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingRelinkAction": [
     {
       "type": 0,
-      "value": "서명 기기 다시 연결"
+      "value": "다시 연결"
     }
   ],
   "onboarding.readiness.stepAdapter": [
     {
       "type": 0,
-      "value": "ACP 어댑터 확인"
+      "value": "필요한 프로그램 설치"
     }
   ],
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "작업 호스트 허용 목록 확인"
+      "value": "이 맥에서 쓸 도구 확인"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "작업 호스트 연결 확인"
+      "value": "이 맥 연결 확인"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -2387,31 +2741,31 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "작업 호스트 준비 기다리기"
+      "value": "답할 준비"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
     {
       "type": 0,
-      "value": "서버 서명 부름 확인"
+      "value": "서버 확인"
     }
   ],
   "onboarding.readiness.stepSigningDevice": [
     {
       "type": 0,
-      "value": "지시 서명 기기 등록"
+      "value": "이 맥을 내 기기로 등록"
     }
   ],
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "작업 호스트에서 쓸 도구 로그인"
+      "value": "도구 로그인"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
     {
       "type": 0,
-      "value": "관리자 도구 허용 확인"
+      "value": "관리자 허용 확인"
     }
   ],
   "onboarding.readiness.stepUnknownDetail": [
@@ -2423,37 +2777,37 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "이 맥을 작업 호스트로 등록"
+      "value": "이 맥에서 답하기"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "작업 호스트에서 쓰려면 이 도구에 따로 로그인해야 해요."
+      "value": "이 맥에서 답하려면 이 도구에 따로 로그인해야 해요."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "작업 호스트에서 이 도구에 로그인했는지 아직 확인하지 못했어요."
+      "value": "이 맥에서 답할 때 쓸 로그인을 아직 확인하지 못했어요."
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [
     {
       "type": 0,
-      "value": "관리자가 이 도구의 도구 프로필을 꺼 두었어요. 워크스페이스 관리자에게 문의해 주세요."
+      "value": "관리자가 이 도구를 꺼 뒀어요. 워크스페이스 관리자에게 문의해 주세요."
     }
   ],
   "onboarding.readiness.toolProfileMemberLimitDetail": [
     {
       "type": 0,
-      "value": "일반 멤버 권한에서는 워크스페이스 도구 허용 여부를 이 화면에서 확인할 수 없어요. 워크스페이스 관리자에게 이 도구가 켜져 있는지 확인해 주세요."
+      "value": "이 도구가 켜져 있는지 워크스페이스 관리자에게 물어봐 주세요."
     }
   ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,
-      "value": "관리자 도구 허용 여부를 아직 확인하지 못했어요. 다시 확인해 주세요."
+      "value": "관리자가 이 도구를 켰는지 아직 확인하지 못했어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.upcomingListLabel": [

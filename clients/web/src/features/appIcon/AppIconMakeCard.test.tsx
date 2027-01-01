@@ -11,6 +11,7 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { MessageRow } from "@/features/timeline/MessageRow";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
+import { AttachmentList } from "@/features/timeline/lazyRowCards";
 import { koreanLocale } from "@/testing/koLocale";
 import { resetAppIconsForTest, wearAppIcon } from "./appIconStore";
 
@@ -39,7 +40,7 @@ const card = (more: Partial<Message> = {}, forMemberId = ME): Message => ({
 }) as unknown as Message;
 
 let ko: AppLocale;
-beforeAll(async () => { ko = await koreanLocale(); await import("./AppIconMakeCard"); }, 60_000);
+beforeAll(async () => { ko = await koreanLocale(); await import("./AppIconMakeCard"); await AttachmentList.preload(); }, 60_000);
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));

@@ -37,8 +37,8 @@ import {
 } from "@momo/core/features/attachments/model";
 import { uploadReasonKey } from "@momo/core/features/connection/uploadFailure";
 import { useDraftThumbnail } from "./draftThumbnail";
-// 사진을 고르는 자리와 정리하는 코드를 한 묶음에 둔다(`lazyImageSanitize.ts`): 올릴 때 따로 받지 않는다.
-import "./imageSanitize";
+import { warmOn } from "@/lib/lazyPart";
+import { imageSanitizer } from "./lazyImageSanitize";
 import {
   cardKind,
   cardShape,
@@ -422,6 +422,7 @@ export function AttachButton({
           disabled={disabled ?? false}
           onClick={() => inputRef.current?.click()}
           aria-label={formatMessage(ATTACH_COPY.attach)}
+          {...warmOn(imageSanitizer)}
           data-testid="composer-attach"
         >
           <Plus />
@@ -479,6 +480,7 @@ function useUploadReasonFor(): UploadReasonFor {
  * 글 칸의 형제가 되었으므로, 글 칸을 아는 쪽(컴포저)이 손잡이를 쥐여 준다.
  */
 export function AttachmentTray({
+  deferred = false,
   drafts,
   rejected,
   folders,
@@ -489,6 +491,7 @@ export function AttachmentTray({
   onAcknowledgeNotices,
   returnFocus,
 }: {
+  deferred?: boolean;
   drafts: AttachmentDraft[];
   /** 20개 상한에 걸려 자리를 못 얻은 개수. */
   rejected: number;
@@ -510,7 +513,7 @@ export function AttachmentTray({
   const showsNotice = counts.showsNotice || notice != null;
   // 비활성 버튼은 자기가 왜 비활성인지 말하지 못한다. 그 문장이 사는 자리는
   // 버튼 옆이 아니라 줄 발치이고, 그 규율은 오프라인 줄이 이미 세워 뒀다.
-  const blockedKey = sendBlockKey(drafts);
+  const blockedKey = sendBlockKey(deferred ? drafts.filter(draft => draft.status !== "ready") : drafts);
   const blockedCopy = blockedKey === null ? null : formatMessage(blockedKey);
   const ids = useMemo(() => drafts.map((draft) => draft.localId), [drafts]);
   const hasCards = drafts.length > 0;

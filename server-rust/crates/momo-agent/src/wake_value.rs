@@ -13,7 +13,7 @@
 //! covers everything that arose by then. A reason that arises after the group's fifteen minutes opens the next group, whose
 //! first value covers whatever the one before still had to say.
 //!
-//! A person who calls again (증보 26) is a reason of its own that does not wait that long: its value is [`RECALL_APART`] after
+//! A person who calls again (증보 27) is a reason of its own that does not wait that long: its value is [`RECALL_APART`] after
 //! the last one. It lasts as long as a call that already waited when the person did.
 //!
 //! **The promise** ([`newest_value_moment`]'s last test): every call nobody has taken gets, within three minutes of arising, a
@@ -28,7 +28,7 @@ use uuid::Uuid;
 pub const AGAIN_AFTER: [Duration; 2] = [Duration::minutes(3), Duration::minutes(15)];
 /// The least time between two values of one group.
 pub const APART: Duration = Duration::minutes(3);
-/// The least time between the last value and the one a person's calling again gives (증보 26).
+/// The least time between the last value and the one a person's calling again gives (증보 27).
 pub const RECALL_APART: Duration = Duration::minutes(1);
 /// How long a call waits before people are offered to call again.
 pub const RECALL_OFFERED_AFTER: Duration = Duration::minutes(3);
@@ -394,7 +394,7 @@ mod tests {
         }
     }
 
-    /// 증보 26: a person who calls again gives a value at once, or a minute after the last one, whatever else waits its three
+    /// 증보 27: a person who calls again gives a value at once, or a minute after the last one, whatever else waits its three
     /// minutes. What follows is as far apart as before.
     #[test]
     fn one_who_calls_again_waits_a_minute_and_no_longer() {
@@ -455,7 +455,7 @@ mod tests {
         }
     }
 
-    /// 증보 26, RC5: whoever calls again and whenever, no value is less than a minute after the one before, unless a reason of
+    /// 증보 27, RC5: whoever calls again and whenever, no value is less than a minute after the one before, unless a reason of
     /// another kind opened a group with it.
     #[test]
     fn calling_again_never_gives_two_values_within_a_minute() {
@@ -492,7 +492,7 @@ mod tests {
         assert!(pressed_into_the_minute > 50, "{pressed_into_the_minute}");
     }
 
-    /// 증보 26: it lasts as long as a call that waited when the person called again. A call that was taken and let go since then
+    /// 증보 27: it lasts as long as a call that waited when the person called again. A call that was taken and let go since then
     /// arose anew, and one that wakes nobody by itself any more is still a call a person may ask for.
     #[test]
     fn calling_again_is_over_with_the_call() {

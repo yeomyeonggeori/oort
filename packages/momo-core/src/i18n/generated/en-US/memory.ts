@@ -881,6 +881,12 @@ export const catalog: MessageCatalog = {
       "value": "Hide earlier summaries"
     }
   ],
+  "memory.missed.open": [
+    {
+      "type": 0,
+      "value": "Goes to this part of the conversation"
+    }
+  ],
   "memory.missed.showOlder": [
     {
       "type": 0,
@@ -951,6 +957,12 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "memory.missed.summary": [
+    {
+      "type": 0,
+      "value": "Summary"
     }
   ],
   "memory.missed.title": [

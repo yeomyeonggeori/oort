@@ -55,9 +55,10 @@ declare global {
     __lab: {
       /**
        * 상자를 새로 짓는다. `rows` 줄(각 50px), 상자 높이 400px. `hold` 가 거짓이면 손을 걸지 않는다(대조). `entering` 이면 진입 첫 그림 전의
-       * 상자다(`data-placed` 없음 — `placed:<까닭>` 단계가 단다). 아니면 이미 자리 잡은 상자로 짓는다.
+       * 상자다(`data-placed` 없음 — `placed:<까닭>` 단계가 단다). 아니면 이미 자리 잡은 상자로 짓는다. `unmeasured` 면 가상 목록이 아직 재지 않은
+       * 줄의 몫(240px)을 아래 안쪽 여백으로 안고 있다 — `measured` 단계가 걷는다.
        */
-      build: (options: { kind: Kind; rows: number; hold: boolean; entering?: boolean }) => void;
+      build: (options: { kind: Kind; rows: number; hold: boolean; entering?: boolean; unmeasured?: boolean }) => void;
       token: number;
       frames: (count?: number) => Promise<void>;
       /**
@@ -80,6 +81,8 @@ html, body { margin: 0; }
 .row.grow-400 { height: 450px; }
 .margin-300 { margin-bottom: 300px; }
 .row.tall { height: auto; }
+.still { height: 100%; }
+.unmeasured { padding-bottom: 240px; }
 .fold-card { height: 120px; }
 .fold-card.folded { height: 0; }
 #box.taller { height: 550px; }
@@ -112,7 +115,7 @@ function installLab() {
   const lab: Window["__lab"] = {
     token: 0,
     frames,
-    build: ({ kind, rows, hold: withHold, entering = false }) => {
+    build: ({ kind, rows, hold: withHold, entering = false, unmeasured = false }) => {
       hold?.stop();
       hold = null;
       lab.token = 0;
@@ -129,6 +132,9 @@ function installLab() {
         list.dataset.testid = "virtuoso-item-list";
         viewport.append(list);
         box.append(viewport);
+        // 진짜 가상 목록의 상자는 늘 스크롤러만 해서, 줄 목록의 안쪽 여백만 바뀌면 크기가 그대로다.
+        viewport.classList.toggle("still", unmeasured);
+        list.classList.toggle("unmeasured", unmeasured);
       } else box.append(list);
       for (let i = 0; i < rows; i += 1) {
         const row = document.createElement("div");
@@ -207,6 +213,7 @@ function installLab() {
           else if (name === "scrollToEnd") box.scrollTop = box.scrollHeight;
           // 바닥 `amount`px 위에 선다(바닥으로 가던 스크립트 스크롤이 거기서 끊겼다).
           else if (name === "stopShort") box.scrollTop = box.scrollHeight - box.clientHeight - amount;
+          else if (name === "measured") list.classList.remove("unmeasured");
           else if (name === "margin") list.classList.add("margin-300");
           // 상자가 400에서 550으로 커진다. 높이를 읽는 순간 브라우저가 스크롤을 바닥까지 당기고, 그 이벤트에서 목록이 `amount`px 을 더 그린다.
           // WebKit 은 그 스크롤 이벤트를 ResizeObserver 보다 먼저 보낸다(맥 앱 실측). Chromium 은 나중이라 여기서 바로 보내 같은 순서로 만든다.
@@ -283,10 +290,10 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
   });
 
   /** 장면 하나: 상자를 짓고, 자리를 잡고, 단계를 돌린다. */
-  async function scene(options: { kind: Kind; rows?: number; hold: boolean; entering?: boolean; startTop: number | "bottom"; before?: string[]; steps: string[]; inFrame?: boolean }) {
-    return page.evaluate(async ({ kind, rows = 40, hold, entering = false, startTop, before = [], steps, inFrame = false }) => {
+  async function scene(options: { kind: Kind; rows?: number; hold: boolean; entering?: boolean; unmeasured?: boolean; startTop: number | "bottom"; before?: string[]; steps: string[]; inFrame?: boolean }) {
+    return page.evaluate(async ({ kind, rows = 40, hold, entering = false, unmeasured = false, startTop, before = [], steps, inFrame = false }) => {
       const lab = window.__lab;
-      lab.build({ kind, rows, hold, entering });
+      lab.build({ kind, rows, hold, entering, unmeasured });
       const box = document.getElementById("box") as HTMLElement;
       box.scrollTop = startTop === "bottom" ? box.scrollHeight : startTop;
       // 처음 자리 잡는 스크롤이 「방금 한 사람의 스크롤」이 아니게 기다린다(가상 목록 규칙의 150ms 창).
@@ -425,6 +432,21 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     const noKey = await scene({ kind: "virtual", hold: true, startTop: 500, steps: ["wheel:30", "scroll:30+growAbove:120"] });
     expect(Math.abs(noKey.moved - -60)).toBeLessThanOrEqual(1);
   });
+
+  it.skipIf(!chromiumAvailable)("가상 목록 규칙: 키보드로 내리는 중 위 밖 줄이 자랐다 되돌아오면, 되돌아온 때가 빨라도 늦어도 읽던 자리는 키가 옮긴 만큼만 움직인다", async () => {
+    const down = ["wheel:30", "key:End", "scroll:30"];
+    for (const grown of [[...down, "growAbove:120"], ["wheel:30", "key:End", "scroll:30+growAbove:120"]]) {
+      for (const late of [[], ["wait:300"]]) {
+        const back = await scene({ kind: "virtual", hold: true, startTop: 500, steps: [...grown, ...late, "growAbove:0"] });
+        expect(back.moved).toBe(-60);
+        expect(back.scrollTop).toBe(560);
+      }
+    }
+    // 되돌아온 몫은 한 번만 쓴다: 멎은 뒤 또 자라면 읽던 줄을 지킨다.
+    const again = await scene({ kind: "virtual", hold: true, startTop: 500, steps: [...down, "growAbove:120", "wait:300", "growAbove:0", "growAbove:120"] });
+    expect(again.moved).toBe(-60);
+    expect(again.scrollTop).toBe(680);
+  }, 20_000);
 
   it.skipIf(!chromiumAvailable)("가상 목록 규칙: 바닥으로 가는 스크립트 이동(「최신 메시지로 이동」)이 못 미쳐 멈추면 조용해진 뒤 바닥으로 마무리한다 — 사람이 넘겨받았거나 다른 목적지면 그대로 둔다(#5649 검수 3회차)", async () => {
     // WebKit 실측: 이동 중 ⋯ 단추로 넘어간 초점이 부드러운 스크롤을 끊어 바닥 64px 위에 섰다. 바닥으로 알렸으면 조용해진 뒤 바닥이다.
@@ -713,6 +735,14 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
       hold.stop();
       return { fold, unfold };
     }, options);
+
+  it.skipIf(!chromiumAvailable)("가상 목록: 재기 전의 여백만 걷혀 글이 한 화면에 들어오면 바닥이다 — 그 뒤 글이 몰려와도 따라간다", async () => {
+    const steps = ["measured:0", "growLast:400"];
+    // 어림 여백 탓에 넘치는 동안은 바닥이 아니다. 줄의 크기는 그대로이고 여백만 걷히므로, 안쪽 크기만 보면 그 뒤로도 「위를 읽는 중」으로 남아 맨 위에 붙들었다.
+    const held = await scene({ kind: "virtual", rows: 7, hold: true, unmeasured: true, startTop: 0, steps });
+    expect(held.gap).toBeLessThanOrEqual(1);
+    expect(held.scrollTop).toBe(350);
+  });
 
   it.skipIf(!chromiumAvailable)("접히는 카드: 맨 아래에서 접히고 펴지는 동안 가상 목록이 늦게 한 번 더 올려도 모든 프레임이 바닥이다 (#8095)", async () => {
     expect(await foldAtBottom({ announce: true })).toEqual({ fold: 0, unfold: 0 });

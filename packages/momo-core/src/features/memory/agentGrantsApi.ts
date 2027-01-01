@@ -3,6 +3,9 @@ import { fetchWithDeadline } from "../../lib/http";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { responseRecord } from "../../lib/wire";
 import {
+  parseAgentDefault,
+  type AgentGrantList,
+  type AgentDefault,
   parseAgentTeamMemoryGrantListResponse,
   parseAgentTeamMemoryGrantMutationResponse,
   parseAgentTeamMemoryGrantResponse,
@@ -65,7 +68,7 @@ export function agentTeamMemoryGrantQueryKey(workspaceId: string, agentId: strin
  * List workspace agents eligible for per-agent team-memory read grants
  * (workspace admin on a full person session only; 403 otherwise).
  */
-export function listAgentTeamMemoryGrants(workspaceId: string): Promise<AgentTeamMemoryGrant[]> {
+export function listAgentTeamMemoryGrants(workspaceId: string): Promise<AgentGrantList> {
   return grantRequest(`${workspacePath(workspaceId)}/memory/agent-grants`).then(
     parseAgentTeamMemoryGrantListResponse
   );
@@ -126,4 +129,23 @@ export function putAgentTeamMemoryOwnerOptOut(
     method: "PUT",
     body: JSON.stringify({ optedOut }),
   }).then(parseAgentTeamMemoryGrantMutationResponse);
+}
+
+export type AgentDefaultChoice = "all_on" | "all_off" | "one_by_one";
+export type AgentDefaultPlace = "settings" | "one_time_ask" | "onboarding";
+
+export function setAgentDefault(
+  workspaceId: string,
+  choice: AgentDefaultChoice,
+  expectedSeq: number,
+  setPlace: AgentDefaultPlace = "settings"
+): Promise<AgentDefault> {
+  return grantRequest(workspacePath(workspaceId) + "/memory/agent-default", {
+    method: "PUT",
+    body: JSON.stringify({ choice, expectedSeq, setPlace }),
+  }).then(parseAgentDefault);
+}
+
+export async function askAgentDefaultLater(workspaceId: string): Promise<void> {
+  await grantRequest(workspacePath(workspaceId) + "/memory/agent-default/ask/later", { method: "POST" });
 }

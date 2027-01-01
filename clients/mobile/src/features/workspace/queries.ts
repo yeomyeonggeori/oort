@@ -79,6 +79,9 @@ export function useWorkspaceIdentity(workspaceId: string) {
     operatorContactUrl: query.data?.operatorContactUrl,
     /** 이 서버가 앱이 꺼진 횟수를 받는가(#8174). 아직 읽지 못했으면 null 이다 — 「받지 않음」과 다르다. */
     appRunsEnabled: query.data === undefined ? null : query.data.appRunsEnabled === true,
+    groupDmEnabled: query.data?.groupDmEnabled === true,
+    /** 이 서버가 에이전트 초대를 켜 두었는가(#8079 · #8126). 꺼 둔 서버와 옛 서버에서는 초대 알림을 묻지 않는다. */
+    agentInvitesEnabled: query.data?.agentInvitesEnabled === true,
     isPending: query.isPending,
     isError: query.isError,
     refetch: query.refetch,

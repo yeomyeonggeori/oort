@@ -209,6 +209,17 @@ describe("업데이트 소식: 처음 열 때 한 번", () => {
     expect(dialog.textContent).not.toContain("그 밖에");
   });
 
+  it("항목마다 고른 그림이 서고, 없거나 모르는 이름이면 갈래의 그림이다 (#8126)", async () => {
+    app.version = "0.1.41";
+    const icons = [undefined, "bot", undefined, "users", "no-such-icon", undefined];
+    mountHost([{ ...V41, items: V41.items.map((item, index) => ({ ...item, icon: icons[index] })) }]);
+    await screen.findByTestId("release-notes-dialog");
+    const drawn = [...titleList().querySelectorAll("li svg")].map((svg) => svg.getAttribute("class") ?? "");
+    expect(drawn.some((name) => name.includes("lucide-bot"))).toBe(true);
+    expect(drawn.some((name) => name.includes("lucide-users"))).toBe(true);
+    expect(drawn.some((name) => name.includes("lucide-sparkles"))).toBe(true);
+  });
+
   it("영어 UI에서는 「Show more」이고 「N more changes」 문장은 없다 (#5298)", async () => {
     app.version = "0.1.41";
     mountHost([V41]);

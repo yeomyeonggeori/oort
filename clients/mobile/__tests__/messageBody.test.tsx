@@ -8,14 +8,17 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {Linking, StyleSheet} from 'react-native';
+import {Dimensions, Linking, StyleSheet} from 'react-native';
 
 import {FixedScheme, type ColorScheme} from '../src/design/theme';
 import {
   darkPalette,
   lightPalette,
+  space,
   type Palette,
 } from '../src/design/tokens';
+import {bubbleFor} from '../src/features/conversation/bubble';
+import {CONV} from '../src/features/conversation/convDesign';
 import {MessageRow} from '../src/features/conversation/MessageRow';
 import {
   MessageBody,
@@ -46,6 +49,7 @@ import {
 
 const SELF = '11111111-1111-4111-8111-111111111111';
 const OTHER = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+const AGENT = 'dddddddd-1111-4111-8111-dddddddddddd';
 const BASE_MS = 1_700_000_000_000;
 
 function member(over: Partial<RosterMember> & {id: string}): RosterMember {
@@ -67,6 +71,13 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 const DIRECTORY = makeDirectory([
   member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
+  member({
+    id: AGENT,
+    kind: 'agent',
+    displayName: '코메토',
+    handle: 'oort-helper',
+    aliases: ['oort', 'claude'],
+  }),
   member({
     id: 'cccccccc-1111-4111-8111-cccccccccccc',
     displayName: '떠난 멤버',
@@ -171,30 +182,82 @@ describe('BL-1 — 산문이 코드 상자가 되지 않는다', () => {
   });
 });
 
-describe.each(SCHEMES)('%s — 본문 멘션 렌더', (scheme, palette) => {
-  it('활성 멤버만 멘션 칩(signal-soft)으로 그리고 미매칭 핸들은 원문으로 둔다', () => {
+// 짧은 이름은 글자를 이어 줄 사이에서 갈라지지 않는다.
+const kept = (name: string) => Array.from(name).join('\u2060');
+
+describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palette) => {
+  it('태그로 시작하는 줄만 앞에 보이지 않는 글자를 두어 줄 높이를 지킨다', () => {
+    const line = (body: string) => {
+      const view = render(
+        <FixedScheme scheme={scheme}>
+          <MessageBody body={body} directory={DIRECTORY} selfMemberId={SELF} />
+        </FixedScheme>,
+      );
+      const text = JSON.stringify(view.toJSON());
+      view.unmount();
+      return text.includes('\u200B');
+    };
+    expect(line('@intern-kim 확인했어요')).toBe(true);
+    expect(line('- @intern-kim 목록')).toBe(true);
+    expect(line('확인했어요 @intern-kim')).toBe(false);
+    expect(line('태그 없는 줄')).toBe(false);
+  });
+
+  const HIDDEN = {includeHiddenElements: true} as const;
+  const expectedFaceSize = () => {
+    const {fontScale} = Dimensions.get('window');
+    return Math.round(CONV.mentionFace * (Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1));
+  };
+
+  const expectedSeat = () => Math.round((CONV.mentionFaceSeat * expectedFaceSize()) / CONV.mentionFace);
+
+  it('사람 · 에이전트(별칭 포함)를 바탕 없는 얼굴 + 이름으로 그리고 미매칭 핸들은 원문으로 둔다', () => {
     const view = render(
       <FixedScheme scheme={scheme}>
         <MessageBody
-          body="@intern-kim @missing @gone"
+          body="@intern-kim @oort @missing @gone"
           directory={DIRECTORY}
           selfMemberId={SELF}
         />
       </FixedScheme>,
     );
 
-    const mention = StyleSheet.flatten(
-      screen.getByTestId('message-mention').props.style,
-    );
-    expect(mention.color).toBe(palette.accentText);
-    // DS2-4: 시안 `.a-mention` — 모든 멘션이 칩이다.
-    expect(mention.backgroundColor).toBe(palette.accentSurface);
+    const mentions = screen.getAllByTestId('message-mention');
+    expect(mentions).toHaveLength(2);
+    const faceSize = expectedFaceSize();
+
+    const [humanTag, agentTag] = mentions;
+    const humanStyle = StyleSheet.flatten(humanTag.props.style);
+    expect(humanStyle.color).toBe(palette.accentText);
+    expect(humanStyle.fontWeight).toBe('600');
+    expect(humanStyle.backgroundColor).toBeUndefined();
+    expect(within(humanTag).getByText(kept('김인턴'))).toBeTruthy();
+    expect(within(humanTag).queryByText(/@/)).toBeNull();
+    // 그림은 보조기술에서 숨고, 시각 상자는 글자 배율에 맞춘 명시적 크기를 갖는다.
+    expect(within(humanTag).queryByTestId('avatar-human')).toBeNull();
+    const humanFace = within(humanTag).getByTestId('message-mention-face', HIDDEN);
+    expect(humanFace.props.collapsable).toBe(false);
+    expect(humanFace.props.pointerEvents).toBe('none');
+    expect(StyleSheet.flatten(humanFace.props.style)).toMatchObject({
+      width: faceSize + space.xs,
+      height: expectedSeat(),
+    });
+    expect(within(humanTag).getByTestId('avatar-human', HIDDEN)).toBeTruthy();
+
+    const agentStyle = StyleSheet.flatten(agentTag.props.style);
+    expect(agentStyle.color).toBe(palette.accentText);
+    expect(agentStyle.fontWeight).toBe('600');
+    expect(agentStyle.backgroundColor).toBeUndefined();
+    expect(within(agentTag).getByText(kept('코메토'))).toBeTruthy();
+    expect(within(agentTag).queryByTestId('avatar-agent')).toBeNull();
+    expect(within(agentTag).getByTestId('avatar-agent', HIDDEN)).toBeTruthy();
+
     expect(view.queryByTestId('message-self-mention')).toBeNull();
     expect(JSON.stringify(view.toJSON())).toContain('@missing');
     expect(JSON.stringify(view.toJSON())).toContain('@gone');
   });
 
-  it('내 멘션은 신호색 채움과 추가 굵기로 남의 멘션과 갈린다', () => {
+  it('나를 부른 태그도 채운 바탕 없이 같은 꼴로 그리고 testID만 유지한다', () => {
     render(
       <FixedScheme scheme={scheme}>
         <MessageBody
@@ -206,13 +269,106 @@ describe.each(SCHEMES)('%s — 본문 멘션 렌더', (scheme, palette) => {
     );
 
     const self = screen.getByTestId('message-self-mention');
-    const style = StyleSheet.flatten(self.props.style);
-    expect(self.props.children).toBe('@Jihu');
-    expect(style.color).toBe(palette.onAccent);
-    expect(style.backgroundColor).toBe(palette.accent);
-    expect(style.backgroundColor).not.toBe(palette.accentSurface);
-    expect(style.fontWeight).toBe('700');
-    expect(screen.getByTestId('message-mention')).toBeTruthy();
+    const other = screen.getByTestId('message-mention');
+    const selfStyle = StyleSheet.flatten(self.props.style);
+    const otherStyle = StyleSheet.flatten(other.props.style);
+    expect(within(self).getByText(kept('한지후'))).toBeTruthy();
+    expect(within(self).queryByText(/@/)).toBeNull();
+    expect(within(self).getByTestId('avatar-human', HIDDEN)).toBeTruthy();
+    expect(selfStyle.color).toBe(palette.accentText);
+    expect(selfStyle.fontWeight).toBe('600');
+    expect(selfStyle.backgroundColor).toBeUndefined();
+    expect(selfStyle).toEqual(otherStyle);
+  });
+
+  it('내 말풍선 안에서는 바탕 없이 말풍선 글자색을 물려받는다', () => {
+    render(
+      <FixedScheme scheme={scheme}>
+        <MessageBody
+          bubble="mine"
+          body="@Jihu @intern-kim 확인해 줘"
+          directory={DIRECTORY}
+          selfMemberId={SELF}
+        />
+      </FixedScheme>,
+    );
+
+    const expectedFg = bubbleFor(palette).mine.fg;
+    for (const testId of ['message-self-mention', 'message-mention'] as const) {
+      const style = StyleSheet.flatten(screen.getByTestId(testId).props.style);
+      expect(style.color).toBe(expectedFg);
+      expect(style.fontWeight).toBe('600');
+      expect(style.backgroundColor).toBeUndefined();
+    }
+  });
+});
+
+describe('본문 멘션 — 이름 변경 · 화면 낭독 · 별칭 누름', () => {
+  const HIDDEN = {includeHiddenElements: true} as const;
+
+  it('멤버의 이름이 바뀌면 보낸 글의 태그도 새 이름을 보인다', () => {
+    const view = render(
+      <MessageBody
+        body="@intern-kim 확인해 줘"
+        directory={DIRECTORY}
+        selfMemberId={SELF}
+      />,
+    );
+    expect(within(screen.getByTestId('message-mention')).getByText(kept('김인턴'))).toBeTruthy();
+
+    const renamed = makeDirectory([
+      member({id: SELF, displayName: '한지후', handle: 'jihu'}),
+      member({id: OTHER, displayName: '김수석', handle: 'intern-kim'}),
+    ]);
+    view.rerender(
+      <MessageBody
+        body="@intern-kim 확인해 줘"
+        directory={renamed}
+        selfMemberId={SELF}
+      />,
+    );
+    const tag = screen.getByTestId('message-mention');
+    expect(within(tag).getByText(kept('김수석'))).toBeTruthy();
+    expect(within(tag).queryByText(kept('김인턴'))).toBeNull();
+  });
+
+  it('화면 낭독은 장식 그림을 숨기고 이름만 남긴다', () => {
+    render(
+      <MessageBody
+        body="@intern-kim @oort-helper"
+        directory={DIRECTORY}
+        selfMemberId={SELF}
+      />,
+    );
+    const [humanTag, agentTag] = screen.getAllByTestId('message-mention');
+    for (const tag of [humanTag, agentTag]) {
+      const face = within(tag).getByTestId('message-mention-face', HIDDEN);
+      expect(face.props.accessibilityElementsHidden).toBe(true);
+      expect(face.props.importantForAccessibility).toBe('no-hide-descendants');
+      expect(within(tag).queryByText(/@/)).toBeNull();
+    }
+    expect(within(humanTag).queryByTestId('avatar-human')).toBeNull();
+    expect(within(agentTag).queryByTestId('avatar-agent')).toBeNull();
+    expect(within(humanTag).getByText(kept('김인턴'))).toBeTruthy();
+    expect(within(agentTag).getByText(kept('코메토'))).toBeTruthy();
+  });
+
+  it('별칭 태그도 누르면 해당 멤버의 프로필을 열고 길게 누르기는 그대로 전달한다', () => {
+    const onOpen = jest.fn();
+    const onLongPress = jest.fn();
+    render(
+      <MessageBody
+        body="@oort 확인 부탁해요"
+        directory={DIRECTORY}
+        selfMemberId={SELF}
+        wordTap={{onOpen, onLongPress}}
+      />,
+    );
+    const tag = screen.getByTestId('message-mention');
+    fireEvent.press(tag);
+    expect(onOpen).toHaveBeenCalledWith(AGENT);
+    fireEvent(tag, 'longPress');
+    expect(onLongPress).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -174,6 +174,7 @@ export function Screen({
             directory={DIRECTORY}
             chips={[]}
             nowMs={NOW}
+            viewerMemberId={SELF}
             approvalGates={gates ?? new Map([[FIXTURE_SET_APPROVAL_ID, GATE]])}
             approvalReceipts={receipts}
             approvalOffline={offline}

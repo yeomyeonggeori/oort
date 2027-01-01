@@ -47,6 +47,7 @@ import {saveDraft} from '../src/features/conversation/drafts';
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
+import {Writers} from '../src/features/conversation/TypingLiveBar';
 import {conversationTailHeight, TypingBar} from '../src/features/conversation/TypingBar';
 import {MessageBody} from '../src/features/conversation/MessageBody';
 import {MessageEditorSheet} from '../src/features/conversation/MessageEditorSheet';
@@ -61,6 +62,7 @@ import {
 } from '../src/features/conversation/MessageRow';
 import {ResendAllBar} from '../src/features/conversation/ResendAllBar';
 import {MissedDigestCardView} from '../src/features/memory/MissedDigestCard';
+import {SummaryPill} from '../src/features/conversation/SummaryPill';
 import {MemoryDigestSheet} from '../src/features/memory/MemoryDigestSheet';
 import {MemoryPauseSection} from '../src/features/memory/MemoryPauseSection';
 import {MemoryProposalCardView} from '../src/features/memory/MemoryProposalCard';
@@ -1340,7 +1342,7 @@ const AI_CONNECT_LINK: ProviderLink = {
 // ---- #3166 MEM-M1: 놓친 대화 요약 카드 · 「기억 n개 참고」 칩 · 일시정지 -----------------
 //
 //   MEMORY-CARD-READY    안 읽은 동안 요약(3줄 + 근거 + 더 보기)
-//   MEMORY-CARD-STATES   로딩 · 오류 · 요약 전 · 요약할 게 없음 · 꺼짐 (한 장에)
+//   MEMORY-CARD-STATES   스레드의 카드(다 · 일부만)와 대화의 새 글 알약 (한 장에)
 //   MEMORY-CHIP          에이전트 답 밑의 「기억 n개 참고」 칩(영수증은 캐시 씨앗)
 //   MEMORY-SHEET         칩 시트 — 보류 개수가 있을 때
 //   MEMORY-SHEET-PLAIN   칩 시트 — 보류 없음, 목록이 실린 수보다 짧을 때
@@ -1371,6 +1373,24 @@ const MEMORY_DIGESTS: MemoryDigest[] = [
   memoryDigest('d1', 11, '- 배포 일정이 금요일 오후로 정해졌어요.\n- 롤백 절차는 지난주 문서 그대로 가기로 했어요.', [14, 18]),
   memoryDigest('d2', 21, '- 김인턴이 스테이징 점검 결과를 공유했고, 결제 화면 오류 한 건이 남았어요.', [24]),
 ];
+function SummaryPillStage(): React.JSX.Element {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <View style={{alignItems: 'center', paddingVertical: 12}}>
+      <SummaryPill
+        count={12}
+        summary={{visitId: 'measure', sinceSeq: 10, digests: MEMORY_DIGESTS, partial: true, dismiss: () => setOpen(false), onOpenEvidence: () => {}}}
+        open={open}
+        messages={[]}
+        directory={DIRECTORY}
+        onJump={() => {}}
+        onOpen={() => setOpen(true)}
+        onFold={() => setOpen(false)}
+        onLeave={() => setOpen(false)}
+      />
+    </View>
+  );
+}
 const MEMORY_RECEIPT: MemoryReceipt = {
   runId: MEMORY_RUN,
   channelId: MEMORY_CH,
@@ -2485,7 +2505,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     );
   }
 
-  // #4285: 아무도 가져가지 않은 요청 — 홈 「작업 중」 카드와 대화 아래 활동 줄(「아직 받지 않았어요」·「취소」).
+  // #4285: 아무도 가져가지 않은 요청 — 홈 「작업 중」 카드와 대화 아래 활동 줄(「아직 못 봤어요」·「취소」).
   if (isUncollectedSurface(name)) {
     return <UncollectedSurface name={name} />;
   }
@@ -2672,41 +2692,20 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       );
     case 'typing-one':
       return (
-        <Frame label="작성 중 · 1인 — 맨 아래 바탕 없음 / 올려 읽는 중 작은 유리 알약 (왼쪽 12 · 모서리 10)">
+        <Frame label="작성 중 · 한 사람의 다음 말풍선">
           <View style={styles.typingStage}>
             <TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)} />
-          </View>
-          <View style={styles.typingStage}>
-            <TypingBar
-              parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)}
-              scrolledUp
-            />
           </View>
         </Frame>
       );
     case 'typing-many':
       return (
-        <Frame label="작성 중 · 이름 둘 / 외 2명 — 최대 폭 칸 폭−24 유리 알약">
-          <View style={styles.typingStage}>
-            <TypingBar
-              parts={typingLineParts(
-                MEASURE_FORMAT_MESSAGE,
-                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재'],
-                PHONE_TYPING_KEYS,
-              )}
-              scrolledUp
-            />
-          </View>
-          <View style={styles.typingStage}>
-            <TypingBar
-              parts={typingLineParts(
-                MEASURE_FORMAT_MESSAGE,
-                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재', '정하린'],
-                PHONE_TYPING_KEYS,
-              )}
-              scrolledUp
-            />
-          </View>
+        <Frame label="작성 중 · 두 사람은 따로, 세 사람은 함께">
+          {['오민재', '정하린'].map(name => (
+            <TypingBar key={name} parts={typingLineParts(MEASURE_FORMAT_MESSAGE, [name], PHONE_TYPING_KEYS)} />
+          ))}
+          <TypingBar item={{kind: 'typing', key: 'many', memberId: '', atMs: NOW, names: ['한지후', '오민재', '정하린']}}
+            parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['한지후', '오민재', '정하린'], PHONE_TYPING_KEYS)} />
         </Frame>
       );
     case 'markdown':
@@ -2901,7 +2900,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       const gates = new Map([
         [
           'ap-1',
-          {approvalId: 'ap-1', reversible: false, expiresAtMs: null},
+          {approvalId: 'ap-1', decisionMode: 'inline' as const, expiresAtMs: null},
         ],
       ]);
       return (
@@ -2914,6 +2913,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
             directory={DIRECTORY}
             chips={[]}
             nowMs={NOW}
+            viewerMemberId={SELF}
             approvalGates={gates}
           />
           <MessageRow
@@ -4289,15 +4289,16 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         </Frame>
       );
     case 'memory-card-states': {
-      // 카드는 보여 줄 요약이 있을 때만 선다(#8126) — 모양은 스레드의 카드(다 · 일부만)와 대화 머리 밑의 한 줄, 셋이다.
+      // 카드는 보여 줄 요약이 있을 때만 선다(#8126) — 모양은 스레드의 카드(다 · 일부만)와 대화의 새 글 알약(#8097), 셋이다.
       const frames: [string, Partial<React.ComponentProps<typeof MissedDigestCardView>>][] = [
         ['스레드 — 다 요약됨', {}],
         ['스레드 — 일부만 요약됨', {digests: MEMORY_DIGESTS.slice(0, 1), partial: true}],
-        ['대화 머리 밑 한 줄', {compact: true}],
       ];
       return (
         <Frame label="안 읽은 동안 — 세 모양 (#3166)">
           <ScrollView>
+            <Text style={styles.label}>대화 — 새 글 알약에 함께 (「요약」을 누르면 펴진다)</Text>
+            <SummaryPillStage />
             {frames.map(([label, shape]) => (
               <View key={label}>
                 <Text style={styles.label}>{label}</Text>
@@ -4628,17 +4629,18 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <AdeSummaryLine onPress={() => {}} />
           <ConversationLayout
             list={
-              <Timeline
-                messages={ADE_TIMELINE}
-                directory={ADE_DIRECTORY}
-                status="ready"
-                channelKind="public"
-                myMemberId={SELF}
-                nowMs={NOW + 900_000}
-                // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
-                tailGap={conversationTailHeight(fontScale)}
-                bottomOverlay={<TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['박서연'], PHONE_TYPING_KEYS)} />}
-              />
+              <Writers.Provider value={[{memberId: OTHER, name: '박서연', sentAtMs: NOW + 900_000}]}>
+                <Timeline
+                  messages={ADE_TIMELINE}
+                  directory={ADE_DIRECTORY}
+                  status="ready"
+                  channelKind="public"
+                  myMemberId={SELF}
+                  nowMs={NOW + 900_000}
+                  // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
+                  tailGap={conversationTailHeight(fontScale)}
+                />
+              </Writers.Provider>
             }
             composer={
               <>

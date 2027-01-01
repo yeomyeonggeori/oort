@@ -100,8 +100,8 @@ async function write(path: string, method: "POST" | "PATCH", body: unknown): Pro
 const one = (ws: string, id: string) => `${projects(ws)}/${encodeURIComponent(id)}`;
 
 /** 만들기에는 요청 키가 없다: 답을 못 받고 다시 부르면 둘이 생길 수 있다. 부르는 쪽이 목록을 먼저 다시 읽는다. */
-export function createProject(ws: string, input: { name: string; goal: string | null; template: ProjectTemplate }): Promise<ProjectDetail> {
-  return write(projects(ws), "POST", { name: input.name, template: input.template, ...(input.goal === null ? {} : { goal: input.goal }) });
+export function createProject(ws: string, input: { name: string; goal: string | null; template: ProjectTemplate; personal?: boolean }): Promise<ProjectDetail> {
+  return write(projects(ws), "POST", { name: input.name, template: input.template, ...(input.personal ? { personal: true } : {}), ...(input.goal === null ? {} : { goal: input.goal }) });
 }
 export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null; maxActive?: number }): Promise<ProjectDetail> {
   const { maxActive, ...rest } = change;

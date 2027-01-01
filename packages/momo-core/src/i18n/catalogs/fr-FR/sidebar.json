@@ -5,7 +5,7 @@
   "sidebar.destinations.members": "Membres",
   "sidebar.destinations.agents": "Agents",
   "sidebar.destinations.workAsk": "Quelque chose attend votre réponse",
-  "sidebar.now.uncollected": "Pas encore pris",
+  "sidebar.now.uncollected": "Pas encore vu",
   "sidebar.now.connectionMaybeOff": "La connexion est peut-être désactivée",
   "sidebar.now.queuedAhead": "{count, number} devant",
   "sidebar.now.queued": "En file",

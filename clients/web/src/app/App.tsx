@@ -30,6 +30,7 @@ import {
   CliConsentRoute,
   DirectoryRoute,
   DraftsRoute,
+  GroupDraftRoute,
   FirstRunScreens,
   GithubHandoffPage,
   InboxRoute,
@@ -416,6 +417,7 @@ export function App() {
           {/* 「앱 받기」 창의 주소(#8092). 창은 `GetAppHost`가 세우고, 그 뒤에는 대화가 있다. */}
           <Route path="get-app" element={<ChannelRoute />} />
           <Route path="inbox" element={<InboxRoute />} />
+          <Route path="new-conversation/:draftId" element={<GroupDraftRoute />} />
           <Route path="drafts" element={<DraftsRoute />} />
           <Route path="scheduled" element={<ScheduledRoute />} />
           <Route path="activity" element={<ActivityRoute />} />

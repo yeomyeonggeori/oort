@@ -198,6 +198,7 @@ export function LocalTerminalPane({
   startAt,
   restartable = true,
   keep = false,
+  existingOnly = false,
 }: {
   pane: WorkbenchPaneInfo;
   platform: KeyPlatform;
@@ -215,6 +216,8 @@ export function LocalTerminalPane({
   restartable?: boolean;
   /** 칸이 사라져도 세션이 끝날 때까지 같은 터미널을 남긴다(대화 옆 터미널과 「작업」 화면). */
   keep?: boolean;
+  /** A project can only reattach to an already running pane. */
+  existingOnly?: boolean;
 }) {
   const view = useLocalSessionView(pane.id, sessions);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -327,7 +330,8 @@ export function LocalTerminalPane({
           },
         };
         show(surface, false);
-        await sessions.ensure(pane.id, terminal.cols, terminal.rows, startAtRef.current?.());
+        if (!existingOnly) await sessions.ensure(pane.id, terminal.cols, terminal.rows, startAtRef.current?.());
+        else if (!sessions.has(pane.id)) { surface.dispose(); setRuntimeFailed(true); return; }
         if (cancelled) {
           // 만드는 사이에 칸이 사라졌다. `detach`가 이미 떼었고, 남길 것은 아직 없다.
           surface.dispose();
@@ -356,7 +360,7 @@ export function LocalTerminalPane({
     };
     // 칸 id가 같으면 같은 xterm을 쓴다. 포커스는 아래 효과가 따로 맞춘다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pane.id, sessions, keep]);
+  }, [pane.id, sessions, keep, existingOnly]);
 
   // 격자의 포커스 칸이 이 칸이 되면 키가 터미널로 가게 한다. 단 캐럿이 이미
   // 이 칸 안(머리 단추 등)에 있으면 그대로 둔다: Tab으로 머리 단추에 온

@@ -92,7 +92,7 @@ export function RunListView({
             <ul>
               {rows.map(({ runId, progress }) => {
                 const facts = serverFactsOf(progress);
-                // 「앞에 N건」은 칩이 말한다. 칩이 「아직 받지 않았어요」인 줄에서만 근거 줄이 이어 말한다.
+                // 「앞에 N건」은 칩이 말한다. 칩이 「아직 못 봤어요」인 줄에서만 근거 줄이 이어 말한다.
                 const detail = runPhaseDetail(silentRunFacts(facts, alive), nowMs, formatMessage, { sayAhead: isUncollected(facts, nowMs) });
                 const selected = uuidEq(runId, selectedRunId);
                 return (

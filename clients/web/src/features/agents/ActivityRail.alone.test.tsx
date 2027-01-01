@@ -5,8 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentRunProgress, Channel, RosterMember } from "@momo/core/lib/api";
-import { comettoSpoken } from "@momo/core/features/cometto/spoken";
-import { requestWord, runPhaseLabel, turnsAheadWord } from "@momo/core/features/agents/runPhase";
+import { requestWord, runPhaseLabel } from "@momo/core/features/agents/runPhase";
 import { TEAM_AI_DELEGATION_WAIT_COPY, TEAM_AI_DELEGATION_WAIT_SHORT_COPY } from "@momo/core/features/timeline/teamAiDelegationView";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -40,7 +39,6 @@ const roster = [
   { id: ME, kind: "human", displayName: "라".repeat(3) },
   { id: HELPER, kind: "agent", displayName: NAME, defaultIdentity: true },
 ].map((each) => ({ workspaceId: WS, status: "active", handle: each.id.slice(-3), channelCount: 1, channelIds: [DM], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...each })) as unknown as RosterMember[];
-const directory = makeDirectory(roster);
 const spent = { promptTokens: 1, completionTokens: 1, webSearches: 0, estimated: false, delegations: 0 };
 
 const run = (phase: AgentRunProgress["phase"], over: Partial<AgentRunProgress> = {}): AgentRunProgress => ({
@@ -77,10 +75,12 @@ const read = async (next: AgentRunProgress[]) => {
   await pass(50);
 };
 
-async function mount(alone: boolean, threadRun?: AgentRunProgress) {
+async function mount(alone: boolean, threadRun?: AgentRunProgress, assistant = false) {
+  const members = assistant ? [roster[0]!, { ...roster[1]!, defaultIdentity: undefined, product: "muse" as const }] : roster;
+  const directory = makeDirectory(members);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } } });
   client.setQueryData(["channels", WS], [{ id: DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, HELPER] }] as Channel[]);
-  client.setQueryData(["roster", WS], roster);
+  client.setQueryData(["roster", WS], members);
   const session = { session: { member: { id: ME, workspaceId: WS, kind: "human" } }, workspaceId: WS, realtime: null, connStatus: "connected" } as unknown as SessionContextValue;
   const tree = (thread?: AgentRunProgress) => (
     <LocaleProvider locale={ko}>
@@ -102,20 +102,36 @@ async function mount(alone: boolean, threadRun?: AgentRunProgress) {
 
 const line = () => screen.queryByTestId("composer-working-text")?.textContent ?? null;
 const aloud = () => screen.getByTestId("composer-ask-announce").textContent;
-const ahead = (turnsAhead: number) => turnsAheadWord({ phase: "queued", turnsAhead }, say);
+const doing = NAME + " · 일하는 중";
+/** 비서가 스스로 적은 단계는 줄에 보이고, 낭독은 상태가 바뀔 때만 한다. */
+const showing = (stage: string) => NAME + " · " + stage;
 
 describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
+  it.each([true, false])("비서는 상태가 달라질 때만 새로 읽는다 (단둘 %s)", async alone => {
+    runs = [run("queued", { queuePosition: 1, startedAtMs: undefined })];
+    await mount(alone, undefined, true);
+    expect(aloud()).toBe(`${NAME} · 부르는 중`);
+    await read([run("claimed", { claimedAtMs: T0 })]);
+    expect(line()).toBe(`${NAME} · 일하는 중`);
+    expect(aloud()).toBe(doing);
+    await read([run("running", { latestStage: STAGE })]);
+    expect(line()).toBe(showing(STAGE));
+    expect(aloud()).toBe(doing);
+    await read([run("succeeded", { finishedAtMs: Date.now() })]);
+    expect(aloud()).toBe(`${NAME} ${requestWord("done", say)}`);
+  });
+
   it("앞에 남은 일 · 하는 일 · 끝을 한 번씩만 소리 내어 읽고, 단계가 바뀌어도 끼어들지 않는다", async () => {
     runs = [run("queued", { turnsAhead: 2, startedAtMs: undefined })];
     await mount(true);
-    expect(line()).toBe(`${NAME} · ${ahead(2)}`);
-    expect(aloud()).toBe(`${NAME} · ${ahead(2)}`);
+    expect(line()).toBe(`${NAME} · 앞의 일을 하는 중`);
+    expect(aloud()).toBe(`${NAME} · 앞의 일을 하는 중`);
     await read([run("running", { latestStage: STAGE })]);
-    expect(line()).toContain(STAGE);
-    const begun = comettoSpoken(say, NAME, STAGE);
+    expect(line()).toBe(showing(STAGE));
+    const begun = doing;
     expect(aloud()).toBe(begun);
     await read([run("running", { latestStage: LATER, updatedAtMs: T0 + 1 })]);
-    expect(line()).toContain(LATER);
+    expect(line()).toBe(showing(LATER));
     expect(aloud()).toBe(begun);
     await read([run("succeeded", { finishedAtMs: Date.now() })]);
     expect(line()).toBeNull();
@@ -139,16 +155,16 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     expect(screen.getAllByRole("status").filter((each) => each.textContent !== "")).toHaveLength(1);
     again();
     await pass(0);
-    expect(aloud()).toBe(comettoSpoken(say, NAME, STAGE));
+    expect(aloud()).toBe(doing);
   });
 
   it("90초 넘게 소식이 없으면 몇 분째인지 말한다", async () => {
     runs = [run("running", { latestStage: STAGE })];
     await mount(true);
     await pass(80_000);
-    expect(line()).toContain(STAGE);
+    expect(line()).toBe(showing(STAGE));
     await pass(50_000);
-    expect(line()).toBe(`${NAME} · ${say("timeline.agentRail.quiet", { minutes: "2" })}`);
+    expect(line()).toBe(showing(STAGE));
     expect(screen.getByTestId("composer-working-open").getAttribute("aria-label")).toContain(say("timeline.agentRail.quiet", { minutes: "2" }));
   });
 
@@ -158,26 +174,28 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     await mount(true);
     await pass(100_000);
     const wait = screen.getByTestId("composer-working-wait");
-    expect(line()).toContain(handed);
+    expect(line()).toBe(showing(handed));
     expect(wait.textContent).toBe(` · ${say(TEAM_AI_DELEGATION_WAIT_COPY.image, { minutes: 2 })}${say(TEAM_AI_DELEGATION_WAIT_SHORT_COPY.image, { minutes: 2 })}`);
     await pass(30_000);
     expect(screen.queryByTestId("composer-working-wait")).toBeNull();
-    expect(line()).toContain(say("timeline.agentRail.quiet", { minutes: "2" }));
+    expect(line()).toBe(showing(handed));
   });
 
-  it.each([["running", {}], ["queued", { turnsAhead: 1, startedAtMs: undefined }]] as const)("줄에서 그 일의 작업 기록으로 간다: %s", async (phase, over) => {
+  it.each([["running", {}], ["queued", { turnsAhead: 1, startedAtMs: undefined }]] as const)("코메토도 같은 창에서 본다: %s", async (phase, over) => {
     runs = [run(phase, over)];
     await mount(true);
     vi.useRealTimers();
     fireEvent.click(screen.getByTestId("composer-working-open"));
-    fireEvent.click(await screen.findByTestId("composer-working-agent"));
-    expect(panel.open.mock.calls[0]?.[0]).toMatchObject({ runId: RUN, memberId: HELPER, channelId: DM });
+    const section = await screen.findByTestId("composer-working-agent");
+    expect(section.textContent).toContain(phase === "queued" ? "취소" : "그만하기");
+    expect(screen.getByTestId("activity-close")).toBeTruthy();
+    expect(panel.open).not.toHaveBeenCalled();
   });
 
   it("채널의 줄은 예전 그대로다: 낭독도 소식 없음도 없다", async () => {
     runs = [run("running", { latestStage: STAGE, lastEventAtMs: T0 - 5 * MIN })];
     await mount(false);
-    expect(line()).toContain(STAGE);
+    expect(line()).toBe(showing(STAGE));
     expect(aloud()).toBe("");
   });
 });

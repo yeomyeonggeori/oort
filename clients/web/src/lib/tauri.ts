@@ -746,6 +746,8 @@ export async function harnessProfileRemove(profile: HarnessProfileRef): Promise<
  */
 export type PtyProgram =
   | { kind: "shell" }
+  /** ADR-0190 A3a. The app fixes the executable, arguments and environment. */
+  | { kind: "workHostCodexLogin"; owner: WorkHostAccount & { hostId: string } }
   | {
       kind: "harness";
       id: "claude" | "codex" | "grok";
@@ -963,6 +965,21 @@ export async function listenForWorkHostLedger(read: () => AccountLedger | null):
     if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(nonce)) {
       void emit(`momo:account-ledger-${nonce}`, read()).catch(() => {});
     }
+  });
+}
+
+/** ADR-0250 D9. Only answer a fresh shell challenge. No access token or terminal content. */
+export async function listenForPaneCheck(
+  check: (session: number, signed: boolean) => Promise<unknown>
+): Promise<() => void> {
+  if (!isMacDesktop()) return () => {};
+  const { emit } = await events();
+  return listen<{ challenge: string; session: number; signed: boolean }>("momo:check-pane", (request) => {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(request?.challenge)) return;
+    void check(request.session, request.signed)
+      .catch(() => null)
+      .then((value) => emit(`momo:pane-proof-${request.challenge}`, value))
+      .catch(() => {});
   });
 }
 

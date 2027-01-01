@@ -117,6 +117,45 @@ describe('두 칸', () => {
     expect(shown()).toBe(before);
     act(() => Dimensions.set(sizes));
   });
+
+  // 되돌리면 빨개지는 줄: `AppShell.tsx`의 `shell-tab-body`에서 글자 배율 열쇠를 빼면, 켜 둔 채 글자 크기를 키웠을 때 처음 잰 폭이 남아 실패한다.
+  it('켜 둔 채 글자 크기를 바꾸면 처음 잰 폭을 비우고 새 배율의 폭으로 두 제목을 다시 맞춘다 (#8126)', async () => {
+    const sizes = {window: Dimensions.get('window'), screen: Dimensions.get('screen')};
+    act(() => Dimensions.set({window: {...sizes.window, fontScale: 1}, screen: {...sizes.screen, fontScale: 1}}));
+    try {
+      await openHome(world());
+      await ready();
+      const room = 170;
+      const lay = (node: ReturnType<typeof screen.getByTestId>, width: number) =>
+        fireEvent(node, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width, height: 32}}});
+      const rulerOf = (label: string) =>
+        screen.getAllByText(label, HIDDEN).find(node => node.props.onLayout !== undefined)!;
+      lay(screen.getByTestId('home-title').parent!.parent!, room);
+      for (const label of ['멤버', '채널']) lay(rulerOf(label), 60);
+      lay(screen.getByTestId('home-pane-count-room-people', HIDDEN), 22);
+      lay(screen.getByTestId('home-pane-count-room-rooms', HIDDEN), 22);
+      const rulerBefore = rulerOf('멤버');
+      const titleBefore = screen.getByTestId('home-title');
+
+      // 켜 둔 채 글자 배율을 크게 바꾼다.
+      act(() => Dimensions.set({window: {...sizes.window, fontScale: 3}, screen: {...sizes.screen, fontScale: 3}}));
+      expect(screen.getByTestId('home-title')).not.toBe(titleBefore);
+      expect(rulerOf('멤버')).not.toBe(rulerBefore);
+
+      // 새 배율로 잰 폭이 들어오면 두 제목이 머리 안에 다 들도록 같이 줄어든다.
+      lay(screen.getByTestId('home-title').parent!.parent!, room);
+      for (const label of ['멤버', '채널']) lay(rulerOf(label), 160);
+      lay(screen.getByTestId('home-pane-count-room-people', HIDDEN), 52);
+      const [shrunk] = screen
+        .getAllByText('멤버', HIDDEN)
+        .map(node => flatOf(node).fontSize as number)
+        .filter(each => each !== 26);
+      expect(shrunk).toBeLessThan(26);
+      expect((160 * 2 * shrunk) / 26 + space.lg + 5 + 52).toBeLessThanOrEqual(room);
+    } finally {
+      act(() => Dimensions.set(sizes));
+    }
+  });
 });
 
 describe('홈을 다시 누르면', () => {

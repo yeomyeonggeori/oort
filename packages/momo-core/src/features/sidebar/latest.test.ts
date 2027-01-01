@@ -142,3 +142,13 @@ describe("목록 미리 보기의 말과 실시간 사진 (#8126)", () => {
     expect(conversationLineText(ko, line())).toBeNull();
   });
 });
+
+it("업무 소식 미리보기에는 고정 문장만 남긴다", () => {
+  const event = frame("제목을 싣지 않음");
+  event.payload.type = "system";
+  event.payload.props = { kind: "project_news" };
+  const made = conversationLineFromFrame(event);
+  expect(made?.words).toBe(true);
+  expect(made?.line.text).toBeUndefined();
+  expect(conversationLineText(ko, { ...made!.line, text: "가린 결과" })).toBe("업무 소식이 있어요");
+});

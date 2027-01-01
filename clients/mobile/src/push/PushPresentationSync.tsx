@@ -1,5 +1,6 @@
 import {useEffect, useSyncExternalStore} from 'react';
 
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {useSession} from '../session/useSession';
 import {subscribeSession} from '../storage/secureSession';
@@ -25,10 +26,11 @@ import {
 // 두 목록은 셸이 이미 읽는 질의라(`useChannels`·`useDirectory`) 이 자리가 요청을 더하지 않는다.
 // =============================================================================
 export default function PushPresentationSync(): null {
-  const {workspaceId} = useSession();
+  const {workspaceId, member} = useSession();
+  const formatMessage = useFormatMessage();
   const showSender = usePushShowSender();
   const channels = useChannels(workspaceId).data;
-  const members = useDirectory(workspaceId).data;
+  const {data: members, directory} = useDirectory(workspaceId);
   // 알림 계정이 나가 이곳의 알림이 올 수 있게 된 때에도 건넨다(#4289): 그 전에는 받지 않는다.
   const rings = useSyncExternalStore(subscribeSession, () => mayRing(workspaceId));
 
@@ -38,8 +40,8 @@ export default function PushPresentationSync(): null {
 
   useEffect(() => {
     if (!showSender || !rings || channels === undefined) return;
-    exportChannelsForPush(workspaceId, presentationChannels(channels, members ?? []));
-  }, [showSender, rings, workspaceId, channels, members]);
+    exportChannelsForPush(workspaceId, presentationChannels(channels, members ?? [], {selfId: member.id, directory, formatMessage}));
+  }, [showSender, rings, workspaceId, channels, members, directory, member.id, formatMessage]);
 
   return null;
 }

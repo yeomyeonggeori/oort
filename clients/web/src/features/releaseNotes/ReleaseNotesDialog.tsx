@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Sparkles } from "lucide-react";
+import { CHANGE_ICON } from "@/features/updates/changeIcons";
+import { isKnownIcon } from "@/features/updates/model";
 import {
   DESKTOP_SURFACE,
   itemKind,
@@ -118,17 +120,13 @@ export function ReleaseNotesDialog({
                   <ul className="flex min-w-0 flex-col divide-y divide-line">
                     {group.rows.map(({ item, index }) => {
                       const firstExtra = expanded && index === SHOWN_TITLES;
+                      // 항목의 그림은 맥의 업데이트 카드와 같다(#8126). 없는 항목은 갈래의 그림이다.
+                      const Glyph = isKnownIcon(item.icon) ? CHANGE_ICON[item.icon] : group.kind === "fix" ? Check : Sparkles;
                       return (
                         <li key={item.id} className="min-w-0">
                           <DialogNote
                             kind="scope"
-                            icon={
-                              group.kind === "fix" ? (
-                                <Check aria-hidden="true" className="size-4" />
-                              ) : (
-                                <Sparkles aria-hidden="true" className="size-4" />
-                              )
-                            }
+                            icon={<Glyph aria-hidden="true" className="size-4" />}
                           >
                             <span
                               ref={firstExtra ? firstExtraRef : undefined}

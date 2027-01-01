@@ -1176,7 +1176,7 @@ fn the_only_git_write_is_worktree_add_in_start_folder() {
     }
 }
 
-const WORK_HOST_COMMANDS: [&str; 9] = [
+const WORK_HOST_COMMANDS: [&str; 10] = [
     "work_host_status",
     "work_host_register",
     "work_host_start",
@@ -1186,8 +1186,9 @@ const WORK_HOST_COMMANDS: [&str; 9] = [
     "work_host_prepare_remote_profile",
     "work_host_share",
     "work_host_sync_tools",
+    "work_host_panes",
 ];
-const WORK_HOST_PERMISSIONS: [&str; 9] = [
+const WORK_HOST_PERMISSIONS: [&str; 10] = [
     "allow-work-host-status",
     "allow-work-host-register",
     "allow-work-host-start",
@@ -1197,6 +1198,7 @@ const WORK_HOST_PERMISSIONS: [&str; 9] = [
     "allow-work-host-prepare-remote-profile",
     "allow-work-host-share",
     "allow-work-host-sync-tools",
+    "allow-work-host-panes",
 ];
 
 /// Tauri's resolver: the work host commands (ADR-0188 D2, #2778) answer the
@@ -1997,8 +1999,9 @@ fn is_pty_ident(token: &str) -> bool {
         .contains(&token)
 }
 
-/// ADR-0190 D1: nothing but the webview's own command calls opens, writes,
-/// resizes or kills a PTY.
+/// ADR-0190 D1: only commands open, write or resize a PTY. ADR-0250 D9 also
+/// gives personal panes a closure bound to ending just their own session.
+/// No other module gets the manager or a choice of process.
 ///
 /// * Across the whole crate (`src/**`, recursively), identifiers that name the
 ///   module or its items — `pty`, `pty_*`, `Pty*`, `portable_pty`, the spawn
