@@ -1403,6 +1403,8 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
       // 에이전트: 관리자 줄과 「에이전트 정보」 행.
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현 님이 관리');
       expect(screen.getByTestId('conversation-info-agent-open')).toBeTruthy();
+      // 내가 관리하는 에이전트라 이름을 고치는 줄도 선다(확정 시안 3 A).
+      expect(screen.getByTestId('conversation-info-edit')).toBeTruthy();
     } finally {
       Dimensions.set({window: base, screen: base});
     }
