@@ -383,7 +383,8 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
     const startRefreshing = host.querySelector<HTMLButtonElement>('[data-testid="huddle-start"]');
     expect(startRefreshing).toBe(startSettled);
     expect(startRefreshing?.tagName).toBe("BUTTON");
-    expect(classTokens(startRefreshing)).toEqual(settledTokens);
+    // 잠긴 동안에는 눌림 시각(`press`)만 내려놓는다(#8126). 크기 · 테두리 · 자리를 정하는 클래스는 그대로다.
+    expect(classTokens(startRefreshing)).toEqual(settledTokens.filter((token) => token !== "press"));
     expect(startRefreshing?.querySelector(".spinner-busy")).toBeNull();
     expect(startRefreshing?.disabled).toBe(false);
     expect(startRefreshing?.getAttribute("aria-disabled")).toBe("true");
