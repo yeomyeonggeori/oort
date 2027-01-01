@@ -390,6 +390,7 @@ impl RosterQuery {
 
 fn roster_dto(member: &RosterMember) -> RosterMemberDto {
     RosterMemberDto {
+        ai_consent_targets: None,
         id: member.id.to_string(),
         workspace_id: member.workspace_id.to_string(),
         kind: member.kind.as_db_label().to_string(),
@@ -687,6 +688,7 @@ type RosterRead = (
     WorkspaceRole,
     Option<Uuid>,
     Option<bool>,
+    Option<super::ai_consent::RosterTargets>,
 );
 
 /// ADR-0216 증보 D28 · I-13: one roster row as a developer token reads it — built field by field
@@ -813,6 +815,7 @@ pub async fn roster(
     let full_person_session = full_person_session.is_some();
     let include_suspended = query.include_suspended();
 
+    let consent = super::ai_consent::Config::from_state(&state);
     let roster_read = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let Some(role) = active_workspace_role(conn, workspace_id, principal.member_id).await?
@@ -865,7 +868,21 @@ pub async fn roster(
             let asleep = default_identity
                 .and(settings.as_ref())
                 .and_then(momo_workspace_actions::team_ai::default_identity_asleep);
-            Ok(Ok((members, facts, role, default_identity, asleep)))
+            let targets = if !agent_ids.is_empty() && full_person_session {
+                consent
+                    .roster_in_tx(conn, workspace_id, viewer, &agent_ids)
+                    .await?
+            } else {
+                None
+            };
+            Ok(Ok((
+                members,
+                facts,
+                role,
+                default_identity,
+                asleep,
+                targets,
+            )))
         })
     });
     // Beside the Postgres read, not after it (see the module docs).
@@ -876,7 +893,7 @@ pub async fn roster(
     let outcome: DbRejectable<RosterRead> = outcome;
 
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
-    let (members, facts, viewer_role, default_identity, asleep) =
+    let (members, facts, viewer_role, default_identity, asleep, mut targets) =
         settle_db("roster.list", outcome)?;
     let viewer_is_guest = viewer_role == WorkspaceRole::Guest;
     // Compute visible member set BEFORE optional section filtering so guest owner-redaction still
@@ -930,6 +947,11 @@ pub async fn roster(
             .iter()
             .map(|member| {
                 let mut dto = roster_dto(member);
+                if member.kind == MemberKind::Agent {
+                    dto.ai_consent_targets = targets
+                        .as_mut()
+                        .map(|t| t.remove(&member.id).unwrap_or_default());
+                }
                 apply_availability(&mut dto, member, connected.as_ref());
                 apply_default_identity(&mut dto, member, default_identity, asleep);
                 if let Some(facts) = facts.iter().find(|f| f.agent_member_id == member.id) {

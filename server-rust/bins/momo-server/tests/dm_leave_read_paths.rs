@@ -76,7 +76,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("bins/momo-server/src/routes/work_instructions.rs", "replay_in_tx", "message", 2, Floor, "work instruction route"),
     ("bins/momo-server/src/routes/work_item_events.rs", "append_event_in_tx", "message", 1, Write, "work item event ref_message_id target check in the caller's tenant tx; below the floor, deleted, or outside the home channel answers the same 400 as an unknown id"),
     ("bins/momo-server/src/routes/work_item_events.rs", "list_events_in_tx", "message", 1, Floor, "merged work item event read LEFT JOINs message so below-floor or deleted ref_message_id is cleared"),
-    ("bins/momo-server/src/routes/work_sessions.rs", "signed_agent_matches_source_in_tx", "message", 1, Floor, "signed host or agent check in a work-session route"),
+    ("bins/momo-server/src/routes/work_sessions.rs", "session_agent_in_tx", "message", 1, Floor, "이어서 쓸 때 세션의 에이전트를 확인해요"),
     ("bins/momo-server/src/routes/work_spawns.rs", "origin_is_valid_in_tx", "message", 2, Floor, "spawn origin check in a request"),
     ("bins/momo-server/src/work_item_follow.rs", "item_to_join_in_tx", "message", 1, Machine, "work item follow tick: the thread and author id of a caller's earlier runs, never content (#8071)"),
     ("bins/momo-server/src/work_item_follow.rs", "join_or_make_in_tx", "message", 1, Machine, "work item follow tick: locks the calling message, reads its id only (#8071)"),
