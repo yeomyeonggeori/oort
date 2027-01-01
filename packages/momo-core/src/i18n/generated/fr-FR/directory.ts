@@ -534,6 +534,12 @@ export const catalog: MessageCatalog = {
       "value": "Il n’a pas guetté les signaux depuis plus d’un jour. S’il a été supprimé côté assistant, invitez-le de nouveau"
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "Voir la conversation"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,

@@ -11,6 +11,7 @@
   "directory.profile.emptyAction": "Reload list",
   "directory.profile.kindAgent": "Agent",
   "directory.profile.message": "Send message",
+  "directory.profile.openBlocked": "Open conversation",
   "directory.profile.messageBusy": "Opening conversation",
   "directory.profile.copyMention": "Copy mention",
   "directory.profile.copied": "Copied",
