@@ -282,7 +282,7 @@ const channels = [
  * 이름 위에 자기 단언을 세워 두지 않았고(그쪽은 seq·프레임을 잰다), 이 띠에서
  * 달라지는 것은 오직 **글자 폭** 하나여야 비교가 성립한다.
  */
-const LONG_CHANNEL_NAME = "release-2026-08-hotfix";
+const LONG_CHANNEL_NAME = "release-2026-08-fix";
 /**
  * 머리 절이 900px 양보 폭(실측 글 318px)에도 안 드는 이름.
  * `LONG_CHANNEL_NAME` 머리 절은 246px 이라 그 띠를 못 잰다 — 절 생략이
