@@ -458,6 +458,38 @@ export const messageKeys = [
   "workItems.status.closeRule",
   "workItems.tab.mine",
   "workItems.tab.team",
+  "workItems.transfer.all",
+  "workItems.transfer.alreadyMoved",
+  "workItems.transfer.assigneeMissing",
+  "workItems.transfer.busy",
+  "workItems.transfer.changed",
+  "workItems.transfer.closed",
+  "workItems.transfer.done",
+  "workItems.transfer.failed",
+  "workItems.transfer.forbidden",
+  "workItems.transfer.full",
+  "workItems.transfer.handoffPending",
+  "workItems.transfer.itemChanged",
+  "workItems.transfer.itemTitle",
+  "workItems.transfer.keep",
+  "workItems.transfer.loading",
+  "workItems.transfer.movedElsewhere",
+  "workItems.transfer.newViewers",
+  "workItems.transfer.noFirstStage",
+  "workItems.transfer.none",
+  "workItems.transfer.noReturn",
+  "workItems.transfer.notFound",
+  "workItems.transfer.open",
+  "workItems.transfer.otherChannel",
+  "workItems.transfer.previewFailed",
+  "workItems.transfer.private",
+  "workItems.transfer.project",
+  "workItems.transfer.submit",
+  "workItems.transfer.title",
+  "workItems.transfer.titleNeeded",
+  "workItems.transfer.toProject",
+  "workItems.transfer.unsure",
+  "workItems.transfer.viewersChanged",
   "workItems.viewBar.byTime",
   "workItems.viewBar.clear",
   "workItems.viewBar.find",
@@ -1109,6 +1141,63 @@ export const argumentSpecs = {
   "workItems.status.closeRule": {},
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
+  "workItems.transfer.all": {},
+  "workItems.transfer.alreadyMoved": {
+    "number": "string"
+  },
+  "workItems.transfer.assigneeMissing": {
+    "number": "string"
+  },
+  "workItems.transfer.busy": {},
+  "workItems.transfer.changed": {},
+  "workItems.transfer.closed": {
+    "number": "string"
+  },
+  "workItems.transfer.done": {
+    "count": "number"
+  },
+  "workItems.transfer.failed": {},
+  "workItems.transfer.forbidden": {},
+  "workItems.transfer.full": {},
+  "workItems.transfer.handoffPending": {
+    "number": "string"
+  },
+  "workItems.transfer.itemChanged": {
+    "number": "string"
+  },
+  "workItems.transfer.itemTitle": {
+    "number": "string"
+  },
+  "workItems.transfer.keep": {
+    "channel": "string"
+  },
+  "workItems.transfer.loading": {},
+  "workItems.transfer.movedElsewhere": {
+    "number": "string"
+  },
+  "workItems.transfer.newViewers": {
+    "count": "number",
+    "names": "string"
+  },
+  "workItems.transfer.noFirstStage": {},
+  "workItems.transfer.none": {},
+  "workItems.transfer.noReturn": {},
+  "workItems.transfer.notFound": {},
+  "workItems.transfer.open": {},
+  "workItems.transfer.otherChannel": {},
+  "workItems.transfer.previewFailed": {},
+  "workItems.transfer.private": {},
+  "workItems.transfer.project": {},
+  "workItems.transfer.submit": {
+    "count": "number"
+  },
+  "workItems.transfer.title": {
+    "count": "number"
+  },
+  "workItems.transfer.titleNeeded": {},
+  "workItems.transfer.toProject": {},
+  "workItems.transfer.unsure": {},
+  "workItems.transfer.viewersChanged": {},
   "workItems.viewBar.byTime": {},
   "workItems.viewBar.clear": {},
   "workItems.viewBar.find": {},
@@ -1589,6 +1678,38 @@ export interface MessageArgs {
   "workItems.status.closeRule": Record<string, never>;
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
+  "workItems.transfer.all": Record<string, never>;
+  "workItems.transfer.alreadyMoved": { number: string };
+  "workItems.transfer.assigneeMissing": { number: string };
+  "workItems.transfer.busy": Record<string, never>;
+  "workItems.transfer.changed": Record<string, never>;
+  "workItems.transfer.closed": { number: string };
+  "workItems.transfer.done": { count: number };
+  "workItems.transfer.failed": Record<string, never>;
+  "workItems.transfer.forbidden": Record<string, never>;
+  "workItems.transfer.full": Record<string, never>;
+  "workItems.transfer.handoffPending": { number: string };
+  "workItems.transfer.itemChanged": { number: string };
+  "workItems.transfer.itemTitle": { number: string };
+  "workItems.transfer.keep": { channel: string };
+  "workItems.transfer.loading": Record<string, never>;
+  "workItems.transfer.movedElsewhere": { number: string };
+  "workItems.transfer.newViewers": { count: number; names: string };
+  "workItems.transfer.noFirstStage": Record<string, never>;
+  "workItems.transfer.none": Record<string, never>;
+  "workItems.transfer.noReturn": Record<string, never>;
+  "workItems.transfer.notFound": Record<string, never>;
+  "workItems.transfer.open": Record<string, never>;
+  "workItems.transfer.otherChannel": Record<string, never>;
+  "workItems.transfer.previewFailed": Record<string, never>;
+  "workItems.transfer.private": Record<string, never>;
+  "workItems.transfer.project": Record<string, never>;
+  "workItems.transfer.submit": { count: number };
+  "workItems.transfer.title": { count: number };
+  "workItems.transfer.titleNeeded": Record<string, never>;
+  "workItems.transfer.toProject": Record<string, never>;
+  "workItems.transfer.unsure": Record<string, never>;
+  "workItems.transfer.viewersChanged": Record<string, never>;
   "workItems.viewBar.byTime": Record<string, never>;
   "workItems.viewBar.clear": Record<string, never>;
   "workItems.viewBar.find": Record<string, never>;
