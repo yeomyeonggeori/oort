@@ -13,9 +13,8 @@ import { onInviteLink, pageInvite, startHeldInvite } from "./heldInvite";
  *            those and hands them over on the drain call below.
  *   browser  the same parameters ride the page URL, and are stripped from the
  *            address bar the moment they are read: the invite code is a bearer
- *            secret and does not belong in history or in a screenshot. This tab
- *            keeps it for a while instead, so a reload does not lose the invite
- *            (./heldInvite.ts, ADR-0243 D9).
+ *            secret and does not belong in history or in a screenshot. The page
+ *            holds it in memory until release or reload (./heldInvite.ts).
  *
  * The link is re-parsed here from its raw `url` rather than trusting the
  * shell's split `server`/`code`: the shell deliberately does not validate the

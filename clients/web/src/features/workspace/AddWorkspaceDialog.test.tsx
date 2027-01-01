@@ -70,6 +70,7 @@ vi.mock("@/features/welcome/freshSignupFirstRun", () => ({
 }));
 const net = vi.hoisted(() => ({ offline: false }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => net.offline }));
+const previewJoin = vi.hoisted(() => vi.fn());
 const fetchRosterMock = vi.hoisted(() => vi.fn());
 const logoutMock = vi.hoisted(() => vi.fn());
 
@@ -77,6 +78,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return {
     ...actual,
+    previewJoin,
     fetchRoster: (...args: unknown[]) => fetchRosterMock(...args) as Promise<unknown>,
   };
 });
@@ -149,6 +151,7 @@ beforeEach(() => {
     slug: "design-team",
     name: "디자인팀",
   });
+  previewJoin.mockReset().mockResolvedValue([]);
   fetchRosterMock.mockReset();
   fetchRosterMock.mockResolvedValue([selfRow("owner")]);
   logoutMock.mockReset();
@@ -687,7 +690,7 @@ describe("워크스페이스 추가: 이미 있는 곳에 참여 (#5785)", () =>
     await openJoin();
     await submitJoin(`초대 받았어요 https://team.example.com/?code=${INVITE} 여기로`);
     await vi.waitFor(() => expect(q("add-workspace-join-paste-copy")).not.toBeNull());
-    const link = `https://team.example.com/?code=${INVITE}`;
+    const link = `https://team.example.com/#join?code=${INVITE}`;
     expect(text("add-workspace-join-paste-link")).toBe(link);
     await act(async () => q("add-workspace-join-paste-copy")?.click());
     expect(writeText).toHaveBeenCalledWith(link);
@@ -823,7 +826,8 @@ describe("워크스페이스 추가: 웹에서 다른 서버로 참여 (#5785 �
     await vi.waitFor(() => expect(q("add-workspace-join-open")).not.toBeNull());
     const url = new URL(q("add-workspace-join-open")!.getAttribute("href")!);
     expect(url.origin).toBe("https://team.example.com");
-    expect(url.searchParams.get("code")).toBe(INVITE);
+    expect(url.search).toBe("");
+    expect(parseJoinFromPageUrl(url.href)?.inviteCode).toBe(INVITE);
     expect(logoutMock).not.toHaveBeenCalled();
   });
 
@@ -1047,6 +1051,23 @@ describe("#6849 새로 만들기 → 「들어가기」: 채운 로그인 한 �
 describe("#6849 초대로 참여: 이 서버의 초대는 창 안에서 참여까지", () => {
   const INVITE = "Q".repeat(24);
 
+  it("로그인한 채 참여해도 미리 본 회사에 답해요", async () => {
+    const company = { key: "company:openai", noticeVersion: 4 };
+    previewJoin.mockResolvedValue([{ ...company, label: "OpenAI" }]);
+    mount();
+    await openJoin();
+    await submitJoin(INVITE);
+    await act(async () => { await vi.waitFor(() => expect(previewJoin).toHaveBeenCalledTimes(1)); });
+    const toggle = q("consent-join")!.querySelector<HTMLElement>('[role="switch"]')!;
+    act(() => toggle.click());
+    type("add-workspace-email", "new@example.test");
+    type("add-workspace-password", "pw-new-1");
+    await submitAccount();
+    expect(addAccountByInviteMock).toHaveBeenCalledWith(expect.objectContaining({
+      code: INVITE, aiConsents: { locale: "ko-KR", choices: [{ ...company, allowed: true }] },
+    }));
+  });
+
   it("이메일 · 비밀번호 · 팀에서 보일 이름으로 초대를 쓴다(서버는 싣지 않음), 로그아웃 0", async () => {
     mount();
     await openJoin();
@@ -1153,7 +1174,7 @@ describe("#6849 로그인한 채 받은 참여 링크: 확인 장부터, 저절�
       q("add-workspace-link-continue")?.click();
     });
     await vi.waitFor(() => expect(q("add-workspace-join-open")).not.toBeNull());
-    expect(new URL(q("add-workspace-join-open")!.getAttribute("href")!).searchParams.get("code")).toBe(INVITE);
+    expect(parseJoinFromPageUrl(q("add-workspace-join-open")!.getAttribute("href")!)?.inviteCode).toBe(INVITE);
     expect(logoutMock).not.toHaveBeenCalled();
   });
 
@@ -1227,7 +1248,7 @@ describe("로그인한 채 받은 초대를 이 탭이 들고 있다가, 창이 
   afterEach(() => window.history.replaceState(null, "", "/"));
 
   describe.each(ARRIVALS)("%s", (_, arrive) => {
-    it("새로 고치면 다시 확인 장이다. 「취소」하면 0이고 다시 묻지 않는다", async () => {
+    it("같은 페이지에서 화면을 다시 세우면 확인 장이다. 「취소」하면 0이고 다시 묻지 않는다", async () => {
       await arrive();
       await vi.waitFor(() => expect(step()).toBe("link"));
       expect(window.location.href).not.toContain(INVITE);
@@ -1248,7 +1269,8 @@ describe("로그인한 채 받은 초대를 이 탭이 들고 있다가, 창이 
       await fillAccount();
       await submitAccount();
       expect(addAccountByInviteMock).toHaveBeenCalledWith(expect.objectContaining({ code: INVITE }));
-      expect(left()).toContain(INVITE);
+      expect(pageInvite()?.inviteCode).toBe(INVITE);
+      expect(left()).not.toContain(INVITE);
       leaveShell();
       await act(async () => answer({ kind: "added", slot: 2 }));
       expect(left()).not.toContain(INVITE);
@@ -1314,7 +1336,8 @@ describe("로그인한 채 받은 초대를 이 탭이 들고 있다가, 창이 
     await submitAccount();
     await vi.waitFor(() => expect(text("add-workspace-account-error")).toContain("최대 9개"));
     expect(text("add-workspace-account-error")).not.toContain("쓸 수 없어요");
-    expect(left()).toContain(INVITE);
+    expect(pageInvite()?.inviteCode).toBe(INVITE);
+    expect(left()).not.toContain(INVITE);
   });
 });
 
@@ -1352,7 +1375,7 @@ describe("#6874 아홉 칸: 「초대로 참여」는 열리고, 칸을 쓰는 �
     await openJoin();
     await submitJoin(`https://team.example.com/?code=${INVITE}`);
     await vi.waitFor(() => expect(q("add-workspace-join-open")).not.toBeNull());
-    expect(new URL(q("add-workspace-join-open")!.getAttribute("href")!).searchParams.get("code")).toBe(INVITE);
+    expect(parseJoinFromPageUrl(q("add-workspace-join-open")!.getAttribute("href")!)?.inviteCode).toBe(INVITE);
   });
 
   it("이 서버의 초대: 요청 0건으로 그 칸에서 멈추고 까닭을 말한다", async () => {

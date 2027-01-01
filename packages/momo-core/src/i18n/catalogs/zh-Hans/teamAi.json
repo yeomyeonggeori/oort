@@ -18,6 +18,8 @@
   "teamAi.consent.cancel": "不发送",
   "teamAi.consent.sent": "已发送给{to}",
   "teamAi.consent.join": "允许团队的 AI 读取我的消息",
+  "teamAi.consent.companies": "AI 公司",
+  "teamAi.consent.joinNotice": "我们会将回答所需的消息发送给{companies}",
   "teamAi.consent.destinations": "回答所需的消息会发送给{to}。",
   "teamAi.consent.allow": "允许",
   "teamAi.consent.decline": "不允许",

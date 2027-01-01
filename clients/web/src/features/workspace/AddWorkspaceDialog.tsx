@@ -25,6 +25,7 @@ import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/design/ui/secret-input";
 import { useSession } from "@/app/session";
 import { InlineBanner } from "@/features/common/States";
+import { useJoinConsent } from "@/features/aiConsent/useJoinConsent";
 import { useOffline } from "@/features/common/useOffline";
 import {
   CopyButton,
@@ -332,6 +333,8 @@ function AddWorkspacePanel({
   const [fieldError, setFieldError] = useState<{ field: "email" | "password"; text: string } | null>(null);
   const [addError, setAddError] = useState<{ text: string; inviteOver?: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
+  const joinConsent = useJoinConsent(absoluteApiBase(),
+    !offline && step === "join-account" && joinTarget?.kind === "invite" ? joinTarget.inviteCode : "", adding);
   const addingRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -669,6 +672,7 @@ function AddWorkspacePanel({
         () =>
           addAccountByInvite({
             code: target.inviteCode,
+            aiConsents: joinConsent.aiConsents,
             email,
             password,
             displayName: displayName.trim() === "" ? undefined : displayName,
@@ -1166,6 +1170,7 @@ function AddWorkspacePanel({
                   {addError.text}
                 </p>
               )}
+              {joinConsent.panel}
             </form>
           </DialogBody>
           <DialogFooter

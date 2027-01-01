@@ -18,6 +18,8 @@ import {BUTTON, font, line, SHEET, space, TOUCH_TARGET, WORKSPACE_PANE, type Pal
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {createWorkspace, sameServer, useAccounts, type AccountFailure, type AddedAccount, type Result} from '../../../session/accounts';
+import {useJoinConsent} from '../../aiConsent/useJoinConsent';
+import {useOnline} from '../../inbox/useOnline';
 import {WorkspaceLogoSlot} from '../../home/WorkspaceLogoSlot';
 import {ENTRY_CLAIM_UNSUPPORTED_KEY} from '../../onboarding/phoneFlow';
 import {accountFailureText, joinBesideCopy} from '../accountCopy';
@@ -122,11 +124,13 @@ export function JoinForm({invite: given, email: known, name, onDone, onBack}: {
     sending.clear();
   };
   const elsewhere = invite !== null && !sameServer(invite.serverUrl);
+  const online = useOnline();
+  const joinConsent = useJoinConsent(resolveServerBaseUrl(), online && invite && !elsewhere ? invite.inviteCode : '', sending.busy);
   const ready = invite !== null && !elsewhere && email.trim() !== '' && password !== '';
   const submit = () => {
     if (!ready) return;
     void sending.send<AddedAccount>(
-      () => addByInvite({code: invite.inviteCode, email: email.trim(), password, displayName: name, server: invite.serverUrl === '' ? undefined : invite.serverUrl}),
+      () => addByInvite({code: invite.inviteCode, aiConsents: joinConsent.aiConsents, email: email.trim(), password, displayName: name, server: invite.serverUrl === '' ? undefined : invite.serverUrl}),
       onDone,
     );
   };
@@ -206,6 +210,7 @@ export function JoinForm({invite: given, email: known, name, onDone, onBack}: {
             })}
           </GroupCard>
           <Sentence style={styles.rule}>{formatMessage('auth.join.passwordHint')}</Sentence>
+          {joinConsent.panel}
           <Submit
             failure={sending.failure}
             label={formatMessage('workspace.add.joinSubmit')}

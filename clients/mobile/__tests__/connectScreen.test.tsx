@@ -334,6 +334,31 @@ describe('joining with an invite code', () => {
     await keychainSettled();
   });
 
+  it.each([false, true])('참여할 때 미리 본 회사마다 답해요 (켜기 %s)', async allowed => {
+    const companies = ['OpenAI', 'Anthropic', 'xAI'].map((label, i) => ({
+      label, key: 'company:' + label.toLowerCase(), noticeVersion: i + 1,
+    }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {aiConsentTargets: companies}))
+      .mockResolvedValueOnce(jsonResponse(200, {...LOGIN_BODY, createdMember: true}));
+    render(<ConnectScreen />);
+    fillJoinForm();
+    const toggle = await screen.findByRole('switch', {name: '팀의 AI가 내 글도 읽기'});
+    expect(screen.getByRole('switch', {checked: false})).toBe(toggle);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.com/v1/join/preview');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({code: 'INVITE-1'});
+    expect(screen.queryByText(/OpenAI/)).toBeNull();
+    expect(screen.getByText('답에 필요한 글을 AI 회사로 보내요')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', {name: 'AI 회사', expanded: false}));
+    expect(screen.getByText('OpenAI, Anthropic, xAI')).toBeTruthy();
+    if (allowed) fireEvent.press(toggle);
+    fireEvent.press(screen.getByTestId('submit-button'));
+    await waitFor(() => expect(fetchMock.mock.calls[1][0]).toBe('https://api.example.com/v1/join'));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).aiConsents).toEqual({
+      locale: 'ko-KR', choices: companies.map(({key, noticeVersion}) => ({key, noticeVersion, allowed})),
+    });
+    await keychainSettled();
+  });
+
   it('redeems the code through the core’s public join route', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, LOGIN_BODY));
     render(<ConnectScreen />);

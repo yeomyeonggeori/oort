@@ -105,7 +105,7 @@ describe("opensInBrowser · browserOpenHref (#5785 수리 2회차)", () => {
   it("초대면 코드를 실어서 연다", () => {
     expect(
       browserOpenHref({ kind: "invite", serverUrl: "https://team.example.com", inviteCode: "abc_DEF-123" })
-    ).toBe("https://team.example.com/?code=abc_DEF-123");
+    ).toBe("https://team.example.com/#join?code=abc_DEF-123");
   });
 });
 

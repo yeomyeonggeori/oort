@@ -189,6 +189,8 @@ export interface RosterMember {
   channelCount: number;
   channelIds: string[];
   capabilities: string[];
+  /** ADR-0251. An empty list explicitly needs no consent. */
+  aiConsentTargets?: readonly { key: string }[];
   /** AgentExecutionPlace (ADR-0228). Older rosters omit it. */
   executionPlace?: string;
   /** AgentAuthLocation (ADR-0228). Older rosters omit it. */
@@ -1269,7 +1271,7 @@ function parseError(res: HttpResponse): ApiError {
   );
   const targets = body?.error?.targets;
   if (res.status === 409 && code === "ai_consent_required" && Array.isArray(targets) &&
-      targets.length && targets.every(item => typeof item?.key === "string" && item.key.trim())) {
+      targets.every(item => typeof item?.key === "string" && item.key.trim())) {
     return Object.assign(error, {consentTargets: targets.map(({key}) => ({key}))});
   }
   return error;
@@ -2245,9 +2247,45 @@ export function adoptAuthenticated(response: LoginResponse, base: string): void 
 
 // ---- invite self-signup (POST /v1/join) -------------------------------------
 // Public route, mounted outside AuthMiddleware: the invite code IS the only
-// credential, and it leaves the client only inside this request body. Success
+// credential, and leaves only in the body of join or its preview. Success
 // returns a full session token pair (openapi.yaml JoinResponse), so applying it
 // here is the spec'd join-login path, not an invented auto-login.
+
+export interface JoinCompany {
+  key: string;
+  label: string;
+  noticeVersion: number;
+}
+
+export interface JoinConsents {
+  locale: string;
+  choices: { key: string; noticeVersion: number; allowed: boolean }[];
+}
+
+/** Public, optional and never cached. Treat a partial or unreadable notice as no preview. */
+export async function previewJoin(code: string, base: string): Promise<JoinCompany[]> {
+  try {
+    const res = await rawRequest("/v1/join/preview", {
+      method: "POST", body: JSON.stringify({ code: code.trim() }), cache: "no-store",
+    }, null, base, pinOfIssuer(base), true);
+    if (!res.ok) return [];
+    const { aiConsentTargets } = responseRecord(res.json<unknown>());
+    if (!Array.isArray(aiConsentTargets)) return [];
+    const seen = new Set<string>();
+    return aiConsentTargets.map(item => {
+      const { key, label, noticeVersion } = responseRecord(item);
+      if (typeof key !== "string" || !key.trim() || seen.has(key) ||
+          typeof label !== "string" || !label.trim() || typeof noticeVersion !== "number" ||
+          !Number.isInteger(noticeVersion) || noticeVersion < 1 || noticeVersion > 2147483647) {
+        throw new WireShapeError();
+      }
+      seen.add(key);
+      return { key, label, noticeVersion };
+    });
+  } catch {
+    return [];
+  }
+}
 
 /** Display name from the email local part, same derivation as the mac client. */
 export function displayNameFromEmail(email: string): string {
@@ -2291,10 +2329,11 @@ export async function joinWithInvite(
   code: string,
   email: string,
   password: string,
-  displayName?: string
+  displayName?: string,
+  aiConsents?: JoinConsents
 ): Promise<JoinResponse> {
   const base = apiBase();
-  const joinResponse = await requestJoin(code, email, password, displayName, base);
+  const joinResponse = await requestJoin(code, email, password, displayName, base, aiConsents);
   adoptSignIn(joinResponse, base);
   return joinResponse;
 }
@@ -2311,9 +2350,10 @@ export function redeemInvite(
   email: string,
   password: string,
   displayName: string | undefined,
-  base: string
+  base: string,
+  aiConsents?: JoinConsents
 ): Promise<JoinResponse> {
-  return requestJoin(code, email, password, displayName, base);
+  return requestJoin(code, email, password, displayName, base, aiConsents);
 }
 
 async function requestJoin(
@@ -2321,7 +2361,8 @@ async function requestJoin(
   email: string,
   password: string,
   displayName: string | undefined,
-  base: string
+  base: string,
+  aiConsents?: JoinConsents
 ): Promise<JoinResponse> {
   // Normalised rather than merely trimmed, and the derivations read the same
   // value: the row this creates will hold `lower(btrim(...))`, so deriving the
@@ -2334,6 +2375,7 @@ async function requestJoin(
       method: "POST",
       body: JSON.stringify({
         code: code.trim(),
+        aiConsents,
         email: normalizedEmail,
         displayName:
           displayName !== undefined && displayName.trim() !== ""

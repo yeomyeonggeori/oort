@@ -1,4 +1,4 @@
-import {JoinConsent, type JoinPreview} from '../features/aiConsent/TeamConsent';
+import {useJoinConsent} from '../features/aiConsent/useJoinConsent';
 import {
   activateDeviceLinkSession,
   joinWithInvite,
@@ -279,10 +279,8 @@ const OTHER_SERVER: ConnectFailure = {message: {key: OTHER_SERVER_KEY}, suggestS
 
 export default function ConnectScreen({
   sessionExpired = false,
-  joinPreview,
 }: {
   sessionExpired?: boolean;
-  joinPreview?: JoinPreview;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -543,6 +541,11 @@ export default function ConnectScreen({
   const check = serverUrl.trim() === '' ? null : normalizeServerUrl(serverUrl);
   const foreign = check?.ok === true && elsewhere(check.base);
   const joining = mode === 'join';
+  // Do not preview an invite at an address the person is still editing.
+  const previewBase = check?.ok && !foreign && focusRow !== 'server' &&
+    (codeServer.current === null || codeServer.current === check.base) ? check.base : '';
+  const joinConsent = useJoinConsent(previewBase,
+    previewBase && step === 'form' && joining && online ? inviteCode : '', phase.busy);
 
   // 서버가 바뀌면 그 서버에 기억한 이메일로 따라간다. 사람이 이메일 칸에 친 글자가 있으면 그것이 이긴다.
   const reseedBase = check?.ok === true ? check.base : null;
@@ -648,7 +651,7 @@ export default function ConnectScreen({
     noteConnectRoute(joining ? 'join' : 'signIn');
     if (beside) {
       const who = {email: email.trim(), password, server: checked.base};
-      if (joining) settle(await joinBeside({...who, code: inviteCode.trim(), displayName}), joinBesideCopy, refused);
+      if (joining) settle(await joinBeside({...who, code: inviteCode.trim(), displayName, aiConsents: joinConsent.aiConsents}), joinBesideCopy, refused);
       else {
         settle(await signInBeside({...who, workspace}), signInFailureCopy, refused, () =>
           remembered.remember(getServerBase() ?? checked.base, email),
@@ -663,6 +666,7 @@ export default function ConnectScreen({
           email.trim(),
           password,
           displayName,
+          joinConsent.aiConsents,
         );
       } else {
         await login(email.trim(), password, workspace);
@@ -676,7 +680,7 @@ export default function ConnectScreen({
     } catch (error) {
       refused(joining ? joinFailureCopy(error) : signInFailureCopy(error));
     }
-  }, [beside, clearMovedFields, displayName, email, inviteCode, joining, password, remembered, serverUrl, settle, workspace]);
+  }, [beside, clearMovedFields, displayName, email, inviteCode, joining, joinConsent.aiConsents, password, remembered, serverUrl, settle, workspace]);
 
   // A failure is also SAID, once, when it arrives (#2678 R1) — the web banner is
   // `role="alert"`. On the phone that is `announceForAccessibility`, as in the
@@ -1833,8 +1837,7 @@ export default function ConnectScreen({
               />
             ) : null}
 
-            {joining && joinPreview && <JoinConsent key={JSON.stringify(joinPreview.prompt.recipients)}
-              {...joinPreview} disabled={phase.busy} />}
+            {joinConsent.panel}
             {/* A plain wrapper, only to report where the button is (#2678). One
                 child in the content's gap chain, as the button alone was. */}
             <View onLayout={rowLayout.action}>

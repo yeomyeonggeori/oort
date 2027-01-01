@@ -4,10 +4,10 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
-// 웹으로 온 초대: 새로 고쳐도 남고, 끝나면 0 (ADR-0243 D9 · I-10 · 받아들임 10, #4253) — 진짜 앱을 진짜 엔진에서.
+// 웹으로 온 초대: 페이지 메모리에만 남고, 새로 고치면 0 (ADR-0243 D9 · I-10 · 받아들임 10, #4253) — 진짜 앱을 진짜 엔진에서.
 //
 // jsdom 시험(`heldInvite.test.ts` · `ConnectPage.test.tsx` · `AddWorkspaceDialog.test.tsx`)이 가르지 못하는 것만 본다.
-//   (1) 진짜 새로 고침: 페이지가 통째로 새로 뜬 뒤에도 초대가 있다.
+//   (1) 진짜 새로 고침: 페이지가 통째로 새로 뜨면 초대는 없다.
 //   (2) `#` 뒤만 바뀔 때의 차례: 로그인한 앱에는 라우터가 있어서, 라우터가 먼저 보면 주소를 `#/`로 바꾸고 초대를 버린다.
 //   (3) 초대 코드가 남는 자리: 주소 · 두 저장소 · 방문 기록에 쓰는 글 · 제목 · 콘솔, 그리고 참여가 아닌 요청.
 //
@@ -63,6 +63,10 @@ async function openApp(engine: EngineName, { signedIn = false, path = "/" } = {}
     if (pathname === "/v1/join") {
       joins.push(request.postData() ?? "");
       return json(route, { ...SESSION, createdMember: false });
+    }
+    if (pathname === "/v1/join/preview") {
+      heard.push(request.url());
+      return json(route, { aiConsentTargets: [{ key: "company:openai", label: "OpenAI", noticeVersion: 2 }] });
     }
     heard.push(request.url(), request.postData() ?? "");
     if (pathname === "/v1/auth/refresh") return json(route, { accessToken: "fixture", refreshToken: "fixture" });
@@ -167,7 +171,19 @@ const outside = (page: Page) =>
 const editHash = (page: Page, hash: string) => page.evaluate((next) => void (window.location.hash = next), hash);
 
 describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 (%s)", (engine) => {
-  it.each(["새로 연 주소", "# 뒤만 바뀐 주소"])("로그인 전 · %s: 새로 고쳐도 참여하고, 참여하면 0이다", async (arrival) => {
+  it("새로 고치면 초대가 남지 않는다", async () => {
+    const { context, page } = await openApp(engine, { path: `/#join?code=${CODE}` });
+    try {
+      await page.getByTestId("onboarding-join").waitFor();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByTestId("connect-entry").waitFor();
+      expect(await left(page)).not.toContain(CODE);
+    } finally {
+      await context.close();
+    }
+  }, 120_000);
+
+  it.each(["새로 연 주소", "# 뒤만 바뀐 주소"])("로그인 전 · %s: 참여하기 전과 뒤 모두 저장소에 남지 않는다", async (arrival) => {
     const { context, page, heard, joins } = await openApp(engine, { path: arrival === "새로 연 주소" ? `/#join?code=${CODE}` : "/" });
     try {
       if (arrival !== "새로 연 주소") {
@@ -176,17 +192,16 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
       }
       await page.getByTestId("onboarding-join").waitFor();
       expect(await outside(page)).not.toContain(CODE);
-      for (let turn = 0; turn < 2; turn += 1) {
-        await page.reload({ waitUntil: "domcontentloaded" });
-        await page.getByTestId("onboarding-join").waitFor();
-      }
-      expect(await outside(page)).not.toContain(CODE);
+      await page.getByTestId("consent-join").waitFor();
+      expect(await left(page)).not.toContain(CODE);
       await page.getByTestId("login-email").fill("jian@example.test");
       await page.getByTestId("login-password").fill("fixture-only-1");
       await page.getByTestId("login-submit").click();
       await page.getByTestId("onboarding-join").waitFor({ state: "detached" });
       expect(joins).toHaveLength(1);
-      expect(joins[0]).toContain(CODE);
+      expect(JSON.parse(joins[0]!)).toMatchObject({ code: CODE, aiConsents: {
+        choices: [{ key: "company:openai", noticeVersion: 2, allowed: false }],
+      } });
       expect(await left(page)).not.toContain(CODE);
       expect(heard.join("\n")).not.toContain(CODE);
     } finally {
@@ -194,7 +209,7 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
     }
   }, 120_000);
 
-  it.each(["새로 연 주소", "# 뒤만 바뀐 주소"])("로그인한 채 · %s: 확인 창이 서고, 새로 고쳐도 서고, 닫으면 0이다", async (arrival) => {
+  it.each(["새로 연 주소", "# 뒤만 바뀐 주소"])("로그인한 채 · %s: 확인 창을 닫으면 0이다", async (arrival) => {
     const { context, page, heard, joins } = await openApp(engine, {
       signedIn: true,
       path: arrival === "새로 연 주소" ? `/#join?code=${CODE}` : "/",
@@ -206,9 +221,7 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
       }
       await dialog.waitFor();
       expect(await outside(page)).not.toContain(CODE);
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await dialog.waitFor();
-      expect(await outside(page)).not.toContain(CODE);
+      expect(await left(page)).not.toContain(CODE);
       expect(joins).toEqual([]);
       // 「계속」의 누름이 다음 장의 빈 폼까지 보내지 않는다(#8126): 첫 칸이 비었다는 말 없이 열린다.
       await page.getByTestId("add-workspace-link-continue").click();

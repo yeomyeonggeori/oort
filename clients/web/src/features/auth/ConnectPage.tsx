@@ -1,4 +1,4 @@
-import { JoinConsent, type JoinPrompt } from "@/features/aiConsent/TeamConsent";
+import { useJoinConsent } from "@/features/aiConsent/useJoinConsent";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   useCallback,
@@ -152,9 +152,7 @@ export function ConnectPage({
   onLoggedIn,
   reauth,
   sessionNotice,
-  joinConsent,
 }: {
-  joinConsent?: {prompt: JoinPrompt; onChoice: (recipients: JoinPrompt["recipients"], allowed: boolean) => void};
   onLoggedIn: (session: LoginResponse) => void;
   reauth?: ConnectPageReauth;
   /**
@@ -224,6 +222,7 @@ export function ConnectPage({
   const [profileError, setProfileError] = useState<string | null>(null);
   const online = useSyncExternalStore(subscribeOnline, readOnline, () => true);
   const discovery = useDiscovery();
+  const joinConsent = useJoinConsent(serverUrl, step === "join" && !joined && online ? inviteCode : "", busy);
   const prefill = useJoinPrefill();
 
   const entryRef = useRef<HTMLInputElement>(null);
@@ -595,7 +594,7 @@ export function ConnectPage({
     holdSessionRestore();
     let session: JoinResponse;
     try {
-      session = await joinWithInvite(inviteCode, email, password);
+      session = await joinWithInvite(inviteCode, email, password, undefined, joinConsent.aiConsents);
     } catch (err) {
       submitLockRef.current = false;
       releaseSessionRestore();
@@ -1005,7 +1004,7 @@ export function ConnectPage({
             />
           </OnboardingFieldBlock>
           {failureBanner()}
-          {joined === null && joinConsent && <JoinConsent key={JSON.stringify(joinConsent.prompt.recipients)} {...joinConsent} disabled={busy} />}
+          {joinConsent.panel}
           <Button
             ref={submitRef}
             type="submit"

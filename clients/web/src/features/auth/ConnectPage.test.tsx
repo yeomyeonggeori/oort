@@ -45,6 +45,7 @@ const login = vi.hoisted(() => vi.fn());
 const actualLogin = vi.hoisted(() => ({
   fn: null as null | typeof import("@momo/core/lib/api").login,
 }));
+const previewJoin = vi.hoisted(() => vi.fn());
 const joinWithInvite = vi.hoisted(() => vi.fn());
 const changeMyDisplayName = vi.hoisted(() => vi.fn());
 const fetchRoster = vi.hoisted(() => vi.fn());
@@ -67,6 +68,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return {
     ...actual,
     login: (...args: unknown[]) => login(...args) as Promise<LoginResponse>,
+    previewJoin,
     joinWithInvite: (...args: unknown[]) =>
       joinWithInvite(...args) as Promise<JoinResponse>,
     changeMyDisplayName: (...args: unknown[]) =>
@@ -129,6 +131,7 @@ beforeAll(() => {
 beforeEach(() => {
   reducedMotion = false;
   login.mockReset();
+  previewJoin.mockReset().mockResolvedValue([]);
   joinWithInvite.mockReset();
   changeMyDisplayName.mockReset();
   fetchRoster.mockReset();
@@ -1158,8 +1161,7 @@ async function joinFromLink(options: { name?: string; locale?: AppLocale } = {})
   return onLoggedIn;
 }
 
-// ADR-0243 D9 · I-10 · 받아들임 10. 새로 고침은 화면을 내렸다가 다시 세우는 것으로 본다(진짜 새로 고침은
-// `heldInvite.browser.test.ts`). 「0」은 이 탭의 두 저장소와 주소 어디에도 코드가 없다는 뜻이다.
+// 화면을 다시 세워도 같은 페이지 메모리는 남는다. 새로 고침은 heldInvite.browser.test.ts에서 본다.
 describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다", () => {
   const left = () => JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href, window.history.state]);
   const reload = () => {
@@ -1173,6 +1175,79 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       await vi.waitFor(() => expect(window.location.href).not.toContain(code));
     });
   };
+  const companies = ["OpenAI", "Anthropic", "xAI"].map((label, i) => ({
+    label, key: "company:" + label.toLowerCase(), noticeVersion: i + 1,
+  }));
+  const preview = () => act(async () => { await vi.advanceTimersByTimeAsync(301); });
+  it.each([[0, 0], [1, 1], [3, 0], [3, 2]])("회사 %i개, 스위치 %i번 누른 뒤 참여해요", async (count, clicks) => {
+    const shown = companies.slice(0, count);
+    previewJoin.mockResolvedValue(shown);
+    vi.useFakeTimers();
+    try {
+      window.history.replaceState(null, "", `/?code=${CODE}`);
+      mount();
+      await preview();
+      const panel = q("consent-join");
+      expect(!!panel).toBe(count > 0);
+      if (panel) {
+        expect(panel.textContent).toBe("팀의 AI가 내 글도 읽기답에 필요한 글을 AI 회사로 보내요");
+        const toggle = panel.querySelector<HTMLElement>('[role="switch"]')!;
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
+        act(() => panel.querySelector<HTMLElement>("[aria-expanded]")!.click());
+        expect(panel.textContent).toContain(shown.map(item => item.label).join(", "));
+        for (let i = 0; i < clicks; i++) act(() => toggle.click());
+      }
+      expect(left()).not.toContain(CODE);
+      fill("login-email", "jihu@dawn.example");
+      fill("login-password", "new-pass");
+      await submitForm();
+      expect(joinWithInvite.mock.calls[0][4]).toEqual(count ? {
+        locale: "ko-KR", choices: shown.map(({ key, noticeVersion }) => ({ key, noticeVersion, allowed: clicks === 1 })),
+      } : undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("오프라인에는 미리 보지 않고 다시 연결되면 꺼진 채로 보여요", async () => {
+    online = false;
+    previewJoin.mockResolvedValue(companies);
+    vi.useFakeTimers();
+    try {
+      window.history.replaceState(null, "", `/?code=${CODE}`);
+      mount();
+      await preview();
+      expect(previewJoin).not.toHaveBeenCalled();
+      expect(q("consent-join")).toBeNull();
+      online = true;
+      act(() => { window.dispatchEvent(new Event("online")); });
+      await preview();
+      expect(q("consent-join")?.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("다른 코드로 바꾸면 앞 선택을 버리고 늦은 응답도 무시해요", async () => {
+    let finish!: (value: typeof companies) => void;
+    previewJoin.mockResolvedValueOnce(companies).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(companies);
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    mount();
+    const toggle = () => q("consent-join")?.querySelector<HTMLElement>('[role="switch"]');
+    await act(async () => { await vi.waitFor(() => expect(previewJoin).toHaveBeenCalledTimes(1)); });
+    act(() => toggle()!.click());
+    await hash("Zq7-_kW2mN8vB4xC1yT6uR3e");
+    expect(toggle()).toBeFalsy();
+    await vi.waitFor(() => expect(previewJoin).toHaveBeenCalledTimes(2));
+    await hash(CODE);
+    await act(async () => { await vi.waitFor(() => expect(previewJoin).toHaveBeenCalledTimes(3)); });
+    await act(async () => finish(companies.slice(0, 1)));
+    expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+    act(() => q("consent-join")!.querySelector<HTMLElement>("[aria-expanded]")!.click());
+    expect(q("consent-join")?.textContent).toContain("OpenAI, Anthropic, xAI");
+  });
+
   /** 참여 걸음까지 오는 길. */
   const ARRIVALS: [string, () => Promise<void> | void][] = [
     ["새로 연 주소", () => {
@@ -1192,7 +1267,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
   const DEPARTURES: [string, () => Promise<void> | void][] = [
     ["참여", async () => {
       await submitForm();
-      await vi.waitFor(() => expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass"));
+      await vi.waitFor(() => expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass", undefined, undefined));
     }],
     ["이름만 저장하지 못한 참여", async () => {
       changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
@@ -1221,7 +1296,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       joinWithInvite.mockRejectedValue(new ApiError(403, "human is not eligible to join"));
       await submitForm();
       await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
-      expect(left()).toContain(CODE);
+      expect(left()).not.toContain(CODE);
       act(() => (q("login-error")?.querySelector("button") as HTMLButtonElement).click());
     }],
     ["다른 서버의 초대", () => {
@@ -1237,7 +1312,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
   ];
 
   describe.each(ARRIVALS)("%s", (_, arrive) => {
-    it("새로 고쳐도 참여 걸음이 서고, 그 초대로 참여한다", async () => {
+    it("화면을 다시 세워도 참여 걸음이 서고, 그 초대로 참여한다", async () => {
       await arrive();
       expect(q("onboarding-join")).not.toBeNull();
       expect(window.location.href).not.toContain(CODE);
@@ -1249,7 +1324,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       fill("login-email", "jihu@dawn.example");
       fill("login-password", "new-pass");
       await submitForm();
-      expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
+      expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass", undefined, undefined);
       expect(left()).not.toContain(CODE);
     });
 
@@ -1257,7 +1332,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       await arrive();
       fill("login-email", "jihu@dawn.example");
       fill("login-password", "new-pass");
-      expect(left()).toContain(CODE);
+      expect(left()).not.toContain(CODE);
       await leave();
       expect(left()).not.toContain(CODE);
       reload();
@@ -1265,7 +1340,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
     });
   });
 
-  it("「뒤로」는 놓는 것이 아니다: 첫 화면에서 새로 고쳐도 참여 걸음으로 돌아온다", () => {
+  it("「뒤로」는 놓는 것이 아니다: 첫 화면에서 화면을 다시 세워도 참여 걸음으로 돌아온다", () => {
     window.history.replaceState(null, "", `/?code=${CODE}`);
     mount();
     click("onboarding-back");
@@ -1288,7 +1363,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
       vi.useRealTimers();
     }
     await submitForm();
-    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
+    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass", undefined, undefined);
   });
 
   it("참여하는 사이 온 다른 초대는 남는다", async () => {
@@ -1329,7 +1404,7 @@ describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다",
     expect(pageInvite()?.inviteCode).toBe(second);
     // 기다리던 단추가 풀려서 그대로 다시 누르면 새 초대로 간다.
     await submitForm();
-    expect(joinWithInvite).toHaveBeenLastCalledWith(second, "jihu@dawn.example", "new-pass");
+    expect(joinWithInvite).toHaveBeenLastCalledWith(second, "jihu@dawn.example", "new-pass", undefined, undefined);
   });
 
   it("같은 초대를 한 번 더 연 것은 다른 초대가 아니다: 거절을 그대로 말한다", async () => {
@@ -1434,7 +1509,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
-    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
+    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass", undefined, undefined);
     expect(changeMyDisplayName).toHaveBeenCalledWith(session.member.workspaceId, "지후");
     expect(onLoggedIn.mock.calls[0]?.[0].member.displayName).toBe("지후");
   });

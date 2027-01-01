@@ -1,4 +1,5 @@
 {
+  "onboarding.aiConnectStage.nonAdminLine": "Un administrador conecta a los agentes.",
   "onboarding.localAgent.eyebrow": "Primer inicio",
   "onboarding.localAgent.title": "Agentes en esta computadora",
   "onboarding.localAgent.heroTitle": "Conecta tus herramientas",
