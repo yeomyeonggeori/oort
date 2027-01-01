@@ -69,8 +69,8 @@ function canonicalCopy(root) {
       return catalog[key];
     };
     byLocale[locale] = {
-      mute: pick("channels.menu.muteOn"),
-      unmute: pick("channels.menu.muteOff"),
+      mute: pick("channels.quiet.off"),
+      unmute: pick("channels.quiet.on"),
       topicView: pick("channels.menu.topicView"),
     };
   }
@@ -651,8 +651,9 @@ async function exercise(browser) {
     throw new Error("an owner must be offered 채널 나가기");
   }
 
-  // ---- 4. 낱말은 상태다: 알림을 끄면 다음에 여는 낱말이 뒤집힌다 --------------
+  // ---- 4. 낱말은 할 일이다: 「알림 끄기 ›」에서 「계속」을 고르면 다음에 여는 낱말이 뒤집힌다 ----
   await muteItem.click();
+  await page.getByTestId("channel-quiet-always").click();
   await page.getByTestId("channel-title-menu-content").waitFor({ state: "detached" });
   if (traffic.mutePuts.length !== 1 || traffic.mutePuts[0].muted !== true) {
     throw new Error(

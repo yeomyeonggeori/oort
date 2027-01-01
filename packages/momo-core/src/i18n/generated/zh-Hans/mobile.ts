@@ -776,12 +776,6 @@ export const catalog: MessageCatalog = {
       "value": "已取消请求"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "已关闭通知"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -792,12 +786,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已标为已读"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "已打开通知"
     }
   ],
   "mobile.home.didUnpin": [
@@ -1066,18 +1054,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可以随时通过浏览频道重新加入。"
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "关闭通知"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "打开通知"
     }
   ],
   "mobile.profile.addAgentBlocked": [

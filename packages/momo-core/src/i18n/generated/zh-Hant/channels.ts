@@ -859,6 +859,74 @@ export const catalog: MessageCatalog = {
       "value": "點一下即可唯讀預覽最近的訊息。"
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "一直"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "已關閉通知"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "已開啟通知"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "前不會通知"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "一小時"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "到明天早上"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "關閉通知"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "開啟通知"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 0,
+      "value": "到"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,

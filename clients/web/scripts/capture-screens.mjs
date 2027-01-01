@@ -3269,6 +3269,13 @@ async function captureSidebarRowMenu(page, scheme, shots) {
       );
     });
   }
+  // Enter 는 「알림 끄기 ›」를 펼치고 첫 줄(한 시간)에 선다(#4344). 한 번 더 누르면 그만큼 조용하다.
+  await sceneKeyboardPress(page, "Enter");
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "channel-row-quiet-hour",
+    undefined,
+    { timeout: 4_000 }
+  );
   const kbdMutePut = page.waitForRequest(isMutePut);
   await sceneKeyboardPress(page, "Enter");
   const kbdMuteBody = (await kbdMutePut).postDataJSON();

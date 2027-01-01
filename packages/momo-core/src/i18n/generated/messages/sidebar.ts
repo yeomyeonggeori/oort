@@ -4,6 +4,7 @@ export const messageKeys = [
   "sidebar.action.closeChannelList",
   "sidebar.action.openChannelList",
   "sidebar.action.searchAndNavigate",
+  "sidebar.activityCard.working",
   "sidebar.agentCoverage.hiddenDetail",
   "sidebar.agentCoverage.hiddenTitle",
   "sidebar.ai.appsHint",
@@ -216,6 +217,9 @@ export const argumentSpecs = {
   "sidebar.action.closeChannelList": {},
   "sidebar.action.openChannelList": {},
   "sidebar.action.searchAndNavigate": {},
+  "sidebar.activityCard.working": {
+    "name": "string"
+  },
   "sidebar.agentCoverage.hiddenDetail": {},
   "sidebar.agentCoverage.hiddenTitle": {
     "names": "string"
@@ -552,6 +556,7 @@ export interface MessageArgs {
   "sidebar.action.closeChannelList": Record<string, never>;
   "sidebar.action.openChannelList": Record<string, never>;
   "sidebar.action.searchAndNavigate": Record<string, never>;
+  "sidebar.activityCard.working": { name: string };
   "sidebar.agentCoverage.hiddenDetail": Record<string, never>;
   "sidebar.agentCoverage.hiddenTitle": { names: string };
   "sidebar.ai.appsHint": Record<string, never>;

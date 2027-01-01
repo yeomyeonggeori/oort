@@ -1,4 +1,5 @@
 import type {ChannelActionItem, ChannelActionKey} from '@momo/core/features/channels/actionModel';
+import type {QuietChoice} from '@momo/core/features/channels/quiet';
 import type {Channel} from '@momo/core/lib/api';
 import React from 'react';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -62,7 +63,8 @@ export function ConversationMoreMenu({
   isPending: (key: ChannelActionKey) => boolean;
   error: string | null;
   leave: ChannelLeaveStep;
-  onRun: (key: ChannelActionKey) => void;
+  /** `quiet` 는 「알림 끄기」에서 고른 만큼이다. */
+  onRun: (key: ChannelActionKey, quiet?: QuietChoice) => void;
   onConfirmLeave: () => void;
   onCancelLeave: () => void;
   dmLeave?: DmLeaveStepView | null;

@@ -436,6 +436,11 @@ export interface Channel {
   isGroup?: boolean;
   memberIds?: string[];
   muted: boolean;
+  /**
+   * ADR-0206 D12 (#4343, additive). 조용히 하기가 끝나는 때(epoch ms). `muted` 이고 기한이 있을 때만 실린다 — 없으면 「계속」이다.
+   * 읽을 때는 `features/channels/quiet.ts` 의 `quietUntilOf` 를 지난다.
+   */
+  mutedUntilMs?: number;
   archivedAtMs?: number;
   /**
    * ADR-0224 D2 (#5837, additive). 정식 멤버가 「채널 둘러보기」에서 찾아 스스로 들어올 수 있는 공개 채널인가.
@@ -3381,18 +3386,25 @@ export function notificationPrefFromWire(value: unknown): boolean {
  * flag: the preference's owner is the authenticated principal, so no `memberId`
  * is sent and one member cannot silence another. Requires an active channel
  * membership (not ownership); the server answers with the flag it stored.
+ *
+ * `mutedUntilMs` is when a mute ends (ADR-0206 D12, #4343). It travels only with `muted: true`: the server
+ * refuses it on an un-mute, and leaving it out means open-ended.
  */
 export async function setChannelNotificationPref(
   workspaceId: string,
   channelId: string,
-  muted: boolean
+  muted: boolean,
+  mutedUntilMs?: number
 ): Promise<boolean> {
   return notificationPrefFromWire(
     await request<unknown>(
       `/v1/workspaces/${encodeURIComponent(
         workspaceId
       )}/channels/${encodeURIComponent(channelId)}/notification-pref`,
-      { method: "PUT", body: JSON.stringify({ muted }) }
+      {
+        method: "PUT",
+        body: JSON.stringify(muted && mutedUntilMs !== undefined ? { muted, mutedUntilMs } : { muted }),
+      }
     )
   );
 }
@@ -9917,12 +9929,14 @@ function decodeArchivedListChannelRow(value: unknown): Channel {
   const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
   const isGroup = optionalTyped<boolean>(source, "isGroup", "boolean");
   const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
+  const mutedUntilMs = optionalSafeIntField(source, "mutedUntilMs");
   const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
   const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
   if (memberIds === null) throw new WireShapeError();
   return {
     id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
     kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
+    ...(mutedUntilMs === undefined ? {} : { mutedUntilMs }),
     ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
     ...(isGroup === undefined ? {} : { isGroup }),
     ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
@@ -10067,6 +10081,7 @@ export function channelArchiveResultFromWire(value: unknown, expected: ChannelAr
   if ((kind !== "public" && kind !== "private") || muted === undefined || raw.isGroup === true || (raw.dmKey !== undefined && raw.dmKey !== null)) throw new WireShapeError();
   const expectedWs = expected.workspaceId?.trim().toLowerCase() || undefined, expectedCh = expected.channelId?.trim().toLowerCase() || undefined;
   if ((expectedWs !== undefined && workspaceId !== expectedWs) || (expectedCh !== undefined && id !== expectedCh)) throw new WireShapeError();
+  const mutedUntilMs = optionalSafeIntField(raw, "mutedUntilMs");
   const archivedAtMs = optionalSafeIntField(raw, "archivedAtMs"), isDefault = optionalWireField<boolean>(raw, "isDefault", "boolean");
   if ((expected.action === "archive" && (archivedAtMs === undefined || isDefault === true)) || (expected.action === "unarchive" && archivedAtMs !== undefined)) throw new WireShapeError();
   const name = optionalWireField<string>(raw, "name", "string"), topic = optionalWireField<string>(raw, "topic", "string"), browseListed = optionalWireField<boolean>(raw, "browseListed", "boolean");
@@ -10074,7 +10089,7 @@ export function channelArchiveResultFromWire(value: unknown, expected: ChannelAr
   if (parsedIds === null) throw new WireShapeError();
   const memberIds = parsedIds?.map((entry) => entry.toLowerCase());
   return {
-    id, workspaceId, kind, muted, activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
+    id, workspaceId, kind, muted, ...(mutedUntilMs === undefined ? {} : { mutedUntilMs }), activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
     ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }), ...(memberIds === undefined ? {} : { memberIds }),
     ...(archivedAtMs === undefined ? {} : { archivedAtMs }), ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
   };

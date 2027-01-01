@@ -27,6 +27,16 @@ export const catalog: MessageCatalog = {
       "value": "검색과 이동"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 작업 중"
+    }
+  ],
   "sidebar.agentCoverage.hiddenDetail": [
     {
       "type": 0,
