@@ -11,6 +11,10 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+## [0.1.56] - 2027-01-01
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.56>. Server, web, Mac app, phone app and download page. Eight database migrations (351 to 358).
+
 ### Added
 - Web, desktop and phone: an assistant you call (Muse, Dots, Grok Bot, Pickle or Hermes) moves right above the message box while it works. Press it to see what it is doing or to stop it. After 3 minutes unseen, the line says whether you can call it again. Finished requests stay as one short line with the time, only when something was done (#8092, PR #8609).
 - Server, web, desktop and phone: whoever asked an outside assistant can call it again when nobody has picked the request up, also for assistants that check a wake address themselves. The server says when that is possible: once a minute and five times an hour per connection, shared with the existing wake button (#8092, PR #8614 and PR #8619; ADR-0162).
@@ -44,6 +48,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Fixed
 - Web and desktop: the agent invite window no longer shakes as a scrollbar appears and disappears while waiting (#8092, PR #8599).
+- Web and desktop: paging down with the keyboard no longer pulls your place back when a message above changes height on the way, and the floating date lines up with the dates between messages (#8448, PR #8635).
 - Web, desktop and phone: a work news card that could not be read because the server was busy asks again within seconds instead of after 30 (#8080, PR #8618).
 - Phone: a conversation with new unread messages shows the last message on Home instead of an old request nobody picked up (#8092, PR #8619).
 - Database: a service role without rights on the project terminal tables can update members, memberships and work hosts again. Migration 358 (#8091, PR #8620; ADR-0250).

@@ -12,7 +12,8 @@ import {Keyboard, StyleSheet} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 import {resetRunProgress, startRunProgress, useChannelRuns} from '../src/features/agents/agentRunProgressStore';
-import {AssistantRail} from '../src/features/agents/AssistantRail';
+import {AssistantRail, railTextGround} from '../src/features/agents/AssistantRail';
+import {darkPalette, lightPalette} from '../src/design/tokens';
 import {nextRailDeadlineMs} from '../src/features/agents/railClock';
 import {useFormatMessage} from '../src/i18n/useFormatMessage';
 import {installAppClock} from './fixtures/fakeClock';
@@ -304,4 +305,11 @@ describe('진행 답이 말하는 「다시 부르기」', () => {
     expect([button(), note()]).toEqual([null, null]);
     expect(screen.getByTestId('assistant-text')).not.toHaveTextContent(/못 봤어요/);
   });
+});
+
+it('배경 사진 위에서만 줄의 글자가 상대 말풍선과 같은 바탕을 딛는다', () => {
+  for (const palette of [lightPalette, darkPalette]) {
+    expect(railTextGround(palette)).toBeUndefined();
+    expect(railTextGround({...palette, backdrop: 'image'})).toMatchObject({backgroundColor: palette.surface});
+  }
 });

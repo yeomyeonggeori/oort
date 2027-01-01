@@ -315,7 +315,8 @@ export function ThreadWorkChip({
   const chip = useTriggerChip(runs, directory);
   if (chip === null || (chip.kind !== "working" && chip.kind !== "claimed")) return null;
   return (
-    <span data-testid="thread-work-chip">
+    // 답글 줄보다 커지지 않게 한다: 칩의 글 상자가 WebKit에서 답글 줄보다 0.5px 높아, 일이 시작하고 끝날 때마다 아래 글이 움직였다.
+    <span className="-my-1 flex" data-testid="thread-work-chip">
       <TriggerChipView chip={chip} reserve={false} />
     </span>
   );
