@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { MessageDeletedEvent, MessageNewEvent } from "@/lib/realtime";
-import { forgetLatestLines, noteDeleted, noteFrame, useLatestLines, type LatestLine } from "./latestLineStore";
+import type { ConversationLine, LatestConversations } from "@momo/core/features/sidebar/latest";
+import { createDeferred } from "@momo/core/testkit";
+import { forgetLatestLines, keepLatestLines, noteDeleted, noteFrame, seedLatestLines, useLatestLines, type LatestLine } from "./latestLineStore";
 
 const ROOM = "AAAAAAAA-0000-4000-8000-000000000001";
 const ANN = "00000000-0000-4000-8000-000000000011";
@@ -57,4 +59,69 @@ it("공간을 떠나면 비운다", () => {
   noteFrame(frame("m1", 1, "하나"));
   forgetLatestLines();
   expect(read()).toBeUndefined();
+});
+
+describe("켤 때 한 번 메우기", () => {
+  const ID = ROOM.toLowerCase();
+  const told = (id: string, seq: number, text?: string): LatestConversations => ({
+    [ID]: { id, seq, authorMemberId: ANN, createdAtMs: 1, type: "text", edited: false, images: 0, videos: 0, files: 0, ...(text === undefined ? {} : { text }) } as ConversationLine,
+  });
+  const seed = (answer: Promise<LatestConversations>, covered = 0, wanted = true) =>
+    seedLatestLines(() => answer, () => covered, () => wanted);
+
+  it("켜기 전의 글이 서고, 글은 서버가 준 그대로다(링크가 든 글도)", async () => {
+    await seed(Promise.resolve(told("m5", 5, "oort.test/… 봐 주세요")), 8);
+    // 8번 자리가 스레드 답글이어도 답은 거기까지 본 것이다.
+    expect(read()).toMatchObject({ seenSeq: 8, line: { id: "m5", text: "oort.test/… 봐 주세요" } });
+    forgetLatestLines();
+    await seed(Promise.resolve(told("m5", 5)));
+    expect(read()?.line?.text).toBeUndefined();
+  });
+
+  it("기다리는 사이 온 더 새로운 글을 옛 답이 덮지 않는다", async () => {
+    const answer = createDeferred<LatestConversations>();
+    const done = seed(answer.promise);
+    noteFrame(frame("m6", 6, "방금"));
+    answer.resolve(told("m5", 5, "옛 글"));
+    await done;
+    expect(read()).toMatchObject({ seenSeq: 6, line: { id: "m6", text: "방금" } });
+  });
+
+  it("기다리는 사이 지운 글은 되살아나지 않고, 고친 글은 고친 모습이다", async () => {
+    const first = createDeferred<LatestConversations>();
+    const one = seed(first.promise);
+    noteDeleted(ROOM, deleted("M5"));
+    first.resolve(told("m5", 5, "지운 글"));
+    await one;
+    expect(read()).toBeUndefined();
+
+    const second = createDeferred<LatestConversations>();
+    const two = seed(second.promise);
+    noteFrame(frame("m5", 9, "고친 글", {}, "message.edited"));
+    second.resolve(told("m5", 5, "고치기 전"));
+    await two;
+    expect(read()).toMatchObject({ line: { seq: 5, text: "고친 글" } });
+  });
+
+  it("못 읽었거나 이 길이 없는 서버면 있던 그대로다", async () => {
+    noteFrame(frame("m1", 1, "하나"));
+    await seed(Promise.reject(new Error("offline")));
+    await seed(Promise.resolve(null));
+    expect(read()).toMatchObject({ line: { text: "하나" } });
+  });
+
+  it("떠난 공간의 답은 버리고, 듣지 않는 방의 글은 두지 않는다", async () => {
+    const late = createDeferred<LatestConversations>();
+    const done = seed(late.promise);
+    forgetLatestLines();
+    late.resolve(told("m5", 5, "남의 글"));
+    await done;
+    expect(read()).toBeUndefined();
+
+    await seed(Promise.resolve(told("m5", 5, "글")), 0, false);
+    expect(read()).toBeUndefined();
+    noteFrame(frame("m6", 6, "글"));
+    keepLatestLines(() => false);
+    expect(read()).toBeUndefined();
+  });
 });
