@@ -30,6 +30,11 @@
 //! message. Storing ids (not handles) is what keeps a past mention correct after
 //! someone renames themselves.
 //!
+//! That number knows nothing of who keeps away from whom (ADR-0241 D6, #8175): the lines of whoever this
+//! member blocked are left out when it is **read** (`heard_mentions_sql`), as the inbox leaves out their rows.
+//! So a block and taking it back write nothing here, a line that was on its way meanwhile is counted right
+//! either way, and sending asks nothing about it.
+//!
 //! ADR-0148 routes **quotes** through this same pass rather than adding a
 //! notification kind beside it: the quoted message's author is appended to the
 //! same recipient set an `@handle` produces, so every downstream consumer
@@ -297,6 +302,23 @@ pub async fn list_read_state(
         .collect())
 }
 
+/// The mention count of the `read_state` row `rs` as its member hears it: without the lines of whoever they blocked
+/// (ADR-0241 D6, #8175). Only a row that has a count, of a member who blocked somebody, is counted from its messages. The
+/// first branch also keeps a channel without a row (`rs` is a `LEFT JOIN`) from the question, which refuses a NULL.
+macro_rules! heard_mentions_sql {
+    () => {
+        "CASE WHEN COALESCE(rs.mention_count, 0) = 0 THEN 0 \
+              WHEN (SELECT momo_block_private.has_blocks(rs.workspace_id, rs.member_id)) \
+              THEN (SELECT count(*)::int FROM message m \
+                     WHERE m.channel_id = rs.channel_id AND m.seq > rs.last_read_seq AND m.deleted_at IS NULL \
+                       AND jsonb_typeof(m.props->'mention_member_ids') = 'array' \
+                       AND jsonb_exists(m.props->'mention_member_ids', upper(rs.member_id::text)) \
+                       AND NOT EXISTS (SELECT 1 FROM momo_block_private.blocked_among( \
+                                         rs.workspace_id, ARRAY[rs.member_id], ARRAY[m.id]))) \
+              ELSE rs.mention_count END"
+    };
+}
+
 /// The `list_read_state_projection` query.
 ///
 /// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
@@ -304,12 +326,15 @@ pub async fn list_read_state(
 /// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
 /// evaluate `THEN` when `WHEN` is false, so active rooms and non-DM channels
 /// never invoke `dm_is_group(c)` (#6585).
-const LIST_READ_STATE_PROJECTION_SQL: &str = "SELECT c.id AS channel_id, \
+const LIST_READ_STATE_PROJECTION_SQL: &str = concat!(
+    "SELECT c.id AS channel_id, \
                 COALESCE(rs.last_read_seq, 0)::bigint AS last_read_seq, \
                 COALESCE(cs.last_seq, 0)::bigint AS latest_seq, \
                 GREATEST(COALESCE(cs.last_seq, 0) - COALESCE(rs.last_read_seq, 0), 0)::bigint \
                   AS unread_count, \
-                COALESCE(rs.mention_count, 0)::int AS mention_count, \
+                ",
+    heard_mentions_sql!(),
+    " AS mention_count, \
                 rs.marked_unread_before_seq, \
                 COALESCE(cs.last_readable_seq, 0)::bigint AS latest_readable_seq, \
                 dc.closed_at_seq, \
@@ -339,7 +364,8 @@ const LIST_READ_STATE_PROJECTION_SQL: &str = "SELECT c.id AS channel_id, \
               THEN NOT dm_is_group(c) \
               ELSE TRUE \
             END \
-          ORDER BY ms.joined_at, c.id";
+          ORDER BY ms.joined_at, c.id"
+);
 
 /// [`list_read_state`] plus `latest_readable_seq` and the requester's own `closed_at_seq`
 /// (ADR-0177 증보 D8, #4227).
@@ -560,30 +586,8 @@ pub async fn update_read_cursor_with_intent_in_tx(
     // way a running total can. `jsonb_exists(x, y)` is the function spelling of
     // the `x ? y` operator Swift uses — identical semantics, no `?` in a string
     // that also carries bind placeholders.
-    let mention_count: i32 = sqlx::query_scalar(
-        "SELECT count(*)::int \
-           FROM message \
-          WHERE channel_id = $1 \
-            AND seq > $2 \
-            AND deleted_at IS NULL \
-            AND jsonb_typeof(props->'mention_member_ids') = 'array' \
-            AND jsonb_exists(props->'mention_member_ids', $3)",
-    )
-    .bind(channel_id)
-    .bind(effective_seq)
-    .bind(mention_id_token(member_id))
-    .fetch_one(&mut *conn)
-    .await?;
-
-    sqlx::query(
-        "UPDATE read_state SET mention_count = $1 \
-          WHERE channel_id = $2 AND member_id = $3",
-    )
-    .bind(mention_count)
-    .bind(channel_id)
-    .bind(member_id)
-    .execute(&mut *conn)
-    .await?;
+    let mention_count =
+        recount_mentions_in_tx(&mut *conn, workspace_id, channel_id, member_id).await?;
 
     let state = ReadState {
         channel_id,
@@ -671,6 +675,34 @@ pub async fn update_read_cursor_with_intent_in_tx(
     }))
 }
 
+/// 부르기 수를 글에서 다시 세어 적어요. 적는 수는 차단을 모르고, 돌려주는 수는 이 사람이 차단한 쪽의 글을 뺀 것이에요(`heard_mentions_sql`).
+async fn recount_mentions_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<i32, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "UPDATE read_state rs SET mention_count = ( \
+           SELECT count(*)::int \
+             FROM message m \
+            WHERE m.channel_id = $2 \
+              AND m.seq > rs.last_read_seq \
+              AND m.deleted_at IS NULL \
+              AND jsonb_typeof(m.props->'mention_member_ids') = 'array' \
+              AND jsonb_exists(m.props->'mention_member_ids', $4)) \
+          WHERE rs.workspace_id = $1 AND rs.channel_id = $2 AND rs.member_id = $3 \
+          RETURNING ",
+        heard_mentions_sql!()
+    ))
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .bind(mention_id_token(member_id))
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Record the server's mention decision for a just-inserted message.
 ///
 /// Returns the mentioned member ids (empty when the body mentions nobody). Two
@@ -680,6 +712,9 @@ pub async fn update_read_cursor_with_intent_in_tx(
 ///   2. `read_state.mention_count` +1 for each recipient whose cursor is still
 ///      behind this message (a member who has already read past it is not
 ///      notified about it).
+///
+/// 이 글의 쪽을 차단한 사람의 수도 올려요. 빼는 것은 그 사람이 수를 읽을 때예요(ADR-0241 D6, `heard_mentions_sql`). 글에 적는 번호와
+/// 돌려주는 목록에서도 안 빼요. 빼면 부른 사람에게 차단이 드러나요.
 ///
 /// Candidates are the channel's live members **except the author** — Swift's
 /// `m.id <> author` — so nobody can raise their own badge.

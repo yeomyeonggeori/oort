@@ -349,6 +349,30 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
             continue;
         }
 
+        // ADR-0241 D6: 대신 맡기기의 문이에요. 다른 판정이 모두 「부를 수 있음」이고 걸음을 쓰기 전인 맨 마지막에만 주인의 차단을 봐요. 낱말은 지금
+        // 닫힌 부름과 같고, 방에는 줄이 없어요.
+        if let Call::Allowed { owner, caller } = call {
+            if momo_db::member_block::owner_keeps_away_from_caller_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                owner,
+                caller,
+            )
+            .await?
+            {
+                skip_reason(
+                    &mut *conn,
+                    &send,
+                    &trigger,
+                    agent,
+                    SKIP_OWNER_ONLY_NON_OWNER,
+                    None,
+                )
+                .await?;
+                continue;
+            }
+        }
+
         // G3's write half. The predicate is inside the UPDATE, so the step is
         // spent atomically or not at all; `false` means another writer took the
         // last one between the snapshot and here, and the honest answer is the

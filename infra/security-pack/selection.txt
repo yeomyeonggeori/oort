@@ -13,6 +13,7 @@ tenant-isolation momo-server moderation_reports_pg
 tenant-isolation momo-server moderation_desk_pg
 tenant-isolation momo-server moderation_cases_pg
 tenant-isolation momo-server member_blocks_pg
+tenant-isolation momo-server member_block_notices_pg
 tenant-isolation momo-server dm_unavailable_pg
 tenant-isolation momo-server dm_unavailable_lines_pg
 tenant-isolation momo-server dm_unavailable_quiet_pg

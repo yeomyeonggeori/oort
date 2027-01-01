@@ -55,25 +55,29 @@
 //! "message_search"`). All sessions/devices of the same `member_id` share one
 //! bucket; other members and other surfaces are unaffected.
 
+use std::collections::BTreeMap;
+
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use momo_auth::Principal;
+use momo_auth::{Principal, PrincipalKind};
 use momo_messaging::{
     active_workspace_role, clamp_search_limit, decode_search_cursor, encode_search_cursor,
-    is_channel_member, normalize_query, search_messages_within, ChannelRestriction, SearchHit,
-    SearchPage, SearchScope,
+    is_channel_member, list_message_ref_stubs_for_viewer_in_tx, normalize_query,
+    search_messages_within, ChannelRestriction, MessageRefStub, SearchHit, SearchPage, SearchScope,
 };
 use uuid::Uuid;
 
 use crate::dev_credential::DevCredential;
 use crate::dto::{SearchQuery, WorkspaceMessageSearchHitDto, WorkspaceMessageSearchResponse};
 use crate::error::ApiError;
+use crate::routes::messages::ref_stub_dtos;
 use crate::routes::shared::{agent_tenant_tx, settle_db, workspace_scope, DbRejectable};
 use crate::AppState;
 
-fn hit_dto(hit: &SearchHit) -> WorkspaceMessageSearchHitDto {
+fn hit_dto(hit: &SearchHit, refs: Option<&Vec<MessageRefStub>>) -> WorkspaceMessageSearchHitDto {
     WorkspaceMessageSearchHitDto {
+        refs: ref_stub_dtos(refs),
         channel_id: hit.channel_id.to_string(),
         message_id: hit.message_id.to_string(),
         seq: hit.seq,
@@ -148,7 +152,9 @@ pub async fn messages(
         ),
     };
 
-    let outcome: DbRejectable<SearchPage> =
+    // 사람이 읽는 답에만 실어요. 에이전트가 받는 답은 그대로예요.
+    let with_refs = state.message_refs_enabled && principal.kind == PrincipalKind::Human;
+    let outcome: DbRejectable<(SearchPage, BTreeMap<Uuid, Vec<MessageRefStub>>)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let restriction = ChannelRestriction::from_channel_ids(restricted_to.as_deref());
@@ -168,7 +174,7 @@ pub async fn messages(
                         return Ok(Err(ApiError::not_found("channel not found")));
                     }
                 }
-                Ok(Ok(search_messages_within(
+                let page = search_messages_within(
                     conn,
                     workspace_id,
                     principal.member_id,
@@ -179,14 +185,32 @@ pub async fn messages(
                     cursor,
                     limit,
                 )
-                .await?))
+                .await?;
+                let ids: Vec<Uuid> = page
+                    .hits
+                    .iter()
+                    .filter(|_| with_refs)
+                    .map(|hit| hit.message_id)
+                    .collect();
+                let refs = list_message_ref_stubs_for_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    &ids,
+                )
+                .await?;
+                Ok(Ok((page, refs)))
             })
         })
         .await;
 
-    let page = settle_db("search.messages", outcome)?;
+    let (page, refs) = settle_db("search.messages", outcome)?;
     Ok(Json(WorkspaceMessageSearchResponse {
-        hits: page.hits.iter().map(hit_dto).collect(),
+        hits: page
+            .hits
+            .iter()
+            .map(|hit| hit_dto(hit, refs.get(&hit.message_id)))
+            .collect(),
         next_cursor: page.next_cursor.as_ref().map(encode_search_cursor),
         total_count: page.total_count,
     }))
@@ -212,7 +236,7 @@ mod tests {
 
     #[test]
     fn the_hit_wire_shape_matches_swift() {
-        let json = serde_json::to_value(hit_dto(&hit())).expect("serialize");
+        let json = serde_json::to_value(hit_dto(&hit(), None)).expect("serialize");
         assert_eq!(json["channelId"], Uuid::from_u128(1).to_string());
         assert_eq!(json["messageId"], Uuid::from_u128(2).to_string());
         assert_eq!(json["seq"], 12);
@@ -229,7 +253,7 @@ mod tests {
     #[test]
     fn a_last_page_omits_the_cursor_key() {
         let json = serde_json::to_value(WorkspaceMessageSearchResponse {
-            hits: vec![hit_dto(&hit())],
+            hits: vec![hit_dto(&hit(), None)],
             next_cursor: None,
             total_count: None,
         })
