@@ -560,7 +560,13 @@ async function answerScene(browser, vp) {
     backend.reaction("added", asked, "\u{1F440}");
     await wait(1_200);
     await settleToBottom(page);
-    if ((await eyes()) !== 1) return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["부른 글에 👀 가 서지 않았다"] } };
+    // 넓은 창에서는 에이전트가 하는 일이 옆 자리에 서므로 부른 글에는 👀 를 세우지 않는다(#8097). 옆 자리가 없는 폭에서는 예전처럼 👀 가 선다.
+    const beside = vp.width >= 1280;
+    const side = await page.locator('.dm-place[data-open] aside').count();
+    if (side !== (beside ? 1 : 0)) return { numbers: null, verdict: { verdict: "FAIL", reasons: [`폭 ${vp.width}에 에이전트의 옆 자리가 ${side}개다`] } };
+    if ((await eyes()) !== (beside ? 0 : 1)) {
+      return { numbers: null, verdict: beside ? { verdict: "FAIL", reasons: ["옆 자리가 섰는데 부른 글에도 👀 가 섰다"] } : { verdict: "장면 못 만듦", reasons: ["부른 글에 👀 가 서지 않았다"] } };
+    }
     const now = Date.now();
     const answer = {
       id: "0199eeee-0000-7000-8000-0000000009a1", channelId: dmChannelId, seq: asked.seq + 1, hlcTs: now, authorMemberId: peerId,

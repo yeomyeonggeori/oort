@@ -27,7 +27,7 @@ export function TypingFaces({ writers, directory }: { writers: readonly { id: st
     return (
       <span aria-hidden="true" className="flex min-w-0" data-testid="typing-summary">
         <span className="min-w-0 truncate">{parts.lead.map(p => p.text).join("")}</span>
-        <span className="whitespace-pre">{parts.tail}</span>
+        <span className="whitespace-pre" data-numeric>{parts.tail}</span>
       </span>
     );
   }

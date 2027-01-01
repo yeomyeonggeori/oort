@@ -4,7 +4,7 @@
 // TC-1 (#1758): 헤더 터미널은 도크다. 이 게이트의 WorkPanel(작업 세션 pane)
 // 진입은 제품이 받는 주소(`?work-panel=1`, `openWorkPanelByAddress`)다. 작업 콘솔은 온라인 호스트가 있을 때만
 // 서는 표면이고(`SurfaceRoute`, #2780) 이 게이트의 픽스처는 호스트가 없어 콘솔 경유 진입은 서지 않는다(#5048).
-// agent-work-panel 은 컴포저 경로 그대로다.
+// agent-work-panel 은 에이전트와의 1:1의 「하는 일」 줄로 연다(#8097). 입력창 위 줄은 작은 창만 연다(#8092).
 //
 // 이 게이트가 지키는 것은 화면의 모양이 아니라 **패널이 하는 말이 참인가**이다.
 //
@@ -79,13 +79,14 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { openWorkPanelByAddress } from "./work-openers.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.WORK_PANEL_GATE_PORT || 5189);
+const engines = (process.env.WORK_PANEL_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
 const origin = `http://127.0.0.1:${port}`;
 const workspaceId = "00000000-0000-7000-8000-000000000001";
 const memberId = "00000000-0000-7000-8000-000000000101";
@@ -290,6 +291,8 @@ const LONG_CHANNEL_NAME = "release-2026-08-hotfix";
 const HEAD_CLAUSE_CHANNEL_NAME = "release-2026-08-hotfix-canary-rollback";
 
 function channelsFor(scenario) {
+  // 작업 패널로 들어가는 길은 에이전트와의 1:1에 있다(#8097).
+  if (scenario.agentDm === true) return channels.map((channel) => ({ ...channel, kind: "dm", name: undefined, memberIds: [memberId, agentId] }));
   if (typeof scenario.channelName === "string") {
     return channels.map((channel) => ({ ...channel, name: scenario.channelName }));
   }
@@ -326,9 +329,9 @@ const reply = {
 };
 
 const scenarios = [
-  { name: "burst", roster: 20, channels: 20, frameGapMs: 0, toolBeforeOpen: false },
-  { name: "slow-roster", roster: 280, channels: 40, frameGapMs: 120, toolBeforeOpen: false },
-  { name: "pre-open-tool", roster: 40, channels: 280, frameGapMs: 40, toolBeforeOpen: true },
+  { name: "burst", agentDm: true, roster: 20, channels: 20, frameGapMs: 0, toolBeforeOpen: false },
+  { name: "slow-roster", agentDm: true, roster: 280, channels: 40, frameGapMs: 120, toolBeforeOpen: false },
+  { name: "pre-open-tool", agentDm: true, roster: 40, channels: 280, frameGapMs: 40, toolBeforeOpen: true },
 ];
 
 /**
@@ -567,12 +570,41 @@ async function panelText(page) {
     );
 }
 
-async function openPanelFromComposer(page) {
-  // #4619: 입력창 레일의 줄은 팝오버를 연다(일하는 에이전트 목록 + 「활동 보기」). 에이전트 행이 그 run의 작업 패널을 연다.
-  await page.getByTestId("composer-working-open").first().waitFor();
-  await page.getByTestId("composer-working-open").first().click();
-  await page.getByTestId("composer-working-agent").first().click();
+/**
+ * 에이전트와의 1:1에서 「하는 일」 줄이 그 run의 작업 패널을 연다(#8097). 넓은 창에서는 그 줄이 대화 옆에 서고, 옆 자리가 없는 폭에서는
+ * 머리의 이름을 누르면 나오는 작은 창에 있다.
+ */
+async function openPanelFromAgentDm(page) {
+  const wide = page.viewportSize().width >= 1280;
+  if (!wide) await page.locator("button.dm-pill").click();
+  await page.locator(`${wide ? ".dm-place[data-open]" : ".dm-work-pop"} .dm-group li button`).first().click().catch(async (error) => {
+    const seen = await page.evaluate(() => [...document.querySelectorAll(".dm-place, .dm-pill, .dm-work-pop, [data-testid='agent-work-panel']")].map((node) => `${node.className}: ${node.textContent}`));
+    throw new Error(`에이전트와의 1:1에 「하는 일」 줄이 없다(폭 ${page.viewportSize().width}): ${JSON.stringify(seen)}\n${error.message}`);
+  });
   await page.getByTestId("agent-work-panel").waitFor();
+}
+
+/** 채널의 입력창 위 줄은 작은 창을 열 뿐, 큰 서랍(작업 패널)으로 보내지 않는다(#8092). 다시 누르면 닫히고 대화 폭은 그대로다. */
+async function exerciseComposerRail(browser) {
+  const context = await browser.newContext({ locale: "ko-KR", viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await installRealtimeSocket(page);
+  await installRoutes(context, CO_OPEN_SCENARIO);
+  await login(page);
+  await publish(page, statusFrame("queued", "queued"));
+  await publish(page, statusFrame("streaming", "running"));
+  const width = async () => Math.round((await page.getByTestId("composer-input").boundingBox()).width);
+  const before = await width();
+  await page.getByTestId("composer-working-open").first().click();
+  const popover = page.getByTestId("composer-working-popover");
+  await popover.getByTestId("composer-working-agent").getByText("김인턴").waitFor();
+  await wait(300);
+  if ((await page.getByTestId("agent-work-panel").count()) !== 0) throw new Error("composer-rail: 입력창 위 줄이 큰 서랍을 열었다 (#8092)");
+  if ((await width()) !== before) throw new Error(`composer-rail: 작은 창이 입력창 폭을 바꿨다 (${before} -> ${await width()}px)`);
+  await popover.getByTestId("activity-close").click();
+  await popover.waitFor({ state: "detached" });
+  console.log("[rail] 입력창 위 줄 -> 작은 창 · 큰 서랍 0");
+  await context.close();
 }
 
 async function exerciseScenario(browser, scenario) {
@@ -607,7 +639,7 @@ async function exerciseScenario(browser, scenario) {
     await wait(scenario.frameGapMs + 40);
   }
 
-  await openPanelFromComposer(page);
+  await openPanelFromAgentDm(page);
 
   // ---- 1. 도착 순서 --------------------------------------------------------
   // 패널이 붙기 전에 지나간 `streaming` 프레임은 로그에 없다(그것이 잘림 고지의
@@ -797,7 +829,9 @@ async function exerciseScenario(browser, scenario) {
   await page.getByTestId("agent-work-panel").waitFor({ state: "detached" });
   await publish(page, partialFrame({ text_delta: MISSED_DELTA }));
   await wait(scenario.frameGapMs + 60);
-  await openPanelFromComposer(page);
+  // 승인을 받고 다시 일한다. 진행 읽기가 없는 이 판에서 「하는 일」 줄은 일하는 신호가 있을 때만 선다(승인을 기다리는 동안의 줄은 원장이 그린다).
+  await publish(page, statusFrame("streaming", "running"));
+  await openPanelFromAgentDm(page);
   if (proveRedVolatile) {
     // red seam: 다시 연 패널에 지나간 문장을 되쏜다. 아래 단언이 살아 있다면
     // "다시 열면 그 시점부터"가 화면에서 깨진 것을 잡아야 한다.
@@ -860,7 +894,7 @@ async function captureShots(browser) {
       page,
       statusFrame("streaming", "running", { spent_micro_usd: 1_200 })
     );
-    await openPanelFromComposer(page);
+    await openPanelFromAgentDm(page);
     await publish(page, statusFrame("thinking", "running"));
     for (const slice of DELTAS) await publish(page, partialFrame({ text_delta: slice }));
     await publish(page, statusFrame("streaming", "running"));
@@ -929,7 +963,7 @@ async function captureWorkPaneShots(browser) {
  * 브라우저만 안다.
  */
 async function exerciseCoOpen(browser) {
-  const scenario = CO_OPEN_SCENARIO;
+  const scenario = { ...CO_OPEN_SCENARIO, agentDm: true };
   const context = await browser.newContext({
     locale: "ko-KR",
     viewport: { width: 900, height: 800 },
@@ -949,7 +983,7 @@ async function exerciseCoOpen(browser) {
 
   // red seam: 작업 패널을 열지 않는다. 스레드가 그대로 남으므로 아래 "부차 표면은
   // 하나" 단언이 살아 있다면 반드시 깨진다.
-  if (!proveRedCoOpen) await openPanelFromComposer(page);
+  if (!proveRedCoOpen) await openPanelFromAgentDm(page);
 
   // 규칙: 부차 표면은 한 번에 하나. 작업 패널이 열려 있는 동안 채팅 표면의
   // 부차 패널은 **물러난다**(닫히는 것이 아니라 가려진다 — 스레드가 작업 세션
@@ -2132,8 +2166,11 @@ async function main() {
     portEnvVar: "WORK_PANEL_GATE_PORT",
   });
   try {
-    const browser = await chromium.launch();
+    for (const engine of engines) {
+    console.log(`[engine] ${engine}`);
+    const browser = await playwright[engine].launch();
     try {
+      await exerciseComposerRail(browser);
       for (const scenario of scenarios) {
         await exerciseScenario(browser, scenario);
       }
@@ -2167,7 +2204,7 @@ async function main() {
       for (const width of [600, 700, 899]) {
         await exerciseThreadPaneNarrow(browser, width);
       }
-      if (process.env.WORK_PANEL_GATE_SHOTS === "1") {
+      if (process.env.WORK_PANEL_GATE_SHOTS === "1" && engine === engines[0]) {
         await captureShots(browser);
         await captureWorkPaneShots(browser);
         await captureThreadPaneShots(browser);
@@ -2175,6 +2212,7 @@ async function main() {
       }
     } finally {
       await browser.close();
+    }
     }
   } finally {
     await server.stop();

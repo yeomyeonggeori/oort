@@ -533,7 +533,9 @@ function dividerTexts(page) {
           const range = document.createRange();
           range.selectNodeContents(node);
           const ink = range.getBoundingClientRect();
-          const list = node.closest('[data-testid="timeline-virtuoso"]').getBoundingClientRect();
+          // 글의 칸은 스크롤 막대를 뺀 안쪽이다. 막대가 자리를 차지하는 창에서는 입력 카드도 그만큼 비켜 서므로, 말풍선 · 날짜 · 카드의 가운데가 같다.
+          const scroller = node.closest('[data-testid="timeline-virtuoso"]');
+          const list = { left: scroller.getBoundingClientRect().left + scroller.clientLeft, width: scroller.clientWidth };
           // 줄의 상자와 그 안의 모든 조각: 어느 하나라도 칠하거나 두르면 「글자만」이 아니다.
           const painted = [node, ...node.querySelectorAll("*")].filter((part) => {
             const style = getComputedStyle(part);
@@ -645,6 +647,36 @@ async function exercise(browser, layout) {
       throw new Error(`날짜 "${text}"가 글의 칸 한가운데에서 ${plain.offCentre}px 비켜 섰다 (#8126 A)`);
     }
   }
+
+  // 손으로 올리는 동안 위에 뜨는 날짜도 같은 세로줄에 선다: 글 사이의 날짜가 떠 있는 날짜로 바뀔 때 옆으로 튀지 않는다.
+  // 날짜 줄이 머리 뒤로 나갈 만큼 낮은 창에서 잰다.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await wait(400);
+  const scrollerBox = await page.getByTestId("timeline-virtuoso").boundingBox();
+  await page.mouse.move(scrollerBox.x + scrollerBox.width / 2, scrollerBox.y + scrollerBox.height / 2);
+  const floating = page.getByTestId("floating-day");
+  for (let i = 0; i < 12 && (await floating.count()) === 0; i += 1) {
+    await page.mouse.wheel(0, i < 6 ? -40 : 40);
+    await wait(120);
+  }
+  const floats = await page.evaluate(() => {
+    const node = document.querySelector('[data-testid="floating-day"]');
+    const scroller = document.querySelector('[data-testid="timeline-virtuoso"]');
+    if (node === null) return { scrolls: scroller.scrollHeight - scroller.clientHeight };
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const ink = range.getBoundingClientRect();
+    const left = scroller.getBoundingClientRect().left + scroller.clientLeft;
+    return { off: Math.round((ink.left + ink.width / 2 - (left + scroller.clientWidth / 2)) * 10) / 10, bar: scroller.offsetWidth - scroller.clientWidth };
+  });
+  console.log(`[day] 떠 있는 날짜 ${JSON.stringify(floats)}`);
+  if (floats.off === undefined) throw new Error(`올려 읽는데 떠 있는 날짜가 서지 않았다(${JSON.stringify(floats)})`);
+  if (Math.abs(floats.off) > 1) {
+    throw new Error(`떠 있는 날짜가 글의 칸 한가운데에서 ${floats.off}px 비켜 섰다(스크롤 막대 ${floats.bar}px)`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByTestId("timeline-virtuoso").evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await wait(1_500);
 
   // ---- 3. 자릿폭 고정은 숫자에만 --------------------------------------------
   const numeric = await page.evaluate(() => {
@@ -1074,7 +1106,10 @@ async function main() {
   try {
     for (const engine of engines) {
       console.log(`[engine] ${engine}`);
-      const browser = await playwright[engine].launch();
+      const browser = await playwright[engine].launch(
+        // 맥의 헤드리스 Chromium은 막대를 숨긴다. 1이면 막대가 자리를 차지하는 창으로 잰다(리눅스 WebKit은 늘 그렇다).
+        engine === "chromium" && process.env.BORDERS_GATE_SCROLLBARS === "1" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}
+      );
       try {
         // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
         await exercise(browser, "row");

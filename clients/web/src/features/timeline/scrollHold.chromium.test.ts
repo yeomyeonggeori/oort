@@ -433,6 +433,21 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     expect(Math.abs(noKey.moved - -60)).toBeLessThanOrEqual(1);
   });
 
+  it.skipIf(!chromiumAvailable)("가상 목록 규칙: 키보드로 내리는 중 위 밖 줄이 자랐다 되돌아오면, 되돌아온 때가 빨라도 늦어도 읽던 자리는 키가 옮긴 만큼만 움직인다", async () => {
+    const down = ["wheel:30", "key:End", "scroll:30"];
+    for (const grown of [[...down, "growAbove:120"], ["wheel:30", "key:End", "scroll:30+growAbove:120"]]) {
+      for (const late of [[], ["wait:300"]]) {
+        const back = await scene({ kind: "virtual", hold: true, startTop: 500, steps: [...grown, ...late, "growAbove:0"] });
+        expect(back.moved).toBe(-60);
+        expect(back.scrollTop).toBe(560);
+      }
+    }
+    // 되돌아온 몫은 한 번만 쓴다: 멎은 뒤 또 자라면 읽던 줄을 지킨다.
+    const again = await scene({ kind: "virtual", hold: true, startTop: 500, steps: [...down, "growAbove:120", "wait:300", "growAbove:0", "growAbove:120"] });
+    expect(again.moved).toBe(-60);
+    expect(again.scrollTop).toBe(680);
+  }, 20_000);
+
   it.skipIf(!chromiumAvailable)("가상 목록 규칙: 바닥으로 가는 스크립트 이동(「최신 메시지로 이동」)이 못 미쳐 멈추면 조용해진 뒤 바닥으로 마무리한다 — 사람이 넘겨받았거나 다른 목적지면 그대로 둔다(#5649 검수 3회차)", async () => {
     // WebKit 실측: 이동 중 ⋯ 단추로 넘어간 초점이 부드러운 스크롤을 끊어 바닥 64px 위에 섰다. 바닥으로 알렸으면 조용해진 뒤 바닥이다.
     const short = await scene({ kind: "virtual", hold: true, startTop: 500, steps: ["expectScripted:bottom", "stopShort:64", "wait:300"] });

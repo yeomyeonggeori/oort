@@ -44,6 +44,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Fixed
 - Web and desktop: the agent invite window no longer shakes as a scrollbar appears and disappears while waiting (#8092, PR #8599).
+- Web and desktop: paging down with the keyboard no longer pulls your place back when a message above changes height on the way, and the floating date lines up with the dates between messages (#8448, PR #8635).
 - Web, desktop and phone: a work news card that could not be read because the server was busy asks again within seconds instead of after 30 (#8080, PR #8618).
 - Phone: a conversation with new unread messages shows the last message on Home instead of an old request nobody picked up (#8092, PR #8619).
 - Database: a service role without rights on the project terminal tables can update members, memberships and work hosts again. Migration 358 (#8091, PR #8620; ADR-0250).

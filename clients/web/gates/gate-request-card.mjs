@@ -2,10 +2,12 @@
 // GATE: #8075 — 부른 글 아래 한 장(시안 W2). 실제 번들 · 실제 가상 목록에서 잰다.
 //
 //   짧은 답    수령 때의 시작 보고만 있고 끝난 일에는 장이 서지 않는다.
+//   끝남      성공한 일의 장은 접힌다(#8092): 한 일이 있을 때의 한 줄과 답글로 가는 길만 부른 말풍선 쪽 끝에 남고, 장 아래 글은 0px이다.
+//   아직      아무도 가져가지 않은 요청에는 장이 서지 않고 입력창 위 줄이 말한다(#8092). 대화는 움직이지 않는다.
 //   한 번만    장이 처음 설 때 바닥을 보고 있으면 장 아래 글과 입력창은 0px이고, 부른 글과 그 위만 장 높이만큼 한 번 올라간다.
-//   0px        선 뒤에는 단계 · 물음 · 결정 · 답글 · 그만하기 확인 · 끝 · 끊김에 부른 글 위쪽까지 모든 줄이 한 픽셀도 움직이지 않는다.
+//   0px        선 뒤에는 단계 · 물음 · 결정 · 답글 · 그만하기 확인 · 멈춤 · 끊김에 부른 글 위쪽까지 모든 줄이 한 픽셀도 움직이지 않는다.
 //   한 자리    장이 화면에 다 보이는 동안 입력창 위 줄은 비고, 장이 나가면 돌아온다. 같은 물음의 단추가 두 자리에 서지 않는다.
-//   읽기 수    장이 1개든 20개든 같은 사건에 나가는 읽기 요청 수가 같다(끝점마다 센다).
+//   읽기 수    장이 1개든 20개든 같은 사건에 나가는 읽기 요청 수가 같다(끝점마다 센다). 활동 기록은 끝난 일의 한 줄을 위해 여는 때 한 번씩만 읽는다.
 //
 // 사용: npm run build && node gates/gate-request-card.mjs
 //   REQUEST_CARD_GATE_PORT=<포트>  기본 5262        REQUEST_CARD_GATE_ENGINES=chromium,webkit
@@ -266,6 +268,26 @@ async function still(page, label, act) {
   check(worst[1] <= 0.01, `${label}: ${worst[0]}가 ${worst[1]}px 움직였다`);
   console.log(`  ${label}: 최대 이동 ${worst[1]}px · 줄 ${Object.keys(max).length} · 프레임 ${frames}`);
 }
+/** 성공한 일의 장이 접힌다: 아래 글과 입력창은 0px, 부른 글과 그 위는 줄어든 만큼 한 번에 내려온다. 남은 답글 줄은 부른 말풍선의 오른쪽 끝에 붙는다. */
+async function folds(page, label, call, act) {
+  const before = await height(page);
+  const fell = await record(page, act);
+  const left = await page.locator(`[data-message-id="${messageId(call)}"]`).evaluate((row) => {
+    const shape = row.querySelector(".bubble-shape").getBoundingClientRect();
+    const slot = row.querySelector('[data-testid="message-run-status-slot"]').getBoundingClientRect();
+    // 단추의 상자가 아니라 글의 끝으로 잰다: 상자는 칸만큼 늘어난 채 글만 반대쪽 끝에 설 수 있다.
+    const thread = row.querySelector('[data-testid="thread-count"]')?.getBoundingClientRect();
+    return { slot: slot.height, thread: thread ? { off: shape.right - thread.right, below: thread.top - shape.bottom } : null };
+  });
+  const below = Math.max(...[call + 1, call + 2].map((i) => fell.max[messageId(i)]));
+  const above = fell.max[messageId(call)];
+  check(below <= 0.01, `${label}: 장 아래 글이 ${below}px 움직였다`);
+  check(fell.steps[messageId(call)] === 1 && above > 0 && above < before + 8.5, `${label}: 부른 글이 ${above}px를 ${fell.steps[messageId(call)]}번에 움직였다(장 ${before})`);
+  check(left.slot < before / 2, `${label}: 접힌 자리가 ${left.slot}px 남았다(장 ${before})`);
+  check(left.thread !== null, `${label}: 답글로 가는 길이 사라졌다`);
+  if (left.thread !== null) check(left.thread.off >= 0 && left.thread.off <= 20 && left.thread.below >= 0 && left.thread.below <= 20, `${label}: 답글 줄이 부른 말풍선에서 떨어졌다(오른쪽 끝 ${left.thread.off}px · 아래 ${left.thread.below}px)`);
+  console.log(`  ${label}: 아래 글 ${below}px · 부른 글과 그 위 ${above}px 한 번 · 남은 자리 ${left.slot}px · 답글 줄 ${JSON.stringify(left.thread)}`);
+}
 const card = (page) => page.getByTestId("request-card");
 const stateIs = (page, name) => page.locator(`[data-testid="request-card"][data-state="${name}"]`).waitFor();
 const height = async (page) => (await card(page).boundingBox()).height;
@@ -334,7 +356,8 @@ async function measure(browser, origin, engine, width) {
     // 3) 선 뒤에는 부른 글 위쪽까지 0px.
     await still(page, `${at} 단계가 바뀜`, async () => {
       server.set([{ ...first, stepCount: 3, latestStage: "재시작 간격을 늘리고 시험을 돌리는 중이에요. 시험이 끝나면 PR을 올릴게요. 그다음 원인을 정리해요" }]);
-      await page.getByText("재시작 간격을 늘리고").waitFor();
+      // 왼쪽 목록의 낭독 전용 글도 같은 단계를 말한다(#8092): 재는 것은 장에 보이는 줄이다.
+      await card(page).getByTestId("request-card-line").filter({ hasText: "재시작 간격을 늘리고" }).waitFor();
     });
     await fits(page, `${at} 긴 단계`);
     const ask = asking(2, T);
@@ -354,14 +377,15 @@ async function measure(browser, origin, engine, width) {
       await stateIs(page, "working");
     });
     check(JSON.stringify(server.state.decisions) === "[true]", `${at}: 적힌 결정 ${JSON.stringify(server.state.decisions)}`);
-    await still(page, `${at} 답글이 달리고 끝남`, async () => {
+    await still(page, `${at} 답글이 달림`, async () => {
       server.reply(T, "재시작이 겹치던 것을 고쳤어요.");
       await card(page).getByTestId("thread-count").waitFor();
+    });
+    await folds(page, `${at} 끝나 접힘`, T, async () => {
       server.set([{ ...server.state.runs[0], phase: "succeeded", status: "succeeded", finishedAtMs: Date.now() }]);
-      await stateIs(page, "done");
+      await card(page).waitFor({ state: "detached" });
       await wait(4200);
     });
-    await fits(page, `${at} 완료`);
 
     // 4) 그만하기: 묻고, 접고, 다시 묻고, 멈춘다.
     server.set([run(3, T)]);
@@ -380,17 +404,22 @@ async function measure(browser, origin, engine, width) {
     check(server.state.cancels.length === 1, `${at}: 멈춤 요청 ${server.state.cancels.length}건`);
     check((await height(page)) === tall, `${at}: 멈춘 장의 높이가 ${await height(page)}이다`);
 
-    // 5) 아무도 가져가지 않음 → 가져감 → 끝: 예외로 선 장은 남는다.
+    // 5) 아무도 가져가지 않음: 장이 아니라 입력창 위 줄이 말한다. 가져가 짧게 끝나도 장은 서지 않고, 그 사이 대화는 움직이지 않는다.
+    server.set([]);
+    await card(page).waitFor({ state: "detached" });
+    await wait(400);
     const waiting = run(4, T, { phase: "queued", status: "queued", claimedAtMs: undefined, startedAtMs: undefined, stepCount: 0, latestStage: undefined, lastEventAtMs: undefined, planDone: undefined, planTotal: undefined });
-    server.set([waiting]);
-    await stateIs(page, "uncollected");
-    await wait(300);
-    await fits(page, `${at} 아직 받지 않음`);
-    await still(page, `${at} 뒤늦게 가져가 짧게 끝남`, async () => {
+    await still(page, `${at} 아직 가져가지 않음 → 뒤늦게 가져가 짧게 끝남`, async () => {
+      server.set([waiting]);
+      await page.locator('[data-testid="composer-working"][data-state="active"]').waitFor();
+      await wait(300);
+      check((await page.getByTestId("composer-working-text").innerText()).includes("못 봤어요"), `${at}: 아직 가져가지 않은 것을 입력창 위 줄이 말하지 않는다`);
+      check((await card(page).count()) === 0, `${at}: 아무도 가져가지 않은 요청에 장이 섰다`);
       server.set([run(4, T, { ...short, phase: "running" })]);
-      await stateIs(page, "working");
+      await wait(400);
+      check((await card(page).count()) === 0, `${at}: 뒤늦게 가져간 짧은 일에 장이 섰다`);
       server.set([run(4, T, { ...short, phase: "succeeded", finishedAtMs: Date.now() })]);
-      await stateIs(page, "done");
+      await page.locator('[data-testid="composer-working"][data-state="idle"]').waitFor();
     });
 
     // 6) 남의 물음 · 끊김.
@@ -413,7 +442,7 @@ async function measure(browser, origin, engine, width) {
     await context.setOffline(false);
     await page.getByTestId("request-card-approval-approve").waitFor();
 
-    // 7) 누르면 진행 과정이 열린다. 장이 화면 밖으로 나가면 입력창 위 줄이 돌아온다.
+    // 7) 누르면 진행 과정이 그 자리의 작은 창으로 열린다(#8092). 장이 화면 밖으로 나가면 입력창 위 줄이 돌아온다.
     await page.locator('[data-testid="chat-timeline"]').hover();
     await page.evaluate(() => { document.querySelector('[data-testid="timeline-virtuoso"]').scrollTop -= 500; });
     await page.getByTestId("composer-ask").waitFor();
@@ -424,7 +453,7 @@ async function measure(browser, origin, engine, width) {
     await stateIs(page, "working");
     const box = await page.getByTestId("request-card-line").boundingBox();
     await page.mouse.click(box.x + 10, box.y + 8);
-    await page.getByTestId("agent-work-panel").waitFor();
+    await page.getByTestId("composer-working-popover").getByText("재시작 로그를 읽는 중").first().waitFor();
   } finally {
     await context.close();
   }
@@ -515,9 +544,9 @@ async function shapes(browser, origin, engine) {
         server.set([asking(1, CALL_AT, {}, { canDecide: false })]);
         await stateIs(page, "someoneElse");
         await look("남의 물음");
-        server.set([run(1, CALL_AT, { phase: "queued", status: "queued", claimedAtMs: undefined, startedAtMs: undefined, stepCount: 0, latestStage: undefined })]);
-        await stateIs(page, "uncollected");
-        await look("아직 받지 않음");
+        server.set([run(1, CALL_AT, { phase: "failed", status: "failed", endReason: "agent_error", finishedAtMs: Date.now() })]);
+        await stateIs(page, "failed");
+        await look("실패");
         check(heights.size === 1, `${at}: 장의 높이가 ${[...heights].join(" · ")}로 바뀐다`);
         if (outDir) await page.screenshot({ path: resolve(outDir, `shape-${name.replace(/ /g, "-")}-${width}.png`) });
       } finally {
@@ -536,6 +565,11 @@ async function reads(browser, origin, engine) {
     const { context, page, server } = await open(browser, origin, { width: 1280, lines, runs });
     try {
       await page.getByTestId("request-card").first().waitFor();
+      await wait(800);
+      const ledger = () => [...server.state.reads].filter(([path]) => path.includes("/events")).reduce((sum, [, n]) => sum + n, 0);
+      const opened = ledger();
+      const finished = runs.filter((r) => r.phase === "succeeded").length;
+      check(opened <= finished, `${engine} 장 ${many}개: 여는 동안 활동 기록을 ${opened}번 읽었다(끝난 일 ${finished}건에 한 번씩까지)`);
       for (let step = 0; step < 5; step += 1) {
         // 노드에서 300ms를 띄워도 브라우저에 250ms 안에 닿으면 ApprovalsLiveSync가 두 신호를 합친다.
         // 단계마다 진행과 대기 원장의 응답을 모두 받은 뒤 다음 신호를 보낸다. 첫 조회부터 전부 센다.
@@ -547,13 +581,15 @@ async function reads(browser, origin, engine) {
           const url = new URL(response.url());
           return response.ok() && url.pathname.endsWith("/approvals") && url.searchParams.get("status") === "pending";
         }, { timeout: 8_000 });
-        server.set(server.state.runs.map((r) => ({ ...r, latestStage: `${step}번째 단계`, updatedAtMs: Date.now() })));
+        // 끝난 일은 더 바뀌지 않는다.
+        server.set(server.state.runs.map((r) => (r.phase === "succeeded" ? r : { ...r, latestStage: `${step}번째 단계`, updatedAtMs: Date.now() })));
         await Promise.all([wait(300), progress, ledger]);
       }
+      check(ledger() === opened, `${engine} 장 ${many}개: 진행 소식에 활동 기록을 ${ledger() - opened}번 더 읽었다`);
       // 장을 모두 한 번씩 그린다(가상 목록이 위쪽 줄을 세운다).
       await page.evaluate(() => { document.querySelector('[data-testid="timeline-virtuoso"]').scrollTop = 0; });
       await wait(800);
-      const kinds = ["/agent-runs/progress", "/events", "/liveness", "/approvals", "/hosted"];
+      const kinds = ["/agent-runs/progress", "/liveness", "/approvals", "/hosted"];
       counts[many] = Object.fromEntries(kinds.map((kind) => [kind, [...server.state.reads].filter(([path]) => path.includes(kind)).reduce((sum, [, n]) => sum + n, 0)]));
     } finally {
       await context.close();
@@ -604,14 +640,14 @@ async function capture(browser, origin) {
         await context.setOffline(false);
         await page.getByTestId("request-card-approval-approve").waitFor();
         server.set([run(3, T, { phase: "queued", status: "queued", claimedAtMs: undefined, startedAtMs: undefined, stepCount: 0, latestStage: undefined, planDone: undefined, planTotal: undefined })]);
-        await stateIs(page, "uncollected");
-        await shot("7-uncollected");
+        await card(page).waitFor({ state: "detached" });
+        await shot("7-not-seen-yet");
         server.set([run(4, T, { phase: "failed", status: "failed", endReason: "agent_error", finishedAtMs: Date.now() })]);
         await stateIs(page, "failed");
         await shot("8-failed");
         server.set([run(5, T, { phase: "succeeded", status: "succeeded", finishedAtMs: Date.now() })]);
         server.reply(T, "재시작이 겹치던 것을 고쳤어요.");
-        await stateIs(page, "done");
+        await card(page).waitFor({ state: "detached" });
         await shot("9-done");
       } finally {
         await context.close();
