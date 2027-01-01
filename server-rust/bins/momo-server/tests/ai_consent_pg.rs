@@ -1,6 +1,12 @@
 //! ADR-0251의 허락 표와 실제 앱 요청을 격리한 공간에서 확인해요.
 #[path = "common/apps_pg.rs"]
 mod apps_pg;
+#[path = "common/ai_consent.rs"]
+pub mod consent_common;
+#[path = "ai_consent/receiving.rs"]
+mod receiving;
+#[path = "ai_consent/sending.rs"]
+mod sending;
 
 use apps_pg::*;
 use chrono::{Duration, Utc};

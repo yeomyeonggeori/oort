@@ -2344,6 +2344,7 @@ pub async fn resume(
         .collect();
 
     let message_refs_enabled = state.message_refs_enabled;
+    let consent = super::ai_consent::Config::from_state(&state);
     let body = lifecycle_body(move |conn: &mut momo_db::PgConnection| {
         Box::pin(async move {
             resume_in_tx(
@@ -2356,6 +2357,7 @@ pub async fn resume(
                 target_cloud_host_id,
                 &settings,
                 signed.as_ref(),
+                &consent,
                 claude_subscription_agents_enabled,
                 message_refs_enabled,
             )
@@ -2445,26 +2447,13 @@ async fn signed_resume_replay_in_tx(
     Ok(carries_nonce.then_some(existing))
 }
 
-/// Whether `signed_agent` is the agent of the session being resumed (#3154).
-///
-/// The session row names no agent, so the server's own record is read, in
-/// order of trust: the agent an earlier **signed** spawn of this session
-/// named (a resume of a resume — the owner's own statement), else the latest
-/// agent id the host reported on the session's events. Either way the id must
-/// be a live `agent` member of this workspace. A session with neither, or a
-/// request that names another agent, is refused: the only client that signs a
-/// resume already refuses to sign without an agent read from the session's
-/// events (`RESUME_AGENT_UNKNOWN_LINE`), so nothing that works today breaks.
-async fn signed_agent_matches_source_in_tx(
+// 새 일을 맡길 때 남긴 서명을 먼저 보고, 없으면 기기가 이 세션에서 알린 대상을 봐요.
+pub(super) async fn session_agent_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     source_session_id: Uuid,
     root_message_id: Uuid,
-    signed_agent: Option<Uuid>,
-) -> Result<bool, T3Error> {
-    let Some(signed_agent) = signed_agent else {
-        return Ok(false);
-    };
+) -> Result<Option<Uuid>, T3Error> {
     let from_control: Option<Uuid> = sqlx::query_scalar(
         "SELECT human_spawn_agent_member_id FROM work_control \
           WHERE workspace_id = $1 AND session_id = $2 AND kind = 'spawn' \
@@ -2494,6 +2483,31 @@ async fn signed_agent_matches_source_in_tx(
             reported.and_then(|raw| Uuid::parse_str(raw.trim()).ok())
         }
     };
+    Ok(recorded)
+}
+
+/// Whether `signed_agent` is the agent of the session being resumed (#3154).
+///
+/// The session row names no agent, so the server's own record is read, in
+/// order of trust: the agent an earlier **signed** spawn of this session
+/// named (a resume of a resume — the owner's own statement), else the latest
+/// agent id the host reported on the session's events. Either way the id must
+/// be a live `agent` member of this workspace. A session with neither, or a
+/// request that names another agent, is refused: the only client that signs a
+/// resume already refuses to sign without an agent read from the session's
+/// events (`RESUME_AGENT_UNKNOWN_LINE`), so nothing that works today breaks.
+async fn signed_agent_matches_source_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    source_session_id: Uuid,
+    root_message_id: Uuid,
+    signed_agent: Option<Uuid>,
+) -> Result<bool, T3Error> {
+    let Some(signed_agent) = signed_agent else {
+        return Ok(false);
+    };
+    let recorded =
+        session_agent_in_tx(conn, workspace_id, source_session_id, root_message_id).await?;
     if recorded != Some(signed_agent) {
         return Ok(false);
     }
@@ -2520,6 +2534,7 @@ async fn resume_in_tx(
     expected_target_cloud_host_id: Option<Uuid>,
     settings: &crate::config::DeviceKeySettings,
     signed: Option<&SignedResume>,
+    consent: &super::ai_consent::Config,
     claude_subscription_agents_enabled: bool,
     message_refs_enabled: bool,
 ) -> Rejectable<WorkSessionDetail> {
@@ -2696,6 +2711,27 @@ async fn resume_in_tx(
                 CODE_RESUME_AGENT_MISMATCH,
                 "the signed agent is not the agent of the session being resumed",
             )));
+        }
+    }
+    // ADR-0251 5절: 다른 기기에서 이어 가도 처음 부탁이 다시 나가요.
+    if consent.is_on_in_tx(conn, workspace_id).await? {
+        let agent = match signed {
+            Some(signed) => signed.signature.agent_member_id,
+            None => {
+                session_agent_in_tx(
+                    conn,
+                    workspace_id,
+                    source_session_id,
+                    source.root_message_id,
+                )
+                .await?
+            }
+        };
+        if let Err(error) = consent
+            .device_in_tx(conn, workspace_id, member_id, target_host_id, agent)
+            .await?
+        {
+            return Ok(Err(error));
         }
     }
     if let Err(error) = acquire_slot_in_tx(conn, workspace_id, member_id, target_host_id).await {

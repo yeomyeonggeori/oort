@@ -2826,6 +2826,7 @@ async fn message_post(
                         &Default::default(),
                         // An agent's message asks nobody to let another one in.
                         &mut Vec::new(),
+                        &mut Vec::new(),
                     )
                     .await?
                     {
