@@ -5673,6 +5673,60 @@ export const catalog: MessageCatalog = {
       "value": "顯示"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "再傳一次"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "剛剛收到"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "沒有收到"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "檢查手機通知"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "傳一則試試"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "正在傳送"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "已傳送到手機"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "檢查通知"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "沒有送達手機"
+    }
+  ],
   "settings.quota.description": [
     {
       "type": 0,
