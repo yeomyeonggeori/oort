@@ -167,6 +167,13 @@ describe("composerKeyIntent", () => {
       expect(composerKeyIntent(key("Escape"), ROW)).toBe("suggest-dismiss");
       expect(composerKeyIntent(key("Escape"), { ...ROW, mentionsOpen: true })).toBe("mention-close");
       expect(composerKeyIntent(key("Escape"), { ...ROW, previewOpen: true, quoteOpen: true })).toBe("suggest-dismiss");
+      // 고른 그림이 있으면 그림 → 줄, 비슷한 것을 펼쳤으면 그것부터다(#8110).
+      const PICKED = { ...ROW, pickedOpen: true, previewOpen: true, quoteOpen: true };
+      expect(composerKeyIntent(key("Escape"), { ...PICKED, similarOpen: true })).toBe("similar-close");
+      expect(composerKeyIntent(key("Escape"), PICKED)).toBe("picked-drop");
+      expect(composerKeyIntent(key("Escape"), { ...PICKED, mentionsOpen: true })).toBe("mention-close");
+      expect(composerKeyIntent(key("Escape", { composing: true }), PICKED)).toBe("pass");
+      expect(composerKeyIntent(key("Enter"), PICKED)).toBe("send");
       // 줄이 없으면 Esc 는 이전 순서 그대로다.
       expect(composerKeyIntent(key("Escape"), { ...IDLE, suggestOpen: false, previewOpen: true })).toBe("preview-dismiss");
       expect(composerKeyIntent(key("Escape"), { ...IDLE, previewOpen: true, quoteOpen: true })).toBe("preview-dismiss");
@@ -286,6 +293,10 @@ describe("suggestRowKey", () => {
 
   it("closes the row on Escape and returns to the input on ArrowDown", () => {
     expect(suggestRowKey(key("Escape"))).toEqual({ dismiss: true });
+    for (const name of ["Enter", " "]) {
+      expect(suggestRowKey(key(name)), name).toBeNull();
+      expect(suggestRowKey({ ...key(name), repeat: true }), name).toEqual({ held: true });
+    }
     expect(suggestRowKey(key("ArrowDown"))).toEqual({ toInput: true });
   });
 

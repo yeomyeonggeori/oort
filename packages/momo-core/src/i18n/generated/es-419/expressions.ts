@@ -301,6 +301,40 @@ export const catalog: MessageCatalog = {
       "value": "Este servidor aún no puede crear solo con palabras. Adjunta una foto."
     }
   ],
+  "expressions.picker.favoriteAdd": [
+    {
+      "type": 0,
+      "value": "Agregar a favoritos"
+    }
+  ],
+  "expressions.picker.favoriteRemove": [
+    {
+      "type": 0,
+      "value": "Quitar de favoritos"
+    }
+  ],
+  "expressions.preview.cancel": [
+    {
+      "type": 0,
+      "value": "Quitar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.preview.cleared": [
+    {
+      "type": 0,
+      "value": "Emoticono quitado"
+    }
+  ],
+  "expressions.preview.group": [
+    {
+      "type": 0,
+      "value": "Emoticono para enviar"
+    }
+  ],
   "expressions.remake.note": [
     {
       "type": 0,
@@ -351,6 +385,30 @@ export const catalog: MessageCatalog = {
       "value": "Haz un emoticono"
     }
   ],
+  "expressions.sheet.close": [
+    {
+      "type": 0,
+      "value": "Cerrar emoticonos"
+    }
+  ],
+  "expressions.sheet.unavailable": [
+    {
+      "type": 0,
+      "value": "Este emoticono no está disponible ahora. Elige otro."
+    }
+  ],
+  "expressions.suggest.dismiss": [
+    {
+      "type": 0,
+      "value": "Cerrar por ahora"
+    }
+  ],
+  "expressions.suggest.group": [
+    {
+      "type": 0,
+      "value": "Sugerencias de emoticonos"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,
@@ -371,6 +429,42 @@ export const catalog: MessageCatalog = {
       "value": "Desactivar sugerencias para palabras como esta"
     }
   ],
+  "expressions.suggest.next": [
+    {
+      "type": 0,
+      "value": "Siguientes emoticonos"
+    }
+  ],
+  "expressions.suggest.pick": [
+    {
+      "type": 0,
+      "value": "Elegir "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.suggest.replaced": [
+    {
+      "type": 0,
+      "value": "Tu texto se reemplazó por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.suggest.sendAgain": [
+    {
+      "type": 0,
+      "value": "Enviar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "expressions.suggest.settingHint": [
     {
       "type": 0,
@@ -381,6 +475,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sugerencias de emoticonos"
+    }
+  ],
+  "expressions.suggest.similar": [
+    {
+      "type": 0,
+      "value": "Emoticonos similares"
     }
   ],
   "expressions.suggest.unmute": [

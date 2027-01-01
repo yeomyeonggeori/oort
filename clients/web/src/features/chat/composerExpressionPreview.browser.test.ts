@@ -15,15 +15,15 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
 import type { ExpressionTransport } from "@/features/expressions/transport";
-import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
+import { ComposerExpressionPlate } from "@/features/expressions/ComposerExpressionPlate";
 
 // =============================================================================
-// 입력창 위 이모티콘 미리 보기의 **크기** (#5487 M2, owner 11-07 웹 목업 `.w-preview`). 채널 입력창과 스레드 입력창이 같은 부품을 쓰므로 한 번만 잰다.
+// 고른 이모티콘의 판 (#8110, 시안 A 「떠 있는 판」). 채널 입력창과 스레드 입력창이 같은 부품을 쓰므로 한 번만 잰다.
 //
-// 처음 판은 타임라인의 큰 그림과 같은 200×200 에 ✕ 를 모서리에 얹어서 데스크탑 최소 창(720×480)에서 대화가 80px 만 남았다. 목업은 옅은 테두리 카드 안에
-// 56px 그림이 서고 ✕ 가 옆에 있다. jsdom 은 레이아웃을 못 재므로 진짜 `ComposerExpressionPreview` 를 jsdom 에서 한 번 그려 마크업을 얻고, `tokens.css` 를
-// Tailwind 로 컴파일한 CSS 와 `expressions.css` 를 실제 엔진에 먹여 「브라우저가 계산한 값」을 잰다(`composerRailReservation.browser.test.ts` 와 같은 방법).
-// 사보타주: `expressions.css` 의 `.expression-preview-card` 그림 규칙을 걷거나 ✕ 를 다시 그림 위에 얹으면 이 시험이 붉다.
+// 어두운 반투명 판 232×142 에 그림 160 이 서서 위로 18 넘고, ☆ · ✕ · 돋보기가 28 원으로 모서리에 있다(누르는 자리는 44). 키 작은 창(640 미만)에서는 판이 112 로 낮아진다.
+// jsdom 은 레이아웃을 못 재므로 진짜 부품을 jsdom 에서 한 번 그려 마크업을 얻고, `tokens.css` 를 Tailwind 로 컴파일한 CSS 와 `expressions.css` 를 실제 엔진에 먹여
+// 「브라우저가 계산한 값」을 잰다(`composerRailReservation.browser.test.ts` 와 같은 방법).
+// 사보타주: `expressions.css` 의 `.expression-plate` 규칙을 걷거나 단추의 `expression-hit` 을 빼면 이 시험이 붉다.
 // =============================================================================
 
 const STYLES_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "expressions");
@@ -63,7 +63,7 @@ async function koLocale(): Promise<AppLocale> {
   return { service, getSnapshot: () => service.context, subscribe: () => () => undefined } as unknown as AppLocale;
 }
 
-/** 미리 보기를 한 번 그려 마크업을 얻는다. 그림이 도착(디코드)한 뒤의 모습이다. */
+/** 판을 한 번 그려 마크업을 얻는다. 그림이 도착(디코드)한 뒤의 모습이다. */
 async function previewHtml(gone: boolean): Promise<string> {
   const store = new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, transport());
   await store.refresh();
@@ -79,7 +79,7 @@ async function previewHtml(gone: boolean): Promise<string> {
         createElement(
           ExpressionsContext.Provider,
           { value: store },
-          createElement(ComposerExpressionPreview, { expression: CHEERS, gone, onCancel: () => undefined })
+          createElement(ComposerExpressionPlate, { expression: CHEERS, gone, from: { current: null }, similarOpen: false, onDrop: () => undefined, onDismiss: () => undefined, testId: "composer-expression-preview" })
         )
       )
     );
@@ -100,87 +100,83 @@ async function previewHtml(gone: boolean): Promise<string> {
 const classesOf = (html: string) =>
   [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => (m[1] ?? "").split(/\s+/)).filter(Boolean);
 
-/** 입력창 독의 넓은 창 폭(600 이상)에서 미리 보기 줄이 서는 자리와 같은 폭의 한 칸. */
-function page(css: string, markup: string, width: number): string {
-  return `<!doctype html><html lang="ko"><head><style>${css}\n${EXPRESSIONS_CSS}\nhtml, body { margin: 0; }\n#slot { width: ${width}px; box-sizing: border-box; }</style></head><body class="bg-surface text-ink"><div id="slot">${markup}</div></body></html>`;
+/** 판이 서는 자리와 같은 세로 기둥 한 칸. 위로 넘는 그림이 잘리지 않게 위를 비운다. */
+function page(css: string, markup: string): string {
+  return `<!doctype html><html lang="ko"><head><style>${css}\n${EXPRESSIONS_CSS}\nhtml, body { margin: 0; }\n#slot { display: flex; flex-direction: column; padding-top: 80px; }</style></head><body class="bg-surface text-ink"><div id="slot">${markup}</div></body></html>`;
 }
 
-interface Measured {
-  group: { w: number; h: number };
-  card: { x: number; y: number; w: number; h: number };
-  image: { x: number; y: number; w: number; h: number } | null;
-  cancel: { x: number; y: number; w: number; h: number };
-  cancelPosition: string;
-  border: string;
-  background: string;
-  /** 같은 면 토큰(`bg-surface-muted`)을 입힌 빈 상자가 계산한 바탕. 카드의 바탕이 이것과 같아야 한다. */
-  tokenBackground: string;
-}
+/** 단추 색과 판 색의 대비를 재려고 바탕까지 겹쳐 셈한다. */
+type Rgba = [number, number, number, number];
+const over = (top: Rgba, under: Rgba): Rgba => [0, 1, 2].map((i) => top[i]! * top[3] + under[i]! * (1 - top[3])).concat(1) as unknown as Rgba;
+const light = ([r, g, b]: Rgba) => [r, g, b].map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+const contrast = (a: Rgba, b: Rgba) => {
+  const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
 
-async function measure(p: import("playwright").Page): Promise<Measured> {
-  return p.evaluate(() => {
-    const rect = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return { x: r.x, y: r.y, w: r.width, h: r.height };
-    };
-    const group = document.querySelector<HTMLElement>('[data-testid="composer-expression-preview"]')!;
-    const card = group.querySelector<HTMLElement>(".expression-preview-card")!;
-    const image = card.querySelector("img");
-    const cancel = group.querySelector<HTMLElement>('[data-testid="composer-expression-preview-cancel"]')!;
-    const cs = getComputedStyle(card);
-    const probe = document.createElement("div");
-    probe.className = "bg-surface-muted";
-    document.body.append(probe);
-    const tokenBackground = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return {
-      group: { w: rect(group).w, h: rect(group).h },
-      card: rect(card),
-      image: image ? rect(image) : null,
-      cancel: rect(cancel),
-      cancelPosition: getComputedStyle(cancel).position,
-      border: `${cs.borderTopWidth} ${cs.borderTopStyle}`,
-      background: cs.backgroundColor,
-      tokenBackground,
-    };
-  });
-}
-
-const VIEWPORTS = [
-  { width: 900, cancelSize: 28, groupMax: 96 },
-  { width: 500, cancelSize: 44, groupMax: 100 },
-];
-
-describe("입력창 위 미리 보기는 owner 목업 크기다: 옅은 테두리 카드 안 56px 그림, ✕ 는 옆 (#5487 M2)", () => {
-  it.skipIf(ENGINES.length === 0)("실제 엔진에서 그림 56×56 · ✕ 가 그림 오른쪽(28, 폰 폭 44) · 카드 80 이하 · 줄 100 이하다 (전: 200×200 위에 ✕, 줄 216)", async () => {
-    const ready = await previewHtml(false);
-    const css = await compileTokensCss(classesOf(ready));
+describe("고른 이모티콘의 판은 시안의 크기다 (#8110)", () => {
+  it.skipIf(ENGINES.length === 0)("판 232×142 에 그림 160 이 위로 18 넘고, 단추는 28 원에 누르는 자리 44 이며 글리프가 읽힌다 (라이트 · 다크, 넓은 창 · 폰 폭 · 키 작은 창)", async () => {
+    const html = await previewHtml(false);
+    const css = await compileTokensCss(classesOf(html));
     const playwright = await import("playwright");
     const problems: string[] = [];
     for (const engine of ENGINES) {
       const browser = await playwright[engine].launch();
       try {
         for (const colorScheme of ["light", "dark"] as const) {
-          // 600 이상(웹·데스크탑)은 ✕ 28, 폰 폭(<600)은 손가락 크기(`tap-target`, 44)로 서고 줄에 띠의 위아래 여백과 아래 경계선 1이 더해진다.
-          for (const { width, cancelSize, groupMax } of VIEWPORTS) {
-            const ctx = await browser.newContext({ viewport: { width, height: 700 }, colorScheme });
+          for (const { width, height, plate, picture } of [
+            { width: 1280, height: 800, plate: 142, picture: 160 },
+            { width: 402, height: 800, plate: 142, picture: 160 },
+            { width: 720, height: 480, plate: 112, picture: 124 },
+          ]) {
+            const ctx = await browser.newContext({ viewport: { width, height }, colorScheme });
             try {
               const p = await ctx.newPage();
-              await p.setContent(page(css, ready, width));
-              const m = await measure(p);
-              const at = `${engine} ${colorScheme} ${width}`;
-              if (m.image === null) problems.push(`${at}: 그림(<img>)이 없다`);
-              else {
-                if (Math.abs(m.image.w - 56) > 0.51 || Math.abs(m.image.h - 56) > 0.51) problems.push(`${at}: 그림 ${m.image.w}×${m.image.h}, 기대 56×56`);
-                // ✕ 는 그림 옆이다: 그림 위에 얹히지 않는다(겹침 0, 오른쪽에 선다).
-                if (m.cancel.x < m.image.x + m.image.w - 0.01) problems.push(`${at}: ✕ 가 그림 위에 겹쳤다(그림 오른쪽 ${m.image.x + m.image.w}, ✕ 왼쪽 ${m.cancel.x})`);
+              await p.setContent(page(css, html));
+              await p.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+              const m = await p.evaluate(() => {
+                const rect = (el: Element) => {
+                  const r = el.getBoundingClientRect();
+                  return { x: r.x, y: r.y, w: r.width, h: r.height };
+                };
+                // 어떤 색 표기든 화면의 값으로 바꾼다.
+                const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+                const rgba = (color: string) => {
+                  canvas.clearRect(0, 0, 1, 1);
+                  canvas.fillStyle = color;
+                  canvas.fillRect(0, 0, 1, 1);
+                  const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+                  return [r, g, b, a! / 255];
+                };
+                const plate = document.querySelector('[data-testid="composer-expression-preview"]')!;
+                return {
+                  plate: rect(plate),
+                  surface: rgba(getComputedStyle(plate).backgroundColor),
+                  page: rgba(getComputedStyle(document.body).backgroundColor),
+                  picture: rect(plate.querySelector("img")!),
+                  buttons: [...plate.querySelectorAll("button")].map((button) => {
+                    const box = rect(button);
+                    const at = (dx: number) => document.elementFromPoint(box.x + box.w / 2 + dx, box.y + box.h / 2)?.closest("button") === button;
+                    return { box, at: ["top", "bottom", "left", "right"].filter((side) => button.parentElement!.classList.contains(`${side}-corner`)).join("-"), hit: at(21) && at(-21), ink: rgba(getComputedStyle(button).color), fill: rgba(getComputedStyle(button).backgroundColor) };
+                  }),
+                };
+              });
+              const at = `${engine} ${colorScheme} ${width}×${height}`;
+              if (Math.abs(m.plate.w - 232) > 0.51 || Math.abs(m.plate.h - plate) > 0.51) problems.push(`${at}: 판 ${m.plate.w}×${m.plate.h}`);
+              if (Math.abs(m.plate.x + m.plate.w / 2 - width / 2) > 0.51) problems.push(`${at}: 판이 가운데가 아니다`);
+              if (Math.abs(m.picture.w - picture) > 0.51 || Math.abs(m.plate.y - m.picture.y - (picture - plate)) > 0.51) problems.push(`${at}: 그림 ${m.picture.w}, 위로 ${m.plate.y - m.picture.y}`);
+              if (m.buttons.length !== 2) problems.push(`${at}: 단추 ${m.buttons.length}개`);
+              for (const { box, at: corner, hit, ink, fill } of m.buttons) {
+                const x = corner.endsWith("left") ? box.x - m.plate.x : m.plate.x + m.plate.w - box.x - box.w;
+                const y = corner.startsWith("top") ? box.y - m.plate.y : m.plate.y + m.plate.h - box.y - box.h;
+                if (Math.abs(x - 8) > 0.51 || Math.abs(y - 8) > 0.51) problems.push(`${at}: ${corner} 단추가 모서리에서 ${x} · ${y}`);
+                if (Math.abs(box.w - 28) > 0.51 || Math.abs(box.h - 28) > 0.51) problems.push(`${at}: 단추 ${box.w}×${box.h}`);
+                if (!hit) problems.push(`${at}: 누르는 자리가 44 보다 좁다`);
+                const under = over(m.surface as Rgba, m.page as Rgba);
+                const ratio = contrast(ink as Rgba, over(fill as Rgba, under));
+                if (ratio < 4.5) problems.push(`${at}: 글리프 대비 ${ratio.toFixed(2)}`);
               }
-              if (m.cancelPosition === "absolute") problems.push(`${at}: ✕ 가 그림 위에 얹혀(absolute) 있다`);
-              if (Math.abs(m.cancel.w - cancelSize) > 0.51 || Math.abs(m.cancel.h - cancelSize) > 0.51) problems.push(`${at}: ✕ ${m.cancel.w}×${m.cancel.h}, 기대 ${cancelSize}×${cancelSize}`);
-              if (m.card.h > 80) problems.push(`${at}: 카드 높이 ${m.card.h}, 기대 80 이하(전 판 200+)`);
-              if (m.group.h > groupMax) problems.push(`${at}: 미리 보기 줄 높이 ${m.group.h}, 기대 ${groupMax} 이하(전 판 216)`);
-              if (m.border !== "1px solid") problems.push(`${at}: 카드 테두리 ${m.border}, 기대 1px solid`);
-              if (m.background !== m.tokenBackground) problems.push(`${at}: 카드 바탕 ${m.background}이 면 토큰(bg-surface-muted) ${m.tokenBackground}과 다르다`);
+              if (contrast(over(m.surface as Rgba, m.page as Rgba), m.page as Rgba) < 1.2) problems.push(`${at}: 판이 바탕과 갈리지 않는다`);
             } finally {
               await ctx.close();
             }
@@ -193,29 +189,23 @@ describe("입력창 위 미리 보기는 owner 목업 크기다: 옅은 테두�
     expect(problems).toEqual([]);
   }, 120_000);
 
-  it.skipIf(ENGINES.length === 0)("그림이 더는 쓸 수 없을 때(`gone`)도 줄은 낮고 ✕ 가 문장 옆에 선다", async () => {
+  it.skipIf(ENGINES.length === 0)("그림을 더는 쓸 수 없을 때(`gone`)도 판의 크기는 그대로고 문장이 판 안에 든다", async () => {
     const gone = await previewHtml(true);
     const css = await compileTokensCss(classesOf(gone));
     const playwright = await import("playwright");
-    const problems: string[] = [];
     for (const engine of ENGINES) {
       const browser = await playwright[engine].launch();
       try {
-        const ctx = await browser.newContext({ viewport: { width: 900, height: 700 } });
-        try {
-          const p = await ctx.newPage();
-          await p.setContent(page(css, gone, 900));
-          const m = await measure(p);
-          const at = `${engine} gone`;
-          if (m.cancelPosition === "absolute") problems.push(`${at}: ✕ 가 얹혀(absolute) 있다`);
-          if (m.group.h > 96) problems.push(`${at}: 줄 높이 ${m.group.h}, 기대 96 이하`);
-        } finally {
-          await ctx.close();
-        }
+        const p = await browser.newPage({ viewport: { width: 402, height: 480 } });
+        await p.setContent(page(css, gone));
+        const fits = await p.evaluate(() => {
+          const line = document.querySelector('[data-testid="composer-expression-preview-gone"]')!;
+          return { height: document.querySelector('[data-testid="composer-expression-preview"]')!.getBoundingClientRect().height, over: line.scrollHeight - line.clientHeight };
+        });
+        expect(fits, engine).toEqual({ height: 112, over: 0 });
       } finally {
         await browser.close();
       }
     }
-    expect(problems).toEqual([]);
   }, 120_000);
 });

@@ -194,7 +194,7 @@ describe('입력창 - 끄면 줄이 서지 않고, 켜면 앱을 다시 켜지 �
     let type: (next: string) => void = () => {};
     function Probe({enabled}: {enabled: boolean}) {
       const [text, setText] = useState('');
-      const suggest = useExpressionSuggest({scope: SCOPE, text, enabled});
+      const suggest = useExpressionSuggest({scope: SCOPE, text, enabled, pendingId: null});
       type = next => {
         setText(next);
         suggest.typed(next, next.length);

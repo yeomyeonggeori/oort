@@ -1,7 +1,6 @@
 import { dmAutoReplyAgent } from "@momo/core/features/workspace/directory";
 import { useConsentSend } from "@/features/aiConsent/useConsentSend";
 import { useExpressions } from "@/features/expressions/context";
-import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
 import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
 import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
@@ -64,6 +63,7 @@ import { useComposerFormat } from "@/features/chat/useComposerFormat";
 import { ComposerFormatTray } from "@/features/chat/ComposerFormatTray";
 import {
   COMPOSER_TEXTAREA_CLASS,
+  ComposerTextArea,
   ComposerCard,
   ComposerSend,
   ComposerTools,
@@ -277,10 +277,11 @@ export function ThreadComposer({
     rootId,
     text: draft,
     inputRef: ref,
-    enabled: !offline && !sending && pendingExpression === null && autocomplete.kind === null,
+    enabled: !offline && !sending && autocomplete.kind === null,
     replaceValue: autocomplete.replaceValue,
     pending: pendingExpression,
     setPending: (expression) => setPicked(expression === null ? null : { scope, expression }),
+    onSend: () => submit(),
   });
   // 채널 입력창과 같다(#8136): 창은 방금 친 말로 열리고, 부탁한 결과는 이 스레드 입력창 위로 돌아온다.
   const [pickerWord, setPickerWord] = useState("");
@@ -637,7 +638,7 @@ export function ThreadComposer({
       data-testid="thread-composer"
     >
       {/* 이모티콘 추천 줄(#8109): 채널 입력창과 같은 부품이 같은 자리(독의 첫 자식)에 선다. */}
-      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} testId="thread-composer-expression-suggest" />
+      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} picked={livePending ?? pendingExpression} gone={expressionGone} testId="thread-composer-expression-suggest" />
       {/* 보내기 전 링크 미리보기(#5016): 입력 그릇 위, 그릇 밖의 한 줄이다. 줄은 그릇 밖이라
           ✕가 답글을 보내지 않고, 그릇을 눌러 캐럿을 돌려주는 규칙에 카드 링크가 섞이지 않는다. 채널 입력창과 한
           화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. 첨부 줄(#5200)은 이 줄이 아니라 그릇 **안**이다. */}
@@ -647,17 +648,7 @@ export function ThreadComposer({
         onDismiss={dismissLinkPreview}
         testId="thread-composer-link-preview"
       />
-      {/* 미리 본 이모티콘(#5487): 채널 입력창과 같은 자리·같은 부품이다(링크 카드 바로 아래, 입력 그릇 위의 한 줄). 그림과 작은 ✕ 뿐이고 보이는 글이 없다.
-          채널 입력창과 한 화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. */}
       <ComposerMakeAsk scope={askScope} onRegistered={suggest.reread} onDismiss={() => ref.current?.focus()} />
-      {pendingExpression !== null && (
-        <ComposerExpressionPreview
-          expression={livePending ?? pendingExpression}
-          gone={expressionGone}
-          onCancel={suggest.dismissPreview}
-          testId="thread-composer-expression-preview"
-        />
-      )}
       <div className="p-3" data-dock-body="">
         {/* 이 스레드의 예약 배너(UI 명세 1.6 (b), 1.1): 이 호스트의 확인은 ③ 지속 배너가 맡는다. 「이 스레드에 예약된
             메시지 1개」가 생기거나 숫자가 오르는 것이 확인이고, 보내지 못한 예약이 있으면 실패 어조 한 줄이 대신 선다. */}
@@ -774,7 +765,8 @@ export function ThreadComposer({
               onAcknowledgeNotices={() => acknowledgeNotices(trayKey)}
               returnFocus={() => ref.current?.focus()}
             />
-            <textarea
+            <ComposerTextArea
+              mark={suggest.mark}
               ref={ref}
               value={draft}
               disabled={sending}
@@ -830,7 +822,7 @@ export function ThreadComposer({
                 format.onBlur(event);
               }}
               onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-                suggest.onKeyDown();
+                if (suggest.onKeyDown(event)) return;
                 if (!keyKeepsCompositionGuard(event.key)) {
                   compositionEndedAtRef.current = null;
                 }
@@ -858,8 +850,8 @@ export function ThreadComposer({
                     mentionsOpen: autocomplete.visible,
                     justComposed,
                     enterSends: !isMobile,
-                    // 입력창 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 차례로 하나씩 치운다.
-                    previewOpen: linkPreview.cards.length > 0 || pendingExpression !== null,
+                    // 입력창 위에 링크 카드가 떠 있다(저절로 떴다). Esc 는 이모티콘의 것(비슷한 것 → 고른 그림 → 추천 줄) → 링크 카드 차례로 하나씩 치운다.
+                    previewOpen: linkPreview.cards.length > 0,
                     ...suggest.keys(),
                     caretOnFirstLine: () => caretOnFirstVisualLine(event.currentTarget),
                   }
@@ -869,10 +861,9 @@ export function ThreadComposer({
                   return;
                 }
                 if (closesPreview(intent)) {
-                  // 멘션 목록 다음이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다. 링크 카드가 먼저, 없으면 미리 본 이모티콘이다.
+                  // 멘션 목록 다음이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다.
                   event.preventDefault();
-                  if (linkPreview.cards.length > 0) dismissLinkPreview();
-                  else suggest.dismissPreview();
+                  dismissLinkPreview();
                   return;
                 }
                 if (intent !== "send") return;

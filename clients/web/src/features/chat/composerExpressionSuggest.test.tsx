@@ -446,7 +446,7 @@ describe("치는 동안 맞는 그림이 입력창 위에 뜬다", () => {
     expect(row()).toBeNull();
   });
 
-  it("이미 미리 보기에 그림이 올라가 있으면 줄이 서지 않는다 (보내기 한 번에 큰 그림은 하나)", async () => {
+  it("이모티콘 창에서 고른 그림이 있어도 친 말에 맞으면 줄이 선다 - 칸을 누르면 그 그림으로 바뀐다 (보내기 한 번에 큰 그림은 하나)", async () => {
     await mount({ fake: false });
     await click(q("composer-emoji-trigger"));
     await realWait(30);
@@ -458,7 +458,11 @@ describe("치는 동안 맞는 그림이 입력창 위에 뜬다", () => {
     expect(q("composer-expression-preview")).not.toBeNull();
     await type("ㅋㅋㅋ");
     await realWait(REST_MS);
-    expect(row()).toBeNull();
+    expect(row()).not.toBeNull();
+    expect(items().map((item) => item.getAttribute("aria-pressed"))).not.toContain("true");
+    await click(items()[0]);
+    expect(document.querySelectorAll("[data-testid='composer-expression-preview']")).toHaveLength(1);
+    expect(q("composer-expression-preview")?.querySelector("[data-expression-name]")?.getAttribute("data-expression-name")).toBe("kk_giggle");
   });
 });
 
@@ -571,7 +575,7 @@ describe("한글 조합 중에도 고르고 들어간다 (#8109)", () => {
   });
 });
 
-describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다", () => {
+describe("누르면 판에 크게 서고, 저절로 보내지 않는다", () => {
   const previewName = () => q("composer-expression-preview")?.querySelector("[data-expression-name]")?.getAttribute("data-expression-name") ?? null;
 
   it("글이 그 낱말뿐이면(「ㅋㅋㅋ!!」) 누르는 순간 글이 지워지고 그림이 미리 보기에 선다 - 저절로 보내지 않고, 보내기(Enter) 한 번에 글 없이 그림만 간다 (#5588)", async () => {
@@ -582,14 +586,15 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
     // 누른 바로 그 순간: 보내지 않았다(미리 보기 선택은 보내기가 아니다). 글은 그림으로 바뀌었다 - 입력칸도 초안도 비었다.
     expect(onSend).not.toHaveBeenCalled();
     expect(previewName()).toBe("kk_loud");
-    expect(row()).toBeNull();
+    expect(row()).not.toBeNull();
+    expect(items().map((item) => item.getAttribute("aria-pressed"))).toEqual(items().map((_, index) => String(index === 1)));
     expect(textarea().value).toBe("");
     expect(readDraft(WS, CH)).toBe("");
     expect(document.activeElement).toBe(textarea());
-    // 저절로 보내지 않는다: 몇 초가 흘러도 요청이 없고 줄도 다시 서지 않는다.
+    // 저절로 보내지 않는다: 몇 초가 흘러도 요청이 없고 줄은 남아 있다.
     await wait(5000);
     expect(onSend).not.toHaveBeenCalled();
-    expect(row()).toBeNull();
+    expect(row()).not.toBeNull();
     // 보내기 한 번: 글은 비고 그림만 간다(표현 메시지 하나).
     expect(await press({ key: "Enter" })).toBe(true);
     expect(onSend).toHaveBeenCalledTimes(1);
@@ -597,6 +602,64 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
     expect(body).toBe("");
     expect(options.expression?.name).toBe("kk_loud");
     expect(q("composer-expression-preview")).toBeNull();
+    expect(row()).toBeNull();
+  });
+
+  it("줄이 남아 다른 칸을 누르면 바로 바뀌고, 고른 칸을 한 번 더 누르면 보낸다 (그림만)", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ");
+    await click(items()[0]);
+    await click(items()[1]);
+    expect(previewName()).toBe("kk_loud");
+    expect(onSend).not.toHaveBeenCalled();
+    await click(items()[1]);
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]?.[0]).toBe("");
+    expect((onSend.mock.calls[0]?.[1] as { expression?: { name: string } }).expression?.name).toBe("kk_loud");
+    expect(q("composer-expression-preview")).toBeNull();
+    expect(row()).toBeNull();
+    expect(document.activeElement).toBe(textarea());
+  });
+
+  it("글과 함께도 같다: 글은 남고, 고른 칸을 한 번 더 누르면 글과 그림이 한 번에 나간다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ 개웃기네 진심");
+    const cell = () => items().find((item) => item.dataset.expressionId === JINSIM.id)!;
+    await click(cell());
+    await click(cell());
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]?.[0]).toBe("ㅋㅋㅋ 개웃기네 진심");
+    expect((onSend.mock.calls[0]?.[1] as { expression?: { name: string } }).expression?.name).toBe("sincere_dog");
+  });
+
+  it("그림을 바꾼 뒤에 빼도 처음 친 글이 돌아온다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ!!");
+    await click(items()[0]);
+    await click(items()[1]);
+    await click(q("composer-expression-preview-cancel"));
+    expect(previewName()).toBeNull();
+    expect(textarea().value).toBe("ㅋㅋㅋ!!");
+  });
+
+  it("돋보기는 줄이 있던 자리에 비슷한 것을 펼친다 - 고르면 바뀌고, Esc 는 그것부터 접는다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ");
+    await click(items()[0]);
+    const open = q("composer-expression-preview-similar");
+    expect(open?.getAttribute("aria-label")).toBe("비슷한 이모티콘");
+    await click(open);
+    const similar = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-testid='composer-expression-suggest-similar-item']"));
+    expect(row()).toBeNull();
+    expect(similar().length).toBeGreaterThan(1);
+    await click(similar()[1]);
+    expect(previewName()).toBe("kk_loud");
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(similar()).toHaveLength(0);
+    expect(previewName()).toBe("kk_loud");
+    expect(row()).not.toBeNull();
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(previewName()).toBeNull();
   });
 
   it("낱말이 문구 안에 있으면(「ㅋㅋㅋ 개웃기네 진심」) 글은 그대로 두고 그림을 더한다 - 보내기 한 번에 글과 그림이 같이 간다 (#5588)", async () => {
@@ -605,7 +668,7 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
     await click(items().find((button) => button.getAttribute("data-expression-id") === JINSIM.id) ?? null);
     expect(onSend).not.toHaveBeenCalled();
     expect(previewName()).toBe("sincere_dog");
-    expect(row()).toBeNull();
+    expect(row()).not.toBeNull();
     expect(textarea().value).toBe("ㅋㅋㅋ 개웃기네 진심");
     expect(readDraft(WS, CH)).toBe("ㅋㅋㅋ 개웃기네 진심");
     expect(document.activeElement).toBe(textarea());
@@ -628,7 +691,7 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
     expect(textarea().value).toBe("ㅋㅋ 진심");
   });
 
-  it("그림으로 바꾼 글은 그림을 치우면 돌아온다 - 줄은 다시 서지 않고, 보낸 뒤에는 돌아올 글이 없다", async () => {
+  it("그림으로 바꾼 글은 그림을 치우면 돌아온다 - 줄도 그대로 서 있고, 보낸 뒤에는 돌아올 글이 없다", async () => {
     await mount();
     await typeAndPause("ㅋㅋㅋ!!");
     await click(items()[0] ?? null);
@@ -637,8 +700,8 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
     expect(previewName()).toBeNull();
     expect(textarea().value).toBe("ㅋㅋㅋ!!");
     expect(readDraft(WS, CH)).toBe("ㅋㅋㅋ!!");
-    await pause();
-    expect(row()).toBeNull();
+    expect(row()).not.toBeNull();
+    expect(items().map((item) => item.getAttribute("aria-pressed"))).not.toContain("true");
     // 다시 쳐서 고르고 보내면 끝이다.
     await type("");
     await typeAndPause("ㅋㅋ");
@@ -660,6 +723,49 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
     // 보낸 글은 비워지고 줄도 함께 사라진다.
     expect(textarea().value).toBe("");
     expect(row()).toBeNull();
+  });
+});
+
+describe("물드는 낱말과 이어 누른 Enter (#8110)", () => {
+  const marked = () => document.querySelector("[data-composer-mark]");
+
+  it("줄을 띄운 말만 물들인다 - 고르면 걷히고, 겹친 글은 낭독에도 누름에도 없다", async () => {
+    await mount();
+    await typeAndPause("오늘 회의 ㅋㅋㅋ");
+    expect(marked()?.querySelector("span")?.textContent).toBe("ㅋㅋㅋ");
+    expect(marked()?.textContent?.replace("\u200b", "")).toBe(textarea().value);
+    expect(marked()?.getAttribute("aria-hidden")).toBe("true");
+    expect(textarea().classList.contains("composer-marked")).toBe(true);
+    await click(items()[0]);
+    expect(marked()).toBeNull();
+    expect(textarea().classList.contains("composer-marked")).toBe(false);
+  });
+
+  it("칸에서 누른 Enter 를 떼지 않아도 보내지 않는다 - 입력칸으로 돌아온 되풀이 키는 버리고, 새로 누른 Enter 만 보낸다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ");
+    await press({ key: "ArrowUp" });
+    await click(items()[0]); // Enter 로 누른 단추의 click 은 detail 이 0 이다.
+    expect(document.activeElement).toBe(textarea());
+    expect(await press({ key: "Enter", repeat: true })).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+    await press({ key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("조합하던 글이 있어도 고른 칸을 한 번 더 누르면 끝 글자까지 함께 나가고, 늦게 온 글자는 빈 칸에 남지 않는다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ");
+    await click(items()[0]);
+    await act(async () => {
+      textarea().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    });
+    await type("오늘도");
+    await click(items()[0]);
+    expect(onSend.mock.calls[0]?.[0]).toBe("오늘도");
+    expect(textarea().value).toBe("");
+    await type("도");
+    expect(textarea().value).toBe("");
   });
 });
 
@@ -1025,8 +1131,13 @@ html, body { margin: 0; }
         await new Promise((resolve) => setTimeout(resolve, REST_MS));
       });
       expect(row()).not.toBeNull();
-      const html = host?.innerHTML ?? "";
-      const classes = [...(host?.querySelectorAll("[class]") ?? [])].flatMap((el) => [...el.classList]);
+      const styled = () => [...(host?.querySelectorAll("[class]") ?? [])].flatMap((el) => [...el.classList]);
+      const rowOnly = host?.innerHTML ?? "";
+      const classes = styled();
+      // 고른 뒤: 판과 줄이 함께 선다(#8110).
+      await click(items()[0]);
+      const withPlate = host?.innerHTML ?? "";
+      classes.push(...styled());
       const here = dirname(fileURLToPath(import.meta.url));
       const expressionsCss = readFileSync(join(here, "..", "expressions", "expressions.css"), "utf8");
       const css = await compileTokensCss(classes);
@@ -1037,7 +1148,7 @@ html, body { margin: 0; }
       for (const engine of ENGINES) {
         const browser = await playwright[engine].launch();
         try {
-          for (const width of [1280, 390]) {
+          for (const [state, html] of [["줄", rowOnly], ["판", withPlate]] as const) for (const width of [1280, 390]) {
             const page = await browser.newPage({ viewport: { width, height: 800 } });
             try {
               await page.setContent(`<!doctype html><html lang="ko"><head><style>${css}
@@ -1083,10 +1194,23 @@ html, body { margin: 0; height: 100%; }
               const back = await measure();
               const keys = ["lastTop", "scrollTop", "bottomGap", "listHeight"] as const;
               shifts.push({
-                at: `${engine} ${width}`,
+                at: `${engine} ${width} ${state}`,
                 rowHeight: withRow.rowHeight,
                 deltas: keys.flatMap((key) => [Math.abs(withoutRow[key] - withRow[key]), Math.abs(back[key] - withoutRow[key])]),
               });
+              // 포커스가 입력창 밖으로 나가면 줄은 물러나지만 고른 그림은 그 자리에 남는다: 보낼 것이 안 보이면 안 된다.
+              const seen = () =>
+                page.evaluate(() => {
+                  const top = (id: string) => {
+                    const el = document.querySelector(`[data-testid="${id}"]`);
+                    return el !== null && el.checkVisibility({ visibilityProperty: true }) ? el.getBoundingClientRect().top : null;
+                  };
+                  return { row: top("composer-expression-suggest"), plate: top("composer-expression-preview") };
+                });
+              const inside = await seen();
+              await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+              expect(await seen(), `${engine} ${width} ${state}`).toEqual({ row: null, plate: inside.plate });
+              if (state === "판") expect(inside.plate).not.toBeNull();
             } finally {
               await page.close();
             }

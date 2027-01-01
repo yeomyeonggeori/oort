@@ -2972,6 +2972,12 @@ export const catalog: MessageCatalog = {
       "value": "Turn off suggestions for words like this"
     }
   ],
+  "expressions.suggest.next": [
+    {
+      "type": 0,
+      "value": "Next emoticons"
+    }
+  ],
   "expressions.suggest.pick": [
     {
       "type": 0,
@@ -2992,6 +2998,16 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "expressions.suggest.sendAgain": [
+    {
+      "type": 0,
+      "value": "Send "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "expressions.suggest.settingHint": [
     {
       "type": 0,
@@ -3002,6 +3018,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Emoticon suggestions"
+    }
+  ],
+  "expressions.suggest.similar": [
+    {
+      "type": 0,
+      "value": "Similar emoticons"
     }
   ],
   "expressions.suggest.unmute": [
