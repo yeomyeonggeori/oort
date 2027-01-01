@@ -78,6 +78,7 @@ export interface HomePaneShared {
 
 export interface HomePaneProps extends HomePaneShared {
   pane: HomePaneKey;
+  waiting?: React.ReactNode;
   column: HomeColumn;
   width: number;
   /** 지금 보는 칸이다. */
@@ -92,7 +93,7 @@ export interface HomePaneProps extends HomePaneShared {
 }
 
 export function HomePane({
-  pane, column, width, current, back, hands, tails, start, bottom,
+  pane, column, waiting, width, current, back, hands, tails, start, bottom,
   visible, selfMemberId, directory, canPin, busyId, actionTargetFor, dragRef, locked, onCarry, onMovePin, offsets, onScrolled, homeTap, onTopAgain, onRefresh, noticeRedundant, clearance, top,
 }: HomePaneProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -195,6 +196,7 @@ export function HomePane({
         contentOffset={from}
         ListHeaderComponent={
           <>
+            {waiting}
             <View style={styles.guide}>{top}</View>
             {empty ? (
               start === null ? (

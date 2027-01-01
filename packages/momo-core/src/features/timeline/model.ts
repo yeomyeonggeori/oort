@@ -640,6 +640,8 @@ export interface MessageActionAvailability {
   delete: boolean;
   /** ADR-0241. Optional for the same reason: missing is off. 판정은 {@link canReportMessage}와 「이 서버에 신고가 있는가」 둘이다. */
   report?: boolean;
+  /** ADR-0241 D6. 글을 쓴 사람을 차단한다. 판정은 `features/moderation/blocks.ts` `canBlockMember`와 「이 서버에 차단이 있는가」 · 「이미 차단했는가」다. */
+  block?: boolean;
 }
 
 /** ADR-0241 D1. 남의 살아 있는 글만 신고한다. 글이 아닌 카드 · 앱이 쓴 줄도 된다. */

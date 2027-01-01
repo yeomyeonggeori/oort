@@ -21,7 +21,7 @@ import {LiftedPressable} from '../../design/LiftedPress';
 import {usePalette, useStyles} from '../../design/theme';
 import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {useHiddenVerdict} from '../moderation/hiddenContext';
+import {useHiddenVerdict, type Said} from '../moderation/hiddenContext';
 import {HideButton, Mist} from '../moderation/HiddenRow';
 import {appNote} from './appVoice';
 import {otherBubbleFill, quoteHeadFor, type QuoteHeadColors} from './bubble';
@@ -196,7 +196,10 @@ export function QuoteBlock({
     [palette],
   );
   const c = colors ?? fallback;
-  const hidden = useHiddenVerdict()(block.targetId) !== null;
+  const verdict = useHiddenVerdict()(block.targetId, saidOfQuote(block));
+  const hidden = verdict !== null;
+  // 누가 부탁한 글인지 묻는 동안에는 펼칠 수 없다: 가릴 글이 아닐 수도 있다.
+  const opens = veil !== undefined && verdict !== 'unknown';
   const jumpable = onJump !== undefined && block.kind !== 'unresolved';
   const label = quoteHeadLabel(block, directory, formatMessage);
   const headStyle = [
@@ -217,12 +220,12 @@ export function QuoteBlock({
   // 가린 글을 가리키는 인용은 이름 없이 「답장」과 무늬만이다. 누르면 원본으로 가지 않고 이 자리에서 펼친다: 누구의 무슨 말에 단 답인지 모르는 채로
   // 옮겨 가면 읽던 자리만 잃는다.
   if (hidden && veil?.open !== true) {
-    const open = hiddenOpenLabel(1);
+    const open = hiddenOpenLabel(1, verdict === 'blocked' ? 'blocked' : 'reported');
     return (
       <Pressable
-        accessibilityRole={veil ? 'button' : 'text'}
-        accessibilityLabel={veil ? formatMessage(open.key, open.values) : formatMessage('moderation.hidden.text')}
-        disabled={veil === undefined}
+        accessibilityRole={opens ? 'button' : 'text'}
+        accessibilityLabel={opens ? formatMessage(open.key, open.values) : formatMessage('moderation.hidden.text')}
+        disabled={!opens}
         onPress={() => veil?.set(true)}
         style={({pressed}) => [headStyle, pressed && styles.headPressed]}
         testID="quote-hidden">
@@ -362,6 +365,10 @@ export function quoteAccessibilityPhrase(
 // 컴포저의 인용 초안
 // -----------------------------------------------------------------------------
 
+/** 인용의 원본을 쓴 사람과 부탁한 사람. 가릴지는 이것으로 정한다(ADR-0241 D5). */
+export const saidOfQuote = (block: QuoteBlockModel): Said | null =>
+  block.kind === 'unresolved' || block.authorMemberId === null ? null : {authorMemberId: block.authorMemberId, ...(block.kind === 'ready' && {refs: block.refs})};
+
 /**
  * 「이 메시지를 인용해서 쓰는 중」 — 입력창 바로 위의 줄. 행의 머리와 **같은 문법**이다(#5381):
  * 아이콘 + 「{이름}에게 답장」 + 원문 1줄 + 닫기. 세로 규칙은 없다.
@@ -391,7 +398,7 @@ export function QuoteDraftBar({
   const palette = usePalette();
   const formatMessage = useFormatMessage();
   // 답장을 쓰다가 그 글을 신고했으면 걸어 둔 인용도 가린다. 답장은 그대로 보낼 수 있다.
-  const hidden = useHiddenVerdict()(block.targetId) !== null;
+  const hidden = useHiddenVerdict()(block.targetId, saidOfQuote(block)) !== null;
   const label = hidden ? formatMessage('moderation.hidden.quote') : quoteHeadLabel(block, directory, formatMessage);
   const preview =
     block.kind === 'deleted'

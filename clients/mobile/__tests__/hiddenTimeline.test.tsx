@@ -2,6 +2,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {RUN_CANCELLED_NOTICE_KIND} from '@momo/core/features/timeline/runCancelNotice';
+import {hiddenAuthors} from '@momo/core/features/moderation/blocks';
 import type {Message} from '@momo/core/lib/api';
 import {fireEvent, render, screen, waitFor, within as inside} from '@testing-library/react-native';
 import React from 'react';
@@ -14,7 +15,7 @@ import {Timeline} from '../src/features/conversation/Timeline';
 import type {HiddenReports} from '../src/features/moderation/hiddenContext';
 import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
 import {useTimeline} from '../src/features/conversation/useTimeline';
-import {ASKER, BOT, CH, channels, directory, hiding, leaks, loud, LOUD, MARK, ME, messageId, NOW, PEER, rest, say, SELF, within, words, WS} from './fixtures/hidden';
+import {ASKER, atMs, blocking, BOT, CH, channels, directory, hiding, leaks, loud, LOUD, MARK, ME, messageId, NOW, PEER, rest, roster, say, SELF, within, words, WS} from './fixtures/hidden';
 import {drainRender, installFetch, jsonResponse, makeQueryClient, resetSession, signIn} from './testkit';
 
 // 대화에서 가린 글 (ADR-0241 D5, 시안 「신고와 차단」 물음 2의 A). 진짜 `Timeline` · `MessageRow` · `ThreadPanel`이고 서버만 가짜다.
@@ -337,5 +338,86 @@ describe('지운 글과 시스템 줄', () => {
     press('hidden-close');
     await rest();
     expect(leaks()).toEqual([]);
+  });
+});
+
+describe('차단한 사람', () => {
+  const origin = (requester: string, target = 2) => {
+    const stub = {id: messageId(800), role: 'origin' as const, kind: 'message' as const, ordinal: 0};
+    return {refs: [stub], resolvedRefs: [{id: stub.id, role: 'origin', kind: 'message', state: 'ready', onBehalfOfMemberId: requester, channelId: CH, messageId: messageId(target), seq: target}]} as never;
+  };
+
+  it('쓴 글 · 부탁한 글 · 인용 · 스레드의 얼굴에서 함께 가려지고, 누르면 보인다', async () => {
+    const root = say(10, PEER, '제가 이야기해 볼게요.', {thread: {reply_count: 2, last_reply_seq: 12, last_reply_at: atMs(12), participant_ids: [LOUD, PEER], participant_count: 2}});
+    const quoting = say(9, ME, '네', {replyToId: messageId(2), replyTo: {id: messageId(2), seq: 2, authorMemberId: LOUD, type: 'text', body: MARK.body, state: 'sent'}});
+    const rows = [loud(2), loud(3), say(5, BOT, MARK.body, origin(ASKER)), quoting, root];
+    const view = open(rows, hiding([]));
+    await rest();
+    expect(leaks()).toEqual(expect.arrayContaining([...SHOWN, MARK.asker]));
+    view.again(rows, blocking([LOUD, ASKER]));
+    await rest();
+    expect(leaks()).toEqual([]);
+    expect(names()).toEqual(['차단한 사람의 글 3개 보기']);
+    expect(screen.getByTestId('hidden-face-blocked', drawn)).toBeTruthy();
+    press('hidden-message');
+    await rest();
+    expect(leaks()).toContain(MARK.body);
+    press('hidden-close');
+    await rest();
+    expect(leaks()).toEqual([]);
+  });
+
+  it('그 사람의 개인 에이전트가 쓴 글도 가려진다. 팀 에이전트의 글은 주인이 누구든 그대로다', async () => {
+    const rows = [say(1, BOT, MARK.body), say(2, PEER, '네')];
+    const view = open(rows, hiding([]));
+    await rest();
+    expect(leaks()).toEqual([MARK.body]);
+    const agent = (personal: boolean) => roster.map(one => (one.id === BOT ? {...one, ownerHumanId: LOUD, classification: personal ? 'personal' : 'team'} : one)) as never;
+    for (const personal of [true, false]) {
+      view.again(rows, blocking([LOUD], {book: {reported: new Set(), blocked: hiddenAuthors([LOUD], agent(personal))}}));
+      await rest();
+      expect([personal, leaks()]).toEqual([personal, personal ? [] : [MARK.body]]);
+    }
+  });
+
+  it('누가 부탁했는지 답이 오기 전에는 표시 없이 무늬만 선다', async () => {
+    const rows = [say(5, BOT, MARK.body, {refs: [{id: messageId(800), role: 'origin', kind: 'message', ordinal: 0}]} as never)];
+    const asked: string[] = [];
+    const view = open(rows, hiding([]));
+    await rest();
+    expect(leaks()).toEqual([MARK.body]);
+    view.again(rows, blocking([ASKER], {askRequester: id => void asked.push(id)}));
+    await rest();
+    expect([leaks(), new Set(asked), hidden().length]).toEqual([[], new Set(ids(5)), 0]);
+    view.again(rows, blocking([ASKER], {requesters: new Map([[messageId(5), PEER]])}));
+    await rest();
+    expect(leaks()).toEqual([MARK.body]);
+  });
+
+  it('신고한 글과 나란히 있어도 같은 표시끼리만 겹친다', async () => {
+    open([loud(1), loud(2), say(3, PEER, '신고한 말'), say(4, PEER, '네')], blocking([LOUD], {book: {reported: new Set([messageId(3)]), blocked: new Set([LOUD])}}));
+    await rest();
+    expect(names()).toEqual(['차단한 사람의 글 2개 보기', '신고한 글 보기']);
+  });
+
+  it('승인 카드는 그대로 서고, 부탁한 사람의 이름만 빠진다', async () => {
+    const card = say(11, BOT, '채널을 만들까요?', {
+      type: 'approval_request',
+      props: {
+        approval_id: messageId(701), action_type: 'workspace_action', status: 'pending', title: '채널 만들기', is_reversible: true,
+        action: {id: 'channel.create', rows: [{label: '채널 이름', value: 'ideas'}], rationale: '아이디어 채널이 필요하대요', required_role: 'member'},
+        proposed_via: {kind: 'team_ai', requester_id: LOUD, requester_name: MARK.name},
+      },
+    });
+    const view = open([card], hiding([]));
+    await rest();
+    const buttons = () => screen.queryAllByRole('button').length;
+    const before = buttons();
+    expect(words()).toContain('채널 만들기');
+    view.again([card], blocking([LOUD]));
+    await rest();
+    expect(leaks()).toEqual([]);
+    expect([hidden().length, buttons()]).toEqual([0, before]);
+    expect(words()).toContain('채널 만들기');
   });
 });

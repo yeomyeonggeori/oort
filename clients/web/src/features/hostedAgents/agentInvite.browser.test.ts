@@ -471,6 +471,7 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       });
     }
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     return json(route, {});
   });
 

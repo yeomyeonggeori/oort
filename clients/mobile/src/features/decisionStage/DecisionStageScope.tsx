@@ -80,7 +80,7 @@ export function DecisionStageScope({
   const entries = useMemo(() => {
     const index = requestLoopIndex(messages, runs);
     return messages.flatMap(message => {
-      if (message.state === 'deleted' || verdictOf(message.id) !== null) return [];
+      if (message.state === 'deleted' || verdictOf(message.id, message) !== null) return [];
       const read = agentCardModel(message);
       const card = read && maskCard(read);
       return card?.kind === 'approval' && card.approvalId

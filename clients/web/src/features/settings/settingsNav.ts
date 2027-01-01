@@ -27,6 +27,7 @@ export type SettingsSectionId =
   | "aiConsent"
   | "security"
   | "myReports"
+  | "blockedPeople"
   | "workspace"
   | "members"
   | "memory"
@@ -118,6 +119,8 @@ export interface SettingsSectionMeta {
   desktopAlways?: boolean;
   /** 신고를 받는 서버에서만 선다(ADR-0241 D11). 옛 서버면 신고하는 메뉴도, 이 줄도 없다. */
   reporting?: boolean;
+  /** 차단이 있는 서버에서만 선다(ADR-0241 D11). */
+  blocking?: boolean;
 }
 
 const updatesRow: SettingsSectionMeta = {
@@ -150,6 +153,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   { id: "security", labelKey: "settings.navD.sectionSecurity", group: "personal", scope: "workspace-mixed" },
   { id: "aiConsent", labelKey: "teamAi.consent.title", group: "personal", scope: "workspace-member", scopeVisible: false },
   { id: "myReports", labelKey: "settings.navD.sectionMyReports", group: "personal", scope: "account", scopeVisible: false, reporting: true },
+  { id: "blockedPeople", labelKey: "settings.navD.sectionBlocked", group: "personal", scope: "account", scopeVisible: false, blocking: true },
   { id: "workspace", labelKey: "settings.navD.sectionWorkspace", group: "workspace", scope: "workspace" },
   { id: "members", labelKey: "settings.navD.sectionMembers", group: "workspace", scope: "workspace" },
   // 팀 기억(ADR-0196 D9 · QA 시안 12-09 Q6, #6679): 기억 설정은 기억 화면의 하위 화면
@@ -251,13 +255,16 @@ export function reachableSettingsSections(
   provided: (surface: SurfaceId) => boolean = isSurfaceProvided,
   // 신고 목록을 한 번이라도 읽었는지는 셸(`useHidden`)만 안다. 모르는 쪽은 서 있지 않다고 답한다.
   canReport = false,
-  showConsent = false
+  showConsent = false,
+  // 차단 목록도 같다. 신고와 따로다: 한쪽만 있는 서버가 있다.
+  canBlock = false
 ): SettingsSectionMeta[] {
   return SETTINGS_SECTIONS.filter(
     (item) =>
       (!item.desktopOnly || isDesktop()) &&
       (item.id !== "aiConsent" || showConsent) &&
       (!item.reporting || canReport) &&
+      (!item.blocking || canBlock) &&
       (item.surface === undefined ||
         (item.desktopAlways === true && isDesktop()) ||
         provided(item.surface))

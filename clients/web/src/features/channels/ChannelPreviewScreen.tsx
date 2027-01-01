@@ -70,8 +70,9 @@ function usePreviewStamp(): (ms: number) => string {
 /** 글 한 줄(읽기 전용). 낭독은 줄 전체가 한 덩어리 — 글쓴이, 시각, 수정됨, 본문, 첨부 이름, 잠김 문장, 답글 수 차례다. */
 export function PreviewRow({ message }: { message: PreviewMessage }) {
   const formatMessage = useFormatMessage();
-  const verdict = useHiddenVerdict()(message.id);
-  // 내가 신고한 글(ADR-0241 D5). 참여하기 전이라 여기서는 펼치지 못한다: 눌리지 않는 무늬만 서고, 낭독도 「가린 글」뿐이다.
+  const reported = useHiddenVerdict()(message.id);
+  const verdict = message.hidden ? "blocked" : reported;
+  // 내가 신고한 글과, 서버가 비운 차단한 사람의 글(ADR-0241 D5). 참여하기 전이라 여기서는 펼치지 못한다: 눌리지 않는 무늬만 서고, 낭독도 「가린 글」뿐이다.
   if (verdict !== null) {
     return (
       <li aria-label={formatMessage("moderation.hidden.text")} data-testid="channel-preview-message" data-hidden-mark={verdict} data-message-id={message.id} className="mx-1 rounded-lg px-3 py-2 text-ink-muted">

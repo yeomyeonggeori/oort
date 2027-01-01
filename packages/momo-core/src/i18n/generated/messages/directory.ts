@@ -140,6 +140,7 @@ export const messageKeys = [
   "directory.profile.messageBusy",
   "directory.profile.offline",
   "directory.profile.offlineMissing",
+  "directory.profile.openBlocked",
   "directory.profile.openSettings",
   "directory.profile.ownerLabel",
   "directory.profile.ownerLine",
@@ -423,6 +424,7 @@ export const argumentSpecs = {
   "directory.profile.messageBusy": {},
   "directory.profile.offline": {},
   "directory.profile.offlineMissing": {},
+  "directory.profile.openBlocked": {},
   "directory.profile.openSettings": {},
   "directory.profile.ownerLabel": {},
   "directory.profile.ownerLine": {
@@ -683,6 +685,7 @@ export interface MessageArgs {
   "directory.profile.messageBusy": Record<string, never>;
   "directory.profile.offline": Record<string, never>;
   "directory.profile.offlineMissing": Record<string, never>;
+  "directory.profile.openBlocked": Record<string, never>;
   "directory.profile.openSettings": Record<string, never>;
   "directory.profile.ownerLabel": Record<string, never>;
   "directory.profile.ownerLine": { name: string };

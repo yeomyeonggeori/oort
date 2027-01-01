@@ -131,10 +131,8 @@ export const messageKeys = [
   "mobile.home.cancelRequest",
   "mobile.home.channels",
   "mobile.home.didCancel",
-  "mobile.home.didMute",
   "mobile.home.didPin",
   "mobile.home.didRead",
-  "mobile.home.didUnmute",
   "mobile.home.didUnpin",
   "mobile.home.didUnread",
   "mobile.home.emptyKind",
@@ -255,8 +253,6 @@ export const messageKeys = [
   "mobile.moreMenu.leavePrivate",
   "mobile.moreMenu.leavePublic",
   "mobile.moreMenu.leavePublicBrowse",
-  "mobile.moreMenu.mute",
-  "mobile.moreMenu.unmute",
   "mobile.profile.addAgentBlocked",
   "mobile.profile.addAgentClose",
   "mobile.profile.huddle",
@@ -517,10 +513,8 @@ export const argumentSpecs = {
   "mobile.home.cancelRequest": {},
   "mobile.home.channels": {},
   "mobile.home.didCancel": {},
-  "mobile.home.didMute": {},
   "mobile.home.didPin": {},
   "mobile.home.didRead": {},
-  "mobile.home.didUnmute": {},
   "mobile.home.didUnpin": {},
   "mobile.home.didUnread": {},
   "mobile.home.emptyKind": {},
@@ -699,8 +693,6 @@ export const argumentSpecs = {
   "mobile.moreMenu.leavePrivate": {},
   "mobile.moreMenu.leavePublic": {},
   "mobile.moreMenu.leavePublicBrowse": {},
-  "mobile.moreMenu.mute": {},
-  "mobile.moreMenu.unmute": {},
   "mobile.profile.addAgentBlocked": {},
   "mobile.profile.addAgentClose": {},
   "mobile.profile.huddle": {},
@@ -924,10 +916,8 @@ export interface MessageArgs {
   "mobile.home.cancelRequest": Record<string, never>;
   "mobile.home.channels": Record<string, never>;
   "mobile.home.didCancel": Record<string, never>;
-  "mobile.home.didMute": Record<string, never>;
   "mobile.home.didPin": Record<string, never>;
   "mobile.home.didRead": Record<string, never>;
-  "mobile.home.didUnmute": Record<string, never>;
   "mobile.home.didUnpin": Record<string, never>;
   "mobile.home.didUnread": Record<string, never>;
   "mobile.home.emptyKind": Record<string, never>;
@@ -1048,8 +1038,6 @@ export interface MessageArgs {
   "mobile.moreMenu.leavePrivate": Record<string, never>;
   "mobile.moreMenu.leavePublic": Record<string, never>;
   "mobile.moreMenu.leavePublicBrowse": Record<string, never>;
-  "mobile.moreMenu.mute": Record<string, never>;
-  "mobile.moreMenu.unmute": Record<string, never>;
   "mobile.profile.addAgentBlocked": Record<string, never>;
   "mobile.profile.addAgentClose": Record<string, never>;
   "mobile.profile.huddle": Record<string, never>;

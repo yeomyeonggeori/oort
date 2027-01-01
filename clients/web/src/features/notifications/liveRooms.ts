@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import type { Channel, ReadState } from "@momo/core/lib/api";
-import type { MessageNewEvent, RealtimeHandle } from "@/lib/realtime";
+import type { MessageDeletedEvent, MessageNewEvent, RealtimeHandle } from "@/lib/realtime";
 import { useChannels } from "@/features/workspace/useWorkspace";
 
 // =============================================================================
@@ -130,12 +130,13 @@ export function useLiveRooms(workspaceId: string, options: { muted: boolean }): 
 
 /**
  * 열쇠의 방들을 듣는다. 목록이 바뀌면 **들고 난 방만** 바꾼다: 모두 끊고 다시 붙이면 그 사이에 온 글의 배너가 빠진다.
- * `onMessage` · `onSubscribed`는 안정된 함수여야 한다.
+ * `onMessage` · `onSubscribed` · `onDeleted`는 안정된 함수여야 한다.
  */
 export function useLiveRoomRail(
   rail: { realtime: RealtimeHandle | null; workspaceId: string; rooms: string },
   onMessage: (event: MessageNewEvent) => void,
-  onSubscribed?: () => void
+  onSubscribed?: () => void,
+  onDeleted?: (channelId: string, event: MessageDeletedEvent) => void
 ): void {
   const { realtime, workspaceId, rooms } = rail;
   const held = useRef(new Map<string, () => void>());
@@ -145,7 +146,7 @@ export function useLiveRoomRail(
       for (const stop of stops.values()) stop();
       stops.clear();
     };
-  }, [realtime, workspaceId, onMessage, onSubscribed]);
+  }, [realtime, workspaceId, onMessage, onSubscribed, onDeleted]);
   useEffect(() => {
     const stops = held.current;
     const wanted = new Set(realtime === null || rooms === "" ? [] : rooms.split(","));
@@ -162,8 +163,9 @@ export function useLiveRoomRail(
         realtime.subscribeChannel(workspaceId, id, {
           onSubscribed: () => onSubscribed?.(),
           onMessage: (event) => onMessage(event),
+          ...(onDeleted === undefined ? {} : { onMessageDeleted: (event) => onDeleted(id, event) }),
         })
       );
     }
-  }, [realtime, workspaceId, rooms, onMessage, onSubscribed]);
+  }, [realtime, workspaceId, rooms, onMessage, onSubscribed, onDeleted]);
 }

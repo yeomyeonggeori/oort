@@ -8,6 +8,7 @@ import {
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import type {TypingFrame} from '@momo/core/lib/realtimeEvents';
 import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
+import {isBlocked, useHidden} from '../moderation/hiddenContext';
 
 // =============================================================================
 // 「누가 지금 작성 중인가」 — 폰의 절반 (ADR-0149, goal B3 M2).
@@ -148,7 +149,9 @@ export function useTypists(options: {
 
 /** 줄에 설 수 있는 사람인가. 에이전트 · 명부에 없는 id 는 화면에서 떨군다(「사람은 작성 중, 에이전트는 작업 중」). */
 export function useTypistRule(directory: Directory): (memberId: string) => boolean {
-  return useCallback((memberId: string) => memberFor(directory, memberId)?.kind === 'human', [directory]);
+  const {blocks} = useHidden();
+  // 차단한 사람은 어느 방에서도 그리지 않는다. 막힌 1:1 안에서도 같다(ADR-0241 D6).
+  return useCallback((memberId: string) => memberFor(directory, memberId)?.kind === 'human' && !isBlocked(blocks, memberId), [directory, blocks]);
 }
 
 export function useTypingSnapshot(): TypingSignal[] {

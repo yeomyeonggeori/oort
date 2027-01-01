@@ -1863,6 +1863,138 @@ export const catalog: MessageCatalog = {
       "value": "プロジェクトのリーダーなら、Macの「プロジェクト設定」で「お知らせチャンネル」を選んでみてください。"
     }
   ],
+  "releaseNotes.v0157.agentsLine1": [
+    {
+      "type": 0,
+      "value": "「新しい会話」には、今は呼び出せないアシスタントも理由と一緒に表示されます。"
+    }
+  ],
+  "releaseNotes.v0157.agentsLine2": [
+    {
+      "type": 0,
+      "value": "スマホで文字を大きくしても、承認カードが一覧と一緒にスクロールするので最後まで読めます。"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleChanged": [
+    {
+      "type": 0,
+      "value": "非表示のメッセージは押すと読めます。1対1の会話では、お互いに新しいメッセージを送れなくなります。"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTitle": [
+    {
+      "type": 0,
+      "value": "ブロックした相手のメッセージと通知を非表示にできます"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTryIt": [
+    {
+      "type": 0,
+      "value": "プロフィールやメッセージのメニューで「ブロックする」を選びます。解除するには、設定の「ブロックした人」で「ブロックを解除」を押してください。"
+    }
+  ],
+  "releaseNotes.v0157.channelCardChanged": [
+    {
+      "type": 0,
+      "value": "作業中のエージェントや、まだ読んでいない最新のメッセージが小さなカードに表示されます。"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTitle": [
+    {
+      "type": 0,
+      "value": "チャンネルの様子がひと目でわかります"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTryIt": [
+    {
+      "type": 0,
+      "value": "左側のチャンネル一覧で、新着メッセージがあるチャンネルの名前にマウスを合わせてみてください。"
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "画面の幅が狭くても、Safariで会話を開くとすぐに最新のメッセージが表示されます。"
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "スマホのホームで、返信で呼び出したアシスタントの行をタップすると、そのスレッドが開きます。"
+    }
+  ],
+  "releaseNotes.v0157.editProfileChanged": [
+    {
+      "type": 0,
+      "value": "スマホでプロフィール写真と名前を同じ画面で変更できます。選んだ写真は保存するときにだけ送信されます。"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTitle": [
+    {
+      "type": 0,
+      "value": "写真と名前をまとめて変更できます"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTryIt": [
+    {
+      "type": 0,
+      "value": "設定の一番上にある自分の写真をタップし、「表示名」を変更して保存してみてください。"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationChanged": [
+    {
+      "type": 0,
+      "value": "会話ごとに「1時間」「明日の朝まで」「ずっと」から選べます。通知が再開する時刻もメニューに表示されます。"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTitle": [
+    {
+      "type": 0,
+      "value": "通知をオフにする期間を選べます"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTryIt": [
+    {
+      "type": 0,
+      "value": "会話のメニューで「通知をオフにする」を押し、「1時間」を選んでみてください。すぐに「元に戻す」こともできます。"
+    }
+  ],
+  "releaseNotes.v0157.settingsLine1": [
+    {
+      "type": 0,
+      "value": "設定に「送ってみる」があれば、テスト通知を送ってスマホに届くか確認できます。"
+    }
+  ],
+  "releaseNotes.v0157.settingsLine2": [
+    {
+      "type": 0,
+      "value": "スマホでプロフィール写真を送信する前に、撮影場所や撮影情報を削除します。"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsChanged": [
+    {
+      "type": 0,
+      "value": "韓国語と英語で認識できる意味が30種類から154種類に増えました。言葉に合うスタンプとGIFが一緒に表示されます。"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTitle": [
+    {
+      "type": 0,
+      "value": "入力した言葉に合うスタンプの候補が増えました"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTryIt": [
+    {
+      "type": 0,
+      "value": "チームにスタンプがあれば、そのタグを会話にそのまま入力して、入力欄の上を見てみてください。"
+    }
+  ],
+  "releaseNotes.v0157.summary": [
+    {
+      "type": 0,
+      "value": "相手をブロックしてメッセージや通知を非表示にしたり、会話ごとに通知をオフにする期間を選んだりできます。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

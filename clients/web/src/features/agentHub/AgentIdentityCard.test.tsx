@@ -7,14 +7,19 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, type RosterMember } from "@momo/core/lib/api";
 import * as api from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { AgentIdentityCard } from "./AgentIdentityCard";
-import { canEditAgentIdentity, renameErrorCopy } from "./identityCardModel";
+import { canEditAgentIdentity } from "@momo/core/features/agents/hubModel";
+import { renameErrorCopy } from "./identityCardModel";
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return { ...actual, renameAgent: vi.fn() };
 });
+
+const ko = await koreanLocale();
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -62,11 +67,14 @@ function mount(member: RosterMember, canEdit: boolean, offline = false): QueryCl
       createElement(
         QueryClientProvider,
         { client },
-        createElement(
-          SessionProvider,
-          { value: session },
-          createElement(AgentIdentityCard, { agent: member, canEdit, offline })
-        )
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(
+            SessionProvider,
+            { value: session },
+            createElement(AgentIdentityCard, { agent: member, canEdit, offline, ownerName: "한지후" })
+          ),
+        })
       )
     );
   });
@@ -101,17 +109,19 @@ describe("renameErrorCopy", () => {
     expect(renameErrorCopy(new ApiError(409, "display name is already in use"))).toMatch(/다른 이름으로 적어 주세요\.$/);
     expect(renameErrorCopy(new ApiError(403, "forbidden"))).toMatch(/소유자나 관리자만/);
     expect(renameErrorCopy(new ApiError(400, "displayName is required"))).toMatch(/100자/);
-    expect(renameErrorCopy(new Error("boom"))).toMatch(/해 주세요\.$/);
+    // 까닭을 모르는 실패는 화면이 「저장하지 못했어요 · 다시」로 말한다.
+    expect(renameErrorCopy(new Error("boom"))).toBeNull();
+    expect(renameErrorCopy(new ApiError(500, "boom"))).toBeNull();
   });
 });
 
 describe("AgentIdentityCard", () => {
-  it("소유자·admin이 아니면 읽기 전용이다: 이름 바꾸기도 준비 중 안내도 없다", () => {
+  it("소유자·admin이 아니면 읽기 전용이다: 칸도 저장도 없다", () => {
     mount(agent({ tagline: "리뷰를 도와요" }), false);
     expect(q("agent-identity-name")?.textContent).toBe("그록");
     expect(q("agent-identity-tagline")?.textContent).toBe("리뷰를 도와요");
-    expect(q("agent-identity-edit")).toBeNull();
-    expect(q("agent-identity-readonly-note")).toBeNull();
+    expect(q("agent-identity-name-input")).toBeNull();
+    expect(q("agent-identity-save")).toBeNull();
     expect(q("member-avatar")?.getAttribute("data-avatar-kind")).toBe("agent");
     expect(q("member-avatar")?.getAttribute("data-avatar-size")).toBe("lg");
   });
@@ -128,35 +138,79 @@ describe("AgentIdentityCard", () => {
     expect(q("agent-identity-status")?.textContent).toContain("까지");
   });
 
-  it("편집자가 앞뒤 공백을 걷은 이름으로 저장하면 renameAgent가 불리고 명부 이름이 바뀐다", async () => {
+  const lockedSave = () => q("agent-identity-save")?.getAttribute("aria-disabled") === "true";
+  const type = (value: string) => act(() => void fireEvent.change(q("agent-identity-name-input") as HTMLElement, { target: { value } }));
+  const press = (id: string) => act(() => void fireEvent.click(q(id) as HTMLElement));
+
+  it("고칠 수 있는 사람에게는 칸이 열려 있고, 사진과 한 줄 소개는 보이기만 한다", () => {
+    mount(agent({ tagline: "송장과 재고를 맞춰 봐요" }), true);
+    expect((q("agent-identity-name-input") as HTMLInputElement).value).toBe("그록");
+    expect(q("agent-identity-owner")?.textContent).toBe("한지후 님이 관리");
+    expect(q("agent-identity-tagline")?.textContent).toBe("송장과 재고를 맞춰 봐요");
+    expect(q("agent-identity-card")?.querySelectorAll("input, textarea")).toHaveLength(1);
+    expect(q("agent-identity-card")?.querySelectorAll("button")).toHaveLength(1);
+    expect(q("agent-identity-card")?.textContent).not.toContain("준비 중");
+  });
+
+  it("앞뒤 공백을 걷은 이름으로 한 번 저장하고, 명부가 바뀌고, 저장했다고 말한다", async () => {
     vi.mocked(api.renameAgent).mockResolvedValue({
       id: AGENT, workspaceId: WS, kind: "agent", displayName: "그록 봇", handle: "grok",
     });
     const client = mount(agent(), true);
-    act(() => fireEvent.click(q("agent-identity-edit") as HTMLElement));
-    const input = q("agent-identity-name-input") as HTMLInputElement;
-    expect((q("agent-identity-save") as HTMLButtonElement).disabled).toBe(true);
-    act(() => fireEvent.change(input, { target: { value: "  그록 봇  " } }));
-    act(() => fireEvent.click(q("agent-identity-save") as HTMLElement));
+    expect(lockedSave()).toBe(true);
+    press("agent-identity-save");
+    type("  그록 봇  ");
+    expect(lockedSave()).toBe(false);
+    press("agent-identity-save");
     await waitFor(() => expect(api.renameAgent).toHaveBeenCalledWith(WS, AGENT, "그록 봇"));
     await waitFor(() =>
       expect(client.getQueryData<RosterMember[]>(rosterQueryKey(WS))?.[0]?.displayName).toBe("그록 봇")
     );
-    await waitFor(() => expect(q("agent-identity-name-input")).toBeNull());
+    expect(api.renameAgent).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(q("agent-identity-saved")?.textContent).toBe("저장했어요"));
   });
 
-  it("이름이 겹치면(409) 해요체 문장을 보이고 입력을 닫지 않는다", async () => {
+  it("저장하지 못하면 쓰던 이름이 남고 「다시」가 같은 것을 보낸다", async () => {
+    vi.mocked(api.renameAgent).mockRejectedValue(new ApiError(500, "boom"));
+    mount(agent(), true);
+    type("그록 봇");
+    press("agent-identity-save");
+    await waitFor(() => expect(q("agent-identity-error")?.textContent).toBe("저장하지 못했어요"));
+    expect((q("agent-identity-name-input") as HTMLInputElement).value).toBe("그록 봇");
+    press("agent-identity-error-retry");
+    expect(document.activeElement).toBe(q("agent-identity-name-input"));
+    await waitFor(() => expect(api.renameAgent).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.renameAgent).mock.calls[1]?.[2]).toBe("그록 봇");
+  });
+
+  it("저장하는 사이 칸이 바뀌어도 다음 저장이 막히지 않는다", async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    vi.mocked(api.renameAgent).mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    mount(agent(), true);
+    type("그록 봇");
+    press("agent-identity-save");
+    await waitFor(() => expect(api.renameAgent).toHaveBeenCalledTimes(1));
+    expect((q("agent-identity-name-input") as HTMLInputElement).readOnly).toBe(true);
+    type("그록 봇 둘");
+    await act(async () => refuse(new ApiError(500, "boom")));
+    vi.mocked(api.renameAgent).mockRejectedValue(new ApiError(500, "boom"));
+    press("agent-identity-save");
+    await waitFor(() => expect(api.renameAgent).toHaveBeenCalledTimes(2));
+  });
+
+  it("이름이 겹치면(409) 까닭을 말하고 「다시」를 내밀지 않는다", async () => {
     vi.mocked(api.renameAgent).mockRejectedValue(new ApiError(409, "display name is already in use"));
     mount(agent(), true);
-    act(() => fireEvent.click(q("agent-identity-edit") as HTMLElement));
-    act(() => fireEvent.change(q("agent-identity-name-input") as HTMLElement, { target: { value: "김인턴" } }));
-    act(() => fireEvent.click(q("agent-identity-save") as HTMLElement));
+    type("김인턴");
+    press("agent-identity-save");
     await waitFor(() => expect(q("agent-identity-error")?.textContent).toMatch(/다른 이름으로 적어 주세요\./));
-    expect(q("agent-identity-name-input")).not.toBeNull();
+    expect(q("agent-identity-error-retry")).toBeNull();
+    expect(q("agent-identity-name-input")?.getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("오프라인이면 이름 바꾸기가 잠긴다", () => {
+  it("오프라인이면 칸과 저장이 쉰다", () => {
     mount(agent(), true, true);
-    expect((q("agent-identity-edit") as HTMLButtonElement).disabled).toBe(true);
+    expect((q("agent-identity-name-input") as HTMLInputElement).disabled).toBe(true);
+    expect(lockedSave()).toBe(true);
   });
 });

@@ -9,6 +9,16 @@ export const catalog: MessageCatalog = {
       "value": "チャンネル一覧を開く"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が作業中"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,
@@ -146,6 +156,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "(招待リンク)"
+    }
+  ],
+  "sidebar.latest.link": [
+    {
+      "type": 0,
+      "value": "（リンク）"
     }
   ],
   "sidebar.latest.photos": [

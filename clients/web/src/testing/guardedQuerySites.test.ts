@@ -142,6 +142,8 @@ it('limits raw queries to existing callers', () => {
     'features/channels/ChannelPreviewScreen.tsx ChannelPreviewScreen.useQuery',
     'features/channels/useChannelMemberNow.ts useChannelMemberNow.useQuery',
     'features/chat/AiConnectCard.tsx AiConnectSuggestion.useQuery TeamSection.useQuery',
+    // 입력칸의 답과 같은 열쇠다. 거절(409)을 받으면 화면이 그 답을 직접 고쳐 적어야 해서 서버의 답만 내보내는 문을 쓰지 않는다(ADR-0241 D6).
+    'features/chat/roomDoor.ts useRoomDoorState.useQuery',
     'features/chat/useDmDeliveryHint.ts useDmDeliveryHint.useQuery',
     'features/chat/usePersonalCall.ts useCallReadiness.useQuery useCallReadiness.useQuery useCallReadiness.useQuery',
     'features/cliLogin/CliConsentRoute.tsx ConsentBody.useQuery',

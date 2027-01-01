@@ -64,6 +64,10 @@ async function openApp(engine: EngineName, { signedIn = false, path = "/" } = {}
       joins.push(request.postData() ?? "");
       return json(route, { ...SESSION, createdMember: false });
     }
+    if (pathname === "/v1/join/preview") {
+      heard.push(request.url());
+      return json(route, { aiConsentTargets: [{ key: "company:openai", label: "OpenAI", noticeVersion: 2 }] });
+    }
     heard.push(request.url(), request.postData() ?? "");
     if (pathname === "/v1/auth/refresh") return json(route, { accessToken: "fixture", refreshToken: "fixture" });
     if (pathname === "/v1/auth/realtime-token") return json(route, { token: "fixture", tokenType: "Bearer", expiresAtMs: Date.now() + 600_000, ttlSeconds: 60, workspaceId: WS, memberId: ME.id });
@@ -180,13 +184,18 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
         await page.reload({ waitUntil: "domcontentloaded" });
         await page.getByTestId("onboarding-join").waitFor();
       }
+      // 회사를 미리 읽은 뒤에도 코드가 남는 자리는 이 탭이 들고 있는 하나뿐이다(#8177).
+      await page.getByTestId("consent-join").waitFor();
       expect(await outside(page)).not.toContain(CODE);
+      expect(await page.evaluate((code) => Object.keys(sessionStorage).filter((key) => sessionStorage.getItem(key)?.includes(code)), CODE)).toEqual(["momo.join.invite.v1"]);
       await page.getByTestId("login-email").fill("jian@example.test");
       await page.getByTestId("login-password").fill("fixture-only-1");
       await page.getByTestId("login-submit").click();
       await page.getByTestId("onboarding-join").waitFor({ state: "detached" });
       expect(joins).toHaveLength(1);
-      expect(joins[0]).toContain(CODE);
+      expect(JSON.parse(joins[0]!)).toMatchObject({ code: CODE, aiConsents: {
+        choices: [{ key: "company:openai", noticeVersion: 2, allowed: false }],
+      } });
       expect(await left(page)).not.toContain(CODE);
       expect(heard.join("\n")).not.toContain(CODE);
     } finally {

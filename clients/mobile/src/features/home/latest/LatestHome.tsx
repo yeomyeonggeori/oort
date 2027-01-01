@@ -1,8 +1,10 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Animated, StyleSheet, View} from 'react-native';
+import {Animated, StyleSheet, useWindowDimensions, View} from 'react-native';
 
+import {STACK_PILL_SCALE} from '../../../design/atoms';
 import {useStyles} from '../../../design/theme';
 import {HOME_PANE, space, type Palette} from '../../../design/tokens';
+import type {ConversationAnchor} from '../../../nav/state';
 import {SHELL} from '../../../shell/ShellChrome';
 import type {SidebarRow} from '../../sidebar/rows';
 import {HOME_PANES, type HomeColumn, type HomePaneKey} from './homeColumns';
@@ -11,12 +13,12 @@ import type {RowHands} from './homeParts';
 import type {HomeRow} from './homeRows';
 import type {HomePanes} from './useHomePanes';
 import {useBackFlash} from './useListMemory';
-import {WaitingCard, type WaitingWork} from './WaitingCard';
+import {useWaitingCard, type WaitingWork} from './WaitingCard';
 
 // =============================================================================
 // 폰 홈: 멤버 · 채널 두 칸 (#8126, 확정 시안 phone-home-3 · ADR-0239). 마지막 글을 주는 서버에서만 선다 — 옛 서버는 `SidebarScreen` 의 예전 목록 그대로다.
 //
-//   답할 것 카드 한 장(굴려도 넘겨도 그 자리) → 옆으로 넘기는 두 칸. 두 칸의 제목은 화면의 머리가 그린다(`HomeHead`).
+//   답할 것 카드 한 장(큰 글자는 목록 안, 평소에는 목록 위) → 옆으로 넘기는 두 칸. 두 칸의 제목은 화면의 머리가 그린다(`HomeHead`).
 //
 //   - 줄에서 하는 일은 모두 꾹 누른 메뉴에 있다(`useHomeHands`). 옆으로 밀기는 칸 넘기기의 몫이다.
 //   - 대화에서 돌아오면 다녀온 줄이 잠깐 비친다.
@@ -27,11 +29,11 @@ import {WaitingCard, type WaitingWork} from './WaitingCard';
 export interface LatestHomeProps extends Omit<HomePaneShared, 'offsets' | 'onTopAgain'> {
   columns: Readonly<Record<HomePaneKey, HomeColumn>>;
   panes: HomePanes;
-  projectPage?: React.ReactNode;
+  projectPage?: (waiting: React.ReactNode) => React.ReactNode;
   work: WaitingWork;
   hands: Omit<RowHands, 'open'>;
   onOpenRow: (row: SidebarRow) => void;
-  onOpenConversation: (channelId: string, title: string, at?: {messageId: string; seq?: number}) => void;
+  onOpenConversation: (channelId: string, title: string, at?: ConversationAnchor) => void;
   onOpenInbox: () => void;
   tails: Readonly<Record<HomePaneKey, readonly HomeTail[]>>;
   starts: Readonly<Record<HomePaneKey, HomeStart | null>>;
@@ -47,6 +49,13 @@ export function LatestHome({
   /** 이 자리의 높이. 답할 것 카드는 여기서 하단 줄이 덮는 만큼을 뺀 데까지만 큰다. */
   const [room, setRoom] = useState<number | null>(null);
 
+  const stack = useWindowDimensions().fontScale >= STACK_PILL_SCALE;
+  const card = useWaitingCard({
+    work, directory: shared.directory, stack, most: room === null ? undefined : room - UNDER_BAR,
+    onOpenConversation, onOpenInbox,
+  });
+  const waiting = stack ? card : null;
+
   // ---- 다녀온 줄 -----------------------------------------------------------------
   const {back, leave} = useBackFlash(visible);
   const open = useRef<RowHands['open']>(null as never);
@@ -54,7 +63,7 @@ export function LatestHome({
     leave(row.id);
     const at = row.untaken?.messageId;
     if (at === undefined) onOpenRow(row.row);
-    else onOpenConversation(row.row.targetId, row.row.title, {messageId: at});
+    else onOpenConversation(row.row.targetId, row.row.title, {messageId: at, origin: 'answer'});
   };
   const hands = useMemo<RowHands>(() => ({...rowHands, open: row => open.current(row)}), [rowHands]);
 
@@ -70,7 +79,7 @@ export function LatestHome({
   }, [locked, settle]);
   return (
     <View style={styles.fill} onLayout={event => setRoom(event.nativeEvent.layout.height)} testID="home-latest">
-      <WaitingCard work={work} directory={shared.directory} most={room === null ? undefined : room - UNDER_BAR} onOpenConversation={onOpenConversation} onOpenInbox={onOpenInbox} />
+      {!stack && card}
       <Animated.ScrollView
         ref={panes.pagerRef}
         horizontal
@@ -87,6 +96,7 @@ export function LatestHome({
           <HomePane
             key={pane}
             {...shared}
+            waiting={waiting}
             pane={pane}
             column={columns[pane]}
             width={panes.width}
@@ -100,7 +110,7 @@ export function LatestHome({
             bottom={pane === 'people' ? bottom : null}
           />
         ))}
-        {projectPage}
+        {projectPage?.(waiting)}
       </Animated.ScrollView>
       <View pointerEvents="none" style={styles.fade} testID="home-fade" />
     </View>

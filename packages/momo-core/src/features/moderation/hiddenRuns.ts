@@ -28,13 +28,13 @@ export type HiddenRunFields = Pick<DeletedFoldFields, "deletedFoldedIds"> & { hi
 
 /**
  * @param messageOf 글이 아닌 줄이면 `null`.
- * @param verdictOf 가릴지. `unknown`(목록을 아직 모름)은 부르는 쪽이 그리기 전에 거른다.
+ * @param verdictOf 가릴지. 번호와 함께 그 글도 받는다(차단은 쓴 사람으로 정한다). `unknown`(목록을 아직 모름)은 부르는 쪽이 그리기 전에 거른다.
  * @param isOpen 이 방에서 펼친 글인가.
  */
-export function foldHiddenRuns<T extends object>(
+export function foldHiddenRuns<T extends object, M extends { id: string; seq: number; authorMemberId?: string }>(
   items: readonly T[],
-  messageOf: (item: T) => { id: string; seq: number } | null,
-  verdictOf: (messageId: string) => HiddenVerdict,
+  messageOf: (item: T) => M | null,
+  verdictOf: (messageId: string, message: M) => HiddenVerdict,
   isOpen: (messageId: string) => boolean
 ): (T & HiddenRunFields)[] {
   const out: (T & HiddenRunFields)[] = [];
@@ -42,7 +42,7 @@ export function foldHiddenRuns<T extends object>(
   let from = -1;
   for (const item of items) {
     const message = messageOf(item);
-    const mark = message === null ? null : verdictOf(message.id);
+    const mark = message === null ? null : verdictOf(message.id, message);
     const run = from < 0 ? undefined : out[from].hidden;
     if (message === null || mark === null || mark === "unknown") {
       // 묶음은 앞뒤 글과 이어지지 않는다: 바로 다음 글이 제 이름과 얼굴을 다시 세운다.

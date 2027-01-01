@@ -851,6 +851,74 @@ export const catalog: MessageCatalog = {
       "value": "タップすると最近の投稿を読み取り専用で確認できます。"
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "ずっと"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "通知をオフにしました"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "通知をオンにしました"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "まで通知しません"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "1時間"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "明日の朝まで"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "通知をオフにする"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "通知をオンにする"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "まで"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,

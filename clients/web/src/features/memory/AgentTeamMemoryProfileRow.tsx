@@ -70,7 +70,7 @@ function statusReasonKey(
     return "memoryGrantsAdmin.profile.lockedReadOnly" as const;
   }
   if (!grant.adminGranted) {
-    return "memoryGrantsAdmin.profile.lockedNotGranted" as const;
+    return "memoryGrantsAdmin.page.blocked" as const;
   }
   if (grant.ownerOptedOut) {
     return "memoryGrantsAdmin.profile.optedOutSummary" as const;

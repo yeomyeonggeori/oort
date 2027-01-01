@@ -1016,14 +1016,14 @@ describe('각 행은 해당 시트나 안쪽 장을 연다 (#4457)', () => {
       dest: {kind: 'sub', title: '지시 기기', body: 'settings-sub-scroll'},
     },
     {
-      row: 'self-profile-avatar-change',
-      dest: {kind: 'sub', title: '프로필 사진', body: 'avatar-page'},
+      row: 'self-profile-edit',
+      dest: {kind: 'sub', title: '프로필', body: 'profile-edit-page'},
     },
     {
-      // 큰 얼굴은 보조기술에서 숨는다(낭독은 「사진 바꾸기」 행이 맡는다) — 눈으로 누르는 길.
+      // 큰 얼굴은 보조기술에서 숨는다(낭독은 「프로필 고치기」 행이 맡는다) — 눈으로 누르는 길.
       row: 'self-profile-avatar',
       hidden: true,
-      dest: {kind: 'sub', title: '프로필 사진', body: 'avatar-page'},
+      dest: {kind: 'sub', title: '프로필', body: 'profile-edit-page'},
     },
   ];
 
@@ -1100,7 +1100,7 @@ describe('기능 손실 0 — 옛 프로필 시트가 하던 일이 설정 페�
     'settings-close',
     'settings-title',
     'self-profile-avatar',
-    'self-profile-avatar-change',
+    'self-profile-edit',
     'self-profile-name',
     'self-profile-handle',
     'self-profile-presence',

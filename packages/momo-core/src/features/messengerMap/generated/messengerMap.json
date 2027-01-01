@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
+  "revision": "d052ea459a6c5679af0efd219040c55320f39e296b7ebc8aad31c2569c0380c4",
   "categories": [
     "commands",
     "settings",
@@ -43,10 +43,6 @@
       "symbol": "HELP_TOPICS"
     },
     {
-      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_52.ts",
-      "symbol": "RELEASE_NOTE_0_1_52"
-    },
-    {
       "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_53.ts",
       "symbol": "RELEASE_NOTE_0_1_53"
     },
@@ -57,6 +53,10 @@
     {
       "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_56.ts",
       "symbol": "RELEASE_NOTE_0_1_56"
+    },
+    {
+      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_57.ts",
+      "symbol": "RELEASE_NOTE_0_1_57"
     },
     {
       "file": "packages/momo-core/src/features/settings/notificationPrefs.ts",
@@ -84,7 +84,7 @@
     }
   ],
   "toc": {
-    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
+    "revision": "d052ea459a6c5679af0efd219040c55320f39e296b7ebc8aad31c2569c0380c4",
     "categories": [
       {
         "category": "commands",
@@ -99,7 +99,7 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 37
+        "count": 38
       },
       {
         "category": "help",
@@ -114,7 +114,7 @@
     ]
   },
   "index": {
-    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
+    "revision": "d052ea459a6c5679af0efd219040c55320f39e296b7ebc8aad31c2569c0380c4",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1490,19 +1490,6 @@
         ]
       },
       {
-        "path": "news/0.1.52",
-        "category": "news",
-        "title": "업데이트 소식 0.1.52",
-        "summary": "업무를 맡기고, 확인하고, 넘겨요 · 나에게 온 업무가 인박스 맨 위에 서요 · 폰의 첫 화면이 사람과 채널 두 칸이 됐어요 · 쓰던 에이전트를 글 하나로 데려와요 · 대화 화면의 위아래가 유리처럼 비쳐요 · 폰에서 찾은 글만 모아 봐요 · 맥 앱의 아이콘을 골라요 · 글이 적은 대화에서 새 글이 바로 보여요",
-        "status": "live",
-        "available": true,
-        "keywords": [
-          "0.1.52",
-          "news",
-          "업데이트 소식 0.1.52"
-        ]
-      },
-      {
         "path": "news/0.1.53",
         "category": "news",
         "title": "업데이트 소식 0.1.53",
@@ -1539,6 +1526,19 @@
           "0.1.56",
           "news",
           "업데이트 소식 0.1.56"
+        ]
+      },
+      {
+        "path": "news/0.1.57",
+        "category": "news",
+        "title": "업데이트 소식 0.1.57",
+        "summary": "차단한 사람의 글과 알림을 가려요 · 알림을 얼마나 끌지 골라요 · 사진과 이름을 한 번에 고쳐요 · 채널 소식을 미리 봐요 · 쓰는 말에 맞는 이모티콘이 더 자주 떠요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0.1.57",
+          "news",
+          "업데이트 소식 0.1.57"
         ]
       },
       {
@@ -1920,6 +1920,22 @@
           "screens",
           "개인",
           "모양"
+        ]
+      },
+      {
+        "path": "screens/settings/blockedPeople",
+        "category": "screens",
+        "title": "차단한 사람",
+        "summary": "내 계정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=blockedPeople",
+          "account",
+          "blockedPeople",
+          "screens",
+          "개인",
+          "차단한 사람"
         ]
       },
       {
@@ -5771,138 +5787,6 @@
       }
     },
     {
-      "path": "news/0.1.52",
-      "category": "news",
-      "id": "0.1.52",
-      "title": "업데이트 소식 0.1.52",
-      "summary": "업무를 맡기고, 확인하고, 넘겨요 · 나에게 온 업무가 인박스 맨 위에 서요 · 폰의 첫 화면이 사람과 채널 두 칸이 됐어요 · 쓰던 에이전트를 글 하나로 데려와요 · 대화 화면의 위아래가 유리처럼 비쳐요 · 폰에서 찾은 글만 모아 봐요 · 맥 앱의 아이콘을 골라요 · 글이 적은 대화에서 새 글이 바로 보여요",
-      "status": "live",
-      "available": true,
-      "sources": [
-        {
-          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_52.ts",
-          "symbol": "RELEASE_NOTE_0_1_52"
-        }
-      ],
-      "details": {
-        "origin": "release_note",
-        "aliases": [
-          "새 기능",
-          "새로운 기능",
-          "신기능",
-          "새 소식",
-          "새로 뭐",
-          "새로 생",
-          "새로 나",
-          "새로 들어",
-          "뭐가 새로",
-          "뭐 바뀌",
-          "뭐가 바뀌",
-          "바뀐 거",
-          "바뀐 것",
-          "바뀐 점",
-          "달라진",
-          "업데이트",
-          "패치 노트",
-          "릴리스 노트",
-          "이번 판",
-          "최근 변경",
-          "what's new",
-          "whats new",
-          "new feature",
-          "new features",
-          "update",
-          "release notes",
-          "changelog",
-          "recent changes"
-        ],
-        "version": "0.1.52",
-        "releasedOn": "2026-12-25",
-        "items": [
-          {
-            "title": "업무를 맡기고, 확인하고, 넘겨요",
-            "changed": "프로젝트의 업무는 정하기, 만들기, 검토처럼 단계를 따라 다음 사람에게 넘어가요. 단계마다 맡는 사람을 정해 둘 수 있고, 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요.",
-            "tryIt": "데스크탑 왼쪽 메뉴의 「업무」에서 「새 프로젝트」를 눌러 보세요. 서버에서 업무를 켜 두어야 보여요.",
-            "surfaces": [
-              "phone",
-              "desktop"
-            ],
-            "requires": [
-              "projects"
-            ]
-          },
-          {
-            "title": "나에게 온 업무가 인박스 맨 위에 서요",
-            "changed": "업무를 맡았을 때, 수정 요청으로 되돌아왔을 때, 프로젝트에 들어갔을 때 알려요. 인박스에서 바로 받고, 설명이 있으면 열어서 읽은 뒤에 받아요.",
-            "tryIt": "맡은 업무가 오면 인박스에서 「받기」나 「읽고 받기」를 눌러 보세요.",
-            "surfaces": [
-              "phone",
-              "desktop"
-            ],
-            "requires": [
-              "projects"
-            ]
-          },
-          {
-            "title": "폰의 첫 화면이 사람과 채널 두 칸이 됐어요",
-            "changed": "옆으로 넘겨 바꾸고, 고정한 대화가 먼저, 그다음은 최근 글부터예요. 내가 답할 것은 맨 위 카드에 모여요.",
-            "tryIt": "대화를 꾹 눌러 「고정」하고, 꾹 누른 채 끌어 차례를 바꿔 보세요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          },
-          {
-            "title": "쓰던 에이전트를 글 하나로 데려와요",
-            "changed": "관리자가 채널의 「멤버 추가」에서 초대 글을 복사해 Claude Code나 Codex에 붙이면, 그 에이전트가 채널에 들어와서 부르면 답해요. 초대 글은 한 시간 안에 한 번만 쓸 수 있어요.",
-            "tryIt": "채널의 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요.",
-            "surfaces": [
-              "desktop"
-            ],
-            "requires": [
-              "agentInvites"
-            ]
-          },
-          {
-            "title": "대화 화면의 위아래가 유리처럼 비쳐요",
-            "changed": "웹과 데스크탑에서 대화의 이름과 입력칸이 글 위에 떠 있고, 글이 그 뒤로 지나가요.",
-            "tryIt": "긴 대화를 열고 위아래로 밀어 보세요.",
-            "surfaces": [
-              "desktop"
-            ],
-            "requires": []
-          },
-          {
-            "title": "폰에서 찾은 글만 모아 봐요",
-            "changed": "대화 안에서 찾으면 찾은 글만 남게 접히고, 누르면 그 글의 앞뒤 대화가 펼쳐져요. 접힌 채 닫으면 보던 자리로 돌아와요.",
-            "tryIt": "폰에서 대화 위쪽의 돋보기를 눌러 보세요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          },
-          {
-            "title": "맥 앱의 아이콘을 골라요",
-            "changed": "밤하늘, 밝은 바탕, 어두운 바탕, 고리, 두 색 고리, 투명 가운데서 고를 수 있어요.",
-            "tryIt": "맥 앱의 설정에서 「모양」의 「앱 아이콘」을 열어 보세요.",
-            "surfaces": [
-              "desktop"
-            ],
-            "requires": []
-          },
-          {
-            "title": "글이 적은 대화에서 새 글이 바로 보여요",
-            "changed": "폰에서 글이 몇 개뿐인 대화에 새 글이 오면 가려지던 것과, 에이전트를 부른 뒤 화면이 비던 것을 고쳤어요.",
-            "tryIt": "폰에서 막 만든 대화에 글을 몇 개 보내 보세요.",
-            "surfaces": [
-              "phone"
-            ],
-            "requires": []
-          }
-        ]
-      }
-    },
-    {
       "path": "news/0.1.53",
       "category": "news",
       "id": "0.1.53",
@@ -6275,6 +6159,106 @@
             "changed": "맥 앱이 이 맥의 Claude Code와 Codex를 찾아 줘요. 「계속」을 누르면 옆에 열린 터미널에서 로그인까지 차례로 이어 가요.",
             "tryIt": "이미 쓰고 있다면 ⌘K를 누르고 「내 컴퓨터의 에이전트」를 찾아 보세요.",
             "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "news/0.1.57",
+      "category": "news",
+      "id": "0.1.57",
+      "title": "업데이트 소식 0.1.57",
+      "summary": "차단한 사람의 글과 알림을 가려요 · 알림을 얼마나 끌지 골라요 · 사진과 이름을 한 번에 고쳐요 · 채널 소식을 미리 봐요 · 쓰는 말에 맞는 이모티콘이 더 자주 떠요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_57.ts",
+          "symbol": "RELEASE_NOTE_0_1_57"
+        }
+      ],
+      "details": {
+        "origin": "release_note",
+        "aliases": [
+          "새 기능",
+          "새로운 기능",
+          "신기능",
+          "새 소식",
+          "새로 뭐",
+          "새로 생",
+          "새로 나",
+          "새로 들어",
+          "뭐가 새로",
+          "뭐 바뀌",
+          "뭐가 바뀌",
+          "바뀐 거",
+          "바뀐 것",
+          "바뀐 점",
+          "달라진",
+          "업데이트",
+          "패치 노트",
+          "릴리스 노트",
+          "이번 판",
+          "최근 변경",
+          "what's new",
+          "whats new",
+          "new feature",
+          "new features",
+          "update",
+          "release notes",
+          "changelog",
+          "recent changes"
+        ],
+        "version": "0.1.57",
+        "releasedOn": "2027-01-02",
+        "items": [
+          {
+            "title": "차단한 사람의 글과 알림을 가려요",
+            "changed": "가려진 글은 누르면 볼 수 있어요. 1:1에서는 서로 새 메시지를 보낼 수 없어요.",
+            "tryIt": "프로필이나 글 메뉴에서 「차단하기」를 고르세요. 설정의 「차단한 사람」에서 「차단 풀기」를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "알림을 얼마나 끌지 골라요",
+            "changed": "대화마다 한 시간, 내일 아침까지, 계속 중에서 골라요. 알림이 다시 켜질 때도 메뉴에 보여요.",
+            "tryIt": "대화 메뉴에서 「알림 끄기」를 누르고 「한 시간」을 골라 보세요. 바로 「되돌리기」도 할 수 있어요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "사진과 이름을 한 번에 고쳐요",
+            "changed": "폰에서 프로필 사진과 이름을 한 화면에서 고쳐요. 고른 사진은 저장할 때만 올라가요.",
+            "tryIt": "설정 맨 위의 내 얼굴을 누르고 「표시 이름」을 바꾼 뒤 「저장」을 눌러 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "채널 소식을 미리 봐요",
+            "changed": "채널에서 일하는 에이전트나 아직 읽지 않은 마지막 글이 작은 카드에 보여요.",
+            "tryIt": "왼쪽 채널 목록에서 새 글이 있는 채널 이름에 마우스를 올려 보세요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "쓰는 말에 맞는 이모티콘이 더 자주 떠요",
+            "changed": "한국어와 영어로 알아듣는 뜻이 30가지에서 154가지로 늘었어요. 말에 맞는 이모티콘과 GIF가 함께 떠요.",
+            "tryIt": "팀에 이모티콘이 있다면 대화에 「거의 다 됐어요」를 써 보고 입력창 위를 살펴보세요.",
+            "surfaces": [
+              "phone",
               "desktop"
             ],
             "requires": []
@@ -6992,6 +6976,40 @@
         "legacyAliases": [
           "link-previews"
         ]
+      }
+    },
+    {
+      "path": "screens/settings/blockedPeople",
+      "category": "screens",
+      "id": "blockedPeople",
+      "title": "차단한 사람",
+      "summary": "내 계정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:blockedPeople"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionBlocked"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=blockedPeople",
+        "group": "개인",
+        "scope": "account",
+        "scopeLabel": "내 계정",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
       }
     },
     {
@@ -8448,6 +8466,13 @@
       "reason": "value_registry_not_in_adr_0230",
       "expectedSource": "settings/aiConsent",
       "relatedPath": "screens/settings/aiConsent"
+    },
+    {
+      "id": "settings.section.blockedPeople",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/blockedPeople",
+      "relatedPath": "screens/settings/blockedPeople"
     },
     {
       "id": "settings.section.code",

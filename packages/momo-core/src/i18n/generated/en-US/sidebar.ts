@@ -27,6 +27,16 @@ export const catalog: MessageCatalog = {
       "value": "Search and navigate"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is working"
+    }
+  ],
   "sidebar.agentCoverage.hiddenDetail": [
     {
       "type": 0,
@@ -638,6 +648,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "(Invite link)"
+    }
+  ],
+  "sidebar.latest.link": [
+    {
+      "type": 0,
+      "value": "(Link)"
     }
   ],
   "sidebar.latest.photos": [

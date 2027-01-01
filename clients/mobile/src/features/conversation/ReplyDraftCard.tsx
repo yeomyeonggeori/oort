@@ -54,7 +54,7 @@ export function ReplyDraftCard({
   const copy = useReplyCopy(directory);
   // 답글을 쓰다가 그 글을 신고했으면 이름도 말도 없이 「가린 글에 답글」이다(ADR-0241 D5). 답글은 그대로 보낼 수 있다.
   const replied = useFormatMessage()('moderation.hidden.replied');
-  const hidden = useHiddenVerdict()(target.messageId) !== null;
+  const hidden = useHiddenVerdict()(target.messageId, target) !== null;
   const header = hidden ? replied : copy.header(target);
   const excerpt = hidden ? null : copy.excerpt(target);
   return (

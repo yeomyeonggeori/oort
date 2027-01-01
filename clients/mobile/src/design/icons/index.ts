@@ -154,14 +154,23 @@ export const CONV_ICONS = {
   hide: require('./eye-off20.png') as ImageSourcePropType,
   delegate: require('./list-todo20.png') as ImageSourcePropType,
   leave: require('./log-out20.png') as ImageSourcePropType,
+  // 「알림 끄기」의 한 시간 · 내일 아침까지(#4344). Lucide `clock` · `sunrise`, 위와 같은 출처 · 같은 레시피(20pt).
+  hour: require('./clock20.png') as ImageSourcePropType,
+  morning: require('./sunrise20.png') as ImageSourcePropType,
   // 얼굴 카드의 단추(#8126, 확정 시안 phone-sheets A). Lucide `message-circle` · `at-sign` · `user`(20pt), 위와 같은 출처 · 같은 레시피.
   message: require('./message-circle20.png') as ImageSourcePropType,
   mention: require('./at-sign20.png') as ImageSourcePropType,
   person: require('./user20.png') as ImageSourcePropType,
   // 메시지 메뉴 · 얼굴 카드의 「신고하기」(ADR-0241). 굽는 법은 `moderationIcons.ts`.
   flag: require('./flag20.png') as ImageSourcePropType,
+  // 「차단하기」(ADR-0241 D11). 굽는 법은 `moderationIcons.ts`.
+  block: require('./ban20.png') as ImageSourcePropType,
   // 처리함의 「내보내기」. Lucide `user-minus`.
   removePerson: require('./user-minus20.png') as ImageSourcePropType,
+  // 프로필 고치기(확정 시안 3 A). 얼굴의 카메라와 메뉴의 `camera` · `images`(20pt), 저장 못 함의 `circle-alert`(16pt). Lucide, 위와 같은 출처 · 같은 레시피.
+  camera: require('./camera20.png') as ImageSourcePropType,
+  photos: require('./images20.png') as ImageSourcePropType,
+  alert: require('./circle-alert16.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -214,11 +223,17 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   hide: 20,
   delegate: 20,
   leave: 20,
+  hour: 20,
+  morning: 20,
   message: 20,
   mention: 20,
   person: 20,
   flag: 20,
+  block: 20,
   removePerson: 20,
+  camera: 20,
+  photos: 20,
+  alert: 16,
 };
 
 // ---- 「시키기」 층의 아이콘 셋 (#8126, 확정 시안 phone-1228 1 A) ---------------------

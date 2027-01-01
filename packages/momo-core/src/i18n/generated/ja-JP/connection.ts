@@ -15,6 +15,12 @@ export const catalog: MessageCatalog = {
       "value": "サーバーに接続できないため今は決定できません。再接続後、ここで承認または拒否できます。"
     }
   ],
+  "connection.load.blocksTitle": [
+    {
+      "type": 0,
+      "value": "ブロックした人を読み込めませんでした"
+    }
+  ],
   "connection.load.reasonServer": [
     {
       "type": 0,

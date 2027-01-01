@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createDeferred } from "@momo/core/testkit";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
-import { consentModel } from "@momo/core/features/aiConsent/model";
 import type { AiConsents } from "@momo/core/features/aiConsent/api";
 import type { MembershipRole, Message, RosterMember } from "@momo/core/lib/api";
 import "@/lib/coreHost";
@@ -24,7 +23,7 @@ import { useTimeline } from "@/features/timeline/useTimeline";
 import { ConsentSection } from "@/features/settings/ConsentSection";
 import { ConsentProvider } from "./ConsentProvider";
 import { ConsentNote } from "./ConsentNote";
-import { ConsentTask, JoinConsent } from "./TeamConsent";
+import { ConsentTask } from "./TeamConsent";
 
 const ko = await koreanLocale();
 const ws = "00000000-0000-7000-8000-000000000001";
@@ -41,7 +40,7 @@ let root: Root;
 let host: HTMLElement;
 let client: QueryClient;
 let role: MembershipRole;
-let refuse = false;
+let refuse: boolean | "empty" = false;
 let failSave = false;
 let failPost = false;
 let denyRead = false;
@@ -147,9 +146,10 @@ beforeEach(() => {
       if (failPost) return Response.json({}, {status: 400});
       if (postStatus !== 200) return Response.json({}, {status: postStatus});
       if (refuse) {
+        const targets = refuse === "empty" ? [] : [{key}];
         refuse = false;
         data = {...data, recipients: [{...data.recipients[0], allowed: null, noticeVersion: 2}]};
-        return Response.json({error: {code: "ai_consent_required", targets: [{key}]}}, {status: 409});
+        return Response.json({error: {code: "ai_consent_required", targets}}, {status: 409});
       }
       return Response.json({...message, body: body.body});
     }
@@ -408,15 +408,6 @@ it("처리할 일은 한 번만 답해요", async () => {
   expect(button("안 하기")).toBeUndefined();
 });
 
-it("참여 모형은 꺼진 채로 열리고 보인 판을 넘겨요", async () => {
-  const prompt = consentModel(data, ko.service, {server: ""}).join!;
-  const change = vi.fn();
-  await render(<JoinConsent prompt={prompt} disabled={false} onChoice={change} />);
-  expect(toggle().getAttribute("aria-checked")).toBe("false");
-  await press(toggle());
-  expect(change).toHaveBeenCalledWith([{key, noticeVersion: 1}], true);
-});
-
 it("서버가 수를 준 답만 한 줄이 있어요", async () => {
   await render(<><ConsentNote message={message} isAgent />
     <ConsentNote message={{...message, props: {aiConsentOmittedCount: 1}}} isAgent /></>);
@@ -606,5 +597,27 @@ it("409로 돌아온 글을 입력창이 가져가기 전에 화면이 내려가
   const next = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
   expect(next.line.rowsFor(ch)).toEqual([expect.objectContaining({body: "돌아올 글", status: "failed"})]);
   next.release();
+  expect(posts).toHaveLength(1);
+});
+
+it.each([true, false])("명부가 빈 목록이면 바로 보내요 (조회 중 %s)", async pending => {
+  if (pending) readGate = createDeferred<void>().promise;
+  await render(<Chat recipient={{...agent, aiConsentTargets: []}} />);
+  await type("안녕");
+  await enter();
+  expect(posts).toHaveLength(1);
+  expect(cards()).toHaveLength(0);
+});
+
+it.each([200, 500])("409에 대상이 없으면 관리자의 연결 안내와 초안만 남겨요 (조회 %i)", async status => {
+  readStatus = status;
+  refuse = "empty";
+  await render(<Chat channel />);
+  await type("  안녕  ");
+  await enter();
+  await settle();
+  expect(input().value).toBe("  안녕  ");
+  expect(host.textContent).toContain("에이전트 연결은 관리자가 해요.");
+  expect(button("허락하고 보내기")).toBeUndefined();
   expect(posts).toHaveLength(1);
 });

@@ -998,18 +998,14 @@ describe("R1 H-1 — 행을 옮기는 액션은 캐럿을 데리고 간다", () 
     const row = rowEl(RELEASE);
     row.focus();
     rightClick(row);
-    const before = document.activeElement;
+    // 「알림 끄기 ›」를 펼쳐 「계속」을 고른다(#4344).
     act(() => menuRow("mute-toggle").click());
+    await act(async () => menuRow("quiet-always").click());
+    await settleSave();
     nextFrame();
 
-    // 재는 것은 **캐럿 불변** 하나다: 인계는 행을 옮기는 액션에만 걸리므로
-    // 「알림」은 캐럿을 건드리지 않는다.
-    //
-    // 메뉴는 왕복이 성공하면 닫힌다 (design-review R2-3 정정) — 이 표면이
-    // `onActionSucceeded: () => setOpen(false)` 를 넘기기 때문이다. 열린 채로
-    // 남는 것은 **실패했을 때**이고(그때 배너를 읽어야 한다), 그 갈래는 이
-    // 시험의 과녁이 아니다. 어느 쪽이든 이 행은 제자리에 남는다.
-    expect(document.activeElement).toBe(before);
+    // 재는 것은 **캐럿이 제 행으로 돌아오는가** 하나다: 인계는 행을 옮기는 액션에만 걸리므로 「알림」은 이웃 행으로 보내지 않는다.
+    expect(document.activeElement).toBe(row);
     expect(rowEl(RELEASE).parentElement).not.toBeNull();
   });
 

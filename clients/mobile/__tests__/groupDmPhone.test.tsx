@@ -81,6 +81,16 @@ it('켜진 공간은 한 화면으로 열고 한 명이면 기존 1:1로 간다'
   expect(sent(state, 'POST', '/dms/groups')).toHaveLength(0);
 });
 
+it('꺼진 비서도 검색되지만 고를 수 없다', async () => {
+  await picker(world({crew: [{id: 'off', displayName: '잠든 비서', over: {kind: 'agent', hostOnline: false}}]}));
+  find('잠든 비서');
+  const row = screen.getByTestId('group-pick-off');
+  expect(within(row).getByText('연결이 꺼져 있어요')).toBeTruthy();
+  expect(row).toBeDisabled();
+  fireEvent.press(row);
+  expect(screen.queryByTestId(chip('off'))).toBeNull();
+});
+
 it('아홉 번째 칩을 백 번 넣고 빼도 열 번째 자리는 열리지 않는다', async () => {
   const crew = ['하나', '둘', '셋'].map((displayName, i) => ({id: `other-${i}`, displayName, over: {kind: 'human'}}));
   await picker(world({crew}));

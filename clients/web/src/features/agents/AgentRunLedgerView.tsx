@@ -18,7 +18,7 @@ import { silentRunFacts } from "@momo/core/features/agents/silentRun";
 import { channelLabelParts, labelSpoken } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
-import { useHiddenText } from "@/features/moderation/useHiddenText";
+import { askedBy, useHiddenText } from "@/features/moderation/useHiddenText";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRunRow } from "./agentRunProgressStore";
 
@@ -49,7 +49,7 @@ function useSummaryOf(): (progress: AgentRunProgress | null) => string {
   const hiddenText = useHiddenText();
   return (progress) => {
     const text = progress?.triggerSummary?.trim();
-    return hiddenText(progress?.triggerMessageId, text === undefined || text === "" ? "요청" : text);
+    return hiddenText(progress?.triggerMessageId, text === undefined || text === "" ? "요청" : text, askedBy(progress));
   };
 }
 

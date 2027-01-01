@@ -70,6 +70,7 @@ vi.mock("@/features/welcome/freshSignupFirstRun", () => ({
 }));
 const net = vi.hoisted(() => ({ offline: false }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => net.offline }));
+const previewJoin = vi.hoisted(() => vi.fn());
 const fetchRosterMock = vi.hoisted(() => vi.fn());
 const logoutMock = vi.hoisted(() => vi.fn());
 
@@ -77,6 +78,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return {
     ...actual,
+    previewJoin,
     fetchRoster: (...args: unknown[]) => fetchRosterMock(...args) as Promise<unknown>,
   };
 });
@@ -149,6 +151,7 @@ beforeEach(() => {
     slug: "design-team",
     name: "디자인팀",
   });
+  previewJoin.mockReset().mockResolvedValue([]);
   fetchRosterMock.mockReset();
   fetchRosterMock.mockResolvedValue([selfRow("owner")]);
   logoutMock.mockReset();
@@ -1046,6 +1049,23 @@ describe("#6849 새로 만들기 → 「들어가기」: 채운 로그인 한 �
 
 describe("#6849 초대로 참여: 이 서버의 초대는 창 안에서 참여까지", () => {
   const INVITE = "Q".repeat(24);
+
+  it("로그인한 채 참여해도 미리 본 회사에 답해요", async () => {
+    const company = { key: "company:openai", noticeVersion: 4 };
+    previewJoin.mockResolvedValue([{ ...company, label: "OpenAI" }]);
+    mount();
+    await openJoin();
+    await submitJoin(INVITE);
+    await act(async () => { await vi.waitFor(() => expect(previewJoin).toHaveBeenCalledTimes(1)); });
+    const toggle = q("consent-join")!.querySelector<HTMLElement>('[role="switch"]')!;
+    act(() => toggle.click());
+    type("add-workspace-email", "new@example.test");
+    type("add-workspace-password", "pw-new-1");
+    await submitAccount();
+    expect(addAccountByInviteMock).toHaveBeenCalledWith(expect.objectContaining({
+      code: INVITE, aiConsents: { locale: "ko-KR", choices: [{ ...company, allowed: true }] },
+    }));
+  });
 
   it("이메일 · 비밀번호 · 팀에서 보일 이름으로 초대를 쓴다(서버는 싣지 않음), 로그아웃 0", async () => {
     mount();
