@@ -168,7 +168,7 @@ export function ConversationPicker({ source, onClose, busyRef }: {
       </div>
       {offline && <p role="status" className="text-meta text-ink-muted">{t("memberList.groupDm.offline")}</p>}
       {direct.error && <p role="alert" className="text-meta text-danger">{direct.error.message}</p>}
-      <div ref={list} className="max-h-pane-sm min-h-0 overflow-y-auto" data-testid="new-dm-list">
+      <div ref={list} className="max-h-pane-md min-h-0 overflow-y-auto" data-testid="new-dm-list">
         {roster.isPending && !candidates.length ? (
           <ul aria-busy="true" aria-label={t("common.state.loading")}>
             {Array.from({ length: 6 }, (_, index) => <ListRowSkeleton key={index} />)}

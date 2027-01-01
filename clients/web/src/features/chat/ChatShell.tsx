@@ -1739,7 +1739,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const profile = peer ?? labelParts?.person;
   const infoName = channel && (channel.kind !== "dm" || labelParts?.group) ? (
     <HeadInfoButton
-      key={channel.id}
+      key={`info-${channel.id}`}
       channel={channel}
       name={labelParts?.group?.names ?? labelParts?.text ?? label}
       directory={directory}
@@ -1748,7 +1748,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   ) : null;
   const plainHeadName =
     stressCount === 0 && conversations && channel?.kind === "dm" && !archived && (channel.isGroup === true || peer) ? (
-      <ConversationInfo key={channel.id} channel={channel} directory={directory} selfId={session.member.id}
+      // 이름과 바로 옆의 에이전트 단추는 한 부모의 형제다. 열쇠가 같으면 대화를 옮길 때 앞 대화의 이름이 남아 쌓인다.
+      <ConversationInfo key={`info-${channel.id}`} channel={channel} directory={directory} selfId={session.member.id}
         peer={peer} name={labelParts?.group?.names ?? labelParts?.text ?? label} fullName={labelParts ? labelName(labelParts) : label}
         onProfile={anchor => { if (peer) openMemberProfile(peer.id, anchor); }} />
     ) :
@@ -1837,7 +1838,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           {stressCount === 0 && channel && labelParts?.group && showGroupCount(channel, labelParts.group.count) && <GroupHeadNote count={labelParts.group.count} />}
           {stressCount === 0 && channel && (
             <DmAgentsButton
-              key={channel.id}
+              key={`agents-${channel.id}`}
               workspaceId={workspaceId}
               channel={channel}
               directory={directory}
