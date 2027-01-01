@@ -177,18 +177,9 @@ pub enum ClosedReason {
     OwnerAway,
 }
 
-impl ClosedReason {
-    /// 감사 줄의 결과 낱말.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::RegistrationDisabled => "registration_disabled",
-            Self::OwnerOnly => "owner_only_zero",
-            Self::Guest => "guest_refused",
-            Self::NotPerson => "not_person",
-            Self::OwnerAway => "owner_away",
-        }
-    }
-}
+/// 닫힌 부름의 감사 줄이 적는 결과 낱말 하나(PX6 · ADR-0241 D6). 까닭은 적지 않고 그때의 값도 비워요. 값이 「팀원도」인데 결과만 닫힘이면
+/// 주인이 부른 사람을 차단한 것이 읽혀요.
+pub const OUTCOME_CLOSED: &str = "closed";
 
 /// 한 술어(PX4): 멘션 · 스레드 답글 깨우기가 같은 판정을 쓴다. 순수 함수.
 ///
@@ -406,7 +397,7 @@ pub async fn author_standing_in_tx(
     Ok((person, guest))
 }
 
-/// 감사 줄 하나(PX6): 부른 사람 · 채널 · 에이전트 · 연결 · 그때의 값 · 결과. 본문 0.
+/// 감사 줄 하나(PX6): 부른 사람 · 채널 · 에이전트 · 연결 · 그때의 값 · 결과. 본문 0. 결과가 [`OUTCOME_CLOSED`]면 값은 비워요.
 #[allow(clippy::too_many_arguments)]
 pub async fn record_teammate_call_in_tx(
     conn: &mut PgConnection,
@@ -419,6 +410,8 @@ pub async fn record_teammate_call_in_tx(
     outcome: &str,
     via_token_id: Option<Uuid>,
 ) -> Result<(), DbError> {
+    let value =
+        (outcome != OUTCOME_CLOSED).then(|| value.unwrap_or(TeammateCallValue::ON_SEAT).as_wire());
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, TEAMMATE_CALL_ACTION)
@@ -433,7 +426,7 @@ pub async fn record_teammate_call_in_tx(
                     "channel_id": channel_id,
                     "agent_member_id": agent_member_id,
                     "connection_id": connection_id,
-                    "value": value.unwrap_or(TeammateCallValue::ON_SEAT).as_wire(),
+                    "value": value,
                     "outcome": outcome,
                 }),
             ),

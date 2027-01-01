@@ -1303,6 +1303,7 @@ pub async fn preview(
                 deleted: message.deleted,
                 reply_count: message.reply_count,
                 attachment_names: message.attachment_names,
+                hidden: message.hidden,
             })
             .collect(),
     }))

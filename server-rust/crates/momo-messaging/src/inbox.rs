@@ -256,6 +256,10 @@ pub fn make_preview_within(body: Option<&str>, max: usize) -> String {
 ///     `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does
 ///     not evaluate `THEN` when `WHEN` is false, so active rooms and non-DM
 ///     channels never invoke `dm_is_group(c)` (#6585).
+///
+/// 내가 차단한 쪽의 글로 선 줄은 **읽을 때** 빠져요(ADR-0241 D6). 줄은 그대로 있어서 풀면 돌아오고, 쪽 · 다음 쪽의 자리 · 안 읽은 수 ·
+/// 「모두 읽음」이 같은 조건을 봐요. 차단한 사람이 있는지는 문장마다 한 번 묻고, 없으면 줄마다 묻지 않아요. 승인과 업무는 이 표의 줄이 아니라
+/// 그대로예요.
 const VISIBLE_FROM_WHERE: &str = "\
   FROM inbox_item i \
   JOIN membership ms \
@@ -302,7 +306,11 @@ const VISIBLE_FROM_WHERE: &str = "\
          AND (np.muted_until IS NULL OR np.muted_until > now()) \
          AND NOT (i.reasons && ARRAY['mention', 'reply_to_me'] \
                   AND COALESCE(nr.mention_overrides_mute, false)) \
-       ))";
+       )) \
+   AND CASE WHEN (SELECT momo_block_private.has_blocks($1, $2)) \
+            THEN NOT EXISTS (SELECT 1 FROM momo_block_private.blocked_among( \
+                               $1, ARRAY[$2]::uuid[], ARRAY[i.message_id]::uuid[])) \
+            ELSE TRUE END";
 
 /// A row's body as a preview: an invite link is masked before the cut, so no part of it is left (#4965).
 fn row_preview(body: Option<&str>) -> String {

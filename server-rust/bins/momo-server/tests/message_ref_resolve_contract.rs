@@ -567,6 +567,7 @@ fn projections_push_and_search_carry_zero_resolved_target_or_on_behalf_fields() 
         created_at_ms: msg.created_at.timestamp_millis(),
         snippet: "agent update".into(),
         match_offset: 0,
+        refs: Vec::new(),
     };
 
     let forbidden_tokens = [

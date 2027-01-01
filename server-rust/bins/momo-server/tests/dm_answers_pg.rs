@@ -19,6 +19,7 @@
 //! | `no_agent_wakes_an_agent` | an agent's own line is judged |
 //! | `three_people_call_and_two_go_on` | the number of people is not asked, or `dm_key` is asked instead |
 //! | `a_thread_there_stays_a_thread` | the third rule reaches into a thread, or the thread's own wake is lost |
+//! | `whoever_the_owner_keeps_away_from_goes_on_with_nothing` | the owner's block is not asked when a line goes on, or when it joins a request that waits (#8175) |
 //! | `a_refused_wake_is_silent` | a gate of a mention's is skipped, or a refusal says something in the conversation |
 //! | `what_nobody_typed_now_goes_on_from_nothing` | a schedule, a developer's key or a person's tool goes on by itself |
 //! | `a_reply_to_the_other_persons_notification_is_theirs` | the lock screen's reply is not told whom it answers |
@@ -1047,6 +1048,62 @@ async fn a_thread_there_stays_a_thread() {
 }
 
 // ---- the gates -----------------------------------------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn whoever_the_owner_keeps_away_from_goes_on_with_nothing() {
+    let _guard = test_lock().await;
+    let t = Table::laid().await;
+    let w = &t.rig.w;
+    let (cometto, ws, owner) = (t.cometto, w.ws, w.member.id);
+    moderation_world::seat(&w.su, ws, w.room, t.minsu.id).await;
+    t.exchange(&t.minsu, t.room).await;
+    // It is somebody else's own, and teammates may call it.
+    t.sql(&format!(
+        "UPDATE workspace SET settings = jsonb_set(settings, '{{member_personal_hosted_connections}}', 'true') WHERE id = '{ws}'; \
+         UPDATE agent SET classification = 'personal', classification_source = 'self_registration', owner_human_id = '{owner}', \
+                          personal_external_owner_id = '{owner}' WHERE member_id = '{cometto}'; \
+         INSERT INTO hosted_channel_call_policy (workspace_id, agent_member_id, channel_id, value, set_by_member_id) \
+           SELECT '{ws}', '{cometto}', room, 'teammates', '{owner}' FROM unnest(ARRAY['{}', '{}']::uuid[]) room",
+        t.room, w.room
+    ))
+    .await;
+    let on = t.say(&t.minsu, t.room, "그럼 모레는?").await;
+    assert_eq!(t.woken_by(on).await, ["코메토 answer"]);
+    let answer = t.answered().await;
+
+    // A request that waits takes another line, and then the owner blocks whoever wrote both.
+    t.came_in_by_an_invite().await;
+    let asked = t.say(&t.minsu, w.room, "@코메토 하나").await;
+    t.reply(&t.minsu, w.room, asked, "둘").await;
+    t.rig.block(owner, t.minsu.id).await;
+    let late = t.reply(&t.minsu, w.room, asked, "셋").await;
+    assert_eq!(t.woken_by(late).await, [""; 0]);
+
+    let mut lines = t.lines(t.room).await;
+    for (line, rule) in [
+        ("그럼 글피는?", "answer"),
+        ("코메토야 이것도 봐 줘", "name"),
+    ] {
+        let said = t.say(&t.minsu, t.room, line).await;
+        lines += 1;
+        assert_eq!(t.woken_by(said).await, [""; 0], "{line}");
+        let skips = t.audited("agent.dm_wake.skipped", said).await;
+        assert_eq!(skips, [format!("teammate_call_closed {rule}")], "{line}");
+        assert_eq!(t.lines(t.room).await, lines, "nothing is said about it");
+    }
+    let quoted = t.quote(&t.minsu, t.room, answer, "이건 표로 줘").await;
+    assert_eq!(t.woken_by(quoted).await, [""; 0]);
+
+    // What was asked before is handed over as it was.
+    let handed = t.handed().await;
+    assert_eq!(handed.len(), 1, "{handed:?}");
+    assert!(
+        handed[0].contains("하나") && handed[0].contains('둘'),
+        "{handed:?}"
+    );
+    assert!(!handed[0].contains('셋'), "{handed:?}");
+}
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]

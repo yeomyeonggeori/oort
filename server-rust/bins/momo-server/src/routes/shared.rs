@@ -584,6 +584,8 @@ pub(crate) fn run_response(run: &momo_agent::AgentRunRow) -> crate::dto::AgentRu
         channel_id: run.channel_id.to_string(),
         trigger_message_id: run.trigger_message_id.map(|id| id.to_string()),
         trigger_summary: summary,
+        // 읽는 길(목록 · 자세히)이 채워요.
+        requested_by_member_id: None,
         parent_run_id: run.parent_run_id.map(|id| id.to_string()),
         status: run.status.as_db_label().to_string(),
         step_count: run.step_count,
