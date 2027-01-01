@@ -67,7 +67,8 @@ pub struct PostedMessage {
 /// of the request, or for a run that acts for nobody. It is in no answer, frame or audit row.
 ///
 /// Called before the mentions of the message are recorded, and only for a message this transaction
-/// inserted.
+/// inserted: the database takes the value from the api alone, once, in the transaction that posts, and
+/// only for a run of the message's author (migration 359).
 pub async fn keep_posting_run_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

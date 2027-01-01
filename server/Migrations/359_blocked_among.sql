@@ -9,7 +9,7 @@
 --   * 잠금을 쥐지 않아요. 1:1의 문(dm_blocked)과 달리, 차단하는 순간과 겹친 알림 하나는 갈 수 있어요.
 --   * schema_v0.sql과 지난 migration은 고치지 않아요.
 --
--- 새 표는 없어요. 열 하나(1절)와 함수 셋, 그 함수의 역할이 읽을 열뿐이에요.
+-- 새 표는 없어요. 열 하나와 그것을 지키는 트리거(1절), 함수 셋, 그 함수의 역할이 읽을 열뿐이에요.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -20,7 +20,43 @@ SET LOCAL lock_timeout = '5s';
 -- 외래 키는 두지 않아요. 실행이 없어졌으면 first_person이 모른다고 답하고, 모르면 빼지 않아요.
 ALTER TABLE public.message ADD COLUMN posted_in_run_id uuid;
 COMMENT ON COLUMN public.message.posted_in_run_id IS
-  'ADR-0241 D6 (#8175): 도구로 올린 글이면 올린 실행(서버가 확인한 것). 서버 안에서만 쓰고 답에 싣지 않아요. run_id와 달라요.';
+  'ADR-0241 D6 (#8175): 도구로 올린 글이면 올린 실행(서버가 확인한 것). 서버 안에서만 쓰고 답에 싣지 않아요. run_id와 달라요. 올리는 거래에서 한 번만 적어요.';
+
+-- 이 값이 바뀌면 누구의 알림에서 뺄지가 바뀌어요. message에는 실행 역할 넷이 모두 쓸 수 있어서, 표 권한이 아니라 이 트리거가 지켜요.
+--   * 적는 것은 momo_app뿐이에요(표의 주인과 그 역할을 가진 쪽은 시험과 되살리기에 써요). 다른 실행 역할은 42501이에요.
+--   * 글을 올리는 거래에서 한 번만 적어요(created_at의 기본값은 거래가 시작한 때예요). 적힌 값은 바꾸거나 비우지 못해요.
+--   * 같은 공간에 정말 있는, 그 글을 쓴 에이전트의 실행이어야 해요.
+-- 부르는 쪽의 권한으로 돌아요. 보통 글은 이 열을 적지 않아서 함수가 한 번도 안 돌아요.
+CREATE FUNCTION public.message_posted_in_run_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF current_user <> 'momo_app'
+     AND NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class AS c WHERE c.oid = TG_RELID), 'MEMBER') THEN
+    RAISE EXCEPTION 'only the api says which run posted a message' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF TG_OP = 'UPDATE' AND (OLD.posted_in_run_id IS NOT NULL OR OLD.created_at <> transaction_timestamp()) THEN
+    RAISE EXCEPTION 'which run posted a message is written once, when it is posted' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.agent_run AS r
+                  WHERE r.workspace_id = NEW.workspace_id AND r.id = NEW.posted_in_run_id
+                    AND r.agent_member_id = NEW.author_member_id) THEN
+    RAISE EXCEPTION 'the run that posted a message is one of its author in the same workspace' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.message_posted_in_run_guard() FROM PUBLIC;
+
+CREATE TRIGGER message_posted_in_run_insert_guard
+  BEFORE INSERT ON public.message
+  FOR EACH ROW WHEN (NEW.posted_in_run_id IS NOT NULL)
+  EXECUTE FUNCTION public.message_posted_in_run_guard();
+CREATE TRIGGER message_posted_in_run_update_guard
+  BEFORE UPDATE OF posted_in_run_id ON public.message
+  FOR EACH ROW WHEN (OLD.posted_in_run_id IS DISTINCT FROM NEW.posted_in_run_id)
+  EXECUTE FUNCTION public.message_posted_in_run_guard();
 
 -- ---- 2. 함수의 역할이 읽는 열 ----------------------------------------------------------------------------------
 -- 번호와 닫힌 낱말뿐이고 본문은 없어요.

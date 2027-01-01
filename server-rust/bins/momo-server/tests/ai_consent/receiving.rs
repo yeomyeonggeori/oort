@@ -704,8 +704,25 @@ async fn a_schedule_asks_nothing_where_no_card_can_be_raised() {
     join_channel(&s.w.db, ws, s.room, outside.id).await;
     let key = s.connection(outside.id).await;
     let call = || json!({"body": format!("@{} 요약해 줘", outside.handle)});
-    // 카드를 새로 띄울 수 있을 때, 이미 기다리는 카드에 얹힐 때, 한도에 찼을 때예요.
-    for (what, asks) in [("new", true), ("waits", true), ("full", false)] {
+    // 카드를 새로 띄울 수 있을 때, 이미 기다리는 카드에 얹힐 때, 초대로 온 에이전트의 카드에 기다리는 부름이 찼을 때, 한도에 찼을 때예요.
+    for (what, asks) in [
+        ("new", true),
+        ("waits", true),
+        ("crowded", false),
+        ("full", false),
+    ] {
+        if what == "crowded" {
+            s.sql(&format!(
+                "SET session_replication_role = replica;
+                 UPDATE hosted_agent_connection SET entry_path='invite' WHERE agent_member_id='{}';
+                 SET session_replication_role = DEFAULT;
+                 UPDATE approval SET payload=jsonb_set(payload,'{{waiting_calls}}',
+                        (SELECT jsonb_agg(jsonb_build_object('message_id',gen_random_uuid())) FROM generate_series(1,50)))
+                  WHERE workspace_id='{ws}' AND status='pending'",
+                outside.id
+            ))
+            .await;
+        }
         if what == "full" {
             s.sql(&format!(
                 "UPDATE approval SET status='cancelled' WHERE workspace_id='{ws}' AND status='pending';

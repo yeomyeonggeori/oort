@@ -16,6 +16,7 @@
 //! | a_line_names_two_people_of_one_workspace | the trigger or a key of the table is dropped |
 //! | a_line_goes_with_the_one_who_wrote_it | the two foreign keys change sides |
 //! | whoever_keeps_away_is_left_out | one of the four sides of a line is not looked at, a team agent's owner or somebody else is, or one of the three roles hears otherwise |
+//! | which_run_posted_a_line_is_said_once_and_by_the_api | another role says it, it is said twice or later, or of a run that is not the author's |
 //! | a_run_of_another_workspace_is_an_error_and_an_unknown_one_is_nobody | first_person answers "nobody" where it should refuse |
 //! | the_people_question_waits_for_nobody | it takes the lock of the 1:1, or refuses a snapshot |
 //! | each_role_holds_exactly_what_is_written_down | a revoke or a grant of member-block-lockdown changes |
@@ -29,8 +30,8 @@ use momo_db::tenant::REQUEST_HUMAN_MEMBER;
 use momo_db::{sqlx, with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_test_support::{
     apply_sql_file_at, bootstrap_roles_path, database_url, ensure_schema_and_roles,
-    momo_app_pool_with_max, momo_notifier_pool_with_max, momo_worker_pool_with_max,
-    superuser_pool_with_max, test_lock,
+    momo_app_pool_with_max, momo_notifier_pool_with_max, momo_relay_pool_with_max,
+    momo_worker_pool_with_max, superuser_pool_with_max, test_lock,
 };
 use uuid::Uuid;
 
@@ -346,6 +347,24 @@ impl World {
         .expect("a line")
     }
 
+    /// A line that says inside which run a tool posted it, as this role would store it.
+    async fn posted(&self, pool: &PgPool, author: Uuid, run: Uuid) -> Result<Uuid, DbError> {
+        let mut tx = pool.begin().await?;
+        bind(&mut tx, &self.ws.to_string(), None).await;
+        let line = sqlx::query_scalar(
+            "INSERT INTO message (workspace_id, channel_id, author_member_id, body, seq, hlc_ts, posted_in_run_id) \
+             SELECT $1, $2, $3, 'x', coalesce(max(seq), 0) + 1, 0, $4 FROM message WHERE channel_id = $2 RETURNING id",
+        )
+        .bind(self.ws)
+        .bind(self.room)
+        .bind(author)
+        .bind(run)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(line)
+    }
+
     async fn run(
         &self,
         agent: Uuid,
@@ -439,15 +458,11 @@ async fn whoever_keeps_away_is_left_out() {
     ))
     .await;
     // Posted with a tool inside a run: the line says nothing of it where others read.
-    let (with_a_tool, for_another) = (w.line(team, None).await, w.line(team, None).await);
-    exec(
-        &w.su,
-        &format!(
-            "UPDATE message SET posted_in_run_id = '{work}' WHERE id = '{with_a_tool}'; \
-         UPDATE message SET posted_in_run_id = '{asked_by_another}' WHERE id = '{for_another}'"
-        ),
-    )
-    .await;
+    let with_a_tool = w.posted(&w.su, team, work).await.expect("a line");
+    let for_another = w
+        .posted(&w.su, team, asked_by_another)
+        .await
+        .expect("a line");
     let pools = [
         w.app.clone(),
         momo_worker_pool_with_max(2).await,
@@ -509,6 +524,144 @@ async fn whoever_keeps_away_is_left_out() {
     assert_eq!(w.away(&w.app, &[a, c], &[], Some(b)).await, [(a, None)]);
     assert_eq!(w.away(&w.app, &[a, c], &[], Some(c)).await, []);
     assert_eq!(w.away(&w.app, &[], &both, Some(b)).await, []);
+}
+
+/// Say of `line` which run posted it, in the transaction that is open.
+async fn say_run(conn: &mut PgConnection, line: Uuid, run: Option<Uuid>) -> Result<u64, DbError> {
+    let done = sqlx::query("UPDATE message SET posted_in_run_id = $2 WHERE id = $1")
+        .bind(line)
+        .bind(run)
+        .execute(conn)
+        .await?;
+    Ok(done.rows_affected())
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn which_run_posted_a_line_is_said_once_and_by_the_api() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let (team, other) = (w.agent("", "").await, w.agent("", "").await);
+    let key = || format!("posted:{}", Uuid::new_v4());
+    let run = w.run(team, key(), None, None).await;
+    let again = w.run(team, key(), None, None).await;
+    let anothers = w.run(other, key(), None, None).await;
+    let elsewhere = World::new().await;
+    let their_agent = elsewhere.agent("", "").await;
+    let theirs = elsewhere.run(their_agent, key(), None, None).await;
+    let ws = w.ws.to_string();
+
+    // The way the api does it: the line, and then the run, in one transaction. Once.
+    let mut tx = w.app.begin().await.expect("begin");
+    bind(&mut tx, &ws, None).await;
+    let line: Uuid = sqlx::query_scalar(
+        "INSERT INTO message (workspace_id, channel_id, author_member_id, body, seq, hlc_ts) \
+         SELECT $1, $2, $3, 'x', coalesce(max(seq), 0) + 1, 0 FROM message WHERE channel_id = $2 RETURNING id",
+    )
+    .bind(w.ws)
+    .bind(w.room)
+    .bind(team)
+    .fetch_one(&mut *tx)
+    .await
+    .expect("a line");
+    for (what, wrong) in [
+        ("another agent's", anothers),
+        ("another workspace's", theirs),
+        ("none", Uuid::new_v4()),
+    ] {
+        sqlx::query("SAVEPOINT s").execute(&mut *tx).await.unwrap();
+        let said = say_run(&mut tx, line, Some(wrong)).await;
+        assert_eq!(code(&said.expect_err(what)), "23514", "{what}");
+        sqlx::query("ROLLBACK TO s")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    assert_eq!(say_run(&mut tx, line, Some(run)).await.expect("said"), 1);
+    for (what, next) in [("another", Some(again)), ("nothing", None)] {
+        sqlx::query("SAVEPOINT s").execute(&mut *tx).await.unwrap();
+        let said = say_run(&mut tx, line, next).await;
+        assert_eq!(
+            code(&said.expect_err(what)),
+            "23514",
+            "{what}, in the same breath"
+        );
+        sqlx::query("ROLLBACK TO s")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.expect("commit");
+
+    // Later nobody changes it, takes it away, or says it of a line that was posted without.
+    let silent = w.line(team, None).await;
+    let pools = [
+        ("app", w.app.clone(), "23514"),
+        ("relay", momo_relay_pool_with_max(1).await, "42501"),
+        ("worker", momo_worker_pool_with_max(1).await, "42501"),
+        ("notifier", momo_notifier_pool_with_max(1).await, "42501"),
+    ];
+    for (role, pool, refused) in &pools {
+        for (what, of, next) in [
+            ("another", line, Some(again)),
+            ("nothing", line, None),
+            ("late", silent, Some(run)),
+        ] {
+            let mut tx = pool.begin().await.expect("begin");
+            bind(&mut tx, &ws, None).await;
+            let said = say_run(&mut tx, of, next).await;
+            assert_eq!(code(&said.expect_err(what)), *refused, "{role}: {what}");
+        }
+        // With the line itself it is the same rule.
+        let posted = w.posted(pool, team, run).await;
+        if *role == "app" {
+            posted.expect("the api posts");
+            for wrong in [anothers, theirs, Uuid::new_v4()] {
+                let posted = w.posted(pool, team, wrong).await;
+                assert_eq!(code(&posted.expect_err("not its run")), "23514");
+            }
+            let by_a_person = w.posted(pool, w.a, run).await;
+            assert_eq!(code(&by_a_person.expect_err("a person")), "23514");
+        } else {
+            assert_eq!(code(&posted.expect_err(role)), *refused, "{role}");
+        }
+        // Everything else about the line is written as before.
+        let mut tx = pool.begin().await.expect("begin");
+        bind(&mut tx, &ws, None).await;
+        let other = sqlx::query("UPDATE message SET body = 'y' WHERE id = $1")
+            .bind(line)
+            .execute(&mut *tx)
+            .await;
+        assert_eq!(other.expect(role).rows_affected(), 1, "{role}");
+    }
+    let kept: Option<Uuid> =
+        sqlx::query_scalar("SELECT posted_in_run_id FROM message WHERE id = $1")
+            .bind(line)
+            .fetch_one(&w.su)
+            .await
+            .expect("the line");
+    assert_eq!(kept, Some(run));
+
+    // An ordinary line does not wake the function at all.
+    let wakes: Vec<String> = sqlx::query_scalar(
+        "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = 'public.message'::regclass \
+            AND tgfoid = 'public.message_posted_in_run_guard()'::regprocedure ORDER BY tgname",
+    )
+    .fetch_all(&w.su)
+    .await
+    .expect("the triggers");
+    assert_eq!(wakes.len(), 2);
+    assert!(
+        wakes[0].contains("BEFORE INSERT ON")
+            && wakes[0].contains("WHEN ((new.posted_in_run_id IS NOT NULL))"),
+        "{}",
+        wakes[0]
+    );
+    assert!(
+        wakes[1].contains("BEFORE UPDATE OF posted_in_run_id ON"),
+        "{}",
+        wakes[1]
+    );
 }
 
 #[tokio::test]

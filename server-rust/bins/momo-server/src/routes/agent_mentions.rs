@@ -2666,7 +2666,7 @@ async fn room_for_a_card_in_tx(
     Ok(Ok(facts))
 }
 
-/// 이 부름을 승인 카드가 받을까요? 기다리는 카드가 있으면 거기 얹히고, 없으면 새로 띄울 수 있어야 해요. 예약의 사전 확인이 잠그지 않고 읽어요.
+/// 이 부름을 승인 카드가 받을까요? 기다리는 카드가 있으면 거기 얹힐 자리가, 없으면 새로 띄울 자리가 있어야 해요. 예약의 사전 확인이 잠그지 않고 읽어요.
 async fn card_takes_a_call_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -2684,8 +2684,9 @@ async fn card_takes_a_call_in_tx(
         channel_id,
     )
     .await?;
-    if waiting.is_some() {
-        return Ok(true);
+    if let Some(card) = waiting {
+        return momo_agent::invited_request::card_takes_one_more_in_tx(conn, workspace_id, card)
+            .await;
     }
     let room = room_for_a_card_in_tx(conn, workspace_id, channel_id, connection_id).await?;
     Ok(!matches!(room, Err(InPlaceCard::Declined)))
