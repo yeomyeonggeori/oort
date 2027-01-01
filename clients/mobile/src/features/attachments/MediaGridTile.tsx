@@ -4,6 +4,7 @@ import React, {memo, useCallback} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {AVATAR_INITIAL_MAX_SCALE, BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, VIDEO_ICON_SIZE, VIDEO_ICONS} from '../../design/icons';
+import type {HiddenVerdict} from '@momo/core/features/moderation/hidden';
 import {MODERATION_ICONS} from '../../design/icons/moderationIcons';
 import {useStyles} from '../../design/theme';
 import {
@@ -190,13 +191,13 @@ export const MediaGridTile = memo(function MediaGridTileInner({
   );
 });
 
-/** 신고한 글의 사진 · 동영상 자리(ADR-0241 D5). 파일을 받지 않고, 이름도 보낸 사람도 없고, 눌리지 않는다. 펼치는 곳은 그 글이다. */
-export function HiddenMediaTile({size}: {size: number}): React.JSX.Element {
+/** 가린 글의 사진 · 동영상 자리(ADR-0241 D5). 아직 모르는 글이면 표시도 없다. 파일을 받지 않고, 이름도 보낸 사람도 없고, 눌리지 않는다. 펼치는 곳은 그 글이다. */
+export function HiddenMediaTile({size, mark}: {size: number; mark: HiddenVerdict}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   return (
     <View accessible accessibilityLabel={formatMessage('moderation.hidden.text')} style={[styles.tile, {width: size, height: size}]} testID="channel-media-hidden">
-      <Image source={MODERATION_ICONS.flagRow} style={styles.hiddenFlag} />
+      {mark === 'unknown' ? null : <Image source={mark === 'blocked' ? MODERATION_ICONS.banRow : MODERATION_ICONS.flagRow} style={[styles.hiddenFlag, mark === 'blocked' && styles.hiddenBan]} />}
     </View>
   );
 }
@@ -282,6 +283,7 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
     },
     hiddenFlag: {width: 20, height: 20, tintColor: color.textMuted},
+    hiddenBan: {tintColor: color.danger},
     videoFallback: {
       alignItems: 'center',
       justifyContent: 'center',

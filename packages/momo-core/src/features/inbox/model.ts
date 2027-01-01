@@ -220,8 +220,10 @@ export interface FeedItem {
   onBehalfOf?: string;
   /** 에이전트를 대화에 부르는 요청(`agentCallItem`, #8126): 어느 대화인지, 물음, 무엇을 보게 되는지. */
   agentCall?: { place: string; question: string; scope: string };
-  /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
+  /** 가린 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
   hidden?: true;
+  /** 얼굴 자리에 금지 표시가 선다: 내가 차단한 사람 쪽의 글이다. 없으면 깃발이다. */
+  hiddenMark?: "blocked";
   /**
    * 승인 원장의 행 id. 결정할 수 있는 행에만 있다 (goal B5.3b D-5).
    *

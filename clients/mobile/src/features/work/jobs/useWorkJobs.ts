@@ -46,11 +46,11 @@ export function useWorkJobsList(
   const items = useMemo<SharedWorkSession[]>(
     () =>
       (query.data?.pages.flatMap(page => page.sessions) ?? []).map(item =>
-        verdictOf(item.triggerMessageId) === null
+        verdictOf(item.triggerMessageId, {requesterMemberId: item.requestedBy?.memberId}) === null
           ? item
           : {
               ...item,
-              label: hiddenText(item.triggerMessageId, item.label),
+              label: hiddenText(item.triggerMessageId, item.label, {requesterMemberId: item.requestedBy?.memberId}),
               requestedBy: uuidEq(item.requestedBy?.memberId, me) ? item.requestedBy : null,
             },
       ),

@@ -14,6 +14,7 @@ import {SAFE_GUTTER, ds2Radius, font, line, radius, space, type Palette} from '.
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useNow} from '../../lib/useNow';
 import {Avatar} from '../conversation/Avatar';
+import {useRoomDoor} from '../conversation/roomDoor';
 import {endedLineRef, formatElapsed} from './callModel';
 import {useOptionalHuddleCall} from './huddleCallSession';
 import {HUDDLE_ICONS, huddleIconSize} from './huddleIcons';
@@ -173,7 +174,8 @@ function LiveCard({
     uuidEq(huddle.call.channelId, channelId) &&
     huddle.call.phase !== 'lost';
   const available = huddle !== null && huddle.available;
-  const canJoin = available && active !== null && !here && !full;
+  const {locked} = useRoomDoor();
+  const canJoin = available && active !== null && !here && !full && !locked;
   const showFullLock = available && active !== null && !here && full;
   const elapsed = formatElapsed(record.startedAtMs, now);
   const meta =

@@ -61,7 +61,7 @@ export function ReplyHomeLine({
   });
   // 가린 글의 스레드면 이름도 말도 없이 「가린 글에 답글」이다(ADR-0241 D5). 스레드로 가는 문은 그대로다: 거기서 펼친다.
   const replied = formatMessage('moderation.hidden.replied');
-  const copy = useHiddenVerdict()(rootId) === null ? shown : {...shown, header: replied, excerpt: null, spoken: replied};
+  const copy = useHiddenVerdict()(rootId, root) === null ? shown : {...shown, header: replied, excerpt: null, spoken: replied};
   const body = (
     <View style={[styles.lines, end && styles.linesEnd]}>
       <Text

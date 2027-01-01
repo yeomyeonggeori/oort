@@ -12,6 +12,7 @@ import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useLocaleService} from '../../i18n/useLocaleService';
+import {BlockAsk} from '../moderation/BlockParts';
 import {MemberReport} from '../moderation/MemberReport';
 import {MOD} from '../moderation/moderationDesign';
 import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
@@ -50,6 +51,8 @@ export interface MoreMenuRow {
   /** 누르면 같은 자리에서 이 줄들로 바뀐다(「알림 끄기」 → 한 시간 · 내일 아침까지 · 계속). 고르면 첫 장으로 돌아와 답을 기다린다. */
   choices?: readonly MoreMenuRow[];
   press: (menu: MoreMenuControl) => void;
+  /** 제 왕복과 실패를 스스로 말하는 줄(「차단 풀기」). 있으면 이것이 선다. */
+  node?: React.ReactNode;
 }
 
 export interface MoreMenuControl extends PressMenuControl {
@@ -57,9 +60,10 @@ export interface MoreMenuControl extends PressMenuControl {
   continueIn: (action: () => void) => void;
 }
 
-/** 확인 단계. 있으면 줄 대신 선다. `report`는 사람 신고의 한 장이다(ADR-0241 D11): 확인이 아니라 고르고 보내는 자리이고, 결과도 거기서 말한다. */
+/** 확인 단계. 있으면 줄 대신 선다. `report` · `block`은 사람 신고와 차단의 한 장이다(ADR-0241 D11): 보내는 동안과 실패도 거기서 말한다. */
 export type MoreMenuConfirm =
-  | {kind: 'report'; member: RosterMember}
+  | {kind: 'report'; member: RosterMember; onBlocked: () => void}
+  | {kind: 'block'; member: RosterMember; onCancel: () => void; onDone: () => void}
   | ({kind: 'channel'; channelKind: Channel['kind'] | undefined; onConfirm: () => void; onCancel: () => void} & ChannelLeaveStep)
   | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void}
   | {kind: 'request'; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void};
@@ -111,6 +115,7 @@ export function MoreMenu(props: MoreMenuProps): React.JSX.Element | null {
 const WIDEST = 1.3;
 const CONFIRM_ESTIMATE = 140;
 const REPORT_ESTIMATE = 214;
+const BLOCK_ESTIMATE = 290;
 
 function Menu({
   origin, end = false, raised = false, near, far = NO_ROWS, confirm = null, error, accessibilityLabel, dismissLabel, dragRef, prefix, testID, confirmPrefix = prefix, onClose,
@@ -130,13 +135,13 @@ function Menu({
   const choices = [...first, ...far].find(row => row.testID === page)?.choices;
   const rows: readonly MoreMenuRow[] = choices ?? (split && page === 'far' ? far : first);
   const inside = choices !== undefined || (split && page === 'far');
-  const reporting = confirm?.kind === 'report';
-  const view = reporting ? 'report' : confirm !== null ? 'confirm' : inside ? page : 'near';
+  const card = confirm?.kind === 'report' || confirm?.kind === 'block' ? confirm.kind : null;
+  const view = card !== null ? card : confirm !== null ? 'confirm' : inside ? page : 'near';
 
   const scale = Math.max(1, fontScale);
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
   const estimate =
-    reporting ? REPORT_ESTIMATE * scale : view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split || inside ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
+    card !== null ? (card === 'report' ? REPORT_ESTIMATE : BLOCK_ESTIMATE) * scale : view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split || inside ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
   const locked = sending || (confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending);
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
@@ -160,8 +165,8 @@ function Menu({
       strip={NO_STRIP}
       dragRef={dragRef}
       view={view}
-      form={reporting}
-      width={reporting ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
+      form={card !== null}
+      width={card !== null ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
       estimate={estimate}
       locked={locked}
       closing={closing}
@@ -175,7 +180,9 @@ function Menu({
       testID={testID}>
       {confirm !== null ? (
         confirm.kind === 'report' ? (
-          <MemberReport member={confirm.member} onSending={setSending} />
+          <MemberReport member={confirm.member} onSending={setSending} onBlocked={confirm.onBlocked} />
+        ) : confirm.kind === 'block' ? (
+          <BlockAsk member={confirm.member} onSending={setSending} onCancel={confirm.onCancel} onDone={confirm.onDone} />
         ) : confirm.kind === 'dm' ? (
           <DmLeaveConfirm
             inMenu
@@ -233,7 +240,7 @@ function Menu({
           {inside ? (
             <PressMenuItem icon="back" title={formatMessage('chat.pressMenu.back')} quiet onPress={() => setPage('near')} testID={`${prefix}-back`} />
           ) : null}
-          {rows.map(row => (
+          {rows.map(row => row.node !== undefined ? <React.Fragment key={row.testID}>{row.node}</React.Fragment> : (
             <PressMenuItem
               key={row.testID}
               icon={row.icon}

@@ -20,6 +20,8 @@ import {conversationFloor} from './bubble';
 import {CONV} from './convDesign';
 import {ConversationLayout} from './ConversationLayout';
 import {readDraft, seedDraft, threadDraftKey, useDraftFilled} from './drafts';
+import {LockedDock} from './LockedDock';
+import {useRoomDoor} from './roomDoor';
 import {adoptSentAttachments, attachmentSurfaceKey} from '../attachments/draftStore';
 import {useConnectionGates} from '../connection/useConnectionGates';
 import {threadArrivalSurface} from './sendArrival';
@@ -242,6 +244,14 @@ export function ThreadPanel({
     },
     [root.id, channelId, workspaceId, discardThreadRow, repliesPending, pencilClientMsgId],
   );
+  // 대화와 같다(`ConversationScreen`): 새 말을 받지 않는 1:1이라 거절된 답글은 이 스레드의 쓰던 글로 돌아온다(ADR-0241 D6).
+  const door = useRoomDoor();
+  const refusedId = door.locked && !threadComposerFilled
+    ? repliesPending(root.id).find(row => timeline.failures.get(row.clientMsgId)?.rejected === true)?.clientMsgId
+    : undefined;
+  useEffect(() => {
+    if (refusedId !== undefined) onThreadPencil(refusedId);
+  }, [refusedId, onThreadPencil]);
   const onThreadDiscardWaiting = useCallback(
     (clientMsgId: string) => void discardThreadWaiting(clientMsgId),
     [discardThreadWaiting],
@@ -709,8 +719,11 @@ export function ThreadPanel({
               />
             </>
           }
-          composer={
+          composer={door.locked ? (
+            <LockedDock surface="thread-composer" directory={directory} draftKey={threadDraftKey(root.id)} blockedPeerId={door.blockedPeerId} releasing={door.releasing} />
+          ) : (
             <Composer
+              hold={door.waiting}
               dmAgent={dmAgent}
               channelLabel={formatMessage('chat.thread.title')}
               // 스레드는 방이다. 이 호출은 플레이스홀더를 덮어써서 조사가
@@ -737,7 +750,7 @@ export function ThreadPanel({
               // 스레드 입력창도 대화 입력창처럼 이모티콘·GIF 를 미리 보기에 올려 글과 함께 보낸다(#5490, 웹 스레드 입력창 #5487 의 짝).
               expressionBundle
             />
-          }
+          )}
         />
       </Screen>
     </EdgeSwipeBack>

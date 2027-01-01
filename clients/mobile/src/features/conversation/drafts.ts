@@ -281,6 +281,11 @@ export function useDraftFilled(key: string | undefined): boolean {
   );
 }
 
+/** 이 자리에 쓰던 글. 잠긴 칸이 「보내지 못한 글」로 세운다(ADR-0241 D6). */
+export function useDraftBody(key: string): string {
+  return useSyncExternalStore(subscribeChange, () => readDraft(key), () => '');
+}
+
 /** 마운트된 입력창이 심기를 받는다. 비어 있어서 받았으면 `true`, 쓰던 글이 있어서 거절했으면 `false`. */
 type SeedListener = (text: string) => boolean;
 

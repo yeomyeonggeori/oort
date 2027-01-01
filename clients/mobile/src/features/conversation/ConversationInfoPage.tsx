@@ -1,3 +1,4 @@
+import {canBlockMember} from '@momo/core/features/moderation/blocks';
 import {defaultIdentityStatusKey, isDefaultIdentity} from '@momo/core/features/workspace/avatar';
 import type {
   ChannelActionItem,
@@ -58,7 +59,8 @@ import {PROFILE_ICONS} from '../directory/profileIcons';
 import {QuickAction, QuickActions} from '../../design/QuickActions';
 import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
 import {useOnline} from '../inbox/useOnline';
-import {useHidden} from '../moderation/hiddenContext';
+import {BarredFace, BlockedTag, Unblock} from '../moderation/BlockParts';
+import {isBlocked, useHidden} from '../moderation/hiddenContext';
 import {useShownMedia} from '../moderation/useShownMedia';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
@@ -267,8 +269,12 @@ function InfoBody({
   const [moreOrigin, setMoreOrigin] = useState<MenuOrigin | null>(null);
   // 사람 신고(ADR-0241 D11): 지금 있는 누구에게나, 이 서버에 신고가 있을 때만. 상대(`peer`)는 내가 아니다. 메뉴가 그 자리에서 한 장으로 바뀐다.
   const [reporting, setReporting] = useState(false);
-  const {canReport} = useHidden();
+  const {canReport, canBlock, blocks, me} = useHidden();
   const reportable = canReport && peer?.status === 'active';
+  // 사람 차단(D6). 에이전트와 나에게는 없고, 떠나거나 멈춘 사람도 풀 수는 있다.
+  const [blocking, setBlocking] = useState(false);
+  const barred = canBlock && peer !== null && isBlocked(blocks, peer.id);
+  const blockable = canBlock && !barred && canBlockMember(peer, selfMemberId ?? huddle?.selfMemberId);
   const moreRef = useRef<View>(null);
   // 내보내기는 한 번 묻는다(머리의 판과 같은 물음, #8126).
   const [evictingId, setEvictingId] = useState<string | null>(null);
@@ -290,6 +296,11 @@ function InfoBody({
   // 나가기의 확인도 「더 보기」 메뉴 안이다(#8126). 훅이 확인 단계를 세우면(누른 뒤 예약을 세는 동안 메뉴를 닫았어도) 메뉴가 그것을 말한다.
   const menuOpen = moreOpen || (!group && confirmingLeave) || dmLeave !== null;
   const actions = useActionRows(isPending, onRun, 'conversation-info');
+  const closeMore = () => {
+    setMoreOpen(false);
+    setReporting(false);
+    setBlocking(false);
+  };
 
   // ---- 사진 · 동영상 -----------------------------------------------------------------
   const feed = useChannelMediaFeed({
@@ -298,7 +309,7 @@ function InfoBody({
     online,
     enabled: media !== undefined,
   });
-  const {hides, shown, shownTotal} = useShownMedia(feed);
+  const {veilOf, shown, shownTotal} = useShownMedia(feed);
   const {viewing, open: openViewer, close: closeViewer, register, measureSource, windowRef, coveredTop} = useGridStage();
   const accessRevoked = feed.accessRevoked;
   const mediaWorkspaceId = media?.workspaceId;
@@ -397,14 +408,16 @@ function InfoBody({
       heading
       face={
         peer ? (
-          <BigFace
-            member={peer}
-            directory={directory}
-            isAgent={isAgent}
-            size={INFO_FACE}
-            onEnlarge={onEnlargeAvatar}
-            testID="conversation-info-face"
-          />
+          <BarredFace barred={barred}>
+            <BigFace
+              member={peer}
+              directory={directory}
+              isAgent={isAgent}
+              size={INFO_FACE}
+              onEnlarge={onEnlargeAvatar}
+              testID="conversation-info-face"
+            />
+          </BarredFace>
         ) : (
           <ChannelFace kind={kind} testID="conversation-info-face" />
         )
@@ -433,7 +446,9 @@ function InfoBody({
         ) : null
       }
       chips={
-        peer ? (
+        barred ? (
+          <BlockedTag />
+        ) : peer ? (
           <StatusChips
             chip={memberChip(formatMessage, peer, status)}
             custom={memberCustomStatus(peer, nowMs)}
@@ -550,7 +565,7 @@ function InfoBody({
         <QuickAction icon={CONV_ICONS.leave} iconSize={CONV_ICON_SIZE.leave} danger
           label={formatMessage('channels.dmLeave.confirm')} accessibilityLabel={formatMessage('channels.dmLeave.action')}
           disabled={isPending('mute')} onPress={() => onRun('leave')} testID="group-leave" />
-      ) : rest.length > 0 || reportable ? (
+      ) : rest.length > 0 || reportable || blockable || barred ? (
         moreAction
       ) : null}
     </QuickActions>
@@ -694,7 +709,7 @@ function InfoBody({
     const visible = viewableKeys !== null && viewableKeys.size > 0 ? viewableKeys.has(row.key) : index <= FIRST_MEDIA_ROWS;
     return (
       <View style={styles.mediaRow} testID={`conversation-info-${row.key}`}>
-        {row.items.map(entry => hides(entry) ? <HiddenMediaTile key={entry.attachment.id} size={cellSize} /> : (
+        {row.items.map(entry => veilOf(entry) !== null ? <HiddenMediaTile key={entry.attachment.id} size={cellSize} mark={veilOf(entry)} /> : (
           <MediaGridTile
             key={entry.attachment.id}
             workspaceId={media.workspaceId}
@@ -808,10 +823,22 @@ function InfoBody({
         near={[
           ...actions(rest, ['copy-name', 'copy-link', 'copy-id', 'close-dm']),
           ...(reportable ? [{testID: 'conversation-info-report', icon: 'flag' as const, title: formatMessage('moderation.report.action'), press: () => setReporting(true)}] : []),
+          ...(blockable ? [{testID: 'conversation-info-block', icon: 'block' as const, title: formatMessage('moderation.block.action'), danger: true, press: () => setBlocking(true)}] : []),
+          ...(barred
+            ? [{
+                testID: 'conversation-info-unblock',
+                icon: 'revert' as const,
+                title: formatMessage('moderation.block.undo'),
+                press: closeMore,
+                node: <Unblock memberId={peer.id} testID="conversation-info-unblock" />,
+              }]
+            : []),
           ...actions(rest, ['leave', 'leave-dm']),
         ]}
         confirm={
-          reporting && peer !== null ? {kind: 'report', member: peer} : dmLeave !== null && onConfirmDmLeave && onCancelDmLeave
+          reporting && peer !== null ? {kind: 'report', member: peer, onBlocked: closeMore}
+            : blocking && peer !== null ? {kind: 'block', member: peer, onCancel: () => setBlocking(false), onDone: closeMore}
+            : dmLeave !== null && onConfirmDmLeave && onCancelDmLeave
             ? {kind: 'dm', step: dmLeave, onConfirm: onConfirmDmLeave, onCancel: onCancelDmLeave}
             : confirmingLeave
               ? {kind: 'channel', channelKind: kind, ...leave, onConfirm: onConfirmLeave, onCancel: onCancelLeave}
@@ -824,8 +851,7 @@ function InfoBody({
         confirmPrefix="conversation-info"
         testID="conversation-info-more-sheet"
         onClose={() => {
-          setMoreOpen(false);
-          setReporting(false);
+          closeMore();
           if (dmLeave !== null) onCancelDmLeave?.();
           else if (confirmingLeave) onCancelLeave();
         }}

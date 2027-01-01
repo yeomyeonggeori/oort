@@ -3,7 +3,7 @@ import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import type { MessageNewEvent } from "../../lib/realtimeEvents";
 import { createMessageCopy } from "../../testkit";
 import { readInviteShapes } from "../../testkit/inviteShapes";
-import { conversationLineFromFrame, conversationLineText, type ConversationLine } from "./latest";
+import { conversationLineFromFrame, conversationLineFromMessage, conversationLineFromWire, conversationLineText, type ConversationLine } from "./latest";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const en = createMessageCopy({ messageLocale: "en-US" });
@@ -151,4 +151,18 @@ it("업무 소식 미리보기에는 고정 문장만 남긴다", () => {
   expect(made?.words).toBe(true);
   expect(made?.line.text).toBeUndefined();
   expect(conversationLineText(ko, { ...made!.line, text: "가린 결과" })).toBe("업무 소식이 있어요");
+});
+
+it("「○○ 님 요청」 글의 참조를 목록의 답 · 실시간 · 받은 글 어디서 와도 줄에 싣는다. 없으면 칸이 없다 (ADR-0241 D5)", () => {
+  const ref = { id: "ref-1", role: "origin", kind: "message", ordinal: 0 } as const;
+  const wire = { id: "m1", seq: 1, authorMemberId: "a1", createdAtMs: 10, type: "text", text: "네", edited: false };
+  const said = frame("네");
+  const message = { id: "m1", channelId: "c1", seq: 1, hlcTs: 10, hlcCount: 0, authorMemberId: "a1", type: "text", body: "네", state: "sent", createdAtMs: 10 } as const;
+  const lines = (refs?: readonly (typeof ref)[]) => [
+    conversationLineFromWire({ ...wire, ...(refs && { refs }) }),
+    conversationLineFromFrame({ ...said, payload: { ...said.payload, ...(refs && { refs: [...refs] }) } })?.line,
+    conversationLineFromMessage({ ...message, ...(refs && { refs: [...refs] }) }),
+  ];
+  for (const line of lines([ref])) expect(line?.refs).toEqual([ref]);
+  for (const line of lines()) expect(line).not.toHaveProperty("refs");
 });
