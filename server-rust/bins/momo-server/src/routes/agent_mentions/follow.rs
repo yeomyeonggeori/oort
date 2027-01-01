@@ -258,14 +258,16 @@ async fn wake_in_tx(
         skipped_in_tx(&mut *conn, send, agent, rule, gate.skip_reason()).await?;
         return Ok(Ok(None));
     };
-    // 깨우기의 문이에요(ADR-0241 D6): 깨울 수 있을 때만 묻고, 기다리는 차례에 합치기 전에 봐요. 보낸 사람이 고른 모델을 못 쓰면 그 답이 먼저예요.
+    // 깨우기의 문이에요(ADR-0241 D6): 기다리는 차례에 합치기 전에 봐요. 쓸 모델이 없으면 합치지만 않고 지금 모델이 없을 때의 끝으로 가요. 그래서 보낸
+    // 사람이 고른 모델을 못 쓰면 여전히 그 답이 먼저예요.
     let has_a_model = resolve_mention_routing_with_shared_runner(
         agent,
         send.routing,
         send.shared_runner_allowed_models,
     )
     .is_ok();
-    if has_a_model && owner_keeps_away_in_tx(&mut *conn, send, agent).await? {
+    let kept_away = owner_keeps_away_in_tx(&mut *conn, send, agent).await?;
+    if kept_away && has_a_model {
         skipped_in_tx(&mut *conn, send, agent, rule, closed_call_word(agent)).await?;
         record_teammate_call(&mut *conn, send, agent, None, OUTCOME_CLOSED).await?;
         return Ok(Ok(None));
@@ -276,7 +278,9 @@ async fn wake_in_tx(
     // An agent that came in by an invite is handed one person's words, all of them and nobody else's (ADR-0162 증보 22 WK6 ④,
     // #8092): its author's own waiting request takes the message itself, whatever rule brought it. The other fold only
     // refreshes the conversation a job shows, and is not for it.
-    let joined = if is_invited_in_tx(&mut *conn, send.workspace_id, hosted_connection_id).await? {
+    let joined = if kept_away {
+        None
+    } else if is_invited_in_tx(&mut *conn, send.workspace_id, hosted_connection_id).await? {
         match place_of(true, send.root_id) {
             Some(place) => match join_own_request_in_tx(&mut *conn, send, agent, place).await? {
                 Joined::Run(run_id) => Some(run_id),

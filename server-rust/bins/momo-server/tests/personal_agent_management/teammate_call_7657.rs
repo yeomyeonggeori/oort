@@ -1209,6 +1209,83 @@ async fn whoever_the_owner_blocked_starts_nothing() {
     }
 }
 
+impl Rig {
+    /// What the newest job of this agent carries.
+    async fn carried(&self) -> String {
+        sqlx::query_scalar(
+            "SELECT payload::text FROM outbox WHERE workspace_id=$1 AND partition_key=$2 AND kind='agent_job' ORDER BY id DESC LIMIT 1",
+        )
+        .bind(self.ws)
+        .bind(self.agent)
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
+    }
+
+    /// A conversation of the two in which this agent sits and has just answered whoever called it.
+    async fn answered_between(&self, theirs: &str, (peer, peers): (Uuid, &str)) -> Uuid {
+        let room = self.open_dm_with(theirs, peer).await;
+        self.send(theirs, room, &format!("@{} 들어와", self.handle), None)
+            .await;
+        let card = self.admission_card(room, self.agent, peer).await;
+        let (status, body) = self.decide(peers, card, true).await;
+        assert_eq!(status, 200, "{body}");
+        sqlx::raw_sql(&format!(
+            "WITH run AS (SELECT id, trigger_message_id FROM agent_run WHERE channel_id = '{room}' AND status = 'queued'), \
+                  s AS (UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = '{room}' RETURNING last_seq) \
+             INSERT INTO message (workspace_id, channel_id, author_member_id, body, seq, hlc_ts, run_id, reply_to_id) \
+               SELECT '{ws}', '{room}', '{agent}', '여기 있어요', s.last_seq, 0, run.id, run.trigger_message_id FROM s, run; \
+             UPDATE agent_run SET status = 'running', started_at = now() WHERE channel_id = '{room}' AND status = 'queued'; \
+             UPDATE agent_run SET status = 'succeeded', finished_at = now() WHERE channel_id = '{room}' AND status = 'running'; \
+             UPDATE outbox SET status = 'done' WHERE workspace_id = '{ws}' AND kind = 'agent_job'",
+            ws = self.ws,
+            agent = self.agent
+        ))
+        .execute(&self.su)
+        .await
+        .unwrap();
+        room
+    }
+}
+
+/// A turn that waits takes the next line of whoever asked, and it does so when the agent's model is not to be had any more.
+/// Once the owner blocked them it takes nothing, and what it carries is as it was.
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn a_turn_that_waits_takes_nothing_of_whoever_the_owner_blocked() {
+    for (what, models) in [
+        ("a thread", "model"),
+        ("a thread", "another"),
+        ("a conversation of two", "model"),
+        ("a conversation of two", "another"),
+    ] {
+        let r = Rig::on(Runs::SharedRunner).await;
+        let (them, theirs) = r.human("member").await;
+        let (peer, peers) = r.human("member").await;
+        let (room, root) = if what == "a thread" {
+            (r.ch, Some(r.thread_root().await))
+        } else {
+            (r.answered_between(&theirs, (peer, &peers)).await, None)
+        };
+        let before = r.jobs().await;
+        r.send(&theirs, room, "첫째 줄이에요", root).await;
+        assert_eq!(r.jobs().await, before + 1, "{what}: a turn waits");
+        sqlx::query("UPDATE workspace SET settings = settings || jsonb_build_object('allowed_agent_models', jsonb_build_array($2::text)) WHERE id=$1")
+            .bind(r.ws)
+            .bind(models)
+            .execute(&r.su)
+            .await
+            .unwrap();
+        r.send(&theirs, room, "둘째 줄이에요", root).await;
+        let carried = r.carried().await;
+        assert!(carried.contains("둘째"), "{what}, {models}: {carried}");
+        r.block(them).await;
+        r.send(&theirs, room, "셋째 줄이에요", root).await;
+        assert_eq!(r.carried().await, carried, "{what}, {models}");
+        assert_eq!(r.jobs().await, before + 1, "{what}, {models}");
+    }
+}
+
 /// What the caller is answered and what is written about it are those of a call that is closed anyway, letter by letter.
 #[tokio::test]
 #[ignore = "isolated PostgreSQL"]

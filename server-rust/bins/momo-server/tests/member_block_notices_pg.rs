@@ -8,7 +8,9 @@
 //! |---|---|
 //! | nothing_of_theirs_rings_me | a kind of line still rings or is still listed, somebody else's stops too, or taking the block back does not bring the row back |
 //! | what_i_have_to_do_still_comes | an approval is dropped with the rest |
-//! | the_number_leaves_them_out | the number counts them when the line comes, or when it is counted again |
+//! | the_number_leaves_them_out | the number counts them when it is read, or when the cursor is written |
+//! | the_number_follows_the_list | a block or taking it back leaves the number of before until a cursor is written, a line that was on its way when the block came counts, or a room without a row of mine loses one |
+//! | what_an_agent_posts_with_a_tool_for_them_rings_nothing_of_mine | a line posted with a proved handle does not say inside which run posted it, or says it where others read |
 //! | a_project_they_put_me_in_says_nothing | the row stays, or somebody else's goes, or the work they gave me does |
 //! | they_are_told_nothing | an answer, a frame of the room or an audit row says something else |
 //! | a_preview_folds_their_lines | a name, a word or a file name is left, or somebody else's preview changes |
@@ -31,7 +33,9 @@ use dm_rooms::{id_at, Rig};
 use moderation_world::{exec, one, seat, without_ids_and_times, Bot, Person};
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger, WelcomeKind};
 use momo_db::with_tenant_tx;
-use momo_messaging::{send_message_in_tx, NewMessage};
+use momo_messaging::{
+    send_message_in_tx, send_message_with_mentions_in_tx, NewMessage, SendExtras,
+};
 use momo_push::judge_targets;
 use momo_test_support::{bind_workspace, momo_notifier_pool, test_lock};
 use reqwest::Method;
@@ -127,6 +131,7 @@ impl Scene {
             .rig
             .call(&who.jwt, Method::GET, "/read-state", None)
             .await;
+        assert_eq!(read.status, 200, "{}", read.text);
         let states = read.body["read_states"].as_array().expect("read states");
         let mine = states
             .iter()
@@ -386,6 +391,131 @@ async fn the_number_leaves_them_out() {
     assert!(!s.inbox(&s.me).await.0.contains(&posted));
 }
 
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_number_follows_the_list() {
+    let _guard = test_lock().await;
+    let s = &Scene::new().await;
+    let w = &s.rig.w;
+    let (me, other) = s.handles().await;
+    let both = format!("@{me} @{other} look");
+    // Nobody writes a cursor in this test.
+    w.say(&s.them.jwt, w.room, None, &both).await;
+    assert_eq!(s.called(&s.me, w.room).await, 1);
+    s.blocks(true).await;
+    assert_eq!(s.called(&s.me, w.room).await, 0, "what came before");
+    w.say(&s.other.jwt, w.room, None, &format!("@{me} look"))
+        .await;
+    assert_eq!(s.called(&s.me, w.room).await, 1, "somebody else's counts");
+    w.say(&s.them.jwt, w.room, None, &both).await;
+    assert_eq!(s.called(&s.me, w.room).await, 1);
+    s.blocks(false).await;
+    assert_eq!(s.called(&s.me, w.room).await, 3, "taken back");
+    assert_eq!(s.called(&s.other, w.room).await, 2);
+
+    // A room in which nothing was ever counted for me.
+    s.blocks(true).await;
+    w.say(&s.them.jwt, s.group, None, &both).await;
+    assert_eq!(s.called(&s.me, s.group).await, 0);
+    assert_eq!(s.called(&s.other, s.group).await, 1);
+    s.blocks(false).await;
+    assert_eq!(s.called(&s.me, s.group).await, 1);
+
+    // A line that is on its way while I press, either way.
+    for (pressed, before, after) in [(true, 3, 1), (false, 1, 5)] {
+        assert_eq!(s.called(&s.me, w.room).await, before, "{pressed}");
+        let mut line = w.app.begin().await.expect("begin");
+        bind_workspace(&mut line, w.ws).await;
+        let said = NewMessage::text(w.room, s.them.id, both.clone());
+        send_message_with_mentions_in_tx(&mut line, w.ws, said, SendExtras::default())
+            .await
+            .expect("sent")
+            .expect("a line");
+        s.blocks(pressed).await;
+        line.commit().await.expect("commit");
+        assert_eq!(s.called(&s.me, w.room).await, after, "{pressed}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_an_agent_posts_with_a_tool_for_them_rings_nothing_of_mine() {
+    let _guard = test_lock().await;
+    let s = &Scene::new().await;
+    let w = &s.rig.w;
+    let (me, other) = s.handles().await;
+    let both = format!("@{me} @{other} look");
+    exec(&w.su, &format!(
+        "UPDATE agent SET thread_reply_wake = true, max_concurrent_runs = 50 WHERE member_id = '{}'",
+        w.bot.id
+    ))
+    .await;
+    let elsewhere = w.say(&w.member.jwt, w.room, None, "another matter").await;
+    s.blocks(true).await;
+    for (who, rings_me) in [(&s.them, false), (&s.other, true)] {
+        for what in ["where it was asked", "elsewhere, for a reply"] {
+            let asked = if what.starts_with("where") {
+                let call = format!("@{} help", w.bot.handle);
+                w.say(&who.jwt, w.room, None, &call).await
+            } else {
+                let root = w.bot_posts(w.room, "a thread of mine", None).await;
+                w.say(&who.jwt, w.room, Some(root), "go on").await
+            };
+            let run: Uuid = one(
+                &w.su,
+                &format!("SELECT id FROM agent_run WHERE trigger_message_id = '{asked}'"),
+            )
+            .await;
+            let (ws, lease) = (w.ws, w.claim().await);
+            let root = if what.starts_with("where") {
+                with_tenant_tx(&w.app, ws, move |conn| {
+                    Box::pin(async move { momo_agent::run_answer_root_in_tx(conn, ws, run).await })
+                })
+                .await
+                .expect("where it answers")
+            } else {
+                Some(elsewhere)
+            };
+            let before = (
+                s.called(&s.me, w.room).await,
+                s.called(&s.other, w.room).await,
+            );
+            let mut arguments = json!({
+                "channelId": w.room, "clientMsgId": Uuid::new_v4(), "body": both, "leaseHandle": lease,
+            });
+            if let Some(root) = root {
+                arguments["rootId"] = json!(root);
+            }
+            let posted = w.tool("oort_message_post", arguments).await;
+            let posted = id_at(&posted["messageId"]);
+            // Nothing is said of it where others read.
+            let told: Value = one(
+                &w.su,
+                &format!(
+                    "SELECT jsonb_build_object('run', m.run_id, 'marks', \
+                          (SELECT count(*) FROM message_ref r WHERE r.message_id = m.id)) \
+                   FROM message m WHERE m.id = '{posted}'"
+                ),
+            )
+            .await;
+            assert_eq!(told, json!({"run": null, "marks": 0}), "{what}");
+
+            let mine = i64::from(rings_me);
+            let rung = s.rung_by(posted).await;
+            assert!(rung.contains(&s.other.id), "{what}");
+            assert_eq!(rung.contains(&s.me.id), rings_me, "{what}");
+            assert_eq!(s.inbox(&s.me).await.0.contains(&posted), rings_me, "{what}");
+            assert!(s.inbox(&s.other).await.0.contains(&posted), "{what}");
+            let after = (
+                s.called(&s.me, w.room).await,
+                s.called(&s.other, w.room).await,
+            );
+            assert_eq!(after, (before.0 + mine, before.1 + 1), "{what}");
+            w.finish(&lease).await;
+        }
+    }
+}
+
 impl Scene {
     /// They call the agent that runs outside, and it posts this in another thread of the room, for them.
     async fn posted_on_behalf(&self, body: &str) -> Uuid {
@@ -591,6 +721,22 @@ async fn a_preview_folds_their_lines() {
           WHERE message_id = '{elsewhere}' AND role = 'origin'"
     ))
     .await;
+    // What a team agent answered them has no mark on it: it rings nothing of mine, and it is not folded.
+    let (me, other) = s.handles().await;
+    let please = w.say(&s.them.jwt, w.room, None, "please").await;
+    let key = format!("mention:{please}:{}", s.team.id);
+    let run = w.run(s.team.id, &key, Some(please), None).await;
+    let (ws, room, team_id) = (w.ws, w.room, s.team.id);
+    let unmarked = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            let mut line = NewMessage::text(room, team_id, format!("@{me} @{other} the answer"));
+            line.run_id = Some(run);
+            let sent = send_message_with_mentions_in_tx(conn, ws, line, SendExtras::default());
+            Ok(sent.await?.expect("a line").message.id)
+        })
+    })
+    .await
+    .expect("an answer");
     let path = format!("/channels/{}/preview", w.room);
     let look = |who: &Person| {
         let (jwt, path) = (who.jwt.clone(), path.clone());
@@ -637,9 +783,10 @@ async fn a_preview_folds_their_lines() {
         find(&mine.body, line)["attachmentNames"],
         json!(["their file.png"])
     );
-    for id in [asked, team] {
+    for id in [asked, team, unmarked] {
         assert_eq!(find(&after.body, id), find(&mine.body, id));
     }
+    assert_eq!(s.rung_by(unmarked).await, BTreeSet::from([s.other.id]));
     for word in [
         "words of theirs",
         "words of their agent",
@@ -1005,13 +1152,11 @@ async fn a_line_asks_one_more_question_at_most() {
         .await;
     assert_eq!(asked.about_people(), Vec::<String>::new());
 
-    // Whoever is called: asked inside the statement that raises their numbers, however many they are.
+    // Whoever is called, and however many: their numbers leave somebody out when they are read.
     let line = w
         .say(&s.other.jwt, w.room, None, &format!("@{me} @{other} look"))
         .await;
-    let inside = asked.about_people();
-    assert_eq!(inside.len(), 1, "{inside:?}");
-    assert!(inside[0].contains("INSERT INTO read_state"), "{inside:?}");
+    assert_eq!(asked.about_people(), Vec::<String>::new());
 
     // Somebody's own agent: once more, at its door.
     w.say(
@@ -1021,8 +1166,7 @@ async fn a_line_asks_one_more_question_at_most() {
         &format!("@{} help", s.own.handle),
     )
     .await;
-    let mut at_the_door = asked.about_people();
-    at_the_door.retain(|asked| !asked.contains("INSERT INTO read_state"));
+    let at_the_door = asked.about_people();
     assert_eq!(at_the_door.len(), 1, "{at_the_door:?}");
     assert!(at_the_door[0].contains("SELECT EXISTS"), "{at_the_door:?}");
 

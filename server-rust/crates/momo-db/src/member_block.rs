@@ -160,8 +160,9 @@ pub async fn who_keeps_away_from_message_in_tx(
     Ok(blockers.into_iter().collect())
 }
 
-/// `message_ids` 가운데 `me`가 차단한 쪽의 글이에요. 보는 사람 하나에게 가릴 글을 고를 때 한 번에 물어요.
-pub async fn messages_i_keep_away_from_in_tx(
+/// `message_ids` 가운데 `me`에게 가릴 글이에요(ADR-0241 D5). 차단한 사람이 글에 드러난 것만이에요: 쓴 사람, 개인 에이전트의 주인, 출처 줄에 적힌
+/// 사람. 실행을 거슬러 올라가야 아는 사람이면 알림은 빼도 글은 가리지 않아요.
+pub async fn messages_to_hide_from_me_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     me: Uuid,
@@ -171,7 +172,7 @@ pub async fn messages_i_keep_away_from_in_tx(
         return Ok(HashSet::new());
     }
     let hidden: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT message_id FROM momo_block_private.blocked_among($1, ARRAY[$2]::uuid[], $3)",
+        "SELECT message_id FROM momo_block_private.blocked_among($1, ARRAY[$2]::uuid[], $3) WHERE shown",
     )
     .bind(workspace_id)
     .bind(me)

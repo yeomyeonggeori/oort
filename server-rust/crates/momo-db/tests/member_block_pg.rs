@@ -16,6 +16,7 @@
 //! | a_line_names_two_people_of_one_workspace | the trigger or a key of the table is dropped |
 //! | a_line_goes_with_the_one_who_wrote_it | the two foreign keys change sides |
 //! | whoever_keeps_away_is_left_out | one of the four sides of a line is not looked at, a team agent's owner or somebody else is, or one of the three roles hears otherwise |
+//! | a_run_of_another_workspace_is_an_error_and_an_unknown_one_is_nobody | first_person answers "nobody" where it should refuse |
 //! | the_people_question_waits_for_nobody | it takes the lock of the 1:1, or refuses a snapshot |
 //! | each_role_holds_exactly_what_is_written_down | a revoke or a grant of member-block-lockdown changes |
 //! | the_file_that_closes_it_again_says_what_the_role_files_say | the block changes in the role files and not in close_member_block_grants.sql, or that file does more than the block |
@@ -437,12 +438,24 @@ async fn whoever_keeps_away_is_left_out() {
         w.ws
     ))
     .await;
+    // Posted with a tool inside a run: the line says nothing of it where others read.
+    let (with_a_tool, for_another) = (w.line(team, None).await, w.line(team, None).await);
+    exec(
+        &w.su,
+        &format!(
+            "UPDATE message SET posted_in_run_id = '{work}' WHERE id = '{with_a_tool}'; \
+         UPDATE message SET posted_in_run_id = '{asked_by_another}' WHERE id = '{for_another}'"
+        ),
+    )
+    .await;
     let pools = [
         w.app.clone(),
         momo_worker_pool_with_max(2).await,
         momo_notifier_pool_with_max(2).await,
     ];
     for (what, line, left_out) in [
+        ("a tool posted it for them", with_a_tool, true),
+        ("a tool posted it for somebody else", for_another, false),
         ("a line of theirs", theirs, true),
         ("a line of their own agent", w.line(own, None).await, true),
         (
@@ -496,6 +509,57 @@ async fn whoever_keeps_away_is_left_out() {
     assert_eq!(w.away(&w.app, &[a, c], &[], Some(b)).await, [(a, None)]);
     assert_eq!(w.away(&w.app, &[a, c], &[], Some(c)).await, []);
     assert_eq!(w.away(&w.app, &[], &both, Some(b)).await, []);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_run_of_another_workspace_is_an_error_and_an_unknown_one_is_nobody() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let team = w.agent("", "").await;
+    let work = format!("work:{}:{}:{team}:{}", w.room, w.b, Uuid::new_v4());
+    let run = w.run(team, work, None, None).await;
+    let asks = "SELECT momo_block_private.first_person($1, $2)";
+    // A connection on which the value was never set, and one on which it is empty: they are two things to PostgreSQL.
+    let fresh = momo_app_pool_with_max(1).await;
+    let mut tx = fresh.begin().await.expect("begin");
+    let unset: Option<String> =
+        sqlx::query_scalar("SELECT current_setting('app.workspace_id', true)")
+            .fetch_one(&mut *tx)
+            .await
+            .expect("the setting");
+    assert_eq!(unset, None);
+    let asked = sqlx::query_scalar::<_, Option<Uuid>>(asks)
+        .bind(w.ws)
+        .bind(run)
+        .fetch_one(&mut *tx)
+        .await;
+    assert_eq!(code(&asked.expect_err("never set").into()), "42501");
+    drop(tx);
+    let answer = |bound: String, run: Uuid| {
+        let (app, ws, a) = (w.app.clone(), w.ws, w.a);
+        async move {
+            let mut tx = app.begin().await.expect("begin");
+            bind(&mut tx, &bound, Some(a)).await;
+            sqlx::query_scalar::<_, Option<Uuid>>(asks)
+                .bind(ws)
+                .bind(run)
+                .fetch_one(&mut *tx)
+                .await
+        }
+    };
+    for bound in [String::new(), Uuid::new_v4().to_string()] {
+        let asked = answer(bound.clone(), run).await;
+        assert_eq!(
+            code(&asked.expect_err("refused").into()),
+            "42501",
+            "{bound}"
+        );
+    }
+    let ours = w.ws.to_string();
+    assert_eq!(answer(ours.clone(), run).await.expect("ours"), Some(w.b));
+    let unknown = answer(ours, Uuid::new_v4()).await;
+    assert_eq!(unknown.expect("an unknown run"), None);
 }
 
 #[tokio::test]

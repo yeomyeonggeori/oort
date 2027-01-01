@@ -3694,7 +3694,8 @@ async fn a_call_that_is_closed_anyway_says_the_same_with_a_block() {
             );
             told.push((keys, rows, lines, made_8175(&su, &px).await));
         }
-        let ids = |told: &(Vec<String>, Vec<Value>, Vec<Option<String>>, Vec<i64>)| {
+        type Told = (Vec<String>, Vec<Value>, Vec<Option<String>>, Vec<i64>);
+        let ids = |told: &Told| {
             let text = format!("{told:?}");
             text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
                 .filter(|word| Uuid::parse_str(word).is_err() && !word.starts_with("mine-"))

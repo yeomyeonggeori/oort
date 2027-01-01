@@ -10,7 +10,8 @@
 //! only writer is the worker's delegated turn), the root run's `on_behalf_of_member_id` (written at
 //! run creation, [`crate::run`]) and its trigger. Nothing comes from the agent's arguments, the job
 //! payload or `message.run_id` — and `message.run_id` is not written either (D2: the auto-reply
-//! streak, the push judgement and the work board read that column).
+//! streak, the push judgement and the work board read that column). Which run posted the message is
+//! kept for the server alone, whatever is decided here: [`keep_posting_run_in_tx`].
 //!
 //! | outcome | when | written |
 //! |---|---|---|
@@ -58,6 +59,28 @@ pub struct PostedMessage {
     pub id: Uuid,
     pub channel_id: Uuid,
     pub root_id: Option<Uuid>,
+}
+
+/// Keep which run posted `message_id`, for the server alone (ADR-0241 D6, #8175): `run_id` is the one
+/// whose handle the caller proved. Whoever keeps away from the person who first asked for that run is
+/// left out when the message rings or is counted, also where no origin line is written — in the place
+/// of the request, or for a run that acts for nobody. It is in no answer, frame or audit row.
+///
+/// Called before the mentions of the message are recorded, and only for a message this transaction
+/// inserted.
+pub async fn keep_posting_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE message SET posted_in_run_id = $3 WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace_id)
+        .bind(message_id)
+        .bind(run_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// Decide and, when it applies, write the origin line of `message`, posted by the agent

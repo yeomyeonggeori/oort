@@ -197,7 +197,7 @@ pub async fn preview_channel_in_tx(
         .collect::<Result<Vec<_>, sqlx::Error>>()
         .map_err(DbError::from)?;
     let ids: Vec<Uuid> = messages.iter().map(|message| message.id).collect();
-    let mine_to_hide = momo_db::member_block::messages_i_keep_away_from_in_tx(
+    let mine_to_hide = momo_db::member_block::messages_to_hide_from_me_in_tx(
         conn,
         workspace_id,
         viewer_member_id,
