@@ -476,7 +476,7 @@ async fn item_to_join_in_tx(
 ) -> Result<Option<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT w.id FROM work_item w \
-          WHERE w.workspace_id = $1 AND w.home_channel_id = $2 AND ( \
+          WHERE w.workspace_id = $1 AND COALESCE(w.home_channel_id, w.origin_channel_id) = $2 AND ( \
                 (w.created_via = 'run' AND w.source_root_message_id = $3 \
                  AND (w.state = 'open' OR w.closed_via = 'run') \
                  AND (w.assignee_member_id = $4 OR w.created_by_member_id = $4)) \
@@ -606,7 +606,7 @@ async fn under_the_daily_cap_in_tx(
 ) -> Result<bool, sqlx::Error> {
     let (channel_count, person_count): (i64, i64) = sqlx::query_as(
         "SELECT count(*), count(*) FILTER (WHERE created_by_member_id = $3) FROM work_item \
-          WHERE workspace_id = $1 AND home_channel_id = $2 AND created_via = 'run' \
+          WHERE workspace_id = $1 AND COALESCE(home_channel_id, origin_channel_id) = $2 AND created_via = 'run' \
             AND created_at > now() - interval '24 hours'",
     )
     .bind(workspace_id)

@@ -6331,6 +6331,148 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/transfer:
+    post:
+      tags: [work-item]
+      operationId: transferWorkItems
+      summary: 같은 채널의 열린 업무를 미리 보거나 프로젝트로 한 번에 옮겨요.
+      description: >
+        ADR-0236 WV-7에 따라 앱에서 양쪽에 속한 담당이나 공간 관리자가 해요.
+        미리 본 사람과 내용이 그대로일 때만 모두 옮겨요. 같은 채널에서 같은 프로젝트로
+        전부 옮겼으면 번호만 다시 줘요. 감사 행동은 업무마다 한 번인
+        `work_item.transferred_to_project`예요. 행위자와 담당, 업무와 전후 주인,
+        채널에 남길지와 묶음 번호만 적어요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [preview, channelId, projectId, numbers]
+                  properties:
+                    preview: {type: boolean, enum: [true]}
+                    channelId: {type: string, format: uuid}
+                    projectId: {type: string, format: uuid}
+                    numbers:
+                      type: array
+                      minItems: 1
+                      maxItems: 50
+                      uniqueItems: true
+                      items: {type: integer, format: int64, minimum: 1}
+                - type: object
+                  additionalProperties: false
+                  required: [preview, channelId, projectId, keepInChannel, newViewerIds, items]
+                  properties:
+                    preview: {type: boolean, enum: [false]}
+                    channelId: {type: string, format: uuid}
+                    projectId: {type: string, format: uuid}
+                    keepInChannel: {type: boolean, default: true}
+                    newViewerIds:
+                      type: array
+                      uniqueItems: true
+                      items: {type: string, format: uuid}
+                    items:
+                      type: array
+                      minItems: 1
+                      maxItems: 50
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [number, textVersion, dueDate, linkIds]
+                        properties:
+                          number: {type: integer, format: int64, minimum: 1}
+                          textVersion: {type: string, minLength: 1}
+                          dueDate: {type: string, format: date, nullable: true}
+                          linkIds:
+                            type: array
+                            uniqueItems: true
+                            items: {type: string, format: uuid}
+                          title: {type: string, minLength: 1, maxLength: 200, description: 원문이 지워져 제목을 새로 적어야 할 때만 보내요.}
+      responses:
+        '200':
+          description: 미리 본 내용이나 옮긴 번호를 번호순으로 줘요.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/WorkItemTransferPreview'
+                  - type: object
+                    required: [movedNumbers]
+                    properties:
+                      movedNumbers:
+                        type: array
+                        items: {type: integer, format: int64}
+        '400':
+          description: 형식이 다르거나 번호가 겹치거나 1~50건이 아니에요.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 앱의 사람 세션과 이동 권한이 있어야 하고 허용한 조합만 돼요.
+        '404':
+          description: 채널이나 프로젝트나 업무를 볼 수 없어요.
+        '409':
+          description: 이동 조건이나 확인한 내용이 달라졌어요. 하나도 옮기지 않았어요.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [errors]
+                properties:
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      required: [number, reason]
+                      properties:
+                        number: {type: integer, format: int64}
+                        reason: {type: string, enum: [closed, handoff_pending, assignee_missing, no_first_stage, already_transferred, destination_changed, viewers_changed, confirmation_changed]}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/channels/{channelId}/transferred-work-items:
+    get:
+      tags: [work-item]
+      operationId: listTransferredWorkItems
+      summary: 옮길 때 채널에 남긴 제목과 지금 상태를 번호가 큰 순서로 읽어요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ChannelId'
+        - name: cursor
+          in: query
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 지금 읽을 수 있는 줄만 줘요.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  nextCursor: {type: integer, format: int64, nullable: true}
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [number, title, status]
+                      properties:
+                        number: {type: integer, format: int64}
+                        title: {type: string}
+                        status: {type: string, enum: [planned, inProgress, done, cancelled]}
+        '400':
+          description: 쪽 열쇠나 채널 번호가 올바르지 않아요.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 앱의 사람 세션만 받아요.
+        '404':
+          description: 채널을 읽을 수 없어요.
   /v1/workspaces/{workspaceId}/work-items/accept:
     post:
       tags: [work-item]

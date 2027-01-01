@@ -43,6 +43,7 @@ use momo_db::sqlx::{self, Row as _};
 use momo_db::{DbError, PgConnection};
 use uuid::Uuid;
 
+use super::work_item_transfer::{reads_approval_sql, reads_run_sql};
 use crate::auth::FullPersonSession;
 use crate::dto::{
     WorkItemCountsDto, WorkItemListQuery, WorkItemListResponse, WorkItemListRowDto, WorkItemNowDto,
@@ -65,31 +66,21 @@ const MINE_WITH_ASSIGNEE: &str = "the assignee filter is only for the team view"
 const DONE_OF_OTHERS: &str = "the done group is not listed by another person's assignee";
 const BAD_CURSOR: &str = "invalid cursor";
 
-/// The dot (H6) of the item `w` for the viewer `$2`. Only runs and cards in channels the viewer sits in.
-const ACTIVITY: &str = "(CASE WHEN w.state <> 'open' THEN 'none' \
-    WHEN EXISTS (SELECT 1 FROM approval a \
-        JOIN agent_run r ON r.workspace_id = a.workspace_id AND r.id = a.run_id \
-        JOIN membership am ON am.workspace_id = a.workspace_id AND am.channel_id = a.channel_id \
-         AND am.member_id = $2 AND am.left_at IS NULL \
-        JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
-         AND rm.member_id = $2 AND rm.left_at IS NULL \
-       WHERE a.workspace_id = w.workspace_id AND r.work_item_id = w.id AND a.status = 'pending' \
-         AND ($8::uuid[] IS NULL OR (a.channel_id = ANY($8) AND r.channel_id = ANY($8))) \
-         AND (a.expires_at IS NULL OR a.expires_at > now())) THEN 'approval' \
-    WHEN EXISTS (SELECT 1 FROM agent_run r \
-        JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
-         AND rm.member_id = $2 AND rm.left_at IS NULL \
-       WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
-         AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8)) \
-         AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused')) THEN 'working' \
-    ELSE 'none' END)";
-
-/// 하는 쪽 (H9 · H8): an item is the agents' when a run bound to it is one the viewer can see.
-const BY_AGENT: &str = "EXISTS (SELECT 1 FROM agent_run r \
-    JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
-     AND rm.member_id = $2 AND rm.left_at IS NULL \
-   WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
-     AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8)))";
+fn activity_sql() -> String {
+    let run = reads_run_sql("$2");
+    let approval = reads_approval_sql("$2");
+    format!("(CASE WHEN w.state <> 'open' THEN 'none'
+        WHEN EXISTS (SELECT 1 FROM approval a
+            JOIN agent_run r ON r.workspace_id = a.workspace_id AND r.id = a.run_id
+           WHERE a.workspace_id = w.workspace_id AND r.work_item_id = w.id AND a.status = 'pending'
+             AND ($8::uuid[] IS NULL OR (a.channel_id = ANY($8) AND r.channel_id = ANY($8)))
+             AND (a.expires_at IS NULL OR a.expires_at > now()) AND {run} AND {approval}) THEN 'approval'
+        WHEN EXISTS (SELECT 1 FROM agent_run r
+           WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id
+             AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8))
+             AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused') AND {run}) THEN 'working'
+        ELSE 'none' END)")
+}
 
 /// A project's item no person has accepted yet (ADR-0236 D8). Always false on a channel's item.
 const PROPOSAL: &str = "(w.project_id IS NOT NULL AND w.accepted_at IS NULL)";
@@ -110,15 +101,18 @@ fn confirms_now() -> String {
 
 /// The filters, shared by the page and the counts. `$3` view, `$4` assignee, `$5` channel, `$6` doer,
 /// `$7` dot, `$8` connection channel restriction, `$9` project. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
-fn filters() -> String {
+fn filters(activity: &str) -> String {
+    let run = reads_run_sql("$2");
     let confirms_now = confirms_now();
     format!(
         " AND ($3 = 'team' OR w.assignee_member_id = $2 \
                OR ($3 = 'mine_or_confirm' AND {confirms_now})) \
           AND ($4::uuid IS NULL OR w.assignee_member_id = $4) \
           AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
-          AND ($6::text IS NULL OR ({BY_AGENT}) = ($6 = 'agent')) \
-          AND ($7::text IS NULL OR {ACTIVITY} = $7) \
+          AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM agent_run r
+            WHERE r.workspace_id=w.workspace_id AND r.work_item_id=w.id
+              AND ($8::uuid[] IS NULL OR r.channel_id=ANY($8)) AND {run}) = ($6 = 'agent')) \
+          AND ($7::text IS NULL OR {activity} = $7) \
           AND (w.project_id IS NOT NULL OR $8::uuid[] IS NULL OR w.home_channel_id = ANY($8)) \
           AND ($9::uuid IS NULL OR w.project_id = $9)"
     )
@@ -284,10 +278,11 @@ pub(crate) async fn list_in_tx(
     before: Option<i64>,
     limit: i64,
 ) -> DbRejectable<(Vec<(ItemRow, String)>, WorkItemCountsDto)> {
-    let filters = filters();
+    let activity = activity_sql();
+    let filters = filters(&activity);
     let visible = visible_item_sql(reach);
     let page_sql = format!(
-        "SELECT {ITEM_COLUMNS}, {ACTIVITY} AS activity {visible}{filters} \
+        "SELECT {ITEM_COLUMNS}, {activity} AS activity {visible}{filters} \
            AND (CASE WHEN $10 THEN w.state <> 'open' ELSE w.state = 'open' END) \
            AND ($11::bigint IS NULL OR w.number < $11) \
          ORDER BY w.number DESC LIMIT $12"

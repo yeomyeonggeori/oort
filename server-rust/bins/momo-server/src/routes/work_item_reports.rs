@@ -488,6 +488,7 @@ pub(crate) async fn load_tool_reports_in_tx(
                  ON w.workspace_id = r.workspace_id AND w.id = r.work_item_id \
                 AND w.assignee_member_id = r.author_member_id \
               WHERE r.workspace_id = $1 AND r.work_item_id = ANY($2) AND r.kind = 'note' \
+                AND (w.transferred_at IS NULL OR r.created_at > w.transferred_at) \
                 AND (NOT $4 OR r.author_member_id = $3) AND {} \
               ORDER BY r.work_item_id, r.created_at DESC",
             item_seen_by_sql("w.assignee_member_id")
@@ -526,9 +527,11 @@ pub(crate) async fn own_tool_reports_in_tx(
     viewer: Uuid,
 ) -> Result<Option<Vec<WorkItemToolReportRowDto>>, sqlx::Error> {
     let rows: Vec<OwnLineTuple> = sqlx::query_as(
-        "SELECT id, kind, body, link_id, created_at FROM work_item_tool_report \
-          WHERE workspace_id = $1 AND work_item_id = $2 AND author_member_id = $3 \
-          ORDER BY created_at, array_position(ARRAY['status', 'note', 'link'], kind)",
+        "SELECT r.id, r.kind, r.body, r.link_id, r.created_at FROM work_item_tool_report r \
+           JOIN work_item w ON w.workspace_id = r.workspace_id AND w.id = r.work_item_id \
+            AND (w.transferred_at IS NULL OR r.created_at > w.transferred_at) \
+          WHERE r.workspace_id = $1 AND r.work_item_id = $2 AND r.author_member_id = $3 \
+          ORDER BY r.created_at, array_position(ARRAY['status', 'note', 'link'], kind)",
     )
     .bind(workspace_id)
     .bind(work_item_id)

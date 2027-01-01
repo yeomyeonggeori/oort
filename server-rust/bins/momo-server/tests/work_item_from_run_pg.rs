@@ -270,6 +270,10 @@ async fn call(
 }
 
 async fn world() -> World {
+    world_with_projects(false).await
+}
+
+async fn world_with_projects(projects: bool) -> World {
     ensure_schema_and_production_roles();
     let su = superuser_pool().await;
     // The list is one for the whole database; what an earlier test left is not this one's.
@@ -283,6 +287,7 @@ async fn world() -> World {
         "work-item-from-run-pg-signing-secret".to_string(),
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
+    .with_projects_enabled(projects)
     .with_agent_gateway(AgentGatewaySettings {
         mode: AgentGatewayMode::Gateway,
         secret: "test-only".to_string(),
@@ -2886,4 +2891,67 @@ async fn the_switch_stops_creation_and_does_not_backfill() {
     w.tick().await;
     assert!(w.item_of(unfinished).await.is_some());
     assert_eq!(w.items().await.len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL에서 확인해요"]
+async fn transfer_keeps_one_open_item_per_thread() {
+    let _guard = test_lock().await;
+    let w = world_with_projects(true).await;
+    let (root, run) = w.call_agent(&w.caller, w.room, None, "회의 준비").await;
+    w.signal(run).await;
+    w.tick().await;
+    let item = w.only_item().await;
+    let post = async |tail: &str, body: Value| {
+        let (code, answer) = call(
+            &w.http,
+            Method::POST,
+            w.url(tail),
+            &w.caller.jwt,
+            Some(body),
+        )
+        .await;
+        assert!((200..300).contains(&code), "{code} {answer}");
+        answer
+    };
+    let made = post("projects", json!({"name":"회의","template":"development"})).await;
+    let project = &made["project"]["id"];
+    let preview = post(
+        "work-items/transfer",
+        json!({"preview":true,"channelId":w.room,"projectId":project,"numbers":[1]}),
+    )
+    .await;
+    let moved=post("work-items/transfer",json!({"preview":false,"channelId":w.room,"projectId":project,"keepInChannel":true,
+        "newViewerIds":[],"items":[{"number":1,"textVersion":preview["items"][0]["textVersion"],"linkIds":[],"dueDate":null}]})).await;
+    assert_eq!(moved, json!({"movedNumbers":[1]}));
+    let check = async || {
+        let ok:bool=sqlx::query_scalar("SELECT state='open' AND open_status IS NULL AND status_set_at IS NOT NULL
+            AND title_message_id IS NULL AND title_message_seq IS NULL AND title_source IS NULL
+            AND origin_title_message_seq IS NOT NULL AND doer_member_id IS NULL AND stage_id IS NOT NULL
+            FROM work_item WHERE id=$1").bind(item.id).fetch_one(&w.su).await.unwrap();
+        assert!(ok);
+        let counted:i64=sqlx::query_scalar("SELECT count(*) FROM work_item WHERE workspace_id=$1
+            AND COALESCE(home_channel_id,origin_channel_id)=$2 AND created_via='run' AND created_at>now()-interval '24 hours'")
+            .bind(w.ws).bind(w.room).fetch_one(&w.su).await.unwrap();
+        assert_eq!(counted, 1);
+    };
+    check().await;
+    let (_, second) = w
+        .call_agent(&w.caller, w.room, Some(root), "자료 모으기")
+        .await;
+    w.signal(second).await;
+    w.tick().await;
+    assert_eq!(w.item_of(second).await, Some(item.id));
+    w.set_status(run, "succeeded").await;
+    w.set_status(second, "succeeded").await;
+    w.tick().await;
+    check().await;
+    post("work-items/1/close", json!({"state":"cancelled"})).await;
+    let (_, third) = w
+        .call_agent(&w.caller, w.room, Some(root), "다음 회의")
+        .await;
+    w.signal(third).await;
+    w.tick().await;
+    assert_eq!(w.last_number().await, 2);
+    assert_ne!(w.item_of(third).await.unwrap(), item.id);
 }

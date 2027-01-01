@@ -4979,6 +4979,43 @@
         text: {type: string}
         writtenByMemberId: {type: string, format: uuid, description: 'Who wrote it last.'}
         source: {type: string, enum: [person, agent_report]}
+    WorkItemTransferPreview:
+      type: object
+      required: [items, isPrivate, newViewerCount, newViewers]
+      properties:
+        isPrivate: {type: boolean}
+        newViewerCount: {type: integer}
+        newViewers:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [number, title, titleRequired, description, dueDate, links, assigneeMemberId, textVersion]
+            properties:
+              number: {type: integer, format: int64}
+              title: {type: string, nullable: true}
+              titleRequired: {type: boolean}
+              description: {type: string, nullable: true}
+              dueDate: {type: string, format: date, nullable: true}
+              assigneeMemberId: {type: string, format: uuid}
+              textVersion: {type: string, description: 제목과 설명과 담당을 확인한 판이에요. 그대로 돌려줘요.}
+              links:
+                type: array
+                items:
+                  type: object
+                  required: [id, url]
+                  properties:
+                    id: {type: string, format: uuid}
+                    url: {type: string, format: uri}
     AcceptWorkItemsRequest:
       type: object
       additionalProperties: false
@@ -5456,6 +5493,7 @@
           type: string
           format: uuid
         supersedesSeq:
+          description: 옮긴 업무는 옮긴 뒤 보이는 줄의 순번만 가리켜요.
           type: integer
           format: int64
           minimum: 1
@@ -5557,7 +5595,7 @@
         seq:
           type: integer
           format: int64
-          description: Present on native `work_item` rows only; omitted on `agent_run` rows.
+          description: 업무 기록에만 있어요. 옮긴 업무는 지금 보이는 줄부터 순번을 매겨요.
         runId:
           type: string
           format: uuid
@@ -5597,6 +5635,7 @@
           type: string
           format: uuid
         supersedesSeq:
+          description: 옮긴 업무는 옮긴 뒤 보이는 줄의 순번만 가리켜요.
           type: integer
           format: int64
         retry:

@@ -48,7 +48,6 @@ use axum::{Extension, Json};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
-use momo_agent::approval::approval_channels_in_tx;
 use momo_agent::{approval_is_named_to_viewer, visible_channels_in_tx, RUN_EVENT_RETENTION_DAYS};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx::{self, Row};
@@ -59,6 +58,7 @@ use momo_settings::{open_domain, seal_domain};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use super::work_item_transfer::{reads_approval_sql, reads_message_sql, reads_run_sql};
 use crate::auth::FullPersonSession;
 use crate::dto::{
     AgentRunPlanStepDto, CreateWorkItemEventRequest, EventOrigin, WorkItemEventActivityDto,
@@ -828,15 +828,16 @@ async fn run_channels_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     run_ids: &[Uuid],
+    viewer: Uuid,
 ) -> Result<HashMap<Uuid, Uuid>, sqlx::Error> {
     if run_ids.is_empty() {
         return Ok(HashMap::new());
     }
     let rows = sqlx::query(
-        "SELECT id, channel_id FROM agent_run WHERE workspace_id = $1 AND id = ANY($2)",
+        &format!("SELECT r.id, r.channel_id FROM agent_run r WHERE r.workspace_id = $1 AND r.id = ANY($2) AND {}",reads_run_sql("$3")),
     )
     .bind(workspace_id)
-    .bind(run_ids)
+    .bind(run_ids).bind(viewer)
     .fetch_all(&mut *conn)
     .await?;
     let mut map = HashMap::with_capacity(rows.len());
@@ -1083,6 +1084,8 @@ pub async fn enforce_durable_event_cap_in_tx(
                               AND NOT (origin = 'server' AND COALESCE(code = ANY($3), false))) AS non_human_durable \
          FROM work_item_event \
          WHERE workspace_id = $1 AND work_item_id = $2 \
+           AND seq > COALESCE((SELECT origin_last_event_seq FROM work_item
+                   WHERE workspace_id=$1 AND id=$2),0)
            AND NOT (origin = 'agent' AND is_intermediate)",
     )
     .bind(workspace_id)
@@ -1750,6 +1753,47 @@ pub async fn list_events(
     Ok(Json(response))
 }
 
+// $1은 공간, $2는 업무, $3은 읽는 사람이에요. 쪽을 나누기 전에 보이는 줄만 세요.
+// 옮기지 않은 업무는 원래 순번과 참조를 그대로 써요.
+fn event_numbers_sql() -> String {
+    let run = reads_run_sql("$3");
+    let approval = reads_approval_sql("$3");
+    let reference = reads_message_sql("$3", "w.origin_channel_id", "e.ref_message_id");
+    let channel = super::project_news::ELIGIBLE_CHANNEL;
+    let standing = momo_auth::project_seat::STANDING_SQL;
+    format!("numbered AS (
+        SELECT e.*, w.origin_last_event_seq AS boundary,
+            CASE WHEN w.transferred_at IS NULL THEN e.seq
+                 ELSE row_number() OVER (ORDER BY e.seq) END AS shown
+        FROM work_item_event e JOIN work_item w ON w.workspace_id=e.workspace_id AND w.id=e.work_item_id
+        WHERE e.workspace_id=$1 AND e.work_item_id=$2 AND (w.transferred_at IS NULL OR (
+            (e.seq>w.origin_last_event_seq OR EXISTS (
+                SELECT 1 FROM channel c JOIN membership ms ON ms.workspace_id=c.workspace_id AND ms.channel_id=c.id
+                WHERE c.workspace_id=$1 AND c.id=w.origin_channel_id AND {channel}
+                  AND ms.member_id=$3 AND ms.left_at IS NULL AND ms.role<>'guest'
+                  AND EXISTS (SELECT 1 FROM member m JOIN workspace_membership wm
+                        ON wm.workspace_id=m.workspace_id AND wm.member_id=m.id
+                        WHERE m.workspace_id=$1 AND m.id=$3 AND m.kind='human' AND {standing})
+                  AND (ms.history_from_seq IS NULL OR w.origin_title_message_seq IS NULL
+                       OR w.origin_title_message_seq>=ms.history_from_seq)
+                  AND (e.ref_message_id IS NULL OR {reference})))
+            AND (e.run_id IS NULL OR EXISTS (SELECT 1 FROM agent_run r WHERE r.workspace_id=$1 AND r.id=e.run_id AND {run}))
+            AND (e.ref_approval_id IS NULL OR EXISTS (SELECT 1 FROM approval a WHERE a.workspace_id=$1 AND a.id=e.ref_approval_id AND {approval}))
+        )) )")
+}
+
+fn readable_run_event_sql() -> String {
+    let run = reads_run_sql("$3");
+    let approval = reads_approval_sql("$3");
+    // 채널 업무에서 가린 승인은 예전처럼 본문 없이 남겨요. 옮긴 뒤에는 쪽을 나누기 전에 빼요.
+    format!(
+        "{run} AND (re.approval_id IS NULL OR EXISTS (SELECT 1 FROM work_item w
+            WHERE w.workspace_id=$1 AND w.id=$2 AND w.transferred_at IS NULL)
+            OR EXISTS (SELECT 1 FROM approval a
+            WHERE a.workspace_id=$1 AND a.id=re.approval_id AND {approval}))"
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn list_events_in_tx(
     conn: &mut PgConnection,
@@ -1783,12 +1827,13 @@ async fn list_events_in_tx(
         None => (None, None, None, None, limit + 1),
     };
 
-    let sql = "\
-        WITH merged AS ( \
+    let numbered = event_numbers_sql();
+    let readable = readable_run_event_sql();
+    let sql = format!("WITH {numbered}, merged AS ( \
           SELECT \
             0::smallint       AS source_rank, \
             e.work_item_id    AS source_id, \
-            e.seq             AS source_seq, \
+            e.shown           AS source_seq, \
             e.created_at      AS created_at, \
             e.run_id          AS run_id, \
             e.kind            AS raw_kind, \
@@ -1800,7 +1845,9 @@ async fn list_events_in_tx(
             e.ref_approval_id AS ref_approval_id, \
             e.ref_link_id     AS ref_link_id, \
             m.id              AS ref_message_id, \
-            e.supersedes_seq  AS supersedes_seq, \
+            CASE WHEN e.boundary IS NULL THEN e.supersedes_seq
+                 ELSE (SELECT n.shown FROM numbered n WHERE n.seq=e.supersedes_seq AND n.seq>e.boundary)
+            END AS supersedes_seq, \
             e.retry_info      AS retry_info, \
             NULL::text        AS stage, \
             NULL::text        AS tool, \
@@ -1811,7 +1858,7 @@ async fn list_events_in_tx(
             NULL::text        AS activity_status, \
             NULL::integer     AS activity_n, \
             NULL::timestamptz AS activity_started_at \
-          FROM work_item_event e \
+          FROM numbered e \
           LEFT JOIN message m \
             ON m.workspace_id = e.workspace_id \
            AND m.id = e.ref_message_id \
@@ -1858,7 +1905,7 @@ async fn list_events_in_tx(
             AND r.work_item_id = $2 \
             AND (r.finished_at IS NULL \
                  OR r.finished_at >= clock_timestamp() - make_interval(days => $4)) \
-            AND re.kind <> 'plan' \
+            AND {readable} AND re.kind <> 'plan' \
         ) \
         SELECT * \
           FROM merged \
@@ -1867,9 +1914,9 @@ async fn list_events_in_tx(
            OR (created_at, source_rank, source_id, source_seq) > ($5, $6, $7, $8) \
          ) \
          ORDER BY created_at ASC, source_rank ASC, source_id ASC, source_seq ASC \
-         LIMIT $9";
+         LIMIT $9");
 
-    let fetched = sqlx::query(sql)
+    let fetched = sqlx::query(&sql)
         .bind(workspace_id)
         .bind(work_item_id)
         .bind(viewer)
@@ -1943,12 +1990,16 @@ async fn list_events_in_tx(
         let approval_channels = if named_approvals.is_empty() {
             HashMap::new()
         } else {
-            approval_channels_in_tx(conn, workspace_id, &named_approvals).await?
+            sqlx::query_as::<_,(Uuid,Uuid)>(&format!(
+                "SELECT a.id,a.channel_id FROM approval a WHERE a.workspace_id=$1 AND a.id=ANY($2) AND {}",
+                reads_approval_sql("$3")))
+                .bind(workspace_id).bind(&named_approvals).bind(viewer)
+                .fetch_all(&mut *conn).await?.into_iter().collect()
         };
         let run_channels = if named_runs.is_empty() {
             HashMap::new()
         } else {
-            run_channels_in_tx(conn, workspace_id, &named_runs).await?
+            run_channels_in_tx(conn, workspace_id, &named_runs, viewer).await?
         };
         let channels: Vec<Uuid> = approval_channels
             .values()
@@ -2001,7 +2052,7 @@ async fn list_events_in_tx(
 
     // Load newest `plan` per linked visible non-expired run (ADR-0222 D3: plan is a sub-work slot,
     // origin = agent, never a timeline row).
-    let plan_rows = sqlx::query(
+    let plan_rows = sqlx::query(&format!(
         "SELECT DISTINCT ON (re.run_id) \
                 re.run_id, re.plan, re.created_at \
            FROM agent_run r \
@@ -2017,9 +2068,9 @@ async fn list_events_in_tx(
             AND r.work_item_id = $2 \
             AND (r.finished_at IS NULL \
                  OR r.finished_at >= clock_timestamp() - make_interval(days => $4)) \
-            AND re.kind = 'plan' \
-          ORDER BY re.run_id, re.seq DESC",
-    )
+            AND {readable} AND re.kind = 'plan' \
+          ORDER BY re.run_id, re.seq DESC"
+    ))
     .bind(workspace_id)
     .bind(work_item_id)
     .bind(viewer)
@@ -2372,19 +2423,11 @@ async fn append_event_in_tx(
             .fetch_one(&mut *conn)
             .await?
         } else {
-            // #6406: a human attaching `runId` must be an active member of that run's channel.
-            sqlx::query_scalar(
-                "SELECT EXISTS ( \
-                   SELECT 1 FROM agent_run r \
-                   JOIN membership rm \
-                     ON rm.workspace_id = r.workspace_id \
-                    AND rm.channel_id = r.channel_id \
-                    AND rm.member_id = $4 \
-                    AND rm.left_at IS NULL \
-                   WHERE r.workspace_id = $1 \
-                     AND r.id = $2 \
-                     AND r.work_item_id = $3)",
-            )
+            sqlx::query_scalar(&format!(
+                "SELECT EXISTS (SELECT 1 FROM agent_run r
+                   WHERE r.workspace_id=$1 AND r.id=$2 AND r.work_item_id=$3 AND {})",
+                reads_run_sql("$4"),
+            ))
             .bind(workspace_id)
             .bind(rid)
             .bind(work_item_id)
@@ -2414,25 +2457,28 @@ async fn append_event_in_tx(
         }
     }
 
-    if let Some(prev_seq) = supersedes_seq {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS ( \
-               SELECT 1 FROM work_item_event \
-                WHERE workspace_id = $1 AND work_item_id = $2 AND seq = $3)",
-        )
+    let supersedes_seq = if let Some(prev_seq) = supersedes_seq {
+        let raw: Option<i64> = sqlx::query_scalar(&format!(
+            "WITH {} SELECT seq FROM numbered WHERE shown=$4 AND seq>COALESCE(boundary,0)",
+            event_numbers_sql()
+        ))
         .bind(workspace_id)
         .bind(work_item_id)
+        .bind(caller)
         .bind(prev_seq)
-        .fetch_one(&mut *conn)
+        .fetch_optional(&mut *conn)
         .await?;
-        if !exists {
+        if raw.is_none() {
             return Ok(Err(ApiError::bad_request(INVALID_SUPERSEDES_SEQ)));
         }
-    }
+        raw
+    } else {
+        None
+    };
 
     // Durable-row cap (including human reserve, #6406/#6433) is enforced inside the single write
     // chokepoint `insert_work_item_event_in_tx` under the `work_item` row lock above.
-    insert_work_item_event_in_tx(
+    let mut answer = insert_work_item_event_in_tx(
         conn,
         InsertWorkItemEvent {
             workspace_id,
@@ -2452,7 +2498,25 @@ async fn append_event_in_tx(
             retry_info: None,
         },
     )
-    .await
+    .await?;
+    if home_channel_id.is_none() {
+        if let Ok(event) = &mut answer {
+            let (shown, previous): (i64, Option<i64>) = sqlx::query_as(&format!(
+                "WITH {} SELECT n.shown, prev.shown FROM numbered n
+                 LEFT JOIN numbered prev ON prev.seq=n.supersedes_seq WHERE n.seq=$4",
+                event_numbers_sql()
+            ))
+            .bind(workspace_id)
+            .bind(work_item_id)
+            .bind(caller)
+            .bind(event.seq)
+            .fetch_one(&mut *conn)
+            .await?;
+            event.seq = Some(shown);
+            event.supersedes_seq = previous;
+        }
+    }
+    Ok(answer)
 }
 
 /// One link progress row (#7265, ADR-0222 데이터 계약 「링크」): `kind = 'action'`, durable, origin from

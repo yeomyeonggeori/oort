@@ -135,6 +135,7 @@ GET	/v1/workspaces/{ws}/channels/{ch}/pins	routes::messages::pin_list	auth::requ
 GET	/v1/workspaces/{ws}/channels/{ch}/preview	routes::channels::preview	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/reactions	routes::messages::reaction_snapshot	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/teammate-calls	routes::hosted_agent_connections::get_channel_teammate_calls	auth::require_principal	-
+GET	/v1/workspaces/{ws}/channels/{ch}/transferred-work-items	routes::work_item_transfer::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/cloud-box-runner/boxes	routes::cloud_box_runner::boxes	-	routes::cloud_box_runner::refused_credential_budget
 GET	/v1/workspaces/{ws}/cloud-box-runners	routes::cloud_box_runner::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/cloud-boxes	routes::cloud_boxes::list	auth::require_principal	-
@@ -499,6 +500,7 @@ POST	/v1/workspaces/{ws}/work-hosts/{host}/terminal-attach/validate	routes::term
 POST	/v1/workspaces/{ws}/work-items	routes::work_items::create	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemCreate)
 POST	/v1/workspaces/{ws}/work-items/accept	routes::work_item_steps::accept	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/take	routes::work_item_take::take	auth::require_principal	-
+POST	/v1/workspaces/{ws}/work-items/transfer	routes::work_item_transfer::transfer	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/assignee/accept	routes::work_item_steps::accept_assignment	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/close	routes::work_items::close	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-items/{number}/confirm	routes::work_item_steps::confirm	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
