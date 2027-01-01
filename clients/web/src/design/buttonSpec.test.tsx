@@ -126,3 +126,16 @@ describe("진행 중(busy)", () => {
     expect(button.textContent).toBe("저장");
   });
 });
+
+describe("잠금(aria-disabled)", () => {
+  it("마우스를 얹어도 켜진 단추처럼 진해지거나 눌리지 않는다. 부르는 쪽의 흐림이 그대로 남는다", () => {
+    const hovers = (button: HTMLElement) => [...button.classList].filter((name) => name.startsWith("hover:") || name === "press");
+    const { button } = mountInForm({ "aria-disabled": true, className: "opacity-50" });
+    expect(hovers(button)).toEqual([]);
+    expect(button.classList.contains("opacity-50")).toBe(true);
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    expect(hovers(mountInForm({}).button)).toEqual(["press", "hover:opacity-90"]);
+  });
+});

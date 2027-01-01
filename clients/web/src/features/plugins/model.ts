@@ -376,12 +376,12 @@ export function administratorNames(
 }
 
 /**
- * 설치 권한이 없는 사람에게 말하는 안내. 관리자가 있으면 「○○님(관리자)에게 설치를 요청하세요」,
+ * 설치 권한이 없는 사람에게 말하는 안내. 관리자가 있으면 「○○ 님(관리자)에게 설치를 요청하세요」,
  * 활성 관리자가 하나도 없으면 부탁할 사람이 없다고 사실대로 말한다(`NO_INSTALLER_SENTENCE`).
  */
 export function nonAdminInstallGuidance(names: readonly string[]): string {
   if (names.length === 0) return NO_INSTALLER_SENTENCE;
-  const shown = names.slice(0, 2).map((name) => `${name}님`).join(", ");
+  const shown = names.slice(0, 2).map((name) => `${name} 님`).join(", ");
   const people = names.length > 2 ? `${shown} 외 ${names.length - 2}명` : shown;
   return `${people}(관리자)에게 설치를 요청하세요.`;
 }

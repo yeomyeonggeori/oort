@@ -326,7 +326,7 @@
   "chat.pressMenu.more": "더 보기",
   "chat.pressMenu.back": "뒤로",
   "chat.thread.replies": "답글",
-  "chat.thread.inDm": "{name}님과의 대화",
+  "chat.thread.inDm": "{name} 님과의 대화",
   "chat.thread.placeWithAgents": "{place}, 에이전트 {count, number}",
   "chat.shell.openChannelInfo": "{name}, 채널 정보 열기",
   "chat.shell.openConversationInfo": "{name}, 대화 정보 열기"

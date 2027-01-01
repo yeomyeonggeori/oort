@@ -21,7 +21,7 @@ import type {ReplyTarget} from './replyTarget';
 // =============================================================================
 
 interface ReplyCopy {
-  /** 머리말 첫 줄: 「○○님에게 답글」, 내 글이면 「내 글에 답글」. */
+  /** 머리말 첫 줄: 「○○ 님에게 답글」, 내 글이면 「내 글에 답글」. */
   header(target: ReplyTarget): string;
   /** 머리말 둘째 줄: 원문, 글이 없는 메시지는 「사진」·「파일」·「이모티콘」 같은 대체 글. */
   excerpt(target: ReplyTarget): string;

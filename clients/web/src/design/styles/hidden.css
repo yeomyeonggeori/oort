@@ -92,3 +92,14 @@
   color: var(--ink-muted);
   text-align: center;
 }
+/* 「다시 가리기」. 폰 폭에서는 보이는 28 둘레 8까지 눌린다(44). 줄의 높이는 그대로다. */
+.hidden-close {
+  position: relative;
+}
+@media (width < 600px) {
+  .hidden-close::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}

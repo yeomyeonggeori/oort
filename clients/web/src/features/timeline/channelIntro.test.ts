@@ -168,7 +168,7 @@ describe("buildChannelIntro", () => {
     expect(intro.title).toBe("김인턴 @intern-kim");
     expect(intro.title.startsWith("#")).toBe(false);
     expect(intro.isAgent).toBe(false);
-    expect(intro.body).toContain("김인턴님과의 대화를 시작하세요.");
+    expect(intro.body).toContain("김인턴 님과의 대화를 시작하세요.");
     expect(intro.body).not.toContain(DM_DETAIL);
     expect(intro.body).toBe(intro.body.trim());
     expect(intro.actions.map((a) => a.kind)).toEqual(["write"]);
@@ -184,7 +184,7 @@ describe("buildChannelIntro", () => {
     });
     expect(intro.title).toBe("김인턴 @kim-intern");
     expect(intro.isAgent).toBe(true);
-    expect(intro.body).toContain("김인턴님에게 첫 일을 맡겨보세요.");
+    expect(intro.body).toContain("김인턴 님에게 첫 일을 맡겨보세요.");
     expect(intro.body).not.toContain(DM_DETAIL);
     expect(intro.body).toBe(intro.body.trim());
   });

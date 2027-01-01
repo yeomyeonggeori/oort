@@ -32,37 +32,37 @@ const boldNames = (parts: ReturnType<typeof typingLineParts>) =>
   parts?.lead.filter((piece) => piece.name).map((piece) => piece.text) ?? [];
 
 describe("typingLineParts — 사전 문장을 이름(조사째) | 서술어로 나눈다", () => {
-  it("한 사람: 「○○님이 작성 중…」, 조사 「님이」는 이름 편에 남고 꼬리는 빈칸으로 시작하는 서술어다", () => {
+  it("한 사람: 「○○ 님이 작성 중…」, 「 님이」는 이름 편에 남고 꼬리는 빈칸으로 시작하는 서술어다", () => {
     const parts = typingLineParts(ko, ["한지후"]);
-    expect(joined(parts)).toBe("한지후님이 작성 중…");
+    expect(joined(parts)).toBe("한지후 님이 작성 중…");
     expect(parts?.lead).toEqual([
       { text: "한지후", name: true },
-      { text: "님이", name: false },
+      { text: " 님이", name: false },
     ]);
     expect(parts?.tail).toBe(" 작성 중…");
     // 보조기술 문장은 온전하고 말줄임표가 없다.
-    expect(parts?.label).toBe("한지후님이 작성 중");
+    expect(parts?.label).toBe("한지후 님이 작성 중");
   });
 
-  it("둘: 두 이름을 다 부른다 「○○님, △△님이 작성 중…」 — 두 이름과 마지막 조사는 줄어드는 쪽, 서술어만 꼬리다", () => {
+  it("둘: 두 이름을 다 부른다 「○○ 님, △△ 님이 작성 중…」 — 두 이름과 마지막 조사는 줄어드는 쪽, 서술어만 꼬리다", () => {
     const two = typingLineParts(ko, ["한지후", "오민재"]);
-    expect(joined(two)).toBe("한지후님, 오민재님이 작성 중…");
+    expect(joined(two)).toBe("한지후 님, 오민재 님이 작성 중…");
     expect(two?.lead).toEqual([
       { text: "한지후", name: true },
-      { text: "님, ", name: false },
+      { text: " 님, ", name: false },
       { text: "오민재", name: true },
-      { text: "님이", name: false },
+      { text: " 님이", name: false },
     ]);
     expect(two?.tail).toBe(" 작성 중…");
-    expect(two?.label).toBe("한지후님, 오민재님이 작성 중");
+    expect(two?.label).toBe("한지후 님, 오민재 님이 작성 중");
   });
 
-  it("셋부터: 「○○님 외 N명이 작성 중…」, 숫자는 꼬리에 있고 뒤 사람들의 이름은 보이는 줄에 서지 않는다", () => {
+  it("셋부터: 「○○ 님 외 N명이 작성 중…」, 숫자는 꼬리에 있고 뒤 사람들의 이름은 보이는 줄에 서지 않는다", () => {
     const three = typingLineParts(ko, ["한지후", "오민재", "서하윤"]);
-    expect(joined(three)).toBe("한지후님 외 2명이 작성 중…");
+    expect(joined(three)).toBe("한지후 님 외 2명이 작성 중…");
     expect(boldNames(three)).toEqual(["한지후"]);
     expect(three?.tail).toBe(" 외 2명이 작성 중…");
-    expect(three?.label).toBe("한지후님 외 2명이 작성 중");
+    expect(three?.label).toBe("한지후 님 외 2명이 작성 중");
     expect(joined(three)).not.toContain("오민재");
   });
 
@@ -95,22 +95,22 @@ describe("typingLeadCells — 이름마다 한 칸, 조사는 자기 이름 칸 
   const cellTexts = (parts: ReturnType<typeof typingLineParts>) =>
     typingLeadCells(parts?.lead ?? []).map((cell) => ({ text: cell.pieces.map((piece) => piece.text).join(""), name: cell.name }));
 
-  it("둘: 「○○님,」 · 「 」 · 「△△님이」 — 첫 이름의 「님,」도 그 이름과 함께 잘린다(고아 조사가 없다)", () => {
+  it("둘: 「○○ 님,」 · 「 」 · 「△△ 님이」 — 첫 이름의 「님,」도 그 이름과 함께 잘린다(고아 조사가 없다)", () => {
     expect(cellTexts(typingLineParts(ko, ["한지후", "오민재"]))).toEqual([
-      { text: "한지후님,", name: true },
+      { text: "한지후 님,", name: true },
       { text: " ", name: false },
-      { text: "오민재님이", name: true },
+      { text: "오민재 님이", name: true },
     ]);
     // 칸 안에서도 이름만 굵다.
     expect(typingLeadCells(typingLineParts(ko, ["한지후", "오민재"])?.lead ?? [])[0]?.pieces).toEqual([
       { text: "한지후", name: true },
-      { text: "님,", name: false },
+      { text: " 님,", name: false },
     ]);
   });
 
-  it("하나 · 셋부터: 이름 칸 하나(「○○님이」 · 「○○님」), 영어 둘: 「A」 · 「 and 」 · 「B」", () => {
-    expect(cellTexts(typingLineParts(ko, ["한지후"]))).toEqual([{ text: "한지후님이", name: true }]);
-    expect(cellTexts(typingLineParts(ko, ["한지후", "오민재", "서하윤"]))).toEqual([{ text: "한지후님", name: true }]);
+  it("하나 · 셋부터: 이름 칸 하나(「○○ 님이」 · 「○○ 님」), 영어 둘: 「A」 · 「 and 」 · 「B」", () => {
+    expect(cellTexts(typingLineParts(ko, ["한지후"]))).toEqual([{ text: "한지후 님이", name: true }]);
+    expect(cellTexts(typingLineParts(ko, ["한지후", "오민재", "서하윤"]))).toEqual([{ text: "한지후 님", name: true }]);
     expect(cellTexts(typingLineParts(en, ["Jihu", "Minjae"]))).toEqual([
       { text: "Jihu", name: true },
       { text: " and ", name: false },

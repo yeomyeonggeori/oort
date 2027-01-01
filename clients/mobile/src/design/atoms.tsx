@@ -664,8 +664,10 @@ export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
  * 글 사이에 선 글자 단추(밑줄). 상자를 두지 않는 가운데 줄에서 한 가지 일을 시킬 때만 쓴다(「다시 요청」, #8126). 보이는 것은 글자뿐이고 누르는
  * 넓이는 44다. 일하는 중에는 글자를 흐리게 하지 않는다 — 글자가 「보내는 중」으로 바뀌어 이미 말한다.
  */
-export function TextAction({label, accessibilityLabel, busy = false, disabled = false, onPress, testID}: {
+export function TextAction({label, accessibilityLabel, tone = 'default', busy = false, disabled = false, onPress, testID}: {
   label: string;
+  /** `accent` 는 실패를 말하는 빨간 줄 안의 「다시」다. 웹의 같은 자리와 같은 주황(`signal-text`)이다. */
+  tone?: 'default' | 'accent';
   /** 보이는 글자만으로는 무엇에 대한 일인지 모를 때의 낭독 이름. */
   accessibilityLabel?: string;
   busy?: boolean;
@@ -684,7 +686,7 @@ export function TextAction({label, accessibilityLabel, busy = false, disabled = 
       onPress={onPress}
       style={({pressed}) => [styles.textAction, pressed && styles.textActionPressed]}
       testID={testID}>
-      <Sentence style={[styles.textActionLabel, disabled && styles.textActionOff]}>{label}</Sentence>
+      <Sentence style={[styles.textActionLabel, tone === 'accent' && styles.textActionAccent, disabled && styles.textActionOff]}>{label}</Sentence>
     </Pressable>
   );
 }
@@ -995,6 +997,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   textAction: {minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
   textActionPressed: {opacity: PRESSED_OPACITY},
   textActionLabel: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text, textDecorationLine: 'underline'},
+  textActionAccent: {color: color.accentText},
   textActionOff: {color: color.textMuted},
   sectionLabel: {
     paddingHorizontal: SAFE_GUTTER,

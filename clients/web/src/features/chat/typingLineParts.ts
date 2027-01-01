@@ -10,6 +10,9 @@ import type { LocaleService } from "@momo/core/i18n";
 const FIRST_MARK = "\u2063";
 const SECOND_MARK = "\u2064";
 
+/** 이름에 붙어 함께 잘리는 글: 빈칸 없이 이어진 글자와, 한 칸 띄어 쓰는 존칭 「님」(과 그 조사). 이름만 잘리고 「님이」가 남으면 가리키는 이름이 없다. */
+const ATTACHED = /^(?: 님)?\S*/u;
+
 /** 줄어드는 쪽의 한 조각. 이름이면 굵게 선다. */
 export interface TypingLeadPiece {
   text: string;
@@ -17,7 +20,7 @@ export interface TypingLeadPiece {
 }
 
 export interface TypingLineParts {
-  /** 줄어드는 쪽: 이름(들)과 그 사이 글, 마지막 이름에 빈칸 없이 붙은 글(「님이」)까지. 함께 잘린다. */
+  /** 줄어드는 쪽: 이름(들)과 그 사이 글, 마지막 이름에 붙은 글(「님이」)까지. 함께 잘린다. */
   lead: TypingLeadPiece[];
   /** 이름 없이 서는 서술어. 잘리지 않는다. */
   tail: string;
@@ -55,9 +58,9 @@ export function typingLineParts(
   if (last === undefined) {
     return { lead: [{ text: sentence(first, second ?? ""), name: false }], tail: "", label };
   }
-  // 마지막 이름 뒤에 빈칸 없이 붙은 글(「님이」)까지가 앞부분이다. 영어는 붙은 글이 없어 「 are typing…」이 통째로 꼬리다.
+  // 마지막 이름에 붙은 글(「님이」)까지가 앞부분이다. 영어는 붙은 글이 없어 「 are typing…」이 통째로 꼬리다.
   const afterLast = last.at + 1;
-  const end = afterLast + (/^\S*/u.exec(marked.slice(afterLast))?.[0].length ?? 0);
+  const end = afterLast + (ATTACHED.exec(marked.slice(afterLast))?.[0].length ?? 0);
   const lead: TypingLeadPiece[] = [];
   let cursor = 0;
   for (const slot of slots) {
@@ -76,10 +79,10 @@ export interface TypingLeadCell {
 }
 
 /**
- * 조각을 이름마다 한 칸으로 묶는다. 이름 칸 = 이름 + 거기 붙은(빈칸 없는) 글자(「님,」·「님이」)다.
+ * 조각을 이름마다 한 칸으로 묶는다. 이름 칸 = 이름 + 거기 붙은 글자(`ATTACHED`, 「님,」·「님이」)다.
  *
  * 붙은 글자가 이름과 같은 칸인 이유는 W-3이다: 조사는 이름에 붙는 의존 형태소라, 이름만 잘리고 조사가 남으면
- * 「윤가람 프로덕…님, 오민재님이」처럼 붙을 이름을 잃은 조사가 선다. 같은 칸이면 이름과 함께 잘려 「윤가람 프로덕… 오민재님이」가
+ * 「윤가람 프로덕…님, 오민재 님이」처럼 붙을 이름을 잃은 조사가 선다. 같은 칸이면 이름과 함께 잘려 「윤가람 프로덕… 오민재 님이」가
  * 된다. 마지막 이름에 붙은 글자까지를 앞부분으로 보는 `typingLineParts`의 규칙과 같은 규칙을 이름마다 쓰는 것이다.
  */
 export function typingLeadCells(lead: readonly TypingLeadPiece[]): TypingLeadCell[] {
@@ -92,7 +95,7 @@ export function typingLeadCells(lead: readonly TypingLeadPiece[]): TypingLeadCel
     let rest = piece.text;
     const previous = cells[cells.length - 1];
     if (previous?.name === true) {
-      const attached = /^\S*/u.exec(rest)?.[0] ?? "";
+      const attached = ATTACHED.exec(rest)?.[0] ?? "";
       if (attached !== "") previous.pieces.push({ text: attached, name: false });
       rest = rest.slice(attached.length);
     }

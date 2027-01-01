@@ -126,11 +126,11 @@ export const DM_APPROVAL_OFFLINE_NOTE =
   "연결이 끊겨 지금은 바꿀 수 없어요. 다시 연결되면 여기서 바꿀 수 있어요.";
 
 export function dmApprovalOpenQuestion(memberName: string): string {
-  return `${memberName}님과의 대화 내용을 이 에이전트가 읽고 답하게 할까요?`;
+  return `${memberName} 님과의 대화 내용을 이 에이전트가 읽고 답하게 할까요?`;
 }
 
 export function dmApprovalCloseQuestion(memberName: string): string {
-  return `${memberName}님과의 대화를 닫을까요? 이후 메시지는 에이전트에게 가지 않아요.`;
+  return `${memberName} 님과의 대화를 닫을까요? 이후 메시지는 에이전트에게 가지 않아요.`;
 }
 
 export const DM_APPROVAL_CONFIRMED_BY_NON_OWNER_NOTE =
@@ -140,7 +140,7 @@ export const DM_APPROVAL_CONFIRMED_BY_NON_OWNER_NOTE =
 export function dmApprovalReadOnlyNote(ownerName: string | null): string {
   return ownerName === null
     ? "소유자가 없는 에이전트라 다른 멤버와의 대화를 열 수 없어요."
-    : `${ownerName}님(소유자)만 바꿀 수 있어요.`;
+    : `${ownerName} 님(소유자)만 바꿀 수 있어요.`;
 }
 
 export function dmApprovalStateLabel(state: HostedDmApprovalState): string {

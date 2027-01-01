@@ -3,7 +3,7 @@ import {Image, StyleSheet, View} from 'react-native';
 
 import {ASK_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {useStyles} from '../../design/theme';
-import {WORKSPACE_PANE, type Palette} from '../../design/tokens';
+import {homeLook, WORKSPACE_PANE, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useAccounts, type PhoneAccount} from '../../session/accounts';
 import {COMETTO_FACE} from '../conversation/Avatar';
@@ -100,8 +100,8 @@ function Met({logo}: {logo: WorkspaceLogo}): React.JSX.Element {
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    done: {width: CONV_ICON_SIZE.check, height: CONV_ICON_SIZE.check, tintColor: color.onPrimary},
+    done: {width: CONV_ICON_SIZE.check, height: CONV_ICON_SIZE.check, tintColor: color.text},
     pair: {flexDirection: 'row'},
     face: {width: WORKSPACE_PANE.pair, height: WORKSPACE_PANE.pair, borderRadius: WORKSPACE_PANE.pairRadius},
-    place: {marginLeft: WORKSPACE_PANE.pairOverlap, borderRadius: WORKSPACE_PANE.pairRadius + WORKSPACE_PANE.pairRing, borderWidth: WORKSPACE_PANE.pairRing, borderColor: color.primary},
+    place: {marginLeft: WORKSPACE_PANE.pairOverlap, borderRadius: WORKSPACE_PANE.pairRadius + WORKSPACE_PANE.pairRing, borderWidth: WORKSPACE_PANE.pairRing, borderColor: homeLook(color).lift},
   });

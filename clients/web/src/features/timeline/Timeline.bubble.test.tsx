@@ -233,7 +233,7 @@ describe("다음 글 자리", () => {
         expect(el.querySelectorAll('[data-testid="bubble-avatar"]')).toHaveLength(1);
       } else expect(slot.querySelector(".bubble-shape")).toBeNull();
       const live = el.querySelector('[data-testid="typing-announcement"]')!;
-      expect(live.textContent).toBe("윤서님이 작성 중");
+      expect(live.textContent).toBe("윤서 님이 작성 중");
       const changed = vi.fn();
       const observer = new MutationObserver(changed);
       observer.observe(live, { childList: true, characterData: true, subtree: true });

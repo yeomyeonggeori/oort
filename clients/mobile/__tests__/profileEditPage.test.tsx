@@ -3,12 +3,13 @@ import {ApiError, type RosterMember} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
-import {Linking, Modal} from 'react-native';
+import {Linking, Modal, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {ThemeProvider} from '../src/design/theme';
+import {lightPalette} from '../src/design/tokens';
 import type {AvatarPhotoPorts, AvatarPickOutcome} from '../src/features/profile/avatarPhoto';
 import {ProfileEditPage} from '../src/features/profile/ProfileEditPage';
 import {workspaceKeys} from '../src/features/workspace/queries';
@@ -179,6 +180,8 @@ describe('이름', () => {
     expect(screen.getByTestId('profile-edit-failure')).toHaveTextContent(/저장하지 못했어요/);
     expect(screen.getByTestId('profile-edit-name').props.value).toBe('도윤 (배송)');
     expect(onBack).not.toHaveBeenCalled();
+    // 웹의 같은 자리와 같은 주황이다(확정 시안 3장 A).
+    expect(StyleSheet.flatten(screen.getByText('다시').props.style).color).toBe(lightPalette.accentText);
     await act(async () => { fireEvent.press(screen.getByTestId('profile-edit-again')); });
     expect(mockRename).toHaveBeenLastCalledWith(WS, '도윤 (배송)');
     expect(onSaved).toHaveBeenCalledTimes(1);

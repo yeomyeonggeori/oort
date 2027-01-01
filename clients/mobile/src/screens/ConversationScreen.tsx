@@ -638,7 +638,7 @@ function Conversation({
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
   );
-  // 이 대화를 부르는 이름의 주인(#8126, ADR-0217 증보 4): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴 · 점 · 프로필과 「○○님과의 대화」 같은 문장에 쓴다.
+  // 이 대화를 부르는 이름의 주인(#8126, ADR-0217 증보 4): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴 · 점 · 프로필과 「○○ 님과의 대화」 같은 문장에 쓴다.
   // 무엇을 할 수 있는지(나가기 · 맡기기)는 `peer` 가 말한다.
   const counterpart = useMemo(
     () => (channel ? dmCounterpart(channel, directory, member.id) : null),

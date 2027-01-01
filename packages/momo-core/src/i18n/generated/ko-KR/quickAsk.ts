@@ -98,7 +98,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님이 이 대화를 승인해야 "
+      "value": " 님이 이 대화를 승인해야 "
     },
     {
       "type": 1,
