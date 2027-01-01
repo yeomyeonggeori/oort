@@ -87,6 +87,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "teamAi.consent.companies": [
+    {
+      "type": 0,
+      "value": "AI 公司"
+    }
+  ],
   "teamAi.consent.contact": [
     {
       "type": 0,
@@ -183,6 +189,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "允许团队的 AI 读取我的消息"
+    }
+  ],
+  "teamAi.consent.joinNotice": [
+    {
+      "type": 0,
+      "value": "我们会将回答所需的消息发送给"
+    },
+    {
+      "type": 1,
+      "value": "companies"
     }
   ],
   "teamAi.consent.legacy": [

@@ -7,6 +7,7 @@ import {
   exchangeDeviceLink,
   redeemInvite,
   type DeviceLinkRedeemResult,
+  type JoinConsents,
   type LoginResponse,
   type SignOutOutcome,
 } from '@momo/core/lib/api';
@@ -100,6 +101,7 @@ export interface AddByLoginInput {
 }
 
 export interface AddByInviteInput {
+  readonly aiConsents?: JoinConsents;
   readonly code: string;
   readonly email: string;
   readonly password: string;
@@ -244,8 +246,8 @@ const addByLogin = ({workspace, email, password, server}: AddByLoginInput) =>
   add(server, base => authenticate(email, password, workspace, base));
 
 // 초대는 보내면 쓰인다: 들 칸이 없는데 보내면 초대만 없어진다.
-const addByInvite = ({code, email, password, displayName, server}: AddByInviteInput) =>
-  add(server, base => redeemInvite(code, email, password, displayName, base), roomForAccount);
+const addByInvite = ({code, email, password, displayName, server, aiConsents}: AddByInviteInput) =>
+  add(server, base => redeemInvite(code, email, password, displayName, base, aiConsents), roomForAccount);
 
 /** 링크나 QR 이 말한 서버가 지금 서버인가. 주소가 적히지 않은 초대는 지금 서버의 것이다. */
 export const sameServer = (serverUrl: string): boolean =>
@@ -276,8 +278,8 @@ function letGo(row: LedgerRow): void {
 export const signInBeside = ({workspace, email, password, server}: AddByLoginInput): Promise<Entered> =>
   addAccount(server, base => authenticate(email, password, workspace, base), letGo);
 
-export const joinBeside = ({code, email, password, displayName, server}: AddByInviteInput): Promise<Entered> =>
-  addAccount(server, base => redeemInvite(code, email, password, displayName, base), letGo, roomForAccount);
+export const joinBeside = ({code, email, password, displayName, server, aiConsents}: AddByInviteInput): Promise<Entered> =>
+  addAccount(server, base => redeemInvite(code, email, password, displayName, base, aiConsents), letGo, roomForAccount);
 
 /** 기기 연결. 확인 번호를 기다려야 하면 받은 것을 `held` 로 돌려준다: 확인된 뒤 `seatHeld` 로 넣는다. */
 export const linkBeside = ({token, server, device}: {
