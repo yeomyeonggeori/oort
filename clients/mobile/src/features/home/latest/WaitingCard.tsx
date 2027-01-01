@@ -8,9 +8,9 @@ import type {ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AccessibilityInfo, Image, LayoutAnimation, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Image, LayoutAnimation, ScrollView, StyleSheet, Text, View} from 'react-native';
 
-import {PrimaryButton, Sentence, STACK_PILL_SCALE} from '../../../design/atoms';
+import {PrimaryButton, Sentence} from '../../../design/atoms';
 import {HOME_ICONS, SHEET_ICONS} from '../../../design/icons';
 import {MODERATION_ICONS} from '../../../design/icons/moderationIcons';
 import {LiftedPressable} from '../../../design/LiftedPress';
@@ -19,6 +19,7 @@ import {font, HOME_PANE, homeLook, line, radius, space, TOUCH_TARGET, type Palet
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
+import {DecisionFlightContext, type DecisionDirection, type DecisionFlight} from '../../conversation/rowContexts';
 import {Avatar} from '../../conversation/Avatar';
 import {ApprovalDecision, decisionReceiptCopy} from '../../inbox/ApprovalDecision';
 import {useInvalidateApprovals, useNeedsAction} from '../../inbox/useInbox';
@@ -34,7 +35,7 @@ import {useHidden} from '../../moderation/hiddenContext';
 // - 여기서 다 보이지 않는 것은 여기서 정하지 않는다: 카드에서만 정하는 승인(#5462) · 실행할 곳을 고르는 승인 · 기한이 지난 승인은 「보기」로 그
 //   글에, 쪽지를 읽고 정하는 업무 확인은 「보기」로 인박스에 간다.
 // - 묻기가 선 뒤 `ARRIVAL_GUARD_MS` 동안은 두 대답도 글 쪽도 눌림을 받지 않는다: 「승인」을 두 번 누른 손이 물음을 읽기 전에 정하거나 떠나지 않게.
-// - 카드는 하단 줄 위까지만 큰다(`most`). 글이 더 길면 카드 안에서 글만 굴러가고, 단추는 늘 보인다.
+// - 큰 글자에서는 목록과 함께 굴러간다. 평소에는 하단 줄 위까지만 큰다(`most`). 글이 더 길면 카드 안에서 글만 굴러가고, 단추는 늘 보인다.
 // - 묻고 있는 것은 맨 앞에 붙든다. 그 물음이 사라지면 묻기도 걷힌다 — 늦게 온 답은 제 물음만 정하고, 새로 온 물음을 건드리지 않는다.
 // =============================================================================
 
@@ -80,7 +81,9 @@ const actorOf = (entry: Item): string[] => (entry.kind === 'approval' && entry.i
 /** 누른 대로 적혔다. 아니면 체크를 세우지 않는다. */
 const landed = ({kind, status}: DecisionOutcome): boolean => kind === 'committed' && (status === 'approved' || status === 'rejected');
 
-export function WaitingCard({work, directory, most, onOpenConversation, onOpenInbox}: {
+// 큰 글자에서 칸마다 같은 카드를 그려도 확인 단계와 전송 잠금, 결과는 홈에 하나다.
+export function useWaitingCard({work, directory, most, stack, onOpenConversation, onOpenInbox}: {
+  stack: boolean;
   work: WaitingWork;
   directory: Directory;
   /** 카드가 클 수 있는 높이. 아직 재지 않았으면 없다. */
@@ -93,8 +96,16 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
   const formatMessage = useFormatMessage();
   const reduceMotion = useReduceMotionRef();
   const online = useOnline();
-  // 큰 글자에서는 단추가 글 아래 제 줄로 내려간다 — 물음이 폭을 다 쓴다.
-  const stack = useWindowDimensions().fontScale >= STACK_PILL_SCALE;
+  const [sending, setSending] = useState<ReadonlyMap<string, DecisionDirection>>(new Map());
+  const flight = useMemo<DecisionFlight>(() => ({
+    ids: sending,
+    tell: (id, direction) => setSending(previous => {
+      const next = new Map(previous);
+      if (direction === null) next.delete(id);
+      else next.set(id, direction);
+      return next;
+    }),
+  }), [sending]);
   /** 한 번 더 묻고 있는 승인. */
   const [askingId, setAskingId] = useState<string | null>(null);
   /** 방금 정한 것과 그 한마디. */
@@ -170,74 +181,83 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
     ? {who: `${front.row.projectName} · ${front.row.stageName}`, question: front.row.title}
     : veiled ? {who: '', question: front.item.actor} : {who: front.item.agentCall?.place ?? front.item.actor, question: front.item.agentCall?.question ??
       (front.item.approvalAction ? formatMessage('timeline.requestBundle.ask', {action: front.item.approvalAction}) : front.item.predicate)};
-  return (
-    <View style={[styles.card, most !== undefined && {maxHeight: most}]} testID="home-waiting">
-      <View style={styles.main} testID={`home-waiting-${front.key}`}>
-        <ScrollView
-          ref={words}
-          alwaysBounceVertical={false}
-          scrollsToTop={false}
-          onContentSizeChange={() => {
-            // 묻기가 서며 글이 다 펴졌는데 넘치면, 아래에 더 있다고 굴림 막대가 잠깐 선다.
-            if (asking) words.current?.flashScrollIndicators();
-          }}
-          style={styles.scroll}
-          contentContainerStyle={[styles.line, stack && styles.lineStack]}
-          testID="home-waiting-words">
-          <LiftedPressable accessibilityRole="button" onPress={go} style={({pressed}) => [styles.words, stack && styles.wordsStack, pressed && styles.pressed]} testID={`home-waiting-go-${front.key}`}>
-            {front.kind === 'approval' && front.item.actorMemberId !== undefined ? (
-              <Avatar directory={directory} memberId={front.item.actorMemberId} size={HOME_PANE.cardFace} squareRadius={radius.badge} ground="muted" />
-            ) : (
-              <View style={styles.tile}><Image source={veiled ? MODERATION_ICONS.flagRow : front.kind === 'confirm' ? HOME_ICONS.layers : HOME_ICONS.bot} style={styles.tileIcon} /></View>
-            )}
-            <View style={styles.text}>
-              {who ? <Text numberOfLines={stack ? undefined : 1} style={styles.who}>{[who, request].filter(Boolean).join(' · ')}</Text> : null}
-              {note !== null ? (
-                // 결과는 물음의 자리에 선다 — 단추가 걷혀도 카드의 키가 그대로다.
-                <View style={styles.receipt} testID={`home-waiting-receipt-${front.key}`}>
-                  {told?.landed ? <Image source={SHEET_ICONS.check} style={styles.check} testID="home-waiting-check" /> : null}
-                  <Text numberOfLines={told?.landed ? (stack ? 2 : 1) : undefined} style={styles.receiptText}>{note}</Text>
-                </View>
-              ) : (
-                // 카드는 목록 위에 늘 서 있어 두 줄까지다. 정하기 직전에는 물음을 자르지 않는다.
-                <Text numberOfLines={stack || asked !== null ? undefined : 2} lineBreakStrategyIOS="hangul-word" style={styles.question}>{question}</Text>
-              )}
-              {item && !note ? (
-                <Text style={styles.status} numberOfLines={stack || asking ? undefined : 1}>
-                  {[formatMessage('inbox.feedOutcome.approval'), item.note ?? item.agentCall?.scope ?? item.detail ?? item.timeLabel].filter(Boolean).join(' · ')}
-                </Text>
-              ) : null}
+  const content = (
+    <>
+      <LiftedPressable accessibilityRole="button" onPress={go} style={({pressed}) => [styles.words, stack && styles.wordsStack, pressed && styles.pressed]} testID={`home-waiting-go-${front.key}`}>
+        {front.kind === 'approval' && front.item.actorMemberId !== undefined ? (
+          <Avatar directory={directory} memberId={front.item.actorMemberId} size={HOME_PANE.cardFace} squareRadius={radius.badge} ground="muted" />
+        ) : (
+          <View style={styles.tile}><Image source={veiled ? MODERATION_ICONS.flagRow : front.kind === 'confirm' ? HOME_ICONS.layers : HOME_ICONS.bot} style={styles.tileIcon} /></View>
+        )}
+        <View style={styles.text}>
+          {who ? <Text numberOfLines={stack ? undefined : 1} style={styles.who}>{[who, request].filter(Boolean).join(' · ')}</Text> : null}
+          {note !== null ? (
+            // 결과는 물음의 자리에 선다 — 단추가 걷혀도 카드의 키가 그대로다.
+            <View style={styles.receipt} testID={`home-waiting-receipt-${front.key}`}>
+              {told?.landed ? <Image source={SHEET_ICONS.check} style={styles.check} testID="home-waiting-check" /> : null}
+              <Text numberOfLines={told?.landed ? (stack ? 2 : 1) : undefined} style={styles.receiptText}>{note}</Text>
             </View>
-          </LiftedPressable>
-          {note !== null || asked !== null ? null : here ? (
-            <PrimaryButton
-              size="small"
-              label={formatMessage('timeline.approval.approve')}
-              accessibilityLabel={formatMessage('inbox.approval.approveSubject', {subject: question})}
-              disabled={!online}
-              onPress={() => {
-                haptics.light();
-                glide();
-                askedAt.current = Date.now();
-                setAskingId(front.key);
-                AccessibilityInfo.announceForAccessibility(formatMessage('inbox.approval.phoneConfirmApprove'));
-              }}
-              testID={`home-waiting-approve-${front.key}`}
-            />
           ) : (
-            <PrimaryButton size="small" label={formatMessage(item && !item.deadlinePassed ? 'timeline.requestBundle.openDecision' : 'mobile.home.open')} onPress={go} testID={`home-waiting-open-${front.key}`} />
+            // 목록 위에 고정할 때만 두 줄까지다. 정하기 직전에는 물음을 자르지 않는다.
+            <Text numberOfLines={stack || asked !== null ? undefined : 2} lineBreakStrategyIOS="hangul-word" style={styles.question}>{question}</Text>
           )}
-        </ScrollView>
+          {item && !note ? (
+            <Text style={styles.status} numberOfLines={stack || asking ? undefined : 1}>
+              {[formatMessage('inbox.feedOutcome.approval'), item.note ?? item.agentCall?.scope ?? item.detail ?? item.timeLabel].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+      </LiftedPressable>
+      {note !== null || asked !== null ? null : here ? (
+        <PrimaryButton
+          size="small"
+          label={formatMessage('timeline.approval.approve')}
+          accessibilityLabel={formatMessage('inbox.approval.approveSubject', {subject: question})}
+          disabled={!online}
+          onPress={() => {
+            haptics.light();
+            glide();
+            askedAt.current = Date.now();
+            setAskingId(front.key);
+            AccessibilityInfo.announceForAccessibility(formatMessage('inbox.approval.phoneConfirmApprove'));
+          }}
+          testID={`home-waiting-approve-${front.key}`}
+        />
+      ) : (
+        <PrimaryButton size="small" label={formatMessage(item && !item.deadlinePassed ? 'timeline.requestBundle.openDecision' : 'mobile.home.open')} onPress={go} testID={`home-waiting-open-${front.key}`} />
+      )}
+    </>
+  );
+  return (
+    <View style={[styles.card, !stack && most !== undefined && {maxHeight: most}]} testID="home-waiting">
+      <View style={styles.main} testID={`home-waiting-${front.key}`}>
+        {stack ? <View style={[styles.line, styles.lineStack]}>{content}</View> : (
+          <ScrollView
+            ref={words}
+            alwaysBounceVertical={false}
+            scrollsToTop={false}
+            onContentSizeChange={() => {
+              // 묻기가 서며 글이 다 펴졌는데 넘치면, 아래에 더 있다고 굴림 막대가 잠깐 선다.
+              if (asking) words.current?.flashScrollIndicators();
+            }}
+            style={styles.scroll}
+            contentContainerStyle={styles.line}
+            testID="home-waiting-words">
+            {content}
+          </ScrollView>
+        )}
         {note === null && here && !online ? <Sentence style={styles.offline}>{formatMessage(APPROVAL_OFFLINE_KEY)}</Sentence> : null}
         {asked !== null && online ? (
-          <ApprovalDecision
-            key={asked.key}
-            approvalId={asked.key}
-            asked
-            subject={question}
-            onSettled={(outcome: DecisionOutcome) => settle(asked, outcome)}
-            testIDPrefix={`home-approval-${asked.key}`}
-          />
+          <DecisionFlightContext.Provider value={flight}>
+            <ApprovalDecision
+              key={asked.key}
+              approvalId={asked.key}
+              asked
+              subject={question}
+              onSettled={(outcome: DecisionOutcome) => settle(asked, outcome)}
+              testIDPrefix={`home-approval-${asked.key}`}
+            />
+          </DecisionFlightContext.Provider>
         ) : null}
       </View>
       {rest.length > 0 ? (

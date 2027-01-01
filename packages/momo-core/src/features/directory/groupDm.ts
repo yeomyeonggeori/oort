@@ -2,18 +2,38 @@ import type { PlainMessageKey } from "../../i18n/keys";
 import { isDmUnavailable } from "../moderation/dmUnavailable";
 import { ApiError, createGroupDm, sendMessage, uuidEq, type Channel, type RosterMember } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
-import { dmCallableAgent } from "../agents/dmAdmission";
+import { dmCallableAgent, dmListedAgent } from "../agents/dmAdmission";
+import { rosterPaused } from "../agents/agentOps";
+import { defaultIdentityStatusKey } from "../workspace/avatar";
 import { idKey, memberFor, type Directory } from "../workspace/directory";
 
 export const MAX_DM_RECIPIENTS = 9;
 
-/** 실제로 부를 수 있는지는 보낼 때 서버에서 한 번 더 확인해요. */
-function selectable(member: RosterMember, selfId: string): boolean {
+function candidate(member: RosterMember, selfId: string): boolean {
   if (member.status !== "active" || uuidEq(member.id, selfId)) return false;
   if (member.kind === "human") return true;
-  return dmCallableAgent(member, selfId) && member.classification !== "personal" &&
-    member.classificationStatus !== "pending" && !("personalAgent" in member && member.personalAgent != null) &&
-    member.asleep !== true && member.hostOnline !== false;
+  return member.classification !== "personal" && member.classificationStatus !== "pending" &&
+    !("personalAgent" in member && member.personalAgent != null) &&
+    (dmCallableAgent(member, selfId) || dmListedAgent(member, selfId));
+}
+
+/** 고르개에는 잠시 부를 수 없는 비서도 남긴다. */
+export function dmRecipientOptions(members: readonly RosterMember[], selfId: string): RosterMember[] {
+  return members.filter(member => candidate(member, selfId));
+}
+
+export function dmRecipientDisabledReason(member: RosterMember, selfId: string): PlainMessageKey | undefined {
+  if (member.kind === "human") return undefined;
+  if (rosterPaused(member)) return "directory.agentLifecycle.paused";
+  if (member.asleep === true) return defaultIdentityStatusKey(member) ?? "chat.dmAgents.notCallable";
+  if (member.hostOnline === false) return "directory.liveness.inactive";
+  if (!dmCallableAgent(member, selfId)) return "chat.dmAgents.notCallable";
+  return undefined;
+}
+
+/** 실제로 부를 수 있는지는 보낼 때 서버에서 한 번 더 확인해요. */
+function selectable(member: RosterMember, selfId: string): boolean {
+  return candidate(member, selfId) && !dmRecipientDisabledReason(member, selfId);
 }
 
 export function dmRecipients(members: readonly RosterMember[], selfId: string): RosterMember[] {

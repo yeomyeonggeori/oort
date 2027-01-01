@@ -15,6 +15,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
 import React from 'react';
 
@@ -33,7 +34,7 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {sweepHangulWord, sweepLineHeadroom, type Walkable} from './fixtures/hangulWord';
 import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
 
-import {AppState} from 'react-native';
+import {AppState, StyleSheet} from 'react-native';
 import {__resetHapticClockForTests, haptics} from '../src/lib/haptics';
 
 const nativeCalls = (jest.requireMock('expo-haptics') as {__calls: string[]}).__calls;
@@ -452,6 +453,29 @@ describe('인박스 알림 줄 -> 허용 목록 페이지 & 역할별 입구 경
     fireEvent.press(screen.getByTestId('tab-inbox'));
     return mock;
   }
+
+  it.each<MembershipRole>(['owner', 'admin', 'member', 'guest'])('설정의 팀 기억 입구와 뒤로 가기 (%s)', async role => {
+    installFetch({role, grants: SAMPLE_GRANTS, notices: []});
+    renderWithProviders(<AppShell member={SELF} />);
+    await screen.findByTestId('sidebar-list');
+    fireEvent.press(screen.getByTestId('profile-avatar'));
+    await screen.findByTestId('settings-page');
+    if (role === 'member' || role === 'guest') {
+      expect(screen.queryByTestId('settings-team-memory')).toBeNull();
+      return;
+    }
+    fireEvent.press(await screen.findByTestId('settings-team-memory'));
+    await screen.findByTestId('team-memory-grants-list');
+    fireEvent.press(screen.getByTestId('team-memory-grants-close'));
+    await screen.findByTestId('settings-team-memory');
+  });
+
+  it('물음 단추는 나중에, 고르기, 켜기 순서이고 줄이 바뀌어도 주 단추는 오른쪽 끝이다', async () => {
+    await openInboxWithRole('admin');
+    const actions = within(await screen.findByTestId('agent-default-ask')).getAllByTestId(/^agent-ask-/);
+    expect(actions.map(action => action.props.testID)).toEqual(['agent-ask-later', 'agent-ask-choose', 'agent-ask-enable']);
+    expect(StyleSheet.flatten(screen.getByTestId('agent-default-actions').props.style)).toMatchObject({justifyContent: 'flex-end'});
+  });
 
   it.each<MembershipRole>(['owner', 'admin'])(
     '%s는 고르기에서 한 번만 바꿔도 질문이 사라진다',
