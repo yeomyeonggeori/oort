@@ -1,40 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { consentReplyNotes, type consentModel } from '@momo/core/features/aiConsent/model';
+import { consentReplyNotes } from '@momo/core/features/aiConsent/model';
 import { uuidEq, type Message } from '@momo/core/lib/api';
 import { FailureBanner, OutlineButton, PrimaryButton, TextAction } from '../../design/atoms';
-import { GroupCard, ListRow } from '../../design/sheetParts';
 import { useStyles } from '../../design/theme';
 import { ds2Radius, font, line, space, type Palette } from '../../design/tokens';
 import { COMETTO_FACE } from '../conversation/Avatar';
 import { useConsent } from './ConsentProvider';
-
-type Prompt = NonNullable<ReturnType<typeof consentModel>['join']>;
-export interface JoinPreview {
-  prompt: Prompt;
-  onChoice: (recipients: Prompt['recipients'], allowed: boolean) => void;
-}
-
-export function JoinConsent({ prompt, onChoice, disabled }: JoinPreview & { disabled: boolean }) {
-  const [checked, setChecked] = useState(prompt.checked);
-  return (
-    <GroupCard testID="consent-join">
-      <ListRow
-        title={prompt.title}
-        detail={[prompt.line, prompt.router].filter(Boolean).join(' ')}
-        disabled={disabled}
-        accessory="toggle"
-        toggle={{
-          value: checked,
-          onValueChange(next) {
-            setChecked(next);
-            onChoice(prompt.recipients, next);
-          },
-        }}
-      />
-    </GroupCard>
-  );
-}
 
 export function ConsentTask({ offline }: { offline: boolean }) {
   const consent = useConsent();

@@ -7,6 +7,7 @@ import { idleCounts, type IdleCheckState } from "@momo/core/features/workspace/i
 // 색을 새로 만들지 않는다. 지금 코드의 규칙을 한 자리로 모은다:
 //   잉크 알약 (`--primary`) = 나에게 직접 필요한 수 (승인 · 응답 필요 · 안 읽은 멘션)
 //   호박 알약 (`--signal`)  = 안 읽은 일반 글 수 (현행)
+//   회색 알약 (`--muted-soft`) = 조용히 한 대화의 수. 같은 수이고 부르지 않는다(#4344).
 //   점 (수 없음)            = 호박. 접혀서 수를 못 그리는 안 읽은 일반 글, 그리고 답할 것이 있는
 //                             「업무」·채널 줄(수는 인박스 하나가 센다, #8066 · #8081).
 //
@@ -15,13 +16,15 @@ import { idleCounts, type IdleCheckState } from "@momo/core/features/workspace/i
 // 곳이 다르게 말할 수 없다(시험이 같은 입력에서 둘을 맞대어 잰다).
 // =============================================================================
 
-export type BadgeTone = "ink" | "amber";
+export type BadgeTone = "ink" | "amber" | "quiet";
 export type DotTone = "amber" | "ok" | "danger";
 
 /** 알약의 색은 이 표 하나가 진다. 호출처는 클래스를 직접 적지 않는다. */
 export const BADGE_TONE_CLASS: Readonly<Record<BadgeTone, string>> = {
   ink: "bg-primary text-on-primary",
   amber: "bg-signal text-on-signal",
+  // 조용히 한 대화의 수(#4344 확정 시안): 수는 남고 부르지 않는다. 폰의 칩(`CHIP_TONE.muted`)과 같다.
+  quiet: "bg-muted-soft text-ink-muted",
 };
 
 export const DOT_TONE_CLASS: Readonly<Record<DotTone, string>> = {
@@ -49,6 +52,11 @@ export function badgeFor(input: { needsMe?: number; unread?: number }): BadgeSpe
   const unread = positive(input.unread);
   if (unread > 0) return { tone: "amber", count: unread };
   return null;
+}
+
+/** 조용히 한 대화의 알약: 같은 수, 부르지 않는 색. */
+export function quietBadge(spec: BadgeSpec | null): BadgeSpec | null {
+  return spec === null ? null : { ...spec, tone: "quiet" };
 }
 
 export interface DestinationMark {

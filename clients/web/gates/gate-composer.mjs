@@ -657,6 +657,7 @@ async function installRoutes(context, { reversible = false } = {}) {
     }
 
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     return json(route, {});
   });
 }
@@ -1067,9 +1068,21 @@ async function exerciseTimeline(browser, layout) {
   // ---- 13. 스레드 컴포저 동등성 (#1688) -----------------------------------
   const threadSource = rowLocator(page, LONG_MSG);
   await threadSource.scrollIntoViewIfNeeded();
-  await threadSource.hover();
   // 답글은 도구 막대의 몫이다(#5192): ⋮ 메뉴에는 없다.
-  await threadSource.getByTestId("toolbar-reply").click();
+  // 느린 WebKit에서는 막 연 대화의 줄이 올린 뒤에 한 번 더 움직여 포인터를 벗어나고, 막대가 걷힌다. 사람은 다시 올리지만
+  // 가만히 있는 시험의 포인터는 다시 올리지 않는다. 그래서 다시 올리되, 몇 번이었는지 적는다(#8448).
+  const reply = threadSource.getByTestId("toolbar-reply");
+  for (let tries = 1; ; tries += 1) {
+    await page.mouse.move(2, 2);
+    await threadSource.hover();
+    try {
+      await reply.click({ timeout: 5_000 });
+      if (tries > 1) console.log(`[toolbar] 막대가 걷혀 ${tries}번 만에 눌렀다`);
+      break;
+    } catch (error) {
+      if (tries === 4) throw error;
+    }
+  }
   const threadInput = page.getByTestId("thread-composer-input");
   await threadInput.waitFor({ state: "visible" });
   if (

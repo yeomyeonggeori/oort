@@ -91,6 +91,12 @@ export const catalog: MessageCatalog = {
       "value": "으로"
     }
   ],
+  "teamAi.consent.companies": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
   "teamAi.consent.contact": [
     {
       "type": 0,
@@ -179,6 +185,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀의 AI가 내 글도 읽기"
+    }
+  ],
+  "teamAi.consent.joinNotice": [
+    {
+      "type": 0,
+      "value": "답에 필요한 글을 "
+    },
+    {
+      "type": 1,
+      "value": "companies"
+    },
+    {
+      "type": 0,
+      "value": "로 보내요"
     }
   ],
   "teamAi.consent.legacy": [

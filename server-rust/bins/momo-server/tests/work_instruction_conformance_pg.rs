@@ -1549,3 +1549,77 @@ async fn an_instruction_leaves_the_ledger_with_its_message() {
     assert_eq!(in_the_ledger(going).await, is("acked", "(deleted)"));
     assert_eq!(in_the_ledger(stays).await, is("acked", words));
 }
+
+#[path = "common/ai_consent.rs"]
+mod ai_consent;
+
+/// ADR-0251 5절: 맡긴 뒤 이어 쓰는 글과 다른 기기에서 이어 가기도 다시 확인해요.
+/// Falsified by: `device_in_tx` taken out of `send_in_tx` or `resume_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn going_on_with_a_task_waits_for_consent() {
+    let _lock = test_lock().await;
+    // 켜기 전부터 있던 공간은 관리자가 켤 때까지 묻지 않아요. 그래서 먼저 켜고 공간을 만들어요.
+    ensure_schema_and_roles();
+    let pool = momo_app_pool().await;
+    let consent = ai_consent::switched_on(&pool).await;
+    let mut s = stage(true).await;
+    let session = s.session().await;
+    let source = orphaned_source(&s).await;
+    let agent = seed_agent(&s, "resume-agent").await;
+    report_agent(&s, source, agent).await;
+    let state = AppState::new(
+        pool,
+        TEST_JWT_SECRET.to_string(),
+        RealtimeAdvert::SameOrigin,
+    )
+    .with_device_keys(settings(true))
+    .with_ai_consent(consent);
+    s.base = serve_state(state).await;
+    s.host_online(true).await;
+    let device = Uuid::new_v5(&s.workspace, s.host.as_bytes());
+    let key = format!("connection:{device}");
+    let messages = "SELECT count(*) FROM message WHERE workspace_id = $1";
+    let path = format!(
+        "/v1/workspaces/{}/work-sessions/{source}/resume",
+        s.workspace
+    );
+    let successor = Uuid::new_v4();
+    let resume = json!({ "targetHostId": s.host, "sessionId": successor,
+        "humanSignature": resume_signature(&s, successor, "claude", s.channel, Uuid::new_v4(), agent) });
+
+    let before = (
+        s.count(messages).await,
+        s.input_controls().await,
+        resume_footprint(&s).await,
+    );
+    let (status, body, _) = s
+        .instruct(session, "테스트 돌려 줘", InputMode::Queue)
+        .await;
+    assert_eq!((status, body), (409, ai_consent::refusal(&[&key])));
+    let refused = s.post(&path, &s.access, resume.clone()).await;
+    assert_eq!(refused, (409, ai_consent::refusal(&[&key])));
+    let after = (
+        s.count(messages).await,
+        s.input_controls().await,
+        resume_footprint(&s).await,
+    );
+    assert_eq!(after, before);
+
+    let mine = format!(
+        "{}/v1/workspaces/{}/members/me/ai-consents",
+        s.base, s.workspace
+    );
+    ai_consent::answer_all("이어 쓰기와 이어 가기", &mine, &s.access, &refused).await;
+    let (status, body, _) = s
+        .instruct(session, "테스트 돌려 줘", InputMode::Queue)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let (status, body) = s.post(&path, &s.access, resume).await;
+    assert_eq!(status, 201, "{body}");
+    // 도중에 거두면 다음 글부터 멈춰요.
+    ai_consent::answer(&s.su, s.workspace, s.person, &key, false).await;
+    let (status, _, _) = s.instruct(session, "하나 더", InputMode::Queue).await;
+    assert_eq!(status, 409);
+    assert_eq!(s.input_controls().await, before.1 + 1);
+}

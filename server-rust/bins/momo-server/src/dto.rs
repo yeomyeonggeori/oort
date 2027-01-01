@@ -592,6 +592,9 @@ pub struct QuotedMessageDto {
     /// behind.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub props_kind: Option<String>,
+    /// 이 글에 붙은 표시예요(ADR-0241 D5 · ADR-0226 D5). 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요. 없으면 칸이 없어요.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
 }
 
 /// The non-sensitive placeholder of one structured reference attached to a message
@@ -1332,6 +1335,9 @@ pub struct PinnedMessageDto {
     pub created_at_ms: i64,
     pub pinned_by: Uuid,
     pub pinned_at_ms: i64,
+    /// 이 글에 붙은 표시예요(ADR-0241 D5 · ADR-0226 D5). 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요. 없으면 칸이 없어요.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
 }
 
 /// `GET …/channels/{ch}/pins` response (이슈 #1112).
@@ -2658,6 +2664,9 @@ pub struct AgentRunResponse {
     pub trigger_message_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_summary: Option<String>,
+    /// 이 일을 시킨 사람의 번호예요(ADR-0241 D5). 사람이 시킨 것이 아니거나 서버가 모르면 없고, 게스트와 에이전트에게는 안 실어요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_by_member_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_run_id: Option<String>,
     pub status: String,
@@ -2782,6 +2791,9 @@ pub struct AgentRunSummaryDto {
     pub trigger_message_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_summary: Option<String>,
+    /// 이 일을 시킨 사람의 번호예요(ADR-0241 D5). 사람이 시킨 것이 아니거나 서버가 모르면 없고, 게스트와 에이전트에게는 안 실어요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_by_member_id: Option<String>,
     pub status: String,
     /// The closed code of a finished run, as `AgentRunProgressDto` has it. A turn of the team AI that had nothing to say is
     /// `cancelled` with `stayed_quiet`, and nobody cancelled it (ADR-0217 증보 2026-12-29).
@@ -2835,6 +2847,9 @@ pub struct AgentRunProgressDto {
     pub trigger_message_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_summary: Option<String>,
+    /// 이 일을 시킨 사람의 번호예요(ADR-0241 D5). 사람이 시킨 것이 아니거나 서버가 모르면 없고, 게스트와 에이전트에게는 안 실어요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_by_member_id: Option<String>,
     /// The raw `agent_run.status`.
     pub status: String,
     /// Derived: queued, claimed, running, awaiting_approval, paused, succeeded,
@@ -3647,6 +3662,10 @@ pub struct PreviewMessageDto {
     pub deleted: bool,
     pub reply_count: i64,
     pub attachment_names: Vec<String>,
+    /// 내가 차단한 사람 쪽의 글이에요: 그 사람, 그 사람의 개인 에이전트, 그 사람이 부탁한 글. 참일 때만 있고, 이때 `body`와 이름은 없고
+    /// `attachmentNames`는 비어요(ADR-0241 D5).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// Who wrote a preview message: the name to show (an active member's only) and whether it
@@ -4116,6 +4135,9 @@ pub struct ConversationLineDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<ConversationLineAttachmentsDto>,
     pub created_at_ms: i64,
+    /// 이 글에 붙은 표시예요(ADR-0241 D5 · ADR-0226 D5). 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요. 없으면 칸이 없어요.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
 }
 
 /// How many completed files, by kind. Never a name (ADR-0231 D5).
@@ -4698,6 +4720,8 @@ pub struct HostedSeatApprovalDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RosterMemberDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_consent_targets: Option<Vec<AiConsentTarget>>,
     pub id: String,
     pub workspace_id: String,
     pub kind: String,
@@ -6386,6 +6410,26 @@ pub struct InviteStatusResponse {
 // public join (B4.3 — Swift `JoinRoutes` + `DTOs.swift:781-836`)
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Serialize)]
+pub struct AiConsentTarget {
+    pub key: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JoinConsents {
+    pub locale: String,
+    pub choices: Vec<JoinChoice>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JoinChoice {
+    pub key: String,
+    pub notice_version: i32,
+    pub allowed: bool,
+}
+
 /// `POST /v1/join` request (Swift `JoinRequest`, `DTOs.swift:785-818`).
 ///
 /// Swift hand-writes this decoder to accept two spellings of `displayName` and
@@ -6400,6 +6444,7 @@ pub struct InviteStatusResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinRequest {
+    pub ai_consents: Option<JoinConsents>,
     pub code: String,
     pub email: String,
     /// Absent decodes to `""`, which the validator answers 400 for — the same

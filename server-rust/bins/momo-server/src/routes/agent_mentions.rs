@@ -106,8 +106,9 @@
 //!   semantics decision (`momo_agent::a2a`) rather than a wiring one. Serving
 //!   `runId` made the follow-up possible; it did not make it correct by default.
 
+use momo_agent::dm_follow::WakeRule;
 use momo_agent::entangled::{DM_COALESCED_ACTION, THREAD_WAKE_COALESCED_ACTION};
-use momo_agent::teammate_call::{self, ClosedReason, TeammateRoute};
+use momo_agent::teammate_call::{self, ClosedReason, TeammateRoute, OUTCOME_CLOSED};
 use momo_agent::{
     connector_owner_notice_body, lock_and_find_recent_notice_in_tx, notice_root, notice_thread_key,
     owner_only_gate, subscription_notice_body, subscription_notice_props, SubscriptionNoticeKind,
@@ -225,6 +226,8 @@ pub(crate) struct MentionSend<'a> {
     /// of an agent's. Only such a message goes on from an agent's answer without calling it ([`follow`]): what a
     /// schedule, a developer's key or the server sends in a person's name could answer every answer, and never stop.
     pub typed_now: bool,
+    /// 전에 걸린 부름이 다시 길을 가는 것이에요(`invited_requests`). 이미 걸린 부름은 끝까지 가서, 주인의 차단을 다시 묻지 않아요(ADR-0241 D6).
+    pub goes_again: bool,
     /// Chosen speaker and whether the environment supplies a model (ADR-0217 증보 3).
     pub dm_listen: Option<(Uuid, bool)>,
 }
@@ -271,13 +274,17 @@ pub(crate) struct QueuedMention {
 ///
 /// `not_delivered` is told of the agents that this message named and that people of the DM are still asked about, or are not
 /// asked about any more today (ADR-0217 증보 2, #8126).
+///
+/// `handed`에는 이 글을 실제로 받을 에이전트만 담아요(ADR-0251 5절). 바로 일감이 되거나, 기다리던 일에 합치거나,
+/// 승인을 기다리거나, 본인의 기기로 이어질 때예요. 멈췄거나 연결이 없어 받지 못하는 에이전트는 허락을 묻지 않아요.
 pub(crate) async fn route_agent_mentions_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
     call: &RoomCall,
     not_delivered: &mut Vec<NotDelivered>,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
-    route_to_in_tx(conn, send, None, false, call, not_delivered).await
+    route_to_in_tx(conn, send, None, false, call, not_delivered, handed).await
 }
 
 /// [`route_agent_mentions_in_tx`], for the agent `only` when it is given: a message that goes its way again
@@ -290,6 +297,7 @@ pub(crate) async fn route_to_in_tx(
     said_to_it: bool,
     call: &RoomCall,
     not_delivered: &mut Vec<NotDelivered>,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
     let mut candidates =
         load_mention_candidates_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
@@ -362,8 +370,15 @@ pub(crate) async fn route_to_in_tx(
         // #8097 (ADR-0217 증보 2026-12-28): where two people share a DM with an agent, a message may be
         // said to it without a mention. One that answers there only when it is called is woken by no reply
         // in a thread of its own either.
-        let followed =
-            follow::follow_up_in_tx(&mut *conn, &send, &candidates, &audience, said_to_it).await?;
+        let followed = follow::follow_up_in_tx(
+            &mut *conn,
+            &send,
+            &candidates,
+            &audience,
+            said_to_it,
+            handed,
+        )
+        .await?;
         let called_only = match followed {
             Ok(follow::FollowUp::Judged(woken)) => {
                 listen::mark_in_tx(conn, &send, &candidates, None).await?;
@@ -379,7 +394,8 @@ pub(crate) async fn route_to_in_tx(
         // the DM rule — so this is the only exit where a plain thread reply may
         // wake the agent that opened the thread.
         let mut queued = Vec::new();
-        let woken = wake_thread_opener_in_tx(&mut *conn, &send, &candidates, &mut queued).await?;
+        let woken =
+            wake_thread_opener_in_tx(&mut *conn, &send, &candidates, &mut queued, handed).await?;
         queued.extend(woken);
         return Ok(Ok(queued));
     }
@@ -420,10 +436,7 @@ pub(crate) async fn route_to_in_tx(
         }
         if in_dm && !agent.is_channel_member && *addressing == Addressing::Mention {
             super::dm_agents::clear_dead_requests_in_tx(conn, &send).await?;
-            let mut proposed = agent.clone();
-            proposed.is_channel_member = true;
-            proposed.hosted_channel_approved = true;
-            if dm_admission_invocable_in_tx(conn, &proposed, &send, Some(send.channel_id)).await? {
+            if may_be_let_in_in_tx(conn, &send, agent).await? {
                 if let Err(invalid) = resolve_mention_routing_with_shared_runner(
                     agent,
                     send.routing,
@@ -451,7 +464,10 @@ pub(crate) async fn route_to_in_tx(
                 }
                 match super::dm_agents::propose_in_tx(conn, &send, agent).await? {
                     super::dm_agents::Proposed::No => {}
-                    super::dm_agents::Proposed::Asked => continue,
+                    super::dm_agents::Proposed::Asked => {
+                        handed.push(agent.member_id);
+                        continue;
+                    }
                     super::dm_agents::Proposed::HeldBack(why) => {
                         let reason = why.skip_reason();
                         skip(&mut *conn, &send, &trigger, agent, *addressing, reason).await?;
@@ -483,7 +499,7 @@ pub(crate) async fn route_to_in_tx(
                 SKIP_TEAMMATE_CALL_CLOSED,
             )
             .await?;
-            record_teammate_call(&mut *conn, &send, agent, None, reason.as_str()).await?;
+            record_teammate_call(&mut *conn, &send, agent, None, OUTCOME_CLOSED).await?;
             // The existing one sentence (throttled; nameless where a guest reads it). Only a
             // person who called is told; an away owner's connection says nothing.
             if send.author_is_human
@@ -519,6 +535,10 @@ pub(crate) async fn route_to_in_tx(
             DeliveryGate::PersonalAgent(None)
             | DeliveryGate::NotChannelMember
             | DeliveryGate::GuestNotAllowed => {
+                // 본인의 앱이 이 글을 기기에 넘겨요. 글을 올리기 전에 허락을 확인해요.
+                if gate == DeliveryGate::PersonalAgent(None) && !agent.paused {
+                    handed.push(agent.member_id);
+                }
                 skip(
                     &mut *conn,
                     &send,
@@ -682,15 +702,7 @@ pub(crate) async fn route_to_in_tx(
                     // #6760 (PX2): a personal external connection is seated through the
                     // owner's request and another approver, never through this card (the
                     // owner could otherwise approve their own seat).
-                    Some(connection_id)
-                        if send.inplace_grant_enabled
-                            && agent.personal_external.is_none()
-                            && send.author_is_human
-                            && !send.author_is_agent
-                            && !in_dm
-                            && *addressing == Addressing::Mention
-                            && !agent.paused =>
-                    {
+                    Some(connection_id) if may_raise_card(agent, &send, in_dm, *addressing) => {
                         // The sender's own routing block is judged now, exactly as
                         // on the queued path: an impossible model is their 400.
                         if let Err(invalid) = resolve_mention_routing_with_shared_runner(
@@ -700,13 +712,21 @@ pub(crate) async fn route_to_in_tx(
                         ) {
                             return Ok(Err(ApiError::bad_request(invalid.to_string())));
                         }
+                        if owner_keeps_away_in_tx(conn, &send, agent).await? {
+                            say_nothing_of_the_call(conn, &send, &trigger, agent, *addressing)
+                                .await?;
+                            continue;
+                        }
                         in_place_grant_card(&mut *conn, &send, &trigger, agent, connection_id)
                             .await?
                     }
                     _ => InPlaceCard::Declined,
                 };
                 match card {
-                    InPlaceCard::Stands => continue,
+                    InPlaceCard::Stands => {
+                        handed.push(agent.member_id);
+                        continue;
+                    }
                     InPlaceCard::NotNeeded => agent.hosted_active_connection_id,
                     InPlaceCard::Declined => {
                         skip(
@@ -788,6 +808,12 @@ pub(crate) async fn route_to_in_tx(
                 return Ok(Err(ApiError::bad_request(invalid.to_string())));
             }
         };
+        // ADR-0241 D6: 여기까지 오면 부를 수 있는 부름이에요. 주인이 부른 사람을 차단했는지는 맨 마지막인 여기서만 봐요. 일감 · 확인 카드 · 받은함 줄 ·
+        // 신호가 0이고, 방에는 아무 줄도 안 남겨요.
+        if owner_keeps_away_in_tx(conn, &send, agent).await? {
+            say_nothing_of_the_call(conn, &send, &trigger, agent, *addressing).await?;
+            continue;
+        }
         // #6760 (ADR-0193 D19 증보 T3): 「확인 뒤 전달」 — no job, no inbox row, no signal;
         // one confirmation request the owner alone can act on.
         if teammate == Some(TeammateRoute::ConfirmFirst) {
@@ -804,6 +830,7 @@ pub(crate) async fn route_to_in_tx(
                 )
                 .await?;
                 if let Some((forward_id, expires_at)) = created {
+                    handed.push(agent.member_id);
                     forward_card(&mut *conn, &send, agent, forward_id, expires_at).await?;
                 }
             }
@@ -847,6 +874,7 @@ pub(crate) async fn route_to_in_tx(
             if let Joined::Run(run_id) =
                 invited_requests::join_own_request_in_tx(&mut *conn, &send, agent, place).await?
             {
+                handed.push(agent.member_id);
                 if matches!(call, RoomCall::Name(_)) {
                     // A waiting invitation may outlive a rename or a change of speaker.
                     coalesced_call_audit(conn, &send, &trigger, agent, run_id, Addressing::Mention)
@@ -867,6 +895,7 @@ pub(crate) async fn route_to_in_tx(
             if let Some(run_id) =
                 join_team_ai_turn_in_tx(&mut *conn, &send, agent, FoldPlace::DirectMessage).await?
             {
+                handed.push(agent.member_id);
                 dm_coalesced_audit(&mut *conn, &send, &trigger, agent, run_id).await?;
                 continue;
             }
@@ -913,6 +942,7 @@ pub(crate) async fn route_to_in_tx(
                 )
                 .await?;
                 if refreshed {
+                    handed.push(agent.member_id);
                     dm_coalesced_audit(&mut *conn, &send, &trigger, agent, pending.run_id).await?;
                     continue;
                 }
@@ -946,6 +976,7 @@ pub(crate) async fn route_to_in_tx(
         )
         .await?
         {
+            handed.push(agent.member_id);
             if teammate == Some(TeammateRoute::Teammate) {
                 record_teammate_call(
                     &mut *conn,
@@ -1328,6 +1359,7 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         routing: None,
         called_from_app: false,
         typed_now: false,
+        goes_again: false,
         dm_listen: None,
     };
     if !signal_agent_allowed(agent) {
@@ -1834,6 +1866,7 @@ async fn wake_thread_opener_in_tx(
     send: &MentionSend<'_>,
     candidates: &[MentionCandidate],
     queued: &mut Vec<QueuedMention>,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Option<QueuedMention>, DbError> {
     let Some(root_id) = send.root_id else {
         return Ok(None);
@@ -1855,6 +1888,7 @@ async fn wake_thread_opener_in_tx(
         &mut *conn, send, candidates, root_id, opener,
     )
     .await?;
+    handed.extend(wrote_on.handed);
     queued.extend(wrote_on.queued);
     let Some(opener) = opener.filter(|_| !wrote_on.opener_has_it) else {
         return Ok(None);
@@ -1885,36 +1919,19 @@ async fn wake_thread_opener_in_tx(
     // judged by the same value. A wake is never a confirmation request (nobody named the
     // agent), so 「확인 뒤 전달」 wakes nothing — silently, with its audit row.
     let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
-    match teammate {
-        Some(TeammateRoute::Closed(reason)) => {
-            wake_audit(
-                &mut *conn,
-                send,
-                &trigger,
-                agent,
-                THREAD_WAKE_SKIPPED_ACTION,
-                SKIP_TEAMMATE_CALL_CLOSED,
-                None,
-            )
-            .await?;
-            record_teammate_call(&mut *conn, send, agent, None, reason.as_str()).await?;
-            return Ok(None);
-        }
-        Some(TeammateRoute::ConfirmFirst) => {
-            wake_audit(
-                &mut *conn,
-                send,
-                &trigger,
-                agent,
-                THREAD_WAKE_SKIPPED_ACTION,
-                SKIP_TEAMMATE_CALL_CLOSED,
-                None,
-            )
-            .await?;
-            record_teammate_call(&mut *conn, send, agent, None, "wake_not_forwarded").await?;
-            return Ok(None);
-        }
-        _ => {}
+    if let Some(outcome) = wake_closed(teammate) {
+        wake_audit(
+            &mut *conn,
+            send,
+            &trigger,
+            agent,
+            THREAD_WAKE_SKIPPED_ACTION,
+            SKIP_TEAMMATE_CALL_CLOSED,
+            None,
+        )
+        .await?;
+        record_teammate_call(&mut *conn, send, agent, None, outcome).await?;
+        return Ok(None);
     }
     let gate = message_gate_in_tx(conn, agent, send, Addressing::ThreadReply).await?;
     let DeliveryGate::Open {
@@ -1934,16 +1951,35 @@ async fn wake_thread_opener_in_tx(
         return Ok(None);
     };
 
+    // 깨우기의 문(ADR-0241 D6). 기다리는 차례에 합치기 전에 봐요. 쓸 모델이 없으면 새 차례는 못 열어도 기다리는 차례에는 합쳐져요. 그때는 합치지만
+    // 않고, 지금 모델이 없을 때의 끝으로 가요.
+    let kept_away = owner_keeps_away_in_tx(conn, send, agent).await?;
+    if kept_away && wakes_with_a_model(agent, send) {
+        wake_audit(
+            &mut *conn,
+            send,
+            &trigger,
+            agent,
+            THREAD_WAKE_SKIPPED_ACTION,
+            closed_call_word(agent),
+            None,
+        )
+        .await?;
+        record_teammate_call(&mut *conn, send, agent, None, OUTCOME_CLOSED).await?;
+        return Ok(None);
+    }
+
     // An agent that came in by an invite: this person's own waiting request takes the reply, whole, or the reply is a
     // request of its own (증보 22 WK6 ④, #8092). W2 below only refreshes the conversation, so it is not for it.
     let invited =
         invited_requests::is_invited_in_tx(&mut *conn, send.workspace_id, hosted_connection_id)
             .await?;
-    if invited {
+    if invited && !kept_away {
         let place = momo_agent::invited_request::RequestPlace::Thread(root_id);
         if let Joined::Run(run_id) =
             invited_requests::join_own_request_in_tx(&mut *conn, send, agent, place).await?
         {
+            handed.push(agent.member_id);
             thread_coalesced_audit(&mut *conn, send, agent, run_id).await?;
             return Ok(None);
         }
@@ -1958,11 +1994,17 @@ async fn wake_thread_opener_in_tx(
     // the reply from every turn. The job row is locked by the lookup (claimers
     // skip it until this send commits), and the snapshot is re-read here,
     // anchored on this reply, in the same transaction.
-    let pending = if is_team_ai(agent) {
+    let pending = if kept_away {
+        None
+    } else if is_team_ai(agent) {
         // The team AI answers from the messages its job names, and only from one person's.
         if let Some((action, reason, run_id)) =
             team_ai_reply_without_a_turn_in_tx(&mut *conn, send, agent, root_id).await?
         {
+            // 다른 사람에게 한 말은 기다리던 일에 넣지 않아요. 허락도 묻지 않아요.
+            if action != THREAD_WAKE_SKIPPED_ACTION {
+                handed.push(agent.member_id);
+            }
             wake_audit(
                 &mut *conn,
                 send,
@@ -2020,6 +2062,7 @@ async fn wake_thread_opener_in_tx(
         )
         .await?;
         if refreshed {
+            handed.push(agent.member_id);
             wake_audit(
                 &mut *conn,
                 send,
@@ -2086,8 +2129,12 @@ async fn wake_thread_opener_in_tx(
         &mut context_window,
     )
     .await?;
-    if queued.is_some() && teammate == Some(TeammateRoute::Teammate) {
-        record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
+    if queued.is_some() {
+        handed.push(agent.member_id);
+        if teammate == Some(TeammateRoute::Teammate) {
+            record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created")
+                .await?;
+        }
     }
     Ok(queued)
 }
@@ -2364,6 +2411,154 @@ pub(super) async fn thread_reply_gate_in_tx(
     message_gate_in_tx(conn, agent, send, Addressing::ThreadReply).await
 }
 
+/// 이름을 적지 않은 글이 이 에이전트를 깨우지 않는 까닭이에요. 아무도 부르지 않았으니 「확인 뒤 전달」도 묻지 않아요.
+/// 게시와 예약의 사전 확인이 함께 써요.
+pub(super) fn wake_closed(route: Option<TeammateRoute>) -> Option<&'static str> {
+    match route {
+        Some(TeammateRoute::Closed(_)) => Some(OUTCOME_CLOSED),
+        Some(TeammateRoute::ConfirmFirst) => Some("wake_not_forwarded"),
+        _ => None,
+    }
+}
+
+/// 이 채널에서 쓰기로 승인하기 전인 에이전트를 부르면 그 자리에 승인 카드가 뜰 수 있나요(증보 5 G1).
+/// 게시와 예약의 사전 확인이 함께 써요.
+fn may_raise_card(
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    in_dm: bool,
+    addressing: Addressing,
+) -> bool {
+    send.inplace_grant_enabled
+        && agent.personal_external.is_none()
+        && send.author_is_human
+        && !send.author_is_agent
+        && !in_dm
+        && addressing == Addressing::Mention
+        && !agent.paused
+}
+
+/// 예약한 글은 아직 글 번호가 없어요. 게시 때와 같은 순서로 태그와 1:1, 이름, 스레드를 보고 받을 수 있는 에이전트만
+/// 확인해요(ADR-0251 5절). 게시할 때는 보내기 길에서 다시 봐요.
+pub(crate) async fn scheduled_consent_in_tx(
+    conn: &mut PgConnection,
+    state: &crate::AppState,
+    row: &momo_messaging::ScheduledMessage,
+) -> Result<Result<(), ApiError>, DbError> {
+    let consent = super::ai_consent::Config::from_state(state);
+    let (ws, room, me) = (row.workspace_id, row.channel_id, row.author_member_id);
+    let Some(body) = row.body.as_deref().filter(|body| !body.is_empty()) else {
+        return Ok(Ok(()));
+    };
+    if !consent.is_on_in_tx(conn, ws).await? {
+        return Ok(Ok(()));
+    }
+    let candidates = load_mention_candidates_in_tx(conn, ws, room).await?;
+    if candidates.is_empty() {
+        return Ok(Ok(()));
+    }
+    let audience = load_dm_audience_in_tx(conn, room).await?;
+    let dm = match resolve_dm_addressing(&audience, me, false) {
+        DmAddressing::Addressed(id) => Some(id),
+        _ => None,
+    };
+    let trial = state.cohosted.config.attest();
+    let send = MentionSend {
+        inplace_grant_enabled: state.mentions.hosted_inplace_grant_enabled,
+        ..admission_send(state, ws, room, me, Uuid::nil(), i64::MAX, body, &trial)
+    };
+    let mut called = addressed_agents(&candidates, body, dm);
+    // 볼 수 없는 에이전트는 부르지 않은 것과 같아요. 게시할 때처럼 이름과 스레드를 보기 전에 빼요.
+    let named: Vec<Uuid> = called.iter().map(|(agent, _)| agent.member_id).collect();
+    let visible = momo_messaging::members_visible_to_viewer_in_tx(conn, ws, me, &named).await?;
+    called.retain(|(agent, _)| visible.contains(&agent.member_id));
+    if called.is_empty() {
+        let seated = momo_agent::dm_follow::agents_that_follow(&audience, me);
+        let (here, elsewhere): (Vec<_>, Vec<_>) = candidates
+            .iter()
+            .partition(|agent| seated.contains(&agent.member_id));
+        if !here.is_empty() {
+            called.extend(
+                follow::called_by_name_in_tx(conn, &send, &here, &elsewhere)
+                    .await?
+                    .map(|agent| (agent.clone(), Addressing::FollowUp(WakeRule::Name))),
+            );
+        }
+    }
+    if let Some(root) = row.root_id.filter(|_| called.is_empty()) {
+        let opener =
+            load_thread_wake_target_in_tx(conn, ws, room, root, Uuid::nil(), i64::MAX, me).await?;
+        let opener = candidates
+            .iter()
+            .find(|agent| Some(agent.member_id) == opener && agent.thread_reply_wake);
+        if let Some(agent) = opener {
+            if !momo_agent::dm_follow::answers_only_when_called_in_tx(
+                conn,
+                ws,
+                room,
+                agent.member_id,
+            )
+            .await?
+            {
+                called.push((agent.clone(), Addressing::ThreadReply));
+            }
+        }
+    }
+    let ids: Vec<Uuid> = called.iter().map(|(agent, _)| agent.member_id).collect();
+    let visible = momo_messaging::members_visible_to_viewer_in_tx(conn, ws, me, &ids).await?;
+    called.retain(|(agent, _)| visible.contains(&agent.member_id));
+    let people: Vec<Uuid> = audience
+        .participants
+        .iter()
+        .filter(|seat| !seat.is_agent)
+        .map(|seat| seat.member_id)
+        .collect();
+    let models = send.shared_runner_allowed_models;
+    let mut handed = Vec::new();
+    for (agent, addressing) in called {
+        let teammate = teammate_call_route_in_tx(conn, &send, &agent).await?;
+        let closed = if addressing == Addressing::Mention || addressing == Addressing::DirectMessage
+        {
+            matches!(teammate, Some(TeammateRoute::Closed(_)))
+        } else {
+            wake_closed(teammate).is_some()
+        };
+        if closed {
+            continue;
+        }
+        // 아직 자리에 없는 에이전트를 태그하면 들어와도 되는지 먼저 물어요.
+        let joins = audience.is_dm
+            && !agent.is_channel_member
+            && addressing == Addressing::Mention
+            && super::dm_agents::has_somebody_to_ask(&people, me)
+            && may_be_let_in_in_tx(conn, &send, &agent).await?;
+        let answers = resolve_mention_routing_with_shared_runner(&agent, None, models).is_ok();
+        // 이미 묻고 있거나 오늘 더 물을 수 없으면 게시해도 건네지 않아요.
+        if joins
+            && answers
+            && super::dm_agents::would_hold_back_in_tx(conn, ws, room, agent.member_id, me, &people)
+                .await?
+        {
+            continue;
+        }
+        let gets_it = match message_gate_in_tx(conn, &agent, &send, addressing).await? {
+            DeliveryGate::Open { .. } => answers,
+            DeliveryGate::PersonalAgent(None) => !agent.paused,
+            DeliveryGate::HostedChannelUnapproved => {
+                answers
+                    && may_raise_card(&agent, &send, audience.is_dm, addressing)
+                    && card_takes_a_call_in_tx(conn, ws, room, &agent).await?
+            }
+            _ => false,
+        };
+        // 주인이 나를 차단했으면 게시할 때도 건네지 않아요(ADR-0241 D6). 건네지 않는 에이전트의 허락은 묻지 않아요.
+        if ((joins && answers) || gets_it) && !owner_keeps_away_in_tx(conn, &send, &agent).await? {
+            handed.push(agent.member_id);
+        }
+    }
+    consent.check_in_tx(conn, ws, me, &handed).await
+}
+
 /// **Where the two ways of addressing an agent meet — and the only place they
 /// are allowed to.**
 ///
@@ -2441,6 +2636,62 @@ pub(super) enum InPlaceCard {
     Declined,
 }
 
+/// What a new card is drawn from, or what becomes of the call when none can be raised. A read: a schedule asks it too.
+async fn room_for_a_card_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    connection_id: Uuid,
+) -> Result<Result<momo_agent::in_place_grant::InPlaceChannelFacts, InPlaceCard>, DbError> {
+    use momo_agent::in_place_grant as grant;
+
+    // A DM, an archived room or a connection that stopped being active and
+    // proved since the candidate read: the card would promise a grant the
+    // decision could never make.
+    let Some(facts) =
+        grant::in_place_channel_facts_in_tx(&mut *conn, workspace_id, channel_id, connection_id)
+            .await?
+    else {
+        return Ok(Err(InPlaceCard::Declined));
+    };
+    if facts.approved_now {
+        return Ok(Err(InPlaceCard::NotNeeded));
+    }
+    if grant::count_pending_in_place_grants_in_tx(&mut *conn, workspace_id, connection_id).await?
+        >= grant::MAX_PENDING_IN_PLACE_GRANTS_PER_CONNECTION
+        || facts.approved_before >= momo_auth::MAX_HOSTED_APPROVED_CHANNELS
+    {
+        return Ok(Err(InPlaceCard::Declined));
+    }
+    Ok(Ok(facts))
+}
+
+/// 이 부름을 승인 카드가 받을까요? 기다리는 카드가 있으면 거기 얹힐 자리가, 없으면 새로 띄울 자리가 있어야 해요. 예약의 사전 확인이 잠그지 않고 읽어요.
+async fn card_takes_a_call_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent: &MentionCandidate,
+) -> Result<bool, DbError> {
+    let Some(connection_id) = agent.hosted_active_connection_id else {
+        return Ok(false);
+    };
+    let waiting = momo_agent::in_place_grant::pending_in_place_grant_in_tx(
+        &mut *conn,
+        workspace_id,
+        agent.member_id,
+        connection_id,
+        channel_id,
+    )
+    .await?;
+    if let Some(card) = waiting {
+        return momo_agent::invited_request::card_takes_one_more_in_tx(conn, workspace_id, card)
+            .await;
+    }
+    let room = room_for_a_card_in_tx(conn, workspace_id, channel_id, connection_id).await?;
+    Ok(!matches!(room, Err(InPlaceCard::Declined)))
+}
+
 /// Raise the in-place channel-grant card for one agent, inside the send
 /// transaction.
 ///
@@ -2515,29 +2766,12 @@ pub(super) async fn in_place_grant_card(
             return Ok(InPlaceCard::Stands);
         }
     }
-    // A DM, an archived room or a connection that stopped being active and
-    // proved since the candidate read: the card would promise a grant the
-    // decision could never make.
-    let Some(facts) = grant::in_place_channel_facts_in_tx(
-        &mut *conn,
-        send.workspace_id,
-        send.channel_id,
-        connection_id,
-    )
-    .await?
-    else {
-        return Ok(InPlaceCard::Declined);
-    };
-    if facts.approved_now {
-        return Ok(InPlaceCard::NotNeeded);
-    }
-    if grant::count_pending_in_place_grants_in_tx(&mut *conn, send.workspace_id, connection_id)
+    let facts = match room_for_a_card_in_tx(conn, send.workspace_id, send.channel_id, connection_id)
         .await?
-        >= grant::MAX_PENDING_IN_PLACE_GRANTS_PER_CONNECTION
-        || facts.approved_before >= momo_auth::MAX_HOSTED_APPROVED_CHANNELS
     {
-        return Ok(InPlaceCard::Declined);
-    }
+        Ok(facts) => facts,
+        Err(instead) => return Ok(instead),
+    };
     let Some(action) =
         momo_agent::actions::action_by_id(momo_agent::actions::ACTION_HOSTED_CHANNELS_GRANT)
     else {
@@ -2907,6 +3141,86 @@ async fn teammate_call_route_in_tx(
         person && send.author_is_human && !send.author_is_agent,
         guest,
     )))
+}
+
+/// 이 개인 에이전트의 주인이 부른 사람을 차단했나(ADR-0241 D6). **새 부름이 들어오는 문에서, 지금의 판정이 「부를 수 있음」인 맨 마지막에만**
+/// 물어요. [`message_gate_in_tx`] · [`teammate_call_route_in_tx`] · [`dm_admission_invocable_in_tx`]는 미리 보여 주는 답과 이미 걸린 부름도 써서,
+/// 그 안에 넣으면 차단이 드러나요. 이미 걸린 부름이 다시 길을 가는 것이면 묻지 않아요.
+pub(super) async fn owner_keeps_away_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+) -> Result<bool, DbError> {
+    if send.goes_again || send.author_is_agent || !send.author_is_human {
+        return Ok(false);
+    }
+    owner_keeps_away_from_in_tx(conn, send.workspace_id, agent, send.author_member_id).await
+}
+
+/// [`owner_keeps_away_in_tx`]를 글 없이 부른 사람의 번호로 물어요.
+pub(super) async fn owner_keeps_away_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent: &MentionCandidate,
+    caller: Uuid,
+) -> Result<bool, DbError> {
+    let owner = agent
+        .owner_member_id
+        .filter(|_| agent.classification == Some(momo_agent::AgentClassification::Personal));
+    let owner = agent
+        .personal_external
+        .as_ref()
+        .map(|personal| personal.owner_member_id)
+        .or(owner);
+    match owner {
+        Some(owner) => {
+            momo_db::member_block::owner_keeps_away_from_caller_in_tx(
+                conn,
+                workspace_id,
+                owner,
+                caller,
+            )
+            .await
+        }
+        None => Ok(false),
+    }
+}
+
+/// 닫힌 부름의 건너뜀 줄이 지금 쓰는 낱말이에요. 까닭이 차단이어도 같아요.
+pub(super) fn closed_call_word(agent: &MentionCandidate) -> &'static str {
+    if agent.personal_external.is_some() {
+        SKIP_TEAMMATE_CALL_CLOSED
+    } else {
+        SKIP_OWNER_ONLY_NON_OWNER
+    }
+}
+
+/// 이 줄이 깨우면 쓸 모델이 있나. 없으면 새 차례는 지금도 말없이 끝나요.
+fn wakes_with_a_model(agent: &MentionCandidate, send: &MentionSend<'_>) -> bool {
+    resolve_mention_routing_with_shared_runner(agent, None, send.shared_runner_allowed_models)
+        .is_ok()
+}
+
+/// 닫힌 부름의 감사 줄 하나예요. 까닭과 값은 비워요.
+pub(super) async fn close_teammate_call_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+) -> Result<(), DbError> {
+    record_teammate_call(conn, send, agent, None, OUTCOME_CLOSED).await
+}
+
+/// 부를 수 있는 멘션을 말없이 닫아요. 감사 줄은 지금 닫힌 부름과 같고, 방에는 아무 말도 없어요.
+async fn say_nothing_of_the_call(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    trigger: &MentionTrigger<'_>,
+    agent: &MentionCandidate,
+    addressing: Addressing,
+) -> Result<(), DbError> {
+    let word = closed_call_word(agent);
+    skip(&mut *conn, send, trigger, agent, addressing, word).await?;
+    record_teammate_call(conn, send, agent, None, OUTCOME_CLOSED).await
 }
 
 /// One teammate-call audit row (PX6). The owner's own calls are not teammate calls.
@@ -3686,6 +4000,19 @@ pub(crate) async fn dm_admission_invocable_in_tx(
     Ok(dm_admission_invocable_with_call(agent, send, server_call))
 }
 
+/// Would this agent, which does not sit in the DM of `send`, take the call if everybody let it in? The proposal and a
+/// schedule's check before it ask this one question.
+pub(crate) async fn may_be_let_in_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+) -> Result<bool, DbError> {
+    let mut seated = agent.clone();
+    seated.is_channel_member = true;
+    seated.hosted_channel_approved = true;
+    dm_admission_invocable_in_tx(conn, &seated, send, Some(send.channel_id)).await
+}
+
 #[allow(clippy::too_many_arguments)]
 fn admission_send<'a>(
     state: &'a crate::AppState,
@@ -3723,6 +4050,7 @@ fn admission_send<'a>(
         routing: None,
         called_from_app: false,
         typed_now: false,
+        goes_again: false,
         dm_listen: None,
     }
 }
@@ -3777,7 +4105,8 @@ pub(crate) async fn reprove_dm_admission_in_tx(
 
 /// `target`, when `requester` may call it into the DM `channel` now (ADR-0217 증보 2, #8126). It asks what an `@` there asks, in
 /// that order: whom the caller may see, the invocation gates with only the seat supplied, and the choice of model. Every no is
-/// the same `None`, so that nobody learns from it which agent there is (ADR-0221 D7).
+/// the same `None`, so that nobody learns from it which agent there is (ADR-0221 D7). Whether the agent's owner keeps away
+/// from the caller is not asked here: it comes after everything else (`dm_agent_calls`).
 pub(crate) async fn callable_into_dm_in_tx(
     conn: &mut PgConnection,
     state: &crate::AppState,
@@ -3861,6 +4190,22 @@ pub(crate) async fn prove_group_dm_agents_in_tx(
         proved.push(candidate.clone());
     }
     Ok(Some(proved))
+}
+
+/// 고른 에이전트 가운데 주인이 `requester`를 차단한 것이 있나. 그룹을 만들기 바로 앞에서, 모두 부를 수 있다고 정해진 다음에만 물어요.
+/// [`prove_group_dm_agents_in_tx`]는 프로젝트에 에이전트를 앉힐 때도 써서 그 안에 넣지 않아요(ADR-0241 D6).
+pub(crate) async fn an_owner_keeps_away_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    requester: Uuid,
+    agents: &[MentionCandidate],
+) -> Result<bool, DbError> {
+    for agent in agents {
+        if owner_keeps_away_from_in_tx(conn, workspace_id, agent, requester).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4337,6 +4682,7 @@ mod tests {
             inplace_grant_enabled: false,
             called_from_app: false,
             typed_now: false,
+            goes_again: false,
             dm_listen: None,
         }
     }
@@ -4994,6 +5340,7 @@ mod tests {
             routing: None,
             called_from_app: false,
             typed_now: false,
+            goes_again: false,
             dm_listen: None,
         };
         let allows = |agent: &MentionCandidate, author: Uuid| {

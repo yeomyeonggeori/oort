@@ -1,4 +1,5 @@
 import { takesFinalForm } from "../../lib/koreanParticle";
+import { messageRefStubsFromWire, type MessageRefStub } from "../timeline/originRef";
 import { isHostedScope } from "../hostedAgents/scopes";
 import type { MessageService } from "../../i18n/types";
 import type { MessageRef } from "../../i18n/keys";
@@ -71,6 +72,8 @@ export interface ServerInboxItem {
   };
   quotedMessage?: ServerInboxQuoted;
   rootId?: string;
+  /** 그 글의 참조 자리표. 「○○ 님 요청」 글이면 있다. 부탁한 사람은 따로 풀어서 안다. */
+  refs?: MessageRefStub[];
   actorMemberId: string;
   createdAtMs: number;
   readAtMs: number | null;
@@ -339,6 +342,7 @@ export function parseInboxItem(raw: unknown): ServerInboxItem | null {
   const readAtMs = parseInboxTimeMs(readAtRaw);
   const quoted = parseQuoted(record(raw)?.quotedMessage);
   const rootId = str(raw, "rootId");
+  const refs = messageRefStubsFromWire(record(raw)?.refs);
   return {
     id,
     kind,
@@ -357,6 +361,7 @@ export function parseInboxItem(raw: unknown): ServerInboxItem | null {
     },
     ...(quoted === undefined ? {} : { quotedMessage: quoted }),
     ...(rootId === undefined ? {} : { rootId }),
+    ...(refs.length === 0 ? {} : { refs }),
     actorMemberId,
     createdAtMs,
     // readAt이 문자열인데 못 읽으면 읽은 것으로 본다(안 읽음으로 되돌려 알림처럼 굴지 않는다).

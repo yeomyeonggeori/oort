@@ -546,6 +546,12 @@ export const catalog: MessageCatalog = {
       "value": "已超過一天沒有查看訊號。如果在助手裡刪除了，請重新邀請"
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "查看對話"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,

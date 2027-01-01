@@ -34,9 +34,18 @@ struct ErrorBody {
     claim_kind: Option<String>,
 }
 
+/// 먼저 허락받을 곳이에요. 다른 오류까지 커지지 않게 [`ApiError`]에는 주소만 실어요.
+#[derive(Debug, Clone, Serialize)]
+#[serde(transparent)]
+pub struct ConsentTargets(pub Vec<crate::dto::AiConsentTarget>);
+
 #[derive(Debug, Serialize)]
 struct ErrorMessage {
-    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    /// 허락이 필요한 받는 곳이에요. `ai_consent_required`에만 싣고 이때는 문장을 싣지 않아요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<Box<ConsentTargets>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
     /// What the session of the caller's own that holds a work item calls itself (ADR-0236 D8).
@@ -48,6 +57,8 @@ struct ErrorMessage {
 /// on — a stable machine code.
 #[derive(Debug, Clone)]
 pub struct ApiError {
+    /// ADR-0251 5절: 먼저 허락받을 곳이에요. 없으면 칸을 싣지 않아요.
+    pub targets: Option<Box<ConsentTargets>>,
     pub status: StatusCode,
     pub message: String,
     /// `error.code` on the wire; `None` omits the key.
@@ -70,6 +81,7 @@ impl ApiError {
             message: message.into(),
             code: None,
             retry_after_seconds: None,
+            targets: None,
             claim_kind: None,
             held_by_session: None,
         }
@@ -82,6 +94,7 @@ impl ApiError {
             message: message.into(),
             code: Some(code),
             retry_after_seconds: None,
+            targets: None,
             claim_kind: None,
             held_by_session: None,
         }
@@ -96,6 +109,7 @@ impl ApiError {
             message: "the server is busy; retry shortly".to_string(),
             code: None,
             retry_after_seconds: Some(retry_after_seconds),
+            targets: None,
             claim_kind: None,
             held_by_session: None,
         }
@@ -122,6 +136,13 @@ impl ApiError {
     pub fn with_held_by_session(mut self, session: impl Into<String>) -> Self {
         self.held_by_session = Some(session.into());
         self
+    }
+
+    /// 허락 없이 부른 글은 올리지 않아요(ADR-0251 5절). 앱은 문장 대신 받는 곳을 읽어요.
+    pub(crate) fn consent_required(targets: Vec<crate::dto::AiConsentTarget>) -> Self {
+        let mut error = Self::coded(StatusCode::CONFLICT, "ai_consent_required", "");
+        error.targets = Some(Box::new(ConsentTargets(targets)));
+        error
     }
 
     pub fn bad_request(message: impl Into<String>) -> Self {
@@ -151,7 +172,8 @@ impl ApiError {
     fn envelope(self) -> ErrorBody {
         ErrorBody {
             error: ErrorMessage {
-                message: self.message,
+                message: self.targets.is_none().then_some(self.message),
+                targets: self.targets,
                 code: self.code,
                 held_by_session: self.held_by_session,
             },

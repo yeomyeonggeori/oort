@@ -1797,6 +1797,30 @@ export const catalog: MessageCatalog = {
       "value": "どんなアイコンですか？"
     }
   ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "プロフィール写真を変更"
+    }
+  ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "写真を選ぶ"
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "写真を削除"
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "写真を撮る"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -5219,6 +5243,12 @@ export const catalog: MessageCatalog = {
       "value": "外観"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "ブロックした人"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,
@@ -5539,12 +5569,6 @@ export const catalog: MessageCatalog = {
       "value": "プロフィール写真（薄く表示）"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "プロフィール写真"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -5631,6 +5655,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "表示"
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "表示名"
+    }
+  ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "プロフィールを編集"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "プロフィールを保存"
+    }
+  ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "保存しました"
+    }
+  ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "保存できませんでした"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "ひとこと紹介"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "プロフィール"
+    }
+  ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "もう一度"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "今届きました"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "届きませんでした"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "スマホの通知を確認"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "送ってみる"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "送信中"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "スマホに送りました"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "通知の確認"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "スマホに届きませんでした"
     }
   ],
   "settings.quota.description": [

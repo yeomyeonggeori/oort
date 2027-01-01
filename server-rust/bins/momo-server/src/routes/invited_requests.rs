@@ -49,10 +49,11 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::agent_mentions::{
-    enqueue_turn_in_tx, hosted_skip_notice, in_place_grant_card, names_agent, requested_routing,
-    route_to_in_tx, skip, thread_coalesced_audit, thread_line_audit, thread_reply_gate_in_tx,
-    DeliveryGate, InPlaceCard, MentionSend, QueuedMention, Turn, MENTION_QUEUED_ACTION,
-    SKIP_GUEST_NOT_ALLOWED, THREAD_WAKE_QUEUED_ACTION, THREAD_WAKE_SKIPPED_ACTION,
+    close_teammate_call_in_tx, closed_call_word, enqueue_turn_in_tx, hosted_skip_notice,
+    in_place_grant_card, names_agent, owner_keeps_away_in_tx, requested_routing, route_to_in_tx,
+    skip, thread_coalesced_audit, thread_line_audit, thread_reply_gate_in_tx, DeliveryGate,
+    InPlaceCard, MentionSend, QueuedMention, Turn, MENTION_QUEUED_ACTION, SKIP_GUEST_NOT_ALLOWED,
+    THREAD_WAKE_QUEUED_ACTION, THREAD_WAKE_SKIPPED_ACTION,
 };
 use super::message_delete::{restore_read_boundaries, set_read_boundaries_aside};
 
@@ -155,6 +156,8 @@ pub(super) async fn join_own_request_in_tx(
 pub(super) struct WroteOn {
     /// The agent that opened the thread has it already.
     pub(super) opener_has_it: bool,
+    /// 이 글을 받았거나 승인 뒤 받을 에이전트예요(ADR-0251 5절).
+    pub(super) handed: Vec<Uuid>,
     /// The requests it began.
     pub(super) queued: Vec<QueuedMention>,
 }
@@ -211,9 +214,24 @@ pub(super) async fn lines_go_on_in_thread_in_tx(
                 continue;
             }
         }
-        if let LineWent::On(began) = line_goes_on_in_tx(conn, send, agent, root_id).await? {
-            wrote_on.opener_has_it |= opened_it;
-            wrote_on.queued.extend(began);
+        // 새로 온 줄이라 깨우기의 문이에요(ADR-0241 D6). 기다리는 부름과 카드는 그대로 두고 이 줄만 잇지 않아요. 스레드를 연 에이전트는
+        // 부르는 쪽이 이어서 봐요.
+        if owner_keeps_away_in_tx(conn, send, agent).await? {
+            if !opened_it {
+                let why = closed_call_word(agent);
+                thread_line_audit(conn, send, agent, THREAD_WAKE_SKIPPED_ACTION, why, None).await?;
+                close_teammate_call_in_tx(conn, send, agent).await?;
+            }
+            continue;
+        }
+        match line_goes_on_in_tx(conn, send, agent, root_id).await? {
+            LineWent::On(began) => {
+                wrote_on.handed.push(agent.member_id);
+                wrote_on.opener_has_it |= opened_it;
+                wrote_on.queued.extend(began);
+            }
+            LineWent::NotTaken => wrote_on.opener_has_it |= opened_it,
+            LineWent::Nowhere => {}
         }
     }
     Ok(wrote_on)
@@ -223,6 +241,9 @@ pub(super) async fn lines_go_on_in_thread_in_tx(
 enum LineWent {
     /// With a call of its author. `Some`: that request takes no more, so the line began the next.
     On(Option<QueuedMention>),
+    /// To a call of its author, and it was not taken: the card keeps no more, or no request could begin. Said where a
+    /// refusal is said, and the agent is not woken with it once more.
+    NotTaken,
     /// Its author has no call there that this agent has yet to hear.
     Nowhere,
 }
@@ -255,7 +276,7 @@ async fn line_goes_on_in_tx(
                 let action = THREAD_WAKE_SKIPPED_ACTION;
                 thread_line_audit(conn, send, agent, action, why.as_str(), None).await?;
                 hosted_skip_notice(conn, send, agent, why).await?;
-                return Ok(LineWent::On(None));
+                return Ok(LineWent::NotTaken);
             }
             Some(_) => return Ok(LineWent::On(None)),
             // Decided while the line was on its way. With a yes the call is a request by now, and is looked for below.
@@ -276,10 +297,14 @@ async fn line_goes_on_in_tx(
             thread_coalesced_audit(conn, send, agent, run_id).await?;
             Ok(LineWent::On(None))
         }
-        Joined::TakesNoMore => Ok(LineWent::On(
-            begins_a_request_in_tx(conn, send, agent, connection_id, Addressing::ThreadReply)
-                .await?,
-        )),
+        Joined::TakesNoMore => {
+            let line = Addressing::ThreadReply;
+            let began = begins_a_request_in_tx(conn, send, agent, connection_id, line).await?;
+            Ok(match began {
+                Some(turn) => LineWent::On(Some(turn)),
+                None => LineWent::NotTaken,
+            })
+        }
         Joined::NoneWaits => Ok(LineWent::Nowhere),
     }
 }
@@ -660,8 +685,16 @@ pub(super) async fn what_is_left_goes_on_in_tx(
             } else {
                 Default::default()
             };
-            let _refused =
-                route_to_in_tx(conn, send, only, said_to_it, &call, &mut Vec::new()).await?;
+            let _refused = route_to_in_tx(
+                conn,
+                send,
+                only,
+                said_to_it,
+                &call,
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+            .await?;
         }
         restore_read_boundaries(conn, reader).await?;
     }
@@ -705,6 +738,7 @@ fn send_of<'a>(
         routing,
         called_from_app: waited.call.from_app,
         typed_now: waited.call.from_app,
+        goes_again: true,
         dm_listen: None,
     }
 }

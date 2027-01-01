@@ -31,7 +31,8 @@ use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::error::ApiError;
-use crate::routes::agent_mentions::callable_into_dm_in_tx;
+use crate::routes::agent_mentions::{callable_into_dm_in_tx, owner_keeps_away_from_in_tx};
+use crate::routes::ai_consent::Config;
 use crate::routes::dm_agents::{
     asked_enough_today_in_tx, call_off_dead_requests_in_tx, declined_today_in_tx,
     dm_room_at_member_cap_in_tx, humans, insert_admission_in_tx, is_admission_only,
@@ -324,6 +325,16 @@ async fn again_in_tx(
         Ok(candidate) => candidate,
         Err(refused) => return Ok(Err(refused)),
     };
+    // ADR-0251 5절: 부른 글로 여는 승인은 모두 허락하면 일감이 돼요. 아무것도 바꾸기 전에 부른 사람의 허락을 다시 봐요.
+    // 글 없이 부른 것은 자리만 주고 일감이 없어 묻지 않아요.
+    if !is_admission_only(&held) {
+        if let Err(refusal) = Config::from_state(state)
+            .check_in_tx(conn, ws, caller.member_id, &[asked.agent])
+            .await?
+        {
+            return Ok(Err(refusal));
+        }
+    }
     settle_overdue_in_tx(
         conn,
         ws,
@@ -446,19 +457,26 @@ async fn callable_in_tx(
     routing: Option<&momo_agent::RequestedRouting>,
 ) -> DbRejectable<MentionCandidate> {
     let (ws, channel) = (caller.workspace_id, caller.channel_id);
+    let not_callable = || {
+        conflict(
+            "dm_agent_not_callable",
+            "this agent cannot be called into this dm now",
+        )
+    };
     let Some(candidate) =
         callable_into_dm_in_tx(conn, state, ws, channel, caller.member_id, agent, routing).await?
     else {
-        return Ok(Err(conflict(
-            "dm_agent_not_callable",
-            "this agent cannot be called into this dm now",
-        )));
+        return Ok(Err(not_callable()));
     };
     if dm_room_at_member_cap_in_tx(conn, ws, channel, agent).await? {
         return Ok(Err(conflict(
             "dm_agent_room_full",
             "this dm has as many members as it can have",
         )));
+    }
+    // 앉히기를 청하는 문이에요(ADR-0241 D6). 다른 까닭이 없을 때만 맨 마지막에 묻고, 부를 수 없는 에이전트와 같은 답이에요.
+    if owner_keeps_away_from_in_tx(conn, ws, &candidate, caller.member_id).await? {
+        return Ok(Err(not_callable()));
     }
     Ok(Ok(candidate))
 }

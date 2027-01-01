@@ -462,6 +462,7 @@ export async function installBackend(context, { port, rows = history(), channelR
       return json(route, { messages: page, ...(pool.length > page.length ? { nextBefore: page[0].seq } : {}) });
     }
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     if (path.endsWith("/moderation/cases")) return json(route, { openCount: 0, cases: [] });
     return json(route, {});
   });

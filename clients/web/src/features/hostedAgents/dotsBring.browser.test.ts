@@ -245,6 +245,7 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     if (path.endsWith("/approvals")) return json(route, { approvals: [] });
     if (path.endsWith("/messages")) return json(route, { messages: [] });
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     if (path.endsWith(`/workspaces/${WS}`)) {
       return json(route, {
         workspace: { id: WS, slug: "saebyeok", name: "새벽팀", updatedAtMs: 1, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "", subscriptionAgentsEnabled: false },

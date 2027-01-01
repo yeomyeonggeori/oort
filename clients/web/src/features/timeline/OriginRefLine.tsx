@@ -83,7 +83,7 @@ export function OriginRefLine({ resolved, failed = false, channels, directory, s
   directory: Directory; selfMemberId?: string | null; viewerIsGuest?: boolean; bubble?: boolean;
 }) {
   const t = useFormatMessage();
-  const verdict = useHiddenVerdict()(resolved?.messageId);
+  const verdict = useHiddenVerdict()(resolved?.messageId, { authorMemberId: resolved?.authorMemberId, requesterMemberId: resolved?.onBehalfOfMemberId });
   // 말풍선 꼴에서는 딸린 줄의 상한(`bubbles.css`의 층)이 폭을 진다. `max-w-full`은 그 층을 이겨 판 끝까지 늘어난다(증보 11).
   const cls = cn("mb-marker flex min-w-0 items-center gap-1 text-meta text-ink-muted", bubble ? "bubble-origin" : "max-w-full");
   if (resolved === undefined || resolved === null) {

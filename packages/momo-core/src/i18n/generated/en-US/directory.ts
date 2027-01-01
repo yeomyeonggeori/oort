@@ -1138,6 +1138,12 @@ export const catalog: MessageCatalog = {
       "value": "Disconnected. We could not find this member's last profile."
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "Open conversation"
+    }
+  ],
   "directory.profile.openSettings": [
     {
       "type": 0,

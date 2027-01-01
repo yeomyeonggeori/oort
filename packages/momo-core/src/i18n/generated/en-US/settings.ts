@@ -2928,6 +2928,12 @@ export const catalog: MessageCatalog = {
       "value": "PNG, JPG, GIF, WebP. Up to 5 MB."
     }
   ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "Choose photo"
+    }
+  ],
   "settings.avatar.remove": [
     {
       "type": 0,
@@ -2974,6 +2980,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Removing. You can change it again when it finishes."
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "Take photo"
     }
   ],
   "settings.avatar.tooLarge": [
@@ -8216,6 +8228,12 @@ export const catalog: MessageCatalog = {
       "value": "Appearance"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "Blocked people"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,
@@ -8612,12 +8630,6 @@ export const catalog: MessageCatalog = {
       "value": "Profile photo (dimmed)"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "Profile photo"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -8730,6 +8742,12 @@ export const catalog: MessageCatalog = {
       "value": "Display name"
     }
   ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "Edit profile"
+    }
+  ],
   "settings.profile.handleLabel": [
     {
       "type": 0,
@@ -8824,10 +8842,28 @@ export const catalog: MessageCatalog = {
       "value": "Save profile"
     }
   ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "Saved"
+    }
+  ],
   "settings.profile.saveFailed": [
     {
       "type": 0,
-      "value": "Couldn't complete the request. Please try again in a moment."
+      "value": "Couldn't save"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "Tagline"
     }
   ],
   "settings.profile.title": [
@@ -8840,6 +8876,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Workspace ID"
+    }
+  ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "Send again"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "Just arrived"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "It didn't arrive"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Check phone notifications"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "Send a test"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "Sending"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "Sent to your phone"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "Check notifications"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "It didn't reach your phone"
     }
   ],
   "settings.quota.checkedAgo": [

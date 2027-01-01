@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { ApiError, fetchRoster, type RosterMember } from "@momo/core/lib/api";
 import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
-import { CONSENT_WAIT_MS, consentSendRoute, prepareConsentSend, type Submission } from "@momo/core/features/aiConsent/send";
+import { CONSENT_WAIT_MS, consentSendRoute, targetsFor, prepareConsentSend, type Submission } from "@momo/core/features/aiConsent/send";
 import type { ConsentRead } from "@momo/core/features/aiConsent/api";
 import type { Destination, RequestContext } from "@momo/core/features/aiConsent/model";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
@@ -30,19 +30,6 @@ type Options = {
   enqueue: (line: SendLine, rows: readonly PendingMessage[]) => void;
   focus: () => void;
 };
-
-// E1's recipients[].agents is display-only. Never use it, a model, or a brand to route a send.
-function targetsFor(agents: RosterMember[], legacy: boolean): Destination[] | undefined {
-  const targets: Destination[] = [];
-  for (const agent of agents) {
-    // On a legacy server this is a device choice, never sent as a company key.
-    if (legacy) { targets.push({key: agent.id}); continue; }
-    const values = "aiConsentTargets" in agent ? agent.aiConsentTargets : null;
-    if (!Array.isArray(values) || !values.length || !values.every(value => typeof value?.key === "string" && value.key.trim())) return;
-    for (const {key} of values) targets.push({key, name: agent.displayName});
-  }
-  return targets;
-}
 
 export type BeforeSend = (rows: readonly PendingMessage[], line: SendLine, sendNormally?: () => void) => void;
 
@@ -107,7 +94,7 @@ export function useConsentSend(options: Options) {
       const required = refusal instanceof ApiError && refusal.code === "ai_consent_required";
       const targets = required ? refusal.consentTargets : undefined;
       restored.current = {submission: saved, line, targets, required, scope};
-      if (required) void refetch?.();
+      if (required && targets?.length !== 0) void refetch?.();
     }
     const unsubscribe = line.consent.subscribe(recover);
     recover();
@@ -125,11 +112,12 @@ export function useConsentSend(options: Options) {
   if (data?.mode !== "off" && dmAgent && !agents.some(a => a.id === dmAgent.id)) agents.unshift(dmAgent);
   const legacy = data?.mode === "missing";
   const saved = held?.signature === signature ? held : undefined;
-  const targets = saved?.targets ?? targetsFor(agents, legacy);
+  const targets = saved?.required ? saved.targets : targetsFor(agents, legacy);
   const request: RequestContext = {targets: targets ?? [], channel: !dmAgent, agent: dmAgent?.displayName};
   const card = consent?.view?.composer(request);
   const missing = data?.mode !== "off" && (!targets || (saved?.required && !targets.length));
-  const show = saved && consent?.view && (card || missing) && data?.mode !== "off";
+  const noRecipient = saved?.required && saved.targets?.length === 0;
+  const show = saved && consent && (noRecipient || (consent.view && (card || missing)));
   const locked = offline || busy || (agents.length > 0 && consent?.busy);
   useEffect(() => {
     if (consent?.q.denied) {
@@ -146,7 +134,7 @@ export function useConsentSend(options: Options) {
     if (!returned) return false;
     const targets = returned.error instanceof ApiError ? returned.error.consentTargets : undefined;
     hold({submission: {rows: returned.rows, draft}, signature, line, targets, required: true});
-    void consent.q.refetch();
+    if (targets?.length !== 0) void consent.q.refetch();
     return true;
   }
 
@@ -236,7 +224,7 @@ export function useConsentSend(options: Options) {
   }
 
   // Only observe the provider's guarded read. A timer and a completed read consume the same slot.
-  const sendRoute = consentSendRoute(consent?.q, agents.length > 0 || !!saved);
+  const sendRoute = consentSendRoute(consent?.q, targets?.length !== 0 || !!saved);
   function resume(timedOut: boolean) {
     const next = pending.current;
     if (!next) return;
@@ -274,7 +262,7 @@ export function useConsentSend(options: Options) {
       <div className="flex items-center gap-3" role="status">
         {agents[0] && <MemberAvatar member={agents[0]} size="lg" />}
         <div className="min-w-0 text-body">
-          <p className="font-semibold">{card?.line ?? t("teamAi.consent.refresh")}</p>
+          <p className="font-semibold">{card?.line ?? t(noRecipient ? "onboarding.aiConnectStage.nonAdminLine" : "teamAi.consent.refresh")}</p>
           {card?.kind === "ask" && <p>{card.team}</p>}
           {card?.effective && <p className="text-meta text-ink-muted" data-numeric="">{card.effective}</p>}
           {card?.kind === "ask" && card.multiple && <p className="text-meta text-ink-muted">{card.multiple}</p>}

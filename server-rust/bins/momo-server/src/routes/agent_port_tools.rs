@@ -2718,6 +2718,13 @@ async fn message_post(
                                     Vec::new()
                                 });
                             };
+                            momo_agent::origin::keep_posting_run_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                message_id,
+                                run_id,
+                            )
+                            .await?;
                             let origin = momo_agent::origin::record_post_origin_in_tx(
                                 conn,
                                 caller.workspace_id,
@@ -2821,10 +2828,12 @@ async fn message_post(
                             routing: None,
                             called_from_app: false,
                             typed_now: false,
+                            goes_again: false,
                             dm_listen: None,
                         },
                         &Default::default(),
                         // An agent's message asks nobody to let another one in.
+                        &mut Vec::new(),
                         &mut Vec::new(),
                     )
                     .await?

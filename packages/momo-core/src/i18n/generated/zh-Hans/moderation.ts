@@ -3,6 +3,142 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "屏蔽"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 0,
+      "value": "屏蔽 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 0,
+      "value": "要屏蔽 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 吗？"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "正在屏蔽"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "一对一对话中双方都无法发送消息。不会通知对方，但对方可能猜到"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 0,
+      "value": "已屏蔽 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "你还没有屏蔽任何人"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "屏蔽失败"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "现在无法屏蔽此成员"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "隐藏此人的消息、公告和通知"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "隐藏此人的消息和通知"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "已离开的成员"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "无法屏蔽更多人"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "已屏蔽"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "取消屏蔽"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "正在取消屏蔽"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "取消屏蔽失败"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "任务和审批保持不变"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -341,6 +477,18 @@ export const catalog: MessageCatalog = {
       "value": "移除"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "现在无法发送消息"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "未发送的消息"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 0,
@@ -413,6 +561,12 @@ export const catalog: MessageCatalog = {
       "value": "已举报的消息"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "已屏蔽的人的消息"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -438,6 +592,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": " 条已举报的消息"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "查看已屏蔽的人的消息"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "查看已屏蔽的人的 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 条消息"
             }
           ]
         }

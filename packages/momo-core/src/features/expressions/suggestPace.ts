@@ -1,6 +1,7 @@
-import { EXPRESSION_SUGGEST_LIMIT, type ExpressionSuggestCandidate } from "./suggest";
+import { initialExpressionSuggestPace } from "./suggestInitial";
+import type { ExpressionSuggestCandidate } from "./suggest";
 import {
-  expressionSuggestItems,
+  expressionSuggestLine,
   keyJamo,
   readExpressionSuggestText,
   type ExpressionSuggestIndex,
@@ -8,6 +9,8 @@ import {
   type ExpressionSuggestUse,
   type ExpressionSuggestWord,
 } from "./suggestMeaning";
+
+export { initialExpressionSuggestPace };
 
 // =============================================================================
 // 뜨고 지기 (#8101, ADR-0218 §21): `(상태, 사건) → (상태, 다음에 깨울 때)` 인 순수 함수 하나다. 보일 줄은 `state.shown?.items` 다.
@@ -57,8 +60,7 @@ export const EXPRESSION_SUGGEST_TIMING: ExpressionSuggestTiming = {
 };
 /** 이 대화에서 이만큼 내리 안 고른 뜻은 확실한 말이어도 쉴 때만 띄운다. */
 const IGNORED_LIMIT = 4;
-/** 타자 간격의 첫 어림(밀리초)과, 간격으로 치지 않는 긴 멈춤. */
-const FIRST_PACE = 220;
+/** 타자 간격으로 치지 않는 긴 멈춤(밀리초). */
 const LONG_PAUSE = 1200;
 
 type Spot = { meaning: string; at: number };
@@ -72,6 +74,8 @@ export interface ExpressionSuggestShown<T> extends Spot {
   keyword: string;
   sure: boolean;
   items: readonly T[];
+  /** 다음 낱말로 넘길 때 뒤의 이웃 그림은 제외한다. */
+  directCount: number;
   /** 이 그림들이 뜬 때. */
   since: number;
   /** 그 낱말 뒤로 더 친 낱자 수. */
@@ -108,10 +112,6 @@ export interface ExpressionSuggestStep<T> {
   state: ExpressionSuggestPace<T>;
   /** 이때 `tick` 을 한 번 넣는다. 없으면 `null`. */
   wakeAt: number | null;
-}
-
-export function initialExpressionSuggestPace<T>(): ExpressionSuggestPace<T> {
-  return { shown: null, text: "", caret: null, pace: FIRST_PACE, last: 0, candidate: null, held: null, off: [], ignored: {}, frozen: false };
 }
 
 /** 띄어쓰기 없이도 끝난 것으로 보는 꼴: 부호·자모 이어 치기·뒤에 더 붙는 일이 드문 긴 끝말. 「요」 하나는 뺐다(좋아요 → 좋아요를). */
@@ -160,7 +160,7 @@ function onOther<T>(state: ExpressionSuggestPace<T>, read: ExpressionSuggestRead
   if (candidate !== null) {
     if (onIt(candidate)) candidate = pending ? { ...candidate, done: false } : null;
     else if (candidate.sure) candidate = { ...candidate, done: true };
-    else if (!read.blank) candidate = null;
+    else candidate = null;
   }
   if (shown !== null) {
     const revoked = shown.hideAt ?? Math.max(now, shown.since + timing.revoke);
@@ -194,7 +194,12 @@ function onText<T extends ExpressionSuggestCandidate>(
   const pace = prev.text !== "" && gap > 0 && gap < LONG_PAUSE ? prev.pace * 0.8 + gap * 0.2 : prev.pace;
   const state = { ...prev, text, caret, pace, last: now };
   const read = readExpressionSuggestText(text, caret, index);
-  return read.word !== null && read.word !== "pending" ? onWord(state, read.word, read, typed, now, timing) : onOther(state, read, typed, now, timing);
+  const word = read.word;
+  // 이름말 뒤의 공백은 다음 말을 쓰려는 신호다. 이미 뜬 줄과 정확히 같은 꼬리표는 유지한다.
+  if (word && word !== "pending" && (word.sure || !read.blank || index.isTag(word.keyword))) {
+    return onWord(state, word, read, typed, now, timing);
+  }
+  return onOther(state, read, typed, now, timing);
 }
 
 /** 끈 것을 되돌린다. 글이 아직 그 낱말에 있으면 줄도 다시 선다. */
@@ -210,8 +215,9 @@ function onUnmute<T extends ExpressionSuggestCandidate>(prev: ExpressionSuggestP
 function dropGone<T extends ExpressionSuggestCandidate>(state: ExpressionSuggestPace<T>, index: ExpressionSuggestIndex<T>): ExpressionSuggestPace<T> {
   const { shown } = state;
   if (shown === null || shown.items.every((item) => index.items.has(item.id))) return state;
+  const directCount = shown.items.slice(0, shown.directCount).filter((item) => index.items.has(item.id)).length;
   const items = shown.items.filter((item) => index.items.has(item.id));
-  return items.length > 0 ? { ...state, shown: { ...shown, items } } : { ...state, shown: null, frozen: false };
+  return items.length > 0 ? { ...state, shown: { ...shown, items, directCount } } : { ...state, shown: null, frozen: false };
 }
 
 /** 때가 된 일을 하고, 다음에 깨울 때를 정한다. */
@@ -225,7 +231,9 @@ function settle<T extends ExpressionSuggestCandidate>(
   const state = { ...dropGone(prev, index) };
   if (state.frozen) return { state, wakeAt: null };
   const wakes: number[] = [];
-  const softAt = state.last + restFor(timing.soft, state.pace);
+  // 한 음절은 다음 글자를 조합하는 도중일 수도 있다(와 → 완 → 완료).
+  const short = state.text.length === 1 && /^[가-힣]$/u.test(state.text);
+  const softAt = state.last + (short ? timing.soft.max : restFor(timing.soft, state.pace));
 
   // 손이 쉬면 한 번 더 읽는다: 잘못 친 긴 낱말은 이때만 고쳐 읽는다.
   const onWordEnd = /\S$/u.test(state.text.slice(0, state.caret ?? state.text.length));
@@ -244,12 +252,11 @@ function settle<T extends ExpressionSuggestCandidate>(
     const due = Math.max(rested, shown === null ? 0 : shown.since + timing.swap);
     if (now < due) wakes.push(due);
     else {
-      const items = expressionSuggestItems(index, candidate, use);
+      const kept = shown !== null && shown.at < candidate.at && shown.hideAt === null ? shown.items.slice(0, shown.directCount) : [];
+      const { items, directCount } = expressionSuggestLine(index, candidate, use, { previous: kept, muted: state.off });
       if (items.length > 0) {
-        const fresh = new Set(items.map((item) => item.id));
-        const kept = shown !== null && shown.at < candidate.at && shown.hideAt === null ? shown.items.filter((item) => !fresh.has(item.id)) : [];
         const { meaning, at, keyword, sure } = candidate;
-        state.shown = { meaning, at, keyword, sure, items: [...items, ...kept].slice(0, EXPRESSION_SUGGEST_LIMIT), since: now, past: 0, hideAt: null };
+        state.shown = { meaning, at, keyword, sure, items, directCount, since: now, past: 0, hideAt: null };
       }
       state.candidate = null;
     }

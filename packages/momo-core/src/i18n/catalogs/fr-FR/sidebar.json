@@ -33,9 +33,11 @@
   "sidebar.latest.videos": "{count, plural, =1 {(Vidéo)} other {(# vidéos)}}",
   "sidebar.latest.files": "{count, plural, =1 {(Fichier)} other {(# fichiers)}}",
   "sidebar.latest.expression": "(Émoticône)",
+  "sidebar.latest.link": "(Lien)",
   "sidebar.latest.approval": "(Demande d’approbation)",
   "sidebar.latest.inviteLink": "(Lien d’invitation)",
   "sidebar.latest.card": "(Carte)",
   "sidebar.latest.agentCalledMine": "Vous avez appelé {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.agentCalledBy": "{actor} a appelé {agent}{josa, select, final {} other {}}"
+  "sidebar.latest.agentCalledBy": "{actor} a appelé {agent}{josa, select, final {} other {}}",
+  "sidebar.activityCard.working": "{name} travaille"
 }

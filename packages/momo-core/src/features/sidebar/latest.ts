@@ -19,6 +19,7 @@ import { serverSaysAbsent } from "../capabilities/serverSurfaces";
 import { agentInviteJosa } from "../hostedAgents/agentInvite";
 import { settingsRequest } from "../settings/api";
 import { AGENT_CALL_ACTION } from "../timeline/agentCall";
+import { messageRefStubsFromWire, type MessageRefStub } from "../timeline/originRef";
 
 export interface ConversationAgentCall {
   agentMemberId?: string;
@@ -39,7 +40,17 @@ export interface ConversationLine {
   images: number;
   videos: number;
   files: number;
+  /** 글에 주소가 있어 서버에 다시 물어야 한다. 묻지 않는 자리(웹의 채널 카드)는 「(링크)」라고만 말한다. 글은 싣지 않는다. */
+  link?: true;
+  /** 그 글의 참조 자리표(ADR-0241 D5). 「○○ 님 요청」 글인지 안다. 옛 서버는 싣지 않는다. */
+  refs?: readonly MessageRefStub[];
 }
+
+/** 답이나 프레임에 실린 참조 자리표. 없으면 칸을 만들지 않는다. */
+const refsOf = (value: unknown): Pick<ConversationLine, "refs"> => {
+  const refs = messageRefStubsFromWire(value);
+  return refs.length === 0 ? {} : { refs };
+};
 
 /** 소문자 channel id → 마지막 글. 서버의 차례(최근 글부터) 그대로다. */
 export type ConversationLines = Readonly<Record<string, ConversationLine>>;
@@ -113,6 +124,7 @@ export function conversationLineFromWire(value: unknown): ConversationLine | nul
     ...(text === undefined || text === "" ? {} : { text }),
     edited: bool(value, "edited") === true,
     images: count(files, "images"), videos: count(files, "videos"), files: count(files, "files"),
+    ...refsOf(record(value)?.refs),
   };
 }
 
@@ -182,7 +194,8 @@ export function conversationLineFromFrame(
       ...(kind === undefined ? {} : { cardKind: kind }),
       ...(agentCall === undefined ? {} : { agentCall }),
       ...(plain && text !== "" ? { text } : {}),
-      edited: event.type === "message.edited", ...counts,
+      ...(!plain && /https?:/i.test(body) ? { link: true as const } : {}),
+      edited: event.type === "message.edited", ...counts, ...refsOf(payload.refs),
     },
   };
 }
@@ -208,6 +221,7 @@ export function conversationLineFromMessage(message: Message): ConversationLine 
     ...(agentCall === undefined ? {} : { agentCall }),
     ...(text === "" ? {} : { text }),
     edited: false, images, videos, files: files.length - images - videos,
+    ...(message.refs?.length ? { refs: message.refs } : {}),
   };
 }
 

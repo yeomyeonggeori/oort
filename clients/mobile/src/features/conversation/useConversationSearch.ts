@@ -294,7 +294,7 @@ export function useConversationSearch({
       });
     }
     if (filterOnly) {
-      return filterMessagesAsHits(scannedMessages.filter(message => verdictOf(message.id) === null), channelId, {
+      return filterMessagesAsHits(scannedMessages.filter(message => verdictOf(message.id, message) === null), channelId, {
         authorMemberId,
         date: dateFilter,
         nowMs: effectiveNowMs,
@@ -549,7 +549,7 @@ export function useConversationSearch({
   else if (ending !== null) heldRef.current = {hits: EMPTY_HITS, term: settledTerm};
   const held = searching && hits.length === 0 ? heldRef.current : null;
   const heldHits = useMemo(
-    () => (held === null ? EMPTY_HITS : filterSearchHits(held.hits.filter(hit => verdictOf(hit.messageId) === null), {authorMemberId, date: dateFilter, nowMs: effectiveNowMs})),
+    () => (held === null ? EMPTY_HITS : filterSearchHits(held.hits.filter(hit => verdictOf(hit.messageId, hit) === null), {authorMemberId, date: dateFilter, nowMs: effectiveNowMs})),
     [held, authorMemberId, dateFilter, effectiveNowMs, verdictOf],
   );
 

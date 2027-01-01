@@ -1224,12 +1224,6 @@ export const catalog: MessageCatalog = {
       "value": "알림 꺼짐"
     }
   ],
-  "channels.menu.muteOn": [
-    {
-      "type": 0,
-      "value": "알림 켜짐"
-    }
-  ],
   "channels.menu.topicView": [
     {
       "type": 0,
@@ -1404,6 +1398,74 @@ export const catalog: MessageCatalog = {
       "value": "누르면 최근 글을 읽기만 할 수 있게 미리 봐요."
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "계속"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "알림을 껐어요"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "알림을 켰어요"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "까지 조용해요"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "한 시간"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "내일 아침까지"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "알림 끄기"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "알림 켜기"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,
@@ -1540,18 +1602,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "안 읽음으로 표시했어요."
-    }
-  ],
-  "channels.rowReceipt.mute": [
-    {
-      "type": 0,
-      "value": "알림을 껐어요."
-    }
-  ],
-  "channels.rowReceipt.unmute": [
-    {
-      "type": 0,
-      "value": "알림을 켰어요."
     }
   ],
   "channels.topic.title": [

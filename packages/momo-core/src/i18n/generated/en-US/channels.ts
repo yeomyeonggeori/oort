@@ -1339,12 +1339,6 @@ export const catalog: MessageCatalog = {
       "value": "Notifications off"
     }
   ],
-  "channels.menu.muteOn": [
-    {
-      "type": 0,
-      "value": "Notifications on"
-    }
-  ],
   "channels.menu.topicView": [
     {
       "type": 0,
@@ -1519,6 +1513,74 @@ export const catalog: MessageCatalog = {
       "value": "Opens a read-only preview of recent messages."
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "Until I turn it back on"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "Muted"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "Unmuted"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 0,
+      "value": "Quiet until "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "For an hour"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "Until tomorrow morning"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "Mute"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "Unmute"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,
@@ -1659,18 +1721,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Marked as unread."
-    }
-  ],
-  "channels.rowReceipt.mute": [
-    {
-      "type": 0,
-      "value": "Notifications turned off."
-    }
-  ],
-  "channels.rowReceipt.unmute": [
-    {
-      "type": 0,
-      "value": "Notifications turned on."
     }
   ],
   "channels.topic.title": [

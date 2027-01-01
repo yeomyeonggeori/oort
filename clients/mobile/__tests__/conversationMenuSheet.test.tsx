@@ -175,9 +175,9 @@ describe('항목은 코어 표의 답에서 거른다 — 새로 짓지 않는�
 
   it('낱말·위험색·진행 낱말은 코어 표의 것 그대로다 — 알림은 상태로 뒤집히고, 나가기만 위험색이다', () => {
     const [, off] = conversationMenuActionItems(target({muted: false}));
-    expect([off.label, off.busyLabel]).toEqual(['알림 켜짐', undefined]);
+    expect([off.label, off.busyLabel]).toEqual(['알림 끄기', undefined]);
     const [, on] = conversationMenuActionItems(target({muted: true}));
-    expect([on.label, on.busyLabel]).toEqual(['알림 꺼짐', undefined]);
+    expect([on.label, on.busyLabel]).toEqual(['알림 켜기', undefined]);
     const leave = conversationMenuActionItems(target()).find(item => item.key === 'leave');
     expect([leave?.label, leave?.tone]).toEqual([koFormat(CHANNEL_LEAVE_KEY), 'danger']);
     // 「목록에서 숨기기」는 되돌릴 수 있는 닫기라 위험색이 아니다(웹·사이드바 시트와 같은 표).
@@ -241,6 +241,12 @@ afterEach(() => {
 
 /** 두 장에 서는 줄 이름(`conversation-menu-` 뒤)을 차례대로. */
 const rowKeys = () => menuRowKeys('conversation-menu', /^conversation-menu-(info|pins|delegate|mute-toggle|rename|copy-link|close-dm|leave)$/);
+
+/** 「알림 끄기」를 펼쳐 얼마나인지를 고른다(#4344). */
+function quietFor(choice: 'hour' | 'morning' | 'always'): void {
+  fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+  fireEvent.press(screen.getByTestId(`conversation-menu-quiet-${choice}`));
+}
 
 const muteItem = (muted: boolean) =>
   conversationMenuActionItems(target({muted})).find(item => item.key === 'mute') as ChannelActionItem;
@@ -336,8 +342,8 @@ describe('메뉴 — 두 장과 줄의 차례 (#8126)', () => {
     }
   });
 
-  it('알림 줄은 하는 일을 말하고, 지금 상태는 종 모양이 말한다', () => {
-    for (const [muted, word, source] of [[false, '알림 끄기', CONV_ICONS.bell], [true, '알림 켜기', CONV_ICONS.bellOff]] as const) {
+  it('알림 줄은 낱말도 종도 하는 일을 말한다', () => {
+    for (const [muted, word, source] of [[false, '알림 끄기', CONV_ICONS.bellOff], [true, '알림 켜기', CONV_ICONS.bell]] as const) {
       renderSheet({items: [muteItem(muted)]});
       const row = screen.getByTestId('conversation-menu-mute-toggle');
       expect(row).toHaveTextContent(word);
@@ -371,9 +377,9 @@ describe('메뉴 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 �
 
   it('알림 · 목록에서 숨기기 · 채널 나가기는 메뉴를 닫지 않고 바로 실행을 부탁한다', () => {
     const dm = renderSheet({items: [MUTE_OFF, CLOSE_DM]});
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     fireEvent.press(menuRow('conversation-menu-close-dm', 'conversation-menu'));
-    expect(dm.onRun).toHaveBeenNthCalledWith(1, 'mute');
+    expect(dm.onRun).toHaveBeenNthCalledWith(1, 'mute', 'always');
     expect(dm.onRun).toHaveBeenNthCalledWith(2, 'close-dm');
     expect(dm.onClose).not.toHaveBeenCalled();
 
@@ -381,6 +387,20 @@ describe('메뉴 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 �
     fireEvent.press(menuRow('conversation-menu-leave', 'conversation-menu'));
     expect(channel.onRun).toHaveBeenCalledWith('leave');
     expect(channel.onClose).not.toHaveBeenCalled();
+  });
+
+  it('「알림 끄기」는 같은 자리에서 얼마나인지를 묻고, 「뒤로」로 돌아온다', () => {
+    const dm = renderSheet({items: [MUTE_OFF, CLOSE_DM]});
+    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    expect(screen.queryByTestId('conversation-menu-mute-toggle')).toBeNull();
+    expect(screen.getByTestId('conversation-menu-quiet-hour')).toHaveTextContent(/^한 시간오[전후] \d/);
+    expect(screen.getByTestId('conversation-menu-quiet-morning')).toHaveTextContent('내일 아침까지오전 9:00');
+    expect(screen.getByTestId('conversation-menu-quiet-always')).toHaveTextContent(/^계속$/);
+    expect(dm.onRun).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('conversation-menu-back'));
+    expect(screen.getByTestId('conversation-menu-mute-toggle')).toBeTruthy();
+    quietFor('hour');
+    expect(dm.onRun).toHaveBeenCalledWith('mute', 'hour');
   });
 
   it('왕복 중에도 현재 알림 상태를 유지하고 busy 를 말한다 — 잠그거나 흐리게 하지 않는다', () => {
@@ -954,14 +974,14 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await mountShell();
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
     const put = callsTo('/notification-pref')[0];
     expect(put.method).toBe('PUT');
     expect(put.url).toContain('/channels/ch-general/notification-pref');
     expect(put.body).toEqual({muted: true});
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
-    expect(spoken).toHaveBeenCalledWith('알림을 껐어요.');
+    expect(spoken).toHaveBeenCalledWith('알림을 껐어요');
     // 대화는 그대로 열려 있다 — 알림은 대화를 걷지 않는다.
     expect(screen.getByTestId('conversation-pane')).toBeTruthy();
     // 서버가 진실이다: 채널 목록을 다시 읽어 새 값이 흘러 내려온다.
@@ -971,7 +991,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     );
   });
 
-  it('켜기: 꺼진 채널은 muted:false 를 보내고 「알림을 켰습니다.」를 낭독한다', async () => {
+  it('켜기: 꺼진 채널은 muted:false 를 보내고 「알림을 켰어요」를 낭독한다', async () => {
     const spoken = announce();
     await mountShell();
     await openConversation(ROW.quiet);
@@ -981,14 +1001,14 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     expect(callsTo('/notification-pref')[0].url).toContain('/channels/ch-quiet/notification-pref');
     expect(callsTo('/notification-pref')[0].body).toEqual({muted: false});
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
-    expect(spoken).toHaveBeenCalledWith('알림을 켰어요.');
+    expect(spoken).toHaveBeenCalledWith('알림을 켰어요');
   });
 
   it('요청이 도는 동안 시트는 열려 있고 행이 「알림 꺼짐」으로 바뀐다 — 끝나야 닫힌다', async () => {
     await mountShell({hold: ['mute']});
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() =>
       expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 켜기'),
     );
@@ -1004,7 +1024,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await mountShell({hold: ['mute']});
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() =>
       expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 켜기'),
     );
@@ -1020,7 +1040,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await mountShell({muteStatus: 500});
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
     expect(screen.getByTestId('conversation-menu-error')).toHaveTextContent(koFormat(CHANNEL_MUTE_FAILURE_KEY));
     expect(spoken).toHaveBeenCalledWith(koFormat(CHANNEL_MUTE_FAILURE_KEY));
@@ -1034,7 +1054,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await mountShell({muteStatus: 500, hold: ['mute']});
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
     pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
@@ -1048,7 +1068,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await mountShell({muteStatus: 500});
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
     pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
@@ -1383,6 +1403,8 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
       // 에이전트: 관리자 줄과 「에이전트 정보」 행.
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현 님이 관리');
       expect(screen.getByTestId('conversation-info-agent-open')).toBeTruthy();
+      // 내가 관리하는 에이전트라 이름을 고치는 줄도 선다(확정 시안 3 A).
+      expect(screen.getByTestId('conversation-info-edit')).toBeTruthy();
     } finally {
       Dimensions.set({window: base, screen: base});
     }
@@ -1507,7 +1529,7 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await waitFor(() =>
       expect(infoMuted()).toBe(true),
     );
-    expect(spoken).toHaveBeenCalledWith('알림을 껐어요.');
+    expect(spoken).toHaveBeenCalledWith('알림을 껐어요');
     // 시트였다면 성공에서 걷히는 자리다 — 페이지는 남고, ⋮ 시트는 서지 않는다.
     expect(screen.getByTestId('conversation-info-page')).toBeTruthy();
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
@@ -1575,7 +1597,7 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await mountShell({muteStatus: 500});
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
+    quietFor('always');
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
     pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());

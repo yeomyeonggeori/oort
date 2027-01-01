@@ -1,7 +1,7 @@
 import type { LocaleService } from "../../i18n/context";
 import { classifyGuardedFailure } from "../../lib/guardedQuery";
 import { isConsentConflict, type AiConsents, type ConsentApi, type ConsentRead, type Decision, type Surface } from "./api";
-import { canAnswer } from "./model";
+import { needsInboxAnswer } from "./model";
 
 interface DeviceStore {
   getItem(key: string): string | null | undefined;
@@ -71,7 +71,7 @@ export function consentActions(api: ConsentApi, locale: LocaleService, isCurrent
     approve: (data: ConsentRead, choices: readonly Decision[]) => answer(data, "composer", choices),
     inbox(data: AiConsents, allowed: boolean) {
       return answer(data, "inbox", data.recipients
-        .filter(row => canAnswer(row) && row.allowed === null)
+        .filter(needsInboxAnswer)
         .map(({ key }) => ({ key, allowed })));
     },
     async toggle(data: AiConsents, edit: Decision, pending: (value?: Decision) => void) {

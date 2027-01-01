@@ -1825,6 +1825,7 @@ async fn empty_group_dm_hidden_from_non_creators_until_first_readable_message() 
             .await
             .unwrap();
     let mut nconn = notifier.acquire().await.expect("notifier conn");
+    momo_test_support::bind_workspace(&mut nconn, ws).await;
     let push_before = judge_targets(&mut nconn, ws, sys_msg_id)
         .await
         .expect("judge_targets system line");
@@ -7283,6 +7284,7 @@ async fn group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval
     let human_msg_id = uuid_field(&txt, "/id");
 
     let mut nconn = notifier.acquire().await.expect("notifier conn");
+    momo_test_support::bind_workspace(&mut nconn, ws).await;
     let human_targets = judge_targets(&mut nconn, ws, human_msg_id)
         .await
         .expect("judge human message");
@@ -8108,6 +8110,7 @@ async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
     let dm1_ch = uuid_field(&dm1, "/channel/id");
 
     let mut nconn = notifier.acquire().await.expect("notifier conn");
+    momo_test_support::bind_workspace(&mut nconn, ws).await;
     let lifecycle_kinds = ["group_created", "member_left", "renamed", "agent_invited"];
 
     // 1. Negative control (attack blocked): DM participant forges `type: "system"`

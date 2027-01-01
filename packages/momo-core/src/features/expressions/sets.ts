@@ -1,5 +1,3 @@
-import type { Expression } from "./types";
-
 // =============================================================================
 // 묶음(세트)을 이름 앞머리로 나눈다 (#5453, owner 2026-11-07 · 규칙의 정본은 ADR-0218 §12 L9, 읽기만 하는 기준 핀 442b3da27).
 //
@@ -38,7 +36,12 @@ export interface ExpressionSetGrouping<T> {
   loose: T[];
 }
 
-function sharedTagLabel<T extends Pick<Expression, "tags">>(items: readonly T[]): string | null {
+interface SetMember {
+  name: string;
+  tags: readonly string[];
+}
+
+function sharedTagLabel(items: readonly SetMember[]): string | null {
   const [first, ...rest] = items;
   if (first === undefined) return null;
   const key = (tag: string) => tag.normalize("NFC").toLowerCase();
@@ -49,7 +52,7 @@ function sharedTagLabel<T extends Pick<Expression, "tags">>(items: readonly T[])
 }
 
 /** 한 탭(또는 한 목록)의 등록을 묶음과 낱개로 나눈다. 모든 등록은 정확히 한 곳에 있다(시험이 센다). */
-export function groupExpressionSets<T extends Pick<Expression, "name" | "tags">>(items: readonly T[]): ExpressionSetGrouping<T> {
+export function groupExpressionSets<T extends SetMember>(items: readonly T[]): ExpressionSetGrouping<T> {
   const byPrefix = new Map<string, T[]>();
   for (const item of items) {
     const prefix = expressionSetPrefix(item.name);

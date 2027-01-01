@@ -108,6 +108,8 @@
   "teamAi.consent.cancel": "Don’t send",
   "teamAi.consent.sent": "Sent to {to}",
   "teamAi.consent.join": "Let the team’s AI read my messages too",
+  "teamAi.consent.companies": "AI companies",
+  "teamAi.consent.joinNotice": "We send the messages needed for the reply to {companies}",
   "teamAi.consent.destinations": "We send the messages needed for answers to {to}.",
   "teamAi.consent.allow": "Allow",
   "teamAi.consent.decline": "Don’t allow",

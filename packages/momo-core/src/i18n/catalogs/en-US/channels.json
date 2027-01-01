@@ -122,7 +122,6 @@
   "channels.preview.listAria": "Recent messages in {name}",
   "channels.preview.loadRetryAria": "Try again to load channel preview",
   "channels.topic.tooLong": "The topic must be {max, number} characters or fewer.",
-  "channels.menu.muteOn": "Notifications on",
   "channels.menu.muteOff": "Notifications off",
   "channels.menu.leave": "Leave channel",
   "channels.menu.topicView": "View topic",
@@ -194,8 +193,6 @@
   "channels.actions.closeSheet": "Close conversation actions",
   "channels.rowReceipt.markRead": "Marked as read.",
   "channels.rowReceipt.markUnread": "Marked as unread.",
-  "channels.rowReceipt.mute": "Notifications turned off.",
-  "channels.rowReceipt.unmute": "Notifications turned on.",
   "channels.rowReceipt.hideDm": "Conversation hidden from the list.",
   "channels.rowReceipt.leave": "You left the channel.",
   "channels.create.phoneTitle": "New channel",
@@ -217,5 +214,15 @@
   "channels.archive.network": "Couldn’t finish. {reason}",
   "channels.archive.networkFixed": "Couldn’t finish. The server couldn’t be reached. Check the address and your network, then try again.",
   "channels.archive.generic": "Couldn’t finish. Try again.",
-  "channels.archive.named": "{name} · Archived"
+  "channels.archive.named": "{name} · Archived",
+  "channels.quiet.off": "Mute",
+  "channels.quiet.on": "Unmute",
+  "channels.quiet.hour": "For an hour",
+  "channels.quiet.morning": "Until tomorrow morning",
+  "channels.quiet.always": "Until I turn it back on",
+  "channels.quiet.until": "Until {when}",
+  "channels.quiet.didUntil": "Quiet until {when}",
+  "channels.quiet.didOff": "Muted",
+  "channels.quiet.didOn": "Unmuted",
+  "channels.quiet.undo": "Undo"
 }

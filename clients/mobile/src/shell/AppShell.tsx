@@ -918,7 +918,7 @@ export function Shell({
           onBack={onBack}
           enter="rise"
           testID="settings-pane">
-          <SettingsScreen key={settingsVisit} onBack={onBack} initialPage={settingsEntry} />
+          <SettingsScreen key={settingsVisit} onBack={onBack} initialPage={settingsEntry} onOpenTeamMemoryGrants={onOpenTeamMemoryGrants} />
         </EdgeSwipeBack>
       ) : null}
 
