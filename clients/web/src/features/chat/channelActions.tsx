@@ -9,6 +9,7 @@ import {
   BellOff,
   BookOpen,
   Check,
+  Clock,
   Copy,
   EyeOff,
   Fingerprint,
@@ -24,6 +25,7 @@ import {
   Pencil,
   Star,
   StarOff,
+  Sunrise,
   Type,
   UserPlus,
   type LucideIcon,
@@ -39,7 +41,17 @@ import {
 } from "@momo/core/lib/api";
 import { formatFailureWithReason } from "@momo/core/lib/http";
 import { composedUnreadCount } from "@momo/core/features/readState/model";
-import { useChannelNotificationMutation } from "./useChannelNotificationMutation";
+import { useChannelNotificationMutation, type QuietState } from "./useChannelNotificationMutation";
+import { sayQuiet } from "./quietReceiptStore";
+import {
+  quietBefore,
+  quietChoiceRows,
+  quietReceipt,
+  quietUntil,
+  quietUntilLabel,
+  quietUntilOf,
+  type QuietChoice,
+} from "@momo/core/features/channels/quiet";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
 import {
   channelLeaveConfirmBodyKey,
@@ -198,6 +210,8 @@ export interface ChannelActions {
   copyFailure: { key: ChannelActionKey; message: string } | null;
   clearError: () => void;
   run: (key: ChannelActionKey) => void;
+  /** 「알림 끄기 ›」에서 고른 만큼 조용히 한다(#4344). */
+  quiet: (choice: QuietChoice) => void;
   /** 「섹션으로 이동」의 라디오 행이 고른 목적지. 표면이 없으면 아무 일도 없다. */
   moveToSection: (sectionId: string | null) => void;
   leave: {
@@ -278,14 +292,38 @@ export function useChannelActions({
   // API 호출은 여기 한 벌을 유지해 헤더와 사이드바가 같은 실행 경로를 쓴다.
   const {mutation: muteMutation, optimisticMute} = useChannelNotificationMutation({
     mutationFn: (target) =>
-      setChannelNotificationPref(target.workspaceId, target.channelId, target.muted),
+      setChannelNotificationPref(target.workspaceId, target.channelId, target.muted, target.mutedUntilMs),
     onStart: () => setError(null),
-    onSuccess: () => {
+    onSuccess: (target) => {
       setError(null);
+      if (target.undo) return;
       onActionSucceeded();
+      // 바뀐 것과 되돌리는 길은 셸의 한 줄이 말한다: 메뉴는 닫혔다(확정 시안 2장 A).
+      sayQuiet(quietReceipt(locale, target, Date.now()), () =>
+        muteMutation.mutate({
+          ...target,
+          ...onlyQuiet(quietBefore(target.previous, Date.now())),
+          previous: onlyQuiet(target),
+          undo: true,
+        })
+      );
     },
-    onError: () => setError(formatMessage(CHANNEL_MUTE_FAILURE_KEY)),
+    onError: (target) => {
+      const failure = formatMessage(CHANNEL_MUTE_FAILURE_KEY);
+      if (target.undo) sayQuiet(failure);
+      else setError(failure);
+    },
   });
+  /** 지금 목록이 아는 이 채널의 조용히 하기. */
+  const quietNow = (): QuietState => {
+    const row =
+      client.getQueryData<Channel[]>(["channels", workspaceId])?.find((known) => uuidEq(known.id, channel.id)) ?? channel;
+    return { muted: row.muted, mutedUntilMs: quietUntilOf(row) };
+  };
+  const setQuiet = (next: QuietState) => {
+    if (muteMutation.isPending) return;
+    muteMutation.mutate({ workspaceId, channelId: channel.id, previous: quietNow(), ...next });
+  };
 
   // 「읽음 처리」는 새 서버 표면이 아니다: ChatShell 이 채널을 열었을 때 미는 것과
   // **같은** `PUT read-state` 이고, 같은 무효화를 뒤에 단다. 다른 것은 언제
@@ -456,9 +494,11 @@ export function useChannelActions({
     ]
   );
 
+  const moving =
+    optimisticMute?.workspaceId === workspaceId && optimisticMute.channelId === channel.id ? optimisticMute : null;
   const state: ChannelActionState = {
-    muted: optimisticMute?.workspaceId === workspaceId && optimisticMute.channelId === channel.id
-      ? optimisticMute.muted : channel.muted,
+    muted: moving?.muted ?? channel.muted,
+    mutedUntilMs: moving === null ? quietUntilOf(channel) : moving.mutedUntilMs,
     copiedLink: linkCopy.copied,
     copiedName: nameCopy.copied,
     copiedId: idCopy.copied,
@@ -504,12 +544,9 @@ export function useChannelActions({
     if (key === "browse-listed" && browseSwitch.pending.has(channel.id)) return;
     if (key === "default-channel" && defaultSwitch.pending.has(channel.id)) return;
     switch (key) {
-      case "mute": {
-        const previousMuted = client.getQueryData<Channel[]>(["channels", workspaceId])
-          ?.find((row) => uuidEq(row.id, channel.id))?.muted ?? channel.muted;
-        muteMutation.mutate({ workspaceId, channelId: channel.id, previousMuted, muted: !previousMuted });
+      case "mute":
+        setQuiet({ muted: !quietNow().muted });
         return;
-      }
       case "browse-listed": {
         // 낙관 갱신 없이 서버의 답으로 캐시를 고친다(`useSetBrowseListed`). 켜진 값은 캐시의 가장 최근 줄에서 읽는다.
         const current = client.getQueryData<Channel[]>(["channels", workspaceId])
@@ -585,12 +622,15 @@ export function useChannelActions({
   return {
     available,
     state,
-    items: (surface) => channelActionItemsForSurface(surface, available, state, formatMessage),
+    // 답이 올 때까지 줄은 누른 모습 그대로다: 「알림 끄기 ›」가 「알림 켜기」로 먼저 바뀌면 열려 있던 하위 판이 손 밑에서 사라진다.
+    items: (surface) =>
+      channelActionItemsForSurface(surface, available, { ...state, ...moving?.previous }, formatMessage),
     isPending,
     error,
     copyFailure,
     clearError: () => setError(null),
     run,
+    quiet: (choice) => setQuiet({ muted: true, mutedUntilMs: quietUntil(choice, Date.now()) }),
     moveToSection: (sectionId) => {
       setError(null);
       onMoveToSection?.(sectionId);
@@ -631,6 +671,11 @@ export function useChannelActions({
   };
 }
 
+/** 요청에서 조용히 하기의 두 칸만. 기한이 없으면 없다고 적어 앞 값이 남지 않는다. */
+function onlyQuiet({ muted, mutedUntilMs }: QuietState): QuietState {
+  return { muted, mutedUntilMs };
+}
+
 /**
  * 아이콘 뜻 낱말 → Lucide 글리프 (#5777 — 모든 메뉴 줄의 앞 아이콘 열 정렬을 맞춘다).
  *
@@ -646,7 +691,7 @@ export function useChannelActions({
  *   section      FolderInput     폴더(섹션)로 넣는다. 사이드바의 「새 섹션」이 `FolderPlus` 다
  *   mark-read    MailOpen        열린 봉투 = 읽음. 메시지 메뉴의 「여기부터 안 읽음」(닫힌 봉투 `Mail`)과 짝
  *   mark-unread  Mail            닫힌 봉투 = 안 읽음(BT-6 의 읽음 상태 문법, README §6 Buzz 대응표)
- *   bell(-off)   Bell / BellOff  알림 상태 그대로(낱말 「알림 켜짐 / 꺼짐」과 같은 상태를 그린다)
+ *   bell(-off)   Bell / BellOff  할 일(「알림 켜기」 / 「알림 끄기 ›」). 얼마나는 하위 판이 Clock · Sunrise · BellOff 로 그린다
  *   memory       BookOpen        기억 표지(`MemoryReceiptChip`)와 같다
  *   github       GitPullRequest  앱이 GitHub 를 그리는 글리프(작업 보드 · 실행 보고)
  *   browse       Compass         채널 둘러보기에 보이기(#5843)
@@ -773,6 +818,70 @@ function ChannelSectionMoveChoices({
   );
 }
 
+const QUIET_ICON: Record<QuietChoice, LucideIcon> = { hour: Clock, morning: Sunrise, always: BellOff };
+
+/**
+ * 「알림 끄기 ›」와 그 자리에서 펼쳐지는 셋: 한 시간 · 내일 아침까지 · 계속 (#4344, 확정 시안 2장 A). 시각은 메뉴를 그린 때로 센다 —
+ * 보낼 때 다시 세므로 오래 열어 둔 메뉴도 누른 때부터 한 시간이다.
+ */
+function ChannelQuietRow({
+  surface,
+  prefix,
+  item,
+  actions,
+}: {
+  surface: ChannelActionSurface;
+  prefix: string;
+  item: ChannelActionItem;
+  actions: ChannelActions;
+}) {
+  const locale = useLocaleService();
+  const busy = actions.isPending(item.key) || undefined;
+  const header = surface === "header";
+  const Sub = header ? DropdownMenuSub : ContextMenuSub;
+  const SubTrigger = header ? DropdownMenuSubTrigger : ContextMenuSubTrigger;
+  const SubContent = header ? DropdownMenuSubContent : ContextMenuSubContent;
+  const Item = header ? DropdownMenuItem : ContextMenuItem;
+  return (
+    <Sub>
+      <SubTrigger data-testid={`${prefix}-${item.testKey}`} aria-busy={busy}>
+        <ActionIcon name={item.icon} />
+        {item.label}
+      </SubTrigger>
+      <SubContent data-testid={`${prefix}-quiet-menu`}>
+        {quietChoiceRows(locale, Date.now()).map(({ choice, label, time }) => {
+          const Glyph = QUIET_ICON[choice];
+          return (
+            <Item
+              key={choice}
+              data-testid={`${prefix}-quiet-${choice}`}
+              aria-busy={busy}
+              onSelect={(event: Event) => {
+                // 답이 올 때까지 메뉴를 열어 둔다: 실패를 그 자리에서 읽는다.
+                event.preventDefault();
+                actions.quiet(choice);
+              }}
+            >
+              <Glyph className="size-4 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
+              {time !== undefined && <MenuValue>{time}</MenuValue>}
+            </Item>
+          );
+        })}
+      </SubContent>
+    </Sub>
+  );
+}
+
+/** 줄 오른쪽의 옅은 값(끝나는 시각). */
+function MenuValue({ children }: { children: string }) {
+  return (
+    <span className="ml-auto shrink-0 pl-4 text-meta text-ink-muted" data-numeric>
+      {children}
+    </span>
+  );
+}
+
 /**
  * 복사 실패 문장의 첫 문장(「복사하지 못했습니다」). 줄은 한 줄·32px 로 고정이라 전체 문장은 `title` 과
  * 스크린리더용 알림이 맡는다. 새 문구를 코드에 적지 않고 코어가 가진 문장에서 가져온다.
@@ -799,6 +908,7 @@ function ChannelActionMenuRow({
   actions: ChannelActions;
   onHandOff: (key: ChannelActionKey) => void;
 }) {
+  const locale = useLocaleService();
   const busy = actions.isPending(item.key);
   const failure =
     actions.copyFailure?.key === item.key ? actions.copyFailure : null;
@@ -839,6 +949,9 @@ function ChannelActionMenuRow({
           : busy
             ? item.busyLabel ?? item.label
             : item.label}
+        {item.mutedUntilMs !== undefined && (
+          <MenuValue>{quietUntilLabel(locale, item.mutedUntilMs, Date.now())}</MenuValue>
+        )}
       </>
     ),
   };
@@ -946,6 +1059,8 @@ function ChannelActionClusterRows({
         actions={actions}
         onHandOff={onHandOff}
       />
+    ) : item.muted === false ? (
+      <ChannelQuietRow key={item.key} surface={surface} prefix={prefix} item={item} actions={actions} />
     ) : (
       <ChannelActionMenuRow
         key={item.key}

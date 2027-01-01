@@ -8842,6 +8842,60 @@ export const catalog: MessageCatalog = {
       "value": "Workspace ID"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "Send again"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "Just arrived"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "It didn't arrive"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Check phone notifications"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "Send a test"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "Sending"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "Sent to your phone"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "Check notifications"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "It didn't reach your phone"
+    }
+  ],
   "settings.quota.checkedAgo": [
     {
       "type": 0,

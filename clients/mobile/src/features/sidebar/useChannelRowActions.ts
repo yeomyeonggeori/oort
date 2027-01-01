@@ -14,6 +14,7 @@ import {
   type ReadState,
 } from '@momo/core/lib/api';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
+import {quietReceipt, quietUntil, withQuiet, type QuietChoice} from '@momo/core/features/channels/quiet';
 import {
   canRenameChannel,
   channelRenameFailure,
@@ -48,7 +49,7 @@ import {copyText, COPY_RECEIPT_MS} from '../conversation/copy';
 import {useMarkRead} from '../inbox/useInbox';
 import {applyClosureToReadStates, workspaceKeys} from '../workspace/queries';
 import {haptics} from '../../lib/haptics';
-import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useLocaleService} from '../../i18n/useLocaleService';
 import {apiBase} from '../../storage/serverBase';
 import {heldThreadRoots, phoneDmLeaveCleanupPort} from './dmLeaveCleanup';
 import {
@@ -136,6 +137,13 @@ async function scheduledCountOrNull(workspaceId: string, channelId: string): Pro
  */
 export type RowActionsOpenGesture = 'longPress' | 'tap';
 
+/** 알림의 두 칸: 꺼졌는가, 언제까지인가(없으면 「계속」). */
+export type MuteState = Pick<ChannelRowTarget, 'muted' | 'mutedUntilMs'>;
+
+/** 「알림 끄기」에서 고른 만큼. 고르지 않았으면 없다. */
+export const muteFor = (choice: QuietChoice | undefined): MuteState | undefined =>
+  choice === undefined ? undefined : {muted: true, mutedUntilMs: quietUntil(choice, Date.now())};
+
 /** 채널 나가기 확인 단계의 상태. */
 export interface ChannelLeaveStep {
   pending: boolean;
@@ -165,8 +173,9 @@ export interface ChannelRowActions {
   close: () => void;
   /**
    * `quiet` 를 주면 결과를 메뉴 대신 부른 쪽에 말한다(홈의 밀기, #8126) — 실패를 말하려고 메뉴를 열지 않는다. 읽음 · 안 읽음 · 알림에만 듣는다.
+   * `mute` 는 알림을 어떻게 둘지다(한 시간 · 내일 아침까지 · 되돌릴 값). 없으면 지금의 반대이고 끄면 「계속」이다.
    */
-  run: (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void) => void;
+  run: (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void, mute?: MuteState) => void;
   confirmLeave: () => void;
   cancelLeave: () => void;
   confirmDmLeave: () => void;
@@ -194,7 +203,8 @@ export function useChannelRowActions(
   onDmLeftReceipt?: (message: string) => void,
 ): ChannelRowActions {
   const client = useQueryClient();
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const {formatMessage} = locale;
   const markRead = useMarkRead();
   const [active, setActive] = useState<ChannelRowTarget | null>(null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
@@ -313,7 +323,7 @@ export function useChannelRowActions(
   );
 
   const run = useCallback(
-    (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void) => {
+    (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void, mute?: MuteState) => {
       if (!PHONE_CHANNEL_ACTION_KEYS.has(key)) return;
       const channel: Pick<Channel, 'id'> = target.channel;
       switch (key) {
@@ -373,15 +383,15 @@ export function useChannelRowActions(
           if (muteInFlight.current.has(channel.id)) return;
           muteInFlight.current.add(channel.id);
           setError(null);
-          const next = !target.muted;
+          const next = mute ?? {muted: !target.muted};
           const queryKey = workspaceKeys.channels(workspaceId);
-          const patchMuted = (muted: boolean) => {
+          const patchMuted = (to: MuteState) => {
             client.setQueryData<Channel[]>(queryKey, previous =>
-              previous?.map(row => uuidEq(row.id, channel.id) ? {...row, muted} : row),
+              previous?.map(row => uuidEq(row.id, channel.id) ? withQuiet(row, to.muted, to.mutedUntilMs) : row),
             );
             if (mounted.current) {
               setActive(previous => previous && uuidEq(previous.channel.id, channel.id)
-                ? {...previous, muted} : previous);
+                ? withQuiet(previous, to.muted, to.mutedUntilMs) : previous);
             }
           };
           void track(
@@ -392,16 +402,16 @@ export function useChannelRowActions(
               try {
                 await client.cancelQueries({queryKey});
                 patchMuted(next);
-                await setChannelNotificationPref(workspaceId, channel.id, next);
+                await setChannelNotificationPref(workspaceId, channel.id, next.muted, next.mutedUntilMs);
               } catch (cause) {
-                patchMuted(target.muted);
+                patchMuted(target);
                 throw cause;
               } finally {
                 muteInFlight.current.delete(channel.id);
                 void client.invalidateQueries({queryKey});
               }
             },
-            next ? formatMessage('channels.rowReceipt.mute') : formatMessage('channels.rowReceipt.unmute'),
+            quietReceipt(locale, next, Date.now()),
             quiet,
           );
           return;
@@ -482,7 +492,7 @@ export function useChannelRowActions(
           return;
       }
     },
-    [client, failed, flashCopied, formatMessage, markRead, onLeft, reset, track, workspaceId],
+    [client, failed, flashCopied, formatMessage, locale, markRead, onLeft, reset, track, workspaceId],
   );
 
   const confirmLeave = useCallback(() => {
