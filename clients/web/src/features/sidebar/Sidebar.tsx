@@ -287,7 +287,7 @@ export function Sidebar({
     isWorkPath(workLocation.pathname) ? workViewOf(workLocation.search) : null;
   // 목적지 선택(#3334): 펼침의 목록 열과 접힘의 레일 아이콘이 같은 판정을 읽는다.
   const { pathname } = workLocation;
-  const destActive = destinationActive(pathname, currentWorkView);
+  const destActive = destinationActive(pathname, currentWorkView, workLocation.search);
   const railActive: RailDestination | null = destActive.inbox
     ? "inbox"
     : destActive.work

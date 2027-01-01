@@ -130,7 +130,7 @@ export function useMessageSearch(
     () =>
       (result.data?.pages ?? [])
         .flatMap((page) => page.hits)
-        .map((hit) => (verdictOf(hit.messageId) === null ? hit : { ...hit, authorMemberId: "", snippet: "", matchOffset: 0, hidden: true })),
+        .map((hit) => (verdictOf(hit.messageId, hit) === null ? hit : { ...hit, authorMemberId: "", snippet: "", matchOffset: 0, hidden: true })),
     [result.data, verdictOf]
   );
 

@@ -315,8 +315,9 @@ function restErrorCode(response: HttpResponse): string | undefined {
 
 function reportResponse(url: string, init: RequestInit, response: HttpResponse): void {
   reportRestOutcome(() => {
-    // Only a 5xx can be "the server did not really answer"; skip parsing every other body.
-    const code = response.status >= 500 ? restErrorCode(response) : undefined;
+    // Only a 5xx can be "the server did not really answer", and only a 409 can say that a conversation takes nothing new now
+    // (ADR-0241 D6, whatever was tried); skip parsing every other body.
+    const code = response.status >= 500 || response.status === 409 ? restErrorCode(response) : undefined;
     return {
       kind: "response",
       at: Date.now(),

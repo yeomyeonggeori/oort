@@ -5279,6 +5279,12 @@ export const catalog: MessageCatalog = {
       "value": "外觀"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "已封鎖的人"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,

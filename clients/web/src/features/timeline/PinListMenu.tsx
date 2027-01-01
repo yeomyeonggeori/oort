@@ -217,7 +217,7 @@ export function PinListMenu({
           )
         ) : (
           entries.map((entry) => {
-            const hidden = verdictOf(entry.messageId) !== null;
+            const hidden = verdictOf(entry.messageId, entry) !== null;
             const author = hidden ? null : memberFor(directory, entry.authorMemberId);
             const name = hidden ? "" : (author?.displayName ?? formatMessage(missingMemberLabelKey(directory)));
             // 가린 글은 언제 고정됐는지만 남는다(ADR-0241 D5). 누르면 그 글의 자리로 가고, 거기서 펼친다.

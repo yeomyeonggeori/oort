@@ -8,7 +8,7 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { BOT_NAME, MARK, ME_NAME, PEER_NAME, UNKNOWN } from "./fixtures/hiddenFixtureText";
-import { HiddenContext, NOTHING_HIDDEN, useHidden, type HiddenReports } from "./hiddenContext";
+import { HiddenContext, NO_HIDING, NOTHING_HIDDEN, useHidden, type HiddenReports } from "./hiddenContext";
 
 // 가린 글의 시험 도구 (ADR-0241 D5). 신고한 글에 표식을 심고 화면 나무 전체(속성까지)에서 센다. 0을 단정하는 시험은 **같은 재료로 신고하지
 // 않았을 때 표식이 보이는 것**도 함께 단정한다: 그러지 않으면 재료가 틀려도 초록이다.
@@ -65,9 +65,18 @@ export const directory = makeDirectory(roster);
 /** `ids`를 신고한 사람의 값. */
 export function hiding(ids: readonly string[], over: Partial<HiddenReports> = {}): HiddenReports {
   return {
+    ...NO_HIDING,
     book: ids.length === 0 ? NOTHING_HIDDEN : { reported: new Set(ids.map((id) => id.toLowerCase())) },
-    canReport: true, hide: () => undefined, report: () => undefined, ...over,
+    canReport: true, ...over,
   };
+}
+
+/** `people`를 차단한 사람의 값. 개인 에이전트까지 넣으려면 그 번호도 함께 넣는다. */
+export function blocking(people: readonly string[], over: Partial<HiddenReports> = {}): HiddenReports {
+  return hiding([], {
+    book: { reported: new Set(), blocked: new Set(people.map((id) => id.toLowerCase())) },
+    canBlock: true, blocks: people.map((id) => ({ memberId: id.toLowerCase(), blockedAtMs: 1 })), ...over,
+  });
 }
 
 export const session: SessionContextValue = {

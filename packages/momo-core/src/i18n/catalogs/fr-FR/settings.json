@@ -1124,6 +1124,7 @@
   "settings.thisMac.errorNotRegistered": "Ce Mac n'est pas encore enregistré comme hôte de travail.",
   "settings.navD.sectionSecurity": "Sécurité",
   "settings.navD.sectionMyReports": "Mes signalements",
+  "settings.navD.sectionBlocked": "Personnes bloquées",
   "settings.security.openFromAiHub": "Ouvrir le coffre",
   "settings.security.lastChecked": "Dernière vérification {time}",
   "settings.security.loadFailed": "Impossible de charger l'état de sécurité.",

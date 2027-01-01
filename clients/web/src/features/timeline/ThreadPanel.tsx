@@ -72,6 +72,7 @@ import { useThreadSendRows } from "./useThreadSendRows";
 import { hasFreshSelfSend } from "./navigation";
 import type { SendLine } from "./sendLine";
 import { returnRejectedReplyToThreadComposer } from "./rejectedToComposer";
+import { useRoomDoor } from "@/features/chat/roomDoor";
 import { isFailedRow } from "@momo/core/features/connection/sendFailure";
 import { getCurrentSlot } from "@/lib/session";
 
@@ -398,6 +399,13 @@ function ThreadPanelFrame({
       discard: (id) => threadLine.discard(id),
     });
   };
+  // 대화와 같다(`ChatShell`): 새 말을 받지 않는 1:1이라 거절된 답글은 이 스레드의 쓰던 글로 돌아온다(ADR-0241 D6).
+  const { locked } = useRoomDoor();
+  const refused = locked && !composerOccupied ? pendingReplies.find((row) => threadLine?.stateOf(row.clientMsgId) === "rejected") : undefined;
+  useEffect(() => {
+    if (refused !== undefined) onPencilReply(refused.clientMsgId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refused]);
   useLayoutEffect(() => {
     const armed = ownReplyRef.current;
     if (armed === null) return;

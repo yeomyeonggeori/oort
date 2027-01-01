@@ -117,7 +117,7 @@ import { EnabledToolsSection } from "./EnabledToolsSection";
 import { RunReportSection } from "./RunReportSection";
 import { StatusChip } from "./StatusChip";
 import { networkErrorMessage } from "@momo/core/lib/http";
-import { useHiddenText } from "@/features/moderation/useHiddenText";
+import { askedBy, useHiddenText } from "@/features/moderation/useHiddenText";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAgentToolCatalog } from "./useAgentToolCatalog";
 import { toolsProfilePut } from "./enabledToolsModel";
@@ -1505,7 +1505,7 @@ function HistoryRow({
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium text-ink">
-            {hiddenText(run.triggerMessageId, run.triggerSummary ?? "제목이 기록되지 않은 실행")}
+            {hiddenText(run.triggerMessageId, run.triggerSummary ?? "제목이 기록되지 않은 실행", askedBy(run))}
           </span>
           <span className="mt-1 block text-meta text-ink-muted">
             {DATE_TIME.format(run.createdAtMs)}
@@ -1616,10 +1616,11 @@ function RunDetail({ run, summaryEndReason }: { run: AgentRun; summaryEndReason?
       ? run.input.title
       : typeof run.input?.prompt === "string"
         ? run.input.prompt
-        : "제목이 기록되지 않은 실행"
+        : "제목이 기록되지 않은 실행",
+    askedBy(run)
   );
   const written = typeof run.input?.brief === "string" ? run.input.brief : null;
-  const brief = hiddenText(run.triggerMessageId, written) === written ? written : null;
+  const brief = hiddenText(run.triggerMessageId, written, askedBy(run)) === written ? written : null;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="min-w-0">

@@ -7844,6 +7844,12 @@ export const catalog: MessageCatalog = {
       "value": "모양"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "차단한 사람"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,

@@ -1,3 +1,4 @@
+import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {ConsentSettings} from '../aiConsent/ConsentSettings';
 import {useConsent} from '../aiConsent/ConsentProvider';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
@@ -259,6 +260,7 @@ export function SettingsPage({
   onSignOut,
   onClose,
   initialPage = 'main',
+  onOpenTeamMemoryGrants,
 }: {
   workspaceId: string;
   member: Member;
@@ -270,6 +272,7 @@ export function SettingsPage({
   onClose: () => void;
   /** 처음 열 장. 앱은 늘 `main` 이고, 측정 하네스가 안쪽 장을 찍을 때 쓴다. */
   initialPage?: SettingsPageName;
+  onOpenTeamMemoryGrants?: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
@@ -333,6 +336,7 @@ export function SettingsPage({
             onOpenAiLimits={() => setPage(AI_LIMITS_PAGE)}
             onOpenInvite={() => setPage(INVITE_PAGE)}
             onOpenStatus={() => setStatusOpen(true)}
+            onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
             onOpenConsent={() => setPage('aiConsent')}
             onOpenDeviceKey={() => setPage('deviceKey')}
             onOpenDevTools={() => setPage('devTools')}
@@ -548,6 +552,7 @@ export function SettingsContent({
   onOpenAiLimits,
   onOpenInvite,
   onOpenStatus,
+  onOpenTeamMemoryGrants,
   onOpenConsent,
   onOpenDeviceKey,
   onOpenDevTools,
@@ -579,6 +584,7 @@ export function SettingsContent({
   onOpenInvite?: () => void;
   /** 「상태 설정」 바텀시트를 연다. */
   onOpenStatus: () => void;
+  onOpenTeamMemoryGrants?: () => void;
   onOpenConsent?: () => void;
   onOpenDeviceKey: () => void;
   /**
@@ -701,7 +707,8 @@ export function SettingsContent({
   // 만들 수 있거나 이미 만든 연결이 있는 사람에게만 행이 선다(`useDevToolsEntry`). 정책이 오기 전에는 서지 않는다.
   const devTools = useDevToolsEntry(workspaceId, member.id, onOpenDevTools !== undefined);
   // 관리자(소유자·관리자)에게만 「관리자 설정」 카드가 선다. 팀 AI 행은 설정 가방을 읽었고 팀 AI가 켜져 있을 때만 선다.
-  const isAdmin = memberFor(directory, member.id)?.role === 'owner' || memberFor(directory, member.id)?.role === 'admin';
+  const isAdmin = self?.role === 'owner' || self?.role === 'admin';
+  const openTeamMemory = isAdmin && isSurfaceProvided('teamMemory') ? onOpenTeamMemoryGrants : undefined;
   const teamAi = useTeamAiHelperEntry(workspaceId, directory, isAdmin && onOpenTeamAiHelper !== undefined);
   const teamAiRow =
     teamAi.visible && onOpenTeamAiHelper ? (
@@ -1082,10 +1089,18 @@ export function SettingsContent({
         ) : null}
       </SettingsSection>
 
-      {/* ⑥ 기억 — 내 일시정지 하나. */}
-      {consent?.view && onOpenConsent && <GroupCard>
-        <ListRow title={consent.view.settings.title} accessory="chevron" onPress={onOpenConsent} testID="settings-ai-consent" />
-      </GroupCard>}
+      {/* ⑥ AI와 기억. 개인 동의가 없는 서버에서도 팀 기억은 다시 열 수 있다. */}
+      {(consent?.view && onOpenConsent) || openTeamMemory ? (
+        <GroupCard>
+          {consent?.view && onOpenConsent ? (
+            <ListRow title={consent.view.settings.title} accessory="chevron" onPress={onOpenConsent} testID="settings-ai-consent" />
+          ) : null}
+          {openTeamMemory ? (
+            <ListRow title={formatMessage('memoryGrantsAdmin.page.title')} accessory="chevron"
+              onPress={() => openTeamMemory()} testID="settings-team-memory" />
+          ) : null}
+        </GroupCard>
+      ) : null}
       <MemoryPauseSection workspaceId={workspaceId} />
 
       {/* ⑦ 연결. */}

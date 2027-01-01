@@ -37,8 +37,9 @@ import { SentPlacesCards } from "@/features/timeline/SentPlacesCards";
 import { WorkJobsRoute } from "@/features/workTab/jobs/WorkJobsRoute";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
-import { ASKER, BOT, CH, directory, hiding, installDom, leaks, LOUD, loud, MARK, ME, messageId, PEER, quietClient, roster, say, within, WS } from "./hiddenTestKit";
+import { ASKER, blocking, BOT, CH, directory, hiding, installDom, leaks, LOUD, loud, MARK, ME, messageId, PEER, quietClient, roster, say, within, WS } from "./hiddenTestKit";
 import { HiddenRow } from "./hiddenParts";
+import type { HiddenReports } from "./hiddenContext";
 import { useMaskEntry } from "./maskInbox";
 import { ChannelMemberDialog } from "@/features/channels/LazyChannelDialogs";
 
@@ -92,12 +93,18 @@ afterEach(() => {
 const settle = (ms = 0) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 
 /** 보이던 표식(`shown`)이 그 글을 신고하면 하나도 남지 않는가. */
-async function masked(node: ReactElement, shown: string[], { route, act: go, reported = messageId(BAD) }: { route?: string; act?: () => void | Promise<void>; reported?: string } = {}) {
+async function masked(node: ReactElement, shown: string[], { route, act: go, reported = messageId(BAD), blocked = [] }: { route?: string; act?: () => void | Promise<void>; reported?: string; blocked?: string[] | null } = {}) {
   const client = quietClient();
   const view = render(within(node, { locale: ko, value: hiding([]), client, route }));
   await settle();
   await go?.();
   await waitFor(() => expect(leaks().sort()).toEqual([...shown].sort()));
+  // 신고하지 않고 쓴 사람과 부탁한 사람을 차단했을 때. `blocked`는 차단해도 남는 표식이다(승인과 업무는 그대로다, D6).
+  if (blocked !== null) {
+    view.rerender(within(node, { locale: ko, value: blocking([LOUD, ASKER]), client, route }));
+    await settle(20);
+    expect(leaks().sort()).toEqual([...blocked].sort());
+  }
   view.rerender(within(node, { locale: ko, value: hiding([reported]), client, route }));
   await settle();
   expect(leaks()).toEqual([]);
@@ -107,7 +114,7 @@ const by = (id: string) => screen.getByTestId(id);
 
 const run = (over: Partial<AgentRunProgress> = {}): AgentRunProgress => ({
   id: RUN, channelId: CH, agentMemberId: BOT, status: "running", phase: "running", leaseState: "live", stepCount: 1, ahead: [],
-  triggerMessageId: messageId(BAD), triggerSummary: MARK.body, startedAtMs: Date.now() - 60_000, createdAtMs: Date.now() - 90_000, updatedAtMs: Date.now(), ...over,
+  triggerMessageId: messageId(BAD), requestedByMemberId: LOUD, triggerSummary: MARK.body, startedAtMs: Date.now() - 60_000, createdAtMs: Date.now() - 90_000, updatedAtMs: Date.now(), ...over,
 });
 /** 물음이 걸린 실행. 물음은 카드 글(`BAD`)의 말이다. */
 const asking = run({
@@ -160,6 +167,7 @@ describe("대화 곁의 자리", () => {
   it("글을 고정하자는 카드: 말과 이름만 비우고, 그 글로 가는 문과 결정 단추는 남는다", async () => {
     // 되돌릴 수 있다고 서버가 말한 일만 카드에서 바로 정한다(#8126). 고정은 그런 일이다.
     await masked(<AgentCard card={{ ...pinProposal(), isReversible: true }} directory={directory} viewerMemberId={ME} />, [MARK.body, MARK.name], {
+      blocked: [MARK.body, MARK.name],
       act: () => document.querySelectorAll("details").forEach((details) => { details.open = true; fireEvent(details, new Event("toggle")); }),
     });
     expect(document.body.textContent).toContain(HIDDEN);
@@ -172,10 +180,10 @@ describe("대화 곁의 자리", () => {
     const stage = (cards: { id: string; card: AgentApprovalCard }[]) => (
       <DecisionStage open onClose={() => undefined} request={{ workspaceId: WS, cards, context: { viewerKind: "human", viewerMemberId: ME, canDecide: true }, opener: null } as never} />
     );
-    const view = await masked(stage([{ id: messageId(30), card: pinProposal() }, { id: messageId(31), card: other }]), [MARK.body, MARK.name]);
+    const view = await masked(stage([{ id: messageId(30), card: pinProposal() }, { id: messageId(31), card: other }]), [MARK.body, MARK.name], { blocked: [MARK.body, MARK.name] });
     view.unmount();
     // 카드 글 자체를 신고하면 그 카드가 빠진다.
-    await masked(stage([{ id: messageId(30), card: pinProposal() }, { id: messageId(31), card: other }]), [MARK.body, MARK.name], { reported: messageId(30) });
+    await masked(stage([{ id: messageId(30), card: pinProposal() }, { id: messageId(31), card: other }]), [MARK.body, MARK.name], { reported: messageId(30), blocked: [MARK.body, MARK.name] });
     expect(document.body.textContent).toContain("채널 만들기");
   });
 
@@ -192,9 +200,16 @@ describe("대화 곁의 자리", () => {
 
   it("채널 둘러보기의 미리 보기: 줄이 「가린 글」뿐이고 누를 것이 없다", async () => {
     const message = { id: messageId(BAD), body: `${MARK.body} ${MARK.link}`, author: { kind: "human" as const, displayName: MARK.name }, createdAtMs: 1, edited: true, deleted: false, replyCount: 3, attachmentNames: [MARK.file] };
-    await masked(<ol><PreviewRow message={message} /></ol>, [MARK.body, MARK.name, MARK.file, MARK.link]);
-    const row = by("channel-preview-message");
-    expect([row.textContent, row.getAttribute("aria-label"), row.querySelectorAll("button, a").length]).toEqual([HIDDEN, HIDDEN, 0]);
+    // 차단한 사람의 글은 서버가 이름과 말을 비우고 `hidden`으로 알린다: 앱은 누가 썼는지 모른다.
+    await masked(<ol><PreviewRow message={message} /></ol>, [MARK.body, MARK.name, MARK.file, MARK.link], { blocked: null });
+    const covered = () => {
+      const row = by("channel-preview-message");
+      return [row.textContent, row.getAttribute("aria-label"), row.querySelectorAll("button, a").length];
+    };
+    expect(covered()).toEqual([HIDDEN, HIDDEN, 0]);
+    cleanup();
+    render(within(<ol><PreviewRow message={{ ...message, body: undefined, author: { kind: "human" }, attachmentNames: [], hidden: true }} /></ol>, { locale: ko, value: hiding([]) }));
+    expect(covered()).toEqual([HIDDEN, HIDDEN, 0]);
   });
 });
 
@@ -271,6 +286,40 @@ describe("받은함과 다시 알림", () => {
     expect(leaks()).toEqual([]);
   });
 
+  it("승인 요청: 그대로 서고 정할 수 있다. 부탁한 사람을 차단했으면 그 이름만 빠진다", async () => {
+    answers["/approvals"] = { approvals: [{ ...approval, title: "배포할까요?", onBehalfOf: LOUD, canDecide: true, decisionMode: "inline" }] };
+    const client = quietClient();
+    const tree = (value: HiddenReports) => within(<Routes><Route path="/inbox" element={<InboxRoute />} /></Routes>, { locale: ko, value, client, route: "/inbox" });
+    const view = render(tree(hiding([])));
+    await waitFor(() => expect(by("ask-stack").textContent).toContain(`${MARK.name} 님 요청`));
+    const buttons = () => document.querySelectorAll("[data-decision]").length;
+    const before = buttons();
+    view.rerender(tree(blocking([LOUD])));
+    await settle();
+    expect(leaks()).toEqual([]);
+    expect([screen.getAllByTestId("ask-card").length, buttons()]).toEqual([1, before]);
+  });
+
+  it("「○○ 님 요청」 글의 줄: 부탁한 사람을 차단했으면 가린다. 답이 오기 전에도 비치지 않는다", async () => {
+    const said = say(BAD, BOT, MARK.body);
+    answers["/inbox"] = { items: [item(1, said, { refs: [{ id: messageId(900), role: "origin", kind: "message", ordinal: 0 }] }), item(2, say(1, PEER, "보통 글"))], unreadCount: 2, nextCursor: null };
+    const tree = (value: HiddenReports) => within(<Routes><Route path="/inbox" element={<InboxRoute />} /></Routes>, { locale: ko, value, client, route: "/inbox" });
+    const client = quietClient();
+    const view = render(tree(hiding([])));
+    await waitFor(() => expect(leaks()).toEqual([MARK.body]));
+    const asked: string[] = [];
+    view.rerender(tree(blocking([ASKER], { askRequester: (id) => void asked.push(id) })));
+    await settle();
+    expect([leaks(), new Set(asked)]).toEqual([[], new Set([messageId(BAD)])]);
+    view.rerender(tree(blocking([ASKER], { requesters: new Map([[messageId(BAD), ASKER]]) })));
+    await settle();
+    expect(leaks()).toEqual([]);
+    expect(screen.getAllByTestId("mailbox-row").filter((line) => line.textContent!.includes(HIDDEN))).toHaveLength(1);
+    view.rerender(tree(blocking([ASKER], { requesters: new Map([[messageId(BAD), PEER]]) })));
+    await settle();
+    expect(leaks()).toEqual([MARK.body]);
+  });
+
   it("읽어서 목록에서 빠졌지만 고른 채로 남아 있는 줄도, 그 뒤에 신고하면 가려진다", async () => {
     answers["/inbox"] = { items: [item(1, say(BAD, LOUD, MARK.body)), item(2, say(1, PEER, "보통 글"))], unreadCount: 2, nextCursor: null };
     answers["/messages"] = { messages: [] };
@@ -311,6 +360,7 @@ describe("받은함과 다시 알림", () => {
 
   it("다시 알림의 줄: 내가 적은 메모와 때는 남는다", async () => {
     answers["/reminders"] = { reminders: [{ id: messageId(500), workspaceId: WS, memberId: ME, channelId: CH, messageId: messageId(BAD), dueAtMs: Date.now() + 60_000, createdAtMs: 1, messagePreview: MARK.body, messageSeq: BAD, note: "내일 다시 보기" }] };
+    answers["/messages"] = { messages: [say(BAD, LOUD, MARK.body)] };
     await masked(<RemindersPanel />, [MARK.body]);
     expect(document.body.textContent).toContain(HIDDEN);
     expect(document.body.textContent).toContain("내일 다시 보기");
@@ -333,7 +383,7 @@ describe("에이전트를 부른 말", () => {
   });
 
   it("실행 기록과 실행 자세히: 제목 자리에 「가린 글」만 서고 설명은 없다", async () => {
-    const summary = { id: RUN, channelId: CH, triggerMessageId: messageId(BAD), triggerSummary: MARK.body, status: "succeeded", createdAtMs: 1, updatedAtMs: 1 };
+    const summary = { id: RUN, channelId: CH, triggerMessageId: messageId(BAD), requestedByMemberId: LOUD, triggerSummary: MARK.body, status: "succeeded", createdAtMs: 1, updatedAtMs: 1 };
     Object.assign(answers, {
       [`/agents/${BOT}/runs`]: { runs: [summary] },
       [`/agent-runs/${RUN}`]: { ...summary, workspaceId: WS, agentMemberId: BOT, stepCount: 1, maxSteps: 5, input: { title: MARK.body, brief: `${MARK.link} 설명` } },
@@ -366,7 +416,7 @@ describe("에이전트를 부른 말", () => {
       owner: { memberId: BOT, displayName: "회의봇" }, requestedBy, homeChannel: { id: CH, name: "제품" }, startedAtMs: Date.now() - 60_000, lastActivityAt: Date.now() / 1000, stages: [], diff: {}, triggerMessageId: messageId(BAD), ...over,
     });
     answers["/work-sessions/shared"] = { sessions: [job(1, { memberId: LOUD, displayName: MARK.name }), job(2, { memberId: ME, displayName: "서하늘" }), job(3, { memberId: PEER, displayName: "도윤재" }, { label: "보통 일", triggerMessageId: messageId(1) })], nextCursor: null };
-    await masked(<WorkJobsRoute />, [MARK.body, MARK.name], { route: "/work" });
+    await masked(<WorkJobsRoute />, [MARK.body, MARK.name], { route: "/work", blocked: [MARK.body] });
     expect(document.body.textContent!.split(HIDDEN).length - 1).toBeGreaterThanOrEqual(2);
     expect(document.body.textContent).toContain("보통 일");
   });
@@ -386,7 +436,7 @@ describe("에이전트를 부른 말", () => {
       );
     }
     progress([asking]);
-    await masked(<Asks />, [MARK.body], { act: () => waitFor(() => expect([intent, by("inline").textContent]).toEqual([`${MARK.body}?`, "true"])) });
+    await masked(<Asks />, [MARK.body], { blocked: [MARK.body], act: () => waitFor(() => expect([intent, by("inline").textContent]).toEqual([`${MARK.body}?`, "true"])) });
     expect(intent).toBe(HIDDEN);
     expect(by("inline").textContent).toBe("false");
   });

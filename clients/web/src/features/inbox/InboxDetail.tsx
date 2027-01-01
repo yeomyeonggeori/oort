@@ -13,6 +13,7 @@ import {
   fetchMessages,
   fetchThreadReplies,
   sendMessage,
+  uuidEq,
   type Message,
 } from "@momo/core/lib/api";
 import {
@@ -38,6 +39,8 @@ import { MessageBody } from "@/features/timeline/MessageBody";
 import { SystemLine } from "@/features/timeline/SystemLine";
 import { isSystemLineMessage } from "@/features/timeline/systemLineRows";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
+import { LockedDock } from "@/features/chat/LazyLockedDock";
+import { RoomDoorContext, useRoomDoor, useRoomDoorState } from "@/features/chat/roomDoor";
 import {
   memberFor,
   useChannels,
@@ -152,7 +155,7 @@ function ContextRow({
           >
             {name}
           </span>
-          {hidden && <HiddenNameMark />}
+          {hidden && <HiddenNameMark mark={hidden.mark} />}
           <span className="text-timestamp text-ink-muted" data-numeric>
             {timeText(message.createdAtMs)}
           </span>
@@ -234,9 +237,11 @@ function useContextMessages(entry: MailboxEntry) {
 
 function ReplyBox({
   entry,
+  directory,
   onSent,
 }: {
   entry: MailboxEntry;
+  directory: Directory;
   onSent: () => void;
 }) {
   const { workspaceId } = useSession();
@@ -245,6 +250,7 @@ function ReplyBox({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const body = draft.trim();
+  const door = useRoomDoor();
 
   const send = useCallback(async () => {
     if (body.length === 0 || sending) return;
@@ -270,8 +276,11 @@ function ReplyBox({
     }
   }, [body, sending, workspaceId, entry, onSent, formatMessage]);
 
+  // 새 말을 할 수 없는 1:1이다(ADR-0241 D6). 거절된 답장은 칸에 그대로 있었으므로 「보내지 못한 글」로 남는다.
+  if (door.locked) return <LockedDock surface="thread-composer" directory={directory} blockedPeerId={door.blockedPeerId} releasing={door.releasing} unsent={draft} />;
+
   return (
-    <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
+    <div className={cn("flex flex-col gap-2 border-t border-line px-4 py-3", door.waiting && "opacity-0")}>
       {error && (
         <InlineBanner message={error} tone="error" testId="inbox-reply-error" />
       )}
@@ -412,6 +421,9 @@ export function InboxDetail({
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups]
   );
+
+  const channel = channels.find((one) => uuidEq(one.id, entry.channelId));
+  const door = useRoomDoorState(entry.kind === "task" ? null : channel, directory, entry.seq ?? null);
 
   // 패널은 항목 메시지를 중심으로 연다(#3694): 멘션·답글은 앞 몇 개·뒤 몇 개만,
   // DM·스레드는 받은 대화 전체를 보이되 항목 메시지(없으면 끝)로 스크롤한다.
@@ -697,7 +709,7 @@ export function InboxDetail({
               ) : (
                 <ul className="flex flex-col" data-testid="inbox-context">
                   {foldHiddenRuns(messages.map((message) => ({ message })), ({ message }) => message, verdictOf, reveal.isOpen).map(({ message, hidden }) => {
-                    const closed = hidden ? !hidden.open : verdictOf(message.id) !== null;
+                    const closed = hidden ? !hidden.open : verdictOf(message.id, message) !== null;
                     // 항목 메시지가 겹친 글 속에 있으면 대신 서 있는 줄이 그 자리다.
                     const isTarget = message.id === targetId || (closed && targetId !== undefined && hidden?.ids.includes(targetId) === true);
                     return closed ? (
@@ -729,6 +741,7 @@ export function InboxDetail({
         )}
       </div>
 
+      <RoomDoorContext.Provider value={door}>
       {entry.kind === "thread" && entry.rootId !== undefined ? (
         <div className="border-t border-line px-4 py-3">
           <ThreadComposer
@@ -748,8 +761,9 @@ export function InboxDetail({
           <BlockedReason frame="inboxReply" />
         </p>
       ) : (
-        <ReplyBox entry={entry} onSent={refresh} />
+        <ReplyBox entry={entry} directory={directory} onSent={refresh} />
       )}
+      </RoomDoorContext.Provider>
     </section>
   );
 }

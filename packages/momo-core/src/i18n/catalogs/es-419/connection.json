@@ -2,6 +2,7 @@
   "connection.approval.offline": "Sin conexión: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí.",
   "connection.approval.serverUnreachable": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí.",
   "connection.load.reportsTitle": "No se pudieron cargar los reportes",
+  "connection.load.blocksTitle": "No se pudieron cargar las personas bloqueadas",
   "connection.request.failed": "No pudimos completar tu solicitud. Vuelve a intentarlo en un momento.",
   "connection.load.reasonServer": "No pudimos conectarnos al servidor. Vuelve a intentarlo en un momento.",
   "connection.session.expired": "Tu sesión venció. Vuelve a iniciar sesión.",

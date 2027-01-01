@@ -7,7 +7,7 @@ import { isAmbiguousName } from "@momo/core/features/workspace/directory";
 import { Input } from "@/design/ui/input";
 import { groupDirectory } from "@momo/core/features/directory/model";
 import {
-  dmRecipients, dmStart, MAX_DM_RECIPIENTS, seedDmRecipients, toggleDmRecipient,
+  dmRecipientDisabledReason, dmRecipientOptions, dmStart, MAX_DM_RECIPIENTS, seedDmRecipients, toggleDmRecipient,
 } from "@momo/core/features/directory/groupDm";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useSession } from "@/app/session";
@@ -46,7 +46,7 @@ export function ConversationPicker({ source, onClose, busyRef }: {
   const ended = useRef<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const candidates = useMemo(() => dmRecipients(roster.directory.members, selfId), [roster.directory, selfId]);
+  const candidates = useMemo(() => dmRecipientOptions(roster.directory.members, selfId), [roster.directory, selfId]);
   const { people, agents, matched } = useMemo(() => groupDirectory(candidates, query), [candidates, query]);
   const busy = direct.pendingMemberId !== null;
   const full = picked.length >= MAX_DM_RECIPIENTS;
@@ -95,7 +95,7 @@ export function ConversationPicker({ source, onClose, busyRef }: {
       event.preventDefault();
       if (query && matched === 1) {
         const member = people[0] ?? agents[0];
-        if (!picked.some(one => uuidEq(one.id, member.id))) toggle(member);
+        if (!full && !dmRecipientDisabledReason(member, selfId) && !picked.some(one => uuidEq(one.id, member.id))) toggle(member);
       } else if (!query) void start();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const rows = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("[data-new-dm-row]:enabled") ?? []);
@@ -118,12 +118,13 @@ export function ConversationPicker({ source, onClose, busyRef }: {
         {members.map(member => {
           const selected = picked.some(one => uuidEq(one.id, member.id));
           const agent = member.kind === "agent";
-          const note = agent && selected && hasPerson ? t("memberList.groupDm.consent") : undefined;
+          const reason = dmRecipientDisabledReason(member, selfId);
+          const note = reason ? t(reason) : agent && selected && hasPerson ? t("memberList.groupDm.consent") : undefined;
           return (
             <ListRow key={member.id} role="checkbox" aria-checked={selected} data-new-dm-row=""
               aria-label={[`${member.displayName} @${member.handle}`, note].filter(Boolean).join(", ")}
               data-testid="new-dm-row" data-member-id={member.id}
-              disabled={busy || (full && !selected)} onClick={() => toggle(member)}
+              disabled={busy || !!reason || (full && !selected)} onClick={() => toggle(member)}
               className="press px-2 disabled:opacity-50"
               leading={<Avatar member={member} />}
               title={<span className={cn("truncate font-semibold", agent && "text-agent")}>{display(member)}</span>}

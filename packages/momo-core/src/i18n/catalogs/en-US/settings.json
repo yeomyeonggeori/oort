@@ -1707,6 +1707,7 @@
   "settings.thisMac.errorNotRegistered": "This Mac is not registered as a work host yet.",
   "settings.navD.sectionSecurity": "Security",
   "settings.navD.sectionMyReports": "My reports",
+  "settings.navD.sectionBlocked": "Blocked people",
   "settings.security.openFromAiHub": "Open vault",
   "settings.security.lastChecked": "Last checked {time}",
   "settings.security.loadFailed": "Could not load security status.",

@@ -1122,6 +1122,7 @@ export const messageKeys = [
   "settings.navD.scopeWorkspaceReadable",
   "settings.navD.sectionAiHub",
   "settings.navD.sectionAppearance",
+  "settings.navD.sectionBlocked",
   "settings.navD.sectionCode",
   "settings.navD.sectionDevices",
   "settings.navD.sectionDevTools",
@@ -3213,6 +3214,7 @@ export const argumentSpecs = {
   "settings.navD.scopeWorkspaceReadable": {},
   "settings.navD.sectionAiHub": {},
   "settings.navD.sectionAppearance": {},
+  "settings.navD.sectionBlocked": {},
   "settings.navD.sectionCode": {},
   "settings.navD.sectionDevices": {},
   "settings.navD.sectionDevTools": {},
@@ -5205,6 +5207,7 @@ export interface MessageArgs {
   "settings.navD.scopeWorkspaceReadable": Record<string, never>;
   "settings.navD.sectionAiHub": Record<string, never>;
   "settings.navD.sectionAppearance": Record<string, never>;
+  "settings.navD.sectionBlocked": Record<string, never>;
   "settings.navD.sectionCode": Record<string, never>;
   "settings.navD.sectionDevices": Record<string, never>;
   "settings.navD.sectionDevTools": Record<string, never>;

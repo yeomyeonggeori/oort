@@ -3,6 +3,138 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "ブロックする"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんをブロックする"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんをブロックしますか？"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "ブロックしています"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "1:1ではお互いに送信できません。知らせませんが、推測される可能性があります"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんをブロックしました"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "ブロックした人はいません"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "ブロックできませんでした"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "今はブロックできないメンバーです"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "この人のメッセージとお知らせ、通知を隠します"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "この人のメッセージと通知を隠します"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "退出したメンバー"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "これ以上ブロックできません"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "ブロックしました"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "ブロックを解除"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "ブロックを解除しています"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "ブロックを解除できませんでした"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "タスクと承認はそのままです"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -341,6 +473,18 @@ export const catalog: MessageCatalog = {
       "value": "退出させる"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "今はメッセージを送信できません"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "送信できなかったメッセージ"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 1,
@@ -409,6 +553,12 @@ export const catalog: MessageCatalog = {
       "value": "報告したメッセージ"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "ブロックした人のメッセージ"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -427,6 +577,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": "報告したメッセージ"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件を表示"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ブロックした人のメッセージを表示"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ブロックした人のメッセージ"
             },
             {
               "type": 7
