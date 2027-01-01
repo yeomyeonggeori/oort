@@ -5,6 +5,7 @@
 
 use super::feed::{Feed, LIMIT, RATE};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tinyasr::{Event, Files, Models, Session, Word};
 
@@ -40,11 +41,21 @@ pub struct Heard {
     pub level: u8,
 }
 
-/// The two ways a person ends it. Either one closes the feed first, so no sample goes in after the press.
+/// How it was ended from outside. The reason is written before the feed closes, and the first one stays.
 #[derive(Default)]
 pub struct Press {
-    pub finish: AtomicBool,
+    ended: OnceLock<Why>,
     pub cancel: AtomicBool,
+}
+
+impl Press {
+    pub fn end(&self, why: Why) {
+        let _ = self.ended.set(why);
+    }
+
+    pub fn ended(&self) -> Option<Why> {
+        self.ended.get().copied()
+    }
 }
 
 pub fn load(asr: &[u8], vad: &[u8], lang: &str) -> Result<Models, &'static str> {
@@ -81,7 +92,8 @@ pub fn listen(
         ..Heard::default()
     };
     let mut left: Vec<f32> = Vec::new();
-    let (mut sounded, mut looked) = (Instant::now(), Instant::now());
+    let started = Instant::now();
+    let (mut sounded, mut looked) = (started, started);
     let why = loop {
         // With a step still waiting there is nothing to wait for.
         let wait = if left.len() >= STEP { 0 } else { 100 };
@@ -94,8 +106,8 @@ pub fn listen(
             sounded = Instant::now();
         }
         left.extend_from_slice(&taken.samples);
-        let ended = if press.finish.load(Ordering::SeqCst) {
-            Some(Why::Done)
+        let ended = if let Some(why) = press.ended() {
+            Some(why)
         } else if taken.total >= LIMIT {
             Some(Why::Limit)
         } else if taken.closed || sounded.elapsed() >= SILENT_DEVICE {
@@ -116,7 +128,8 @@ pub fn listen(
             take_in(&mut heard, session.push(&left));
             left = rest;
         }
-        heard.sec = (taken.total / RATE) as u32;
+        // By the clock: a microphone that paused does not stretch the minute.
+        heard.sec = started.elapsed().as_secs().min((LIMIT / RATE) as u64) as u32;
         heard.level = taken.level;
         if heard != told {
             tell(&heard);
@@ -231,7 +244,7 @@ mod tests {
             // The whole sentence and two quiet seconds, as in the first measurement.
             feed.push(&sound);
             feed.push(&vec![0.0; 2 * RATE]);
-            press.finish.store(true, Ordering::SeqCst);
+            press.end(Why::Done);
             let started = Instant::now();
             let (why, text) = listen(&models, "ko", &feed, &press, || None, || {}, |_| {})
                 .expect("not cancelled");

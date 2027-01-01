@@ -39,7 +39,22 @@ vi.mock("@momo/core/features/scheduled/api", () => ({
   sendScheduledMessageNow: vi.fn(),
   deleteScheduledMessage: vi.fn(),
 }));
-const api = vi.hoisted(() => ({ sendThreadReply: vi.fn(async () => ({ id: "reply" })) }));
+const api = vi.hoisted(() => ({
+  sendThreadReply: vi.fn(async () => ({ id: "reply" })),
+  fetchUnfurlPreview: vi.fn(async (_ws: string, _channel: string, _url: string) => Promise.reject(new Error("off"))),
+}));
+const stores = vi.hoisted(() => [] as import("@/features/dictation/voice").VoiceStore[]);
+vi.mock("@/features/dictation/voice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/dictation/voice")>();
+  return {
+    ...actual,
+    createVoiceStore: () => {
+      const store = actual.createVoiceStore();
+      stores.push(store);
+      return store;
+    },
+  };
+});
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
   listChannels: async () => [],
@@ -49,7 +64,9 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
 }));
 
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
-import { clearDraft, clearThreadDraft, readDraft, writeDraft } from "@/features/chat/draftStore";
+import { clearDraft, clearThreadDraft, readDraft, readThreadDraft, writeDraft, writeThreadDraft } from "@/features/chat/draftStore";
+import { OPEN_DOOR, RoomDoorContext } from "@/features/chat/roomDoor";
+import { voiceMic } from "@/features/dictation/voice";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
@@ -61,6 +78,7 @@ const ME = "00000000-0000-7000-8000-000000000101";
 const CH = "00000000-0000-7000-8000-000000000201";
 const OTHER = "00000000-0000-7000-8000-000000000202";
 const ROOT = "00000000-0000-7000-8000-000000000301";
+const ROOT2 = "00000000-0000-7000-8000-000000000302";
 const CHANNELS = [
   { id: CH, workspaceId: WS, kind: "public", name: "일반", muted: false },
   { id: OTHER, workspaceId: WS, kind: "public", name: "배송", muted: false },
@@ -75,6 +93,8 @@ const koLocale = await koreanLocale();
 let root: Root | null = null;
 let host: HTMLElement;
 const sends: string[] = [];
+let locked = false;
+let onSent = () => {};
 
 beforeAll(async () => {
   // 누를 때 받는 부품을 먼저 받아 둔다: 시험의 가짜 시계 안에서 묶음을 읽지 않게.
@@ -90,8 +110,12 @@ beforeEach(() => {
   call.session = null;
   sends.length = 0;
   api.sendThreadReply.mockClear();
+  api.fetchUnfurlPreview.mockClear();
+  stores.length = 0;
+  locked = false;
+  onSent = () => {};
   for (const id of [CH, OTHER]) clearDraft(WS, id);
-  clearThreadDraft(WS, ROOT);
+  for (const id of [ROOT, ROOT2]) clearThreadDraft(WS, id);
   onlineManager.setOnline(true);
   host = document.createElement("div");
   document.body.append(host);
@@ -112,22 +136,24 @@ const session = {
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
 const directory = makeDirectory([SEOA]);
 
-async function show(thread = false, channelId = CH) {
+function draw(thread = false, channelId = CH, rootId = ROOT) {
   const composer = thread
-    ? createElement(ThreadComposer, { workspaceId: WS, channelId, rootId: ROOT, directory, channels: CHANNELS, onSent: () => undefined })
+    ? createElement(ThreadComposer, { workspaceId: WS, channelId, rootId, directory, channels: CHANNELS, onSent: () => onSent() })
     : createElement(Composer, {
         workspaceId: WS, channelId, directory, channels: CHANNELS, channelLabel: "일반", recipient: "place", dmAgent: null, quote: null,
         onCancelQuote: () => undefined, onSend: (body: string) => void sends.push(body),
       });
-  await act(async () => {
-    root?.render(
-      createElement(LocaleProvider, {
-        locale: koLocale,
-        children: createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null,
-          createElement(OpenAgentProfileContext.Provider, { value: () => undefined }, createElement(SessionProvider, { value: session }, composer)))),
-      })
-    );
-  });
+  root?.render(
+    createElement(LocaleProvider, {
+      locale: koLocale,
+      children: createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null,
+        createElement(OpenAgentProfileContext.Provider, { value: () => undefined }, createElement(SessionProvider, { value: session },
+          createElement(RoomDoorContext.Provider, { value: { ...OPEN_DOOR, locked } }, composer))))),
+    })
+  );
+}
+async function show(...where: Parameters<typeof draw>) {
+  await act(async () => draw(...where));
   await idle();
 }
 
@@ -139,8 +165,12 @@ const press = async (el: Element) => {
   await act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await idle();
 };
-const key = (name: string, on: EventTarget = document.activeElement ?? document.body) =>
-  act(async () => void on.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+const key = (name: string, on: EventTarget = document.activeElement ?? document.body, repeat = false) =>
+  act(async () => void on.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, repeat })));
+const settled = (text: string) => async () => {
+  await say(() => shell.now.tell({ kind: "ended", why: "done", text }));
+  await idle(900);
+};
 const say = (then: () => void) => act(async () => then());
 async function type(value: string, id = "composer") {
   await act(async () => {
@@ -227,6 +257,124 @@ describe("말하는 동안", () => {
     expect(sends).toEqual(["점심 먹고 갈게요."]);
   });
 
+  it("끝내려고 누른 Enter를 놓기 전에는 보내지 않는다. 새로 누른 Enter만 보낸다", async () => {
+    for (const [thread, id] of [[false, "composer"], [true, "thread-composer"]] as const) {
+      await show(thread);
+      await listen("", 0, id);
+      await key("Enter");
+      await settled("점심 먹고 갈게요.")();
+      const sent = () => (thread ? api.sendThreadReply.mock.calls.length : sends.length);
+      for (let n = 0; n < 3; n += 1) await key("Enter", input(id), true);
+      expect(sent()).toBe(0);
+      expect(input(id).value).toBe("점심 먹고 갈게요.");
+      await key("Enter", input(id));
+      await idle(50);
+      expect(sent()).toBe(1);
+    }
+  });
+
+  it("Esc는 마이크를 누른 때부터, 초점이 어디에 있든 듣는다", async () => {
+    // 시작의 답이 오기 전: 늦게 열린 마이크도 닫는다.
+    let answer = () => {};
+    shell.now.waits = new Promise((resolve) => (answer = resolve));
+    await show();
+    await listen("쓰던 글");
+    await key("Escape", input());
+    await idle();
+    expect(shell.now.asked).toEqual(["start", "drop talk"]);
+    await act(async () => answer());
+    await idle();
+    expect(shell.now.asked).toEqual(["start", "drop talk", "drop talk"]);
+    expect(at("composer-voice-row")).toBeNull();
+    // 카드 밖의 단추에 초점이 있을 때.
+    shell.now.waits = null;
+    shell.now.asked.length = 0;
+    await press(at("composer-mic")!);
+    const outside = document.body.appendChild(document.createElement("button"));
+    outside.focus();
+    await key("Escape", outside);
+    await idle();
+    outside.remove();
+    expect(shell.now.asked).toEqual(["start", "drop talk"]);
+    expect(input().value).toBe("쓰던 글");
+  });
+
+  it("누르고 있는 Esc는 말만 버리고, 돌아온 글 칸의 다른 것을 닫지 않는다", async () => {
+    await show();
+    await listen("");
+    await key("Escape");
+    const reached = vi.fn();
+    host.addEventListener("keydown", reached);
+    await key("Escape", input(), true);
+    expect(reached).not.toHaveBeenCalled();
+    await act(async () => void input().dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", bubbles: true })));
+    await key("Escape", input());
+    expect(reached).toHaveBeenCalledTimes(1);
+  });
+
+  it("듣던 대화가 잠기면 바로 마이크를 닫고, 들은 데까지 초안에 남긴다", async () => {
+    for (const [thread, id] of [[false, "composer"], [true, "thread-composer"]] as const) {
+      locked = false;
+      shell.now.asked.length = 0;
+      await show(thread);
+      await listen("쓰던 글", 4, id);
+      await say(() => shell.now.words("확정된 말", "아직"));
+      locked = true;
+      await show(thread);
+      expect(shell.now.asked).toEqual(["start", "drop talk"]);
+      locked = false;
+      await show(thread);
+      expect(input(id).value).toBe("쓰던 글 확정된 말");
+    }
+  });
+
+  it("끝낸 말은 어디에도 남지 않는다", async () => {
+    const words = () => stores.map((store) => store.get()).map(({ fixed, open }) => fixed + open).join("");
+    await show();
+    await listen("");
+    await say(() => shell.now.words("버릴 말", "더"));
+    expect(words()).toBe("버릴 말더");
+    await key("Escape");
+    expect(words()).toBe("");
+    await press(at("composer-mic")!);
+    await say(() => shell.now.words("넣을 말"));
+    await settled("넣을 말")();
+    expect(words()).toBe("");
+    await press(at("composer-mic")!);
+    await say(() => shell.now.words("옮길 말"));
+    await show(false, OTHER);
+    expect(words()).toBe("");
+  });
+
+  it("앱이 「끝」을 거절하면 마이크를 닫은 뒤에 끝낸다", async () => {
+    shell.now.refuses = { finish: 1, drop: 1 };
+    await show();
+    await listen("");
+    await say(() => shell.now.words("들은 데까지", "아직"));
+    await key("Enter");
+    await idle(50);
+    // 아직 닫히지 않았다: 화면도 끝났다고 하지 않는다.
+    expect(shell.now.asked).toEqual(["start", "finish", "drop talk"]);
+    expect(at("composer-voice-row")).not.toBeNull();
+    await idle(800);
+    expect(shell.now.asked).toEqual(["start", "finish", "drop talk", "drop talk"]);
+    expect(at("composer-voice-row")).toBeNull();
+    expect(input().value).toBe("들은 데까지");
+  });
+
+  it("마지막 글이 오지 않으면 마이크를 닫고 끝낸다", async () => {
+    await show();
+    await listen("");
+    await say(() => shell.now.words("들은 데까지"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    await key("Enter");
+    await act(() => vi.advanceTimersByTimeAsync(14_900));
+    expect(shell.now.asked).toEqual(["start", "finish"]);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(shell.now.asked).toEqual(["start", "finish", "drop talk"]);
+    expect(input().value).toBe("들은 데까지");
+  });
+
   it("Esc는 이번 말만 버린다", async () => {
     await show();
     await listen("쓰던 글", 2);
@@ -292,6 +440,39 @@ describe("말하는 동안", () => {
     expect(opened).not.toHaveBeenCalled();
     expect(beacon).not.toHaveBeenCalled();
     expect(shell.now.heard).toEqual(["ko", false, 7]);
+  });
+
+  it.each([["대화", false, "composer"], ["스레드", true, "thread-composer"]] as const)("듣는 동안에는 링크 미리 보기도 묻지 않는다. 「끝」 뒤의 글은 친 글과 같다(%s)", async (_where, thread, id) => {
+    const spoken = "https://oort.example/spoken";
+    await show(thread);
+    // 친 주소를 묻기 전에 마이크를 눌렀다.
+    await listen("https://oort.example/typed 봐 주세요", undefined, id);
+    await say(() => shell.now.words(`${spoken} 도`, "https://oort.example/open"));
+    await idle(700);
+    await key("Enter");
+    await idle(700);
+    expect(api.fetchUnfurlPreview).not.toHaveBeenCalled();
+    await settled(`${spoken} 도`)();
+    await idle(500);
+    expect(api.fetchUnfurlPreview.mock.calls.map(([, , url]) => url)).toContain(spoken);
+  });
+});
+
+describe("이미 묻던 링크", () => {
+  it("묻는 중에 마이크를 누르면 나머지 주소를 묻지 않는다", async () => {
+    let fail = (_: Error) => {};
+    api.fetchUnfurlPreview.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    await show();
+    await type("https://oort.example/1 https://oort.example/2");
+    await idle(500);
+    expect(api.fetchUnfurlPreview).toHaveBeenCalledTimes(1);
+    await press(at("composer-mic")!);
+    await act(async () => fail(new Error("off")));
+    await idle(700);
+    expect(api.fetchUnfurlPreview).toHaveBeenCalledTimes(1);
+    await key("Escape");
+    await idle(500);
+    expect(api.fetchUnfurlPreview.mock.calls.length).toBeGreaterThan(1);
   });
 });
 
@@ -368,6 +549,35 @@ describe("통화와 함께", () => {
     await show();
     expect(shell.now.asked).toEqual(["start", "finish"]);
   });
+
+  it("시작을 기다리다 통화에 들어가면 그만둔다", async () => {
+    let answer = () => {};
+    shell.now.waits = new Promise((resolve) => (answer = resolve));
+    await show();
+    await listen("쓰던 글");
+    call.session = {};
+    await show();
+    expect(shell.now.asked).toEqual(["start", "drop talk"]);
+    await act(async () => answer());
+    await idle();
+    expect(shell.now.asked).toEqual(["start", "drop talk", "drop talk"]);
+    expect(input().value).toBe("쓰던 글");
+  });
+
+  it("통화는 마이크가 닫혔다는 답을 기다린다", async () => {
+    expect(voiceMic.quiet()).toBeNull();
+    shell.now.refuses = { finish: 1, drop: 1 };
+    await show();
+    await listen("");
+    const quiet = vi.fn();
+    await act(async () => void voiceMic.quiet()!.then(quiet));
+    await idle(50);
+    expect(shell.now.asked).toEqual(["start", "finish", "drop talk"]);
+    expect(quiet).not.toHaveBeenCalled();
+    await idle(800);
+    expect(shell.now.asked).toEqual(["start", "finish", "drop talk", "drop talk"]);
+    expect(quiet).toHaveBeenCalled();
+  });
 });
 
 describe("비슷하게 들린 이름", () => {
@@ -398,6 +608,58 @@ describe("비슷하게 들린 이름", () => {
 });
 
 describe("스레드의 입력창", () => {
+  it("듣다가 내려가면 들은 데까지 그 스레드의 초안에 남는다. 친 글만 있으면 예전처럼 남기지 않는다", async () => {
+    await show(true);
+    await listen("쓰던 글", 4, "thread-composer");
+    await say(() => shell.now.words("확정된 말"));
+    await act(async () => root?.render(null));
+    expect(readThreadDraft(WS, ROOT)).toBe("쓰던 글 확정된 말");
+    // 대화에서 나가며 지운 초안을, 그 뒤에 내려가는 입력창이 되살리지 않는다.
+    await show(true);
+    clearThreadDraft(WS, ROOT);
+    await act(async () => root?.render(null));
+    expect(readThreadDraft(WS, ROOT)).toBe("");
+  });
+
+  it("보낸 글은 보내자마자 스레드를 옮겨도 초안으로 되살아나지 않는다", async () => {
+    await show(true);
+    onSent = () => draw(true, CH, ROOT2);
+    await type("보낸 글", "thread-composer");
+    await key("Enter", input("thread-composer"));
+    await idle(50);
+    expect(api.sendThreadReply).toHaveBeenCalledTimes(1);
+    expect(input("thread-composer").value).toBe("");
+    expect(readThreadDraft(WS, ROOT)).toBe("");
+  });
+
+  it("앞 스레드의 답글이 나가도 옮겨 온 스레드의 같은 글은 지우지 않는다", async () => {
+    let sent = (_: { id: string }) => {};
+    api.sendThreadReply.mockImplementationOnce(() => new Promise((resolve) => (sent = resolve)));
+    writeThreadDraft(WS, ROOT2, "같은 글", Date.now(), CH);
+    await show(true);
+    await type("같은 글", "thread-composer");
+    await key("Enter", input("thread-composer"));
+    await show(true, CH, ROOT2);
+    await act(async () => sent({ id: "reply" }));
+    await idle(50);
+    expect(input("thread-composer").value).toBe("같은 글");
+    expect(readThreadDraft(WS, ROOT)).toBe("");
+  });
+
+  it("스레드를 옮기면 들은 말은 떠난 스레드의 초안에만 남고, 새 스레드는 제 초안으로 선다", async () => {
+    writeThreadDraft(WS, ROOT2, "새 스레드의 글", Date.now(), CH);
+    await show(true);
+    await listen("이전", 2, "thread-composer");
+    await say(() => shell.now.words("첫번째"));
+    await show(true, CH, ROOT2);
+    expect(shell.now.asked).toEqual(["start", "drop talk"]);
+    expect(input("thread-composer").value).toBe("새 스레드의 글");
+    expect(readThreadDraft(WS, ROOT)).toBe("이전 첫번째");
+    await show(true, CH, ROOT);
+    expect(input("thread-composer").value).toBe("이전 첫번째");
+    expect(readThreadDraft(WS, ROOT2)).toBe("새 스레드의 글");
+  });
+
   it("같은 마이크, 같은 규칙이다: 한 번 들어가고 보내지 않는다", async () => {
     await show(true);
     await listen("답글", 2, "thread-composer");

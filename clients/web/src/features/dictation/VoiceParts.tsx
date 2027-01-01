@@ -135,32 +135,12 @@ function Row({ voice, testId }: { voice: Dictation; testId: string }) {
   const formatMessage = useFormatMessage();
   const { sec } = useWords(voice.store);
   const done = useRef<HTMLButtonElement>(null);
-  const drop = useRef<HTMLButtonElement>(null);
   const settling = voice.phase === "settling";
-  const keys = useRef(voice);
-  useEffect(() => {
-    keys.current = voice;
-  });
   // WebKit은 누른 단추에 초점을 주지 않는다. 글 칸이 물러났으니 초점은 「끝」에 선다.
   useEffect(() => done.current?.focus({ preventScroll: true }), []);
-  // Enter는 「끝」이고 Esc는 버리기다. 초점이 입력 카드를 떠난 사이(대화를 눌러 읽는 중)에는 다른 것의 키를 빼앗지 않는다.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const card = done.current?.closest("[data-composer-frame]");
-      const target = event.target as Node | null;
-      if (target !== document.body && !card?.contains(target)) return;
-      if (event.key === "Escape") keys.current.cancel();
-      else if (event.key === "Enter" && target !== drop.current) keys.current.finish();
-      else return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, []);
   return (
     <div className="motion-fast-enter flex items-center gap-2 pb-2 pl-1 pr-2" data-testid={testId}>
-      <IconButton ref={drop} type="button" label={formatMessage("dictation.hearing.cancel")} className="tap-target shrink-0" onClick={voice.cancel} data-testid={`${testId}-cancel`}>
+      <IconButton type="button" data-voice-cancel="" label={formatMessage("dictation.hearing.cancel")} className="tap-target shrink-0" onClick={voice.cancel} data-testid={`${testId}-cancel`}>
         <X aria-hidden="true" />
       </IconButton>
       <Wave store={voice.store} still={settling} />

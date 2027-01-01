@@ -6,7 +6,7 @@ import { useOptionalHuddleSession } from "@/features/huddles/huddleSession";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { isMacDesktop } from "@/lib/tauri";
 import { VoiceParts } from "./LazyVoiceParts";
-import { NO_WORDS, createVoiceStore, voiceHolder, type VoiceName, type VoiceNotice, type VoiceStore } from "./voice";
+import { NO_WORDS, answered, closeTalk, createVoiceStore, voiceHolder, voiceMic, type VoiceName, type VoiceNotice, type VoiceStore } from "./voice";
 
 // =============================================================================
 // 입력창에서 말로 쓰기 (#8098, ADR-0232 D4 마이크 · 증보 2의 1 · 5 · 7 · 8). 맥 앱에서만 선다.
@@ -21,8 +21,26 @@ import { NO_WORDS, createVoiceStore, voiceHolder, type VoiceName, type VoiceNoti
 
 /** 「끝」 뒤, 그리고 글이 들어온 뒤 보내기가 쉬는 시간(D4). */
 export const SEND_HOLD_MS = 400;
-/** 앱이 마지막 글을 주지 않을 때 기다리는 끝. 그때는 확정된 글까지만 둔다. */
+/** 앱이 마지막 글을 주지 않을 때 기다리는 끝. 그때는 마이크를 닫고 확정된 글까지만 둔다. */
 const LAST_WORDS_MS = 15_000;
+/** 시작하는 중에 그만두면 앱의 답을 이만큼까지 기다린다. 맥의 허락 창이 떠 있으면 답이 오지 않는다(그 시작은 앱이 이미 버렸다). */
+const START_ANSWER_MS = 1_000;
+
+/** 누르고 있는 Esc가 돌아온 글 칸에서 다른 것까지 닫지 않게, 손을 뗄 때까지 되풀이를 막는다. */
+function swallowRepeat(key: string) {
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key !== key) return;
+    if (event.type === "keydown" && event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("keyup", onKey, true);
+  };
+  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("keyup", onKey, true);
+}
 
 type Phase = "idle" | "starting" | "hearing" | "settling";
 
@@ -37,7 +55,12 @@ interface Run {
   at: DraftSelection;
   /** 받는 중이다: 듣지 않고, 글을 쓰고 보낼 수 있다. */
   getting: boolean;
+  /** 「끝」을 눌렀다. */
+  ending: boolean;
+  /** 마지막 글이 왔다. */
   done: boolean;
+  /** 시작을 청한 일. 그사이 그만두었으면 늦게 열린 마이크를 닫는 데까지다. */
+  opened: Promise<void>;
 }
 
 export interface Dictation {
@@ -72,6 +95,7 @@ export function useDictation({
   onStart,
   names,
   blocked = false,
+  locked = false,
 }: {
   /** 이 초안의 자리(계정 칸 · 공간 · 대화 · 스레드). 바뀌면 듣던 것을 앞 자리에서 끝낸다. */
   scope: string;
@@ -87,6 +111,8 @@ export function useDictation({
   names: () => VoiceName[];
   /** 글을 쓸 수 없는 동안(보내는 중 · 잠긴 대화). */
   blocked?: boolean;
+  /** 이 대화에 글을 쓸 수 없게 됐다: 입력창이 통째로 물러나므로 듣던 것을 그 자리에서 그만둔다. */
+  locked?: boolean;
 }): Dictation {
   const [on] = useState(isMacDesktop);
   const [me] = useState(() => Symbol("voice"));
@@ -139,14 +165,14 @@ export function useDictation({
   };
 
   const press = (settings = false) => {
-    if (!on || blocked || phase !== "idle" || run.current !== null) return;
+    if (!on || blocked || locked || phase !== "idle" || run.current !== null) return;
     setNear(null);
     if (inCall) {
       setNotice("call");
       return;
     }
-    if (!voiceHolder.take(me)) return;
-    const mine: Run = { id: null, at, getting: false, done: false };
+    if (!voiceHolder.take(me, () => letGo.current())) return;
+    const mine: Run = { id: null, at, getting: false, ending: false, done: false, opened: Promise.resolve() };
     run.current = mine;
     finishedAt.current = 0;
     store.set(NO_WORDS);
@@ -158,8 +184,10 @@ export function useDictation({
       setPhase("idle");
       setNotice(next);
     };
-    void (async () => {
+    mine.opened = (async () => {
       const [bridge] = await Promise.all([import("@/lib/tauriDictation"), VoiceParts.preload()]);
+      // 앞의 마이크가 닫힌 뒤에 연다.
+      await voiceMic.closed();
       if (run.current !== mine) return;
       const started = await bridge.startDictation(locale.context.messageLocale.split("-")[0], settings, (told) => {
         if (run.current !== mine || mine.done) return;
@@ -177,7 +205,7 @@ export function useDictation({
       });
       if (run.current !== mine) {
         // 허락 창이나 여는 동안 그만두었다.
-        if (started.kind === "listening") void bridge.dropDictation("talk");
+        if (started.kind === "listening") await closeTalk();
         return;
       }
       if (started.kind === "listening") {
@@ -197,30 +225,51 @@ export function useDictation({
       } else {
         stop(started.kind === "cancelled" ? null : started.kind === "noLanguage" ? "language" : started.kind);
       }
-    })().catch(() => stop("noMicrophone"));
+    })().catch(async () => {
+      await closeTalk();
+      stop("noMicrophone");
+    });
   };
   const finishedAt = useRef(0);
 
+  /** 마이크를 닫고, 마지막 글이 오지 않았으면 확정된 글까지만 둔다. */
+  const giveUp = async (mine: Run) => {
+    if (run.current !== mine || mine.done) return;
+    await closeTalk();
+    if (!mine.done) settle(mine, store.get().fixed);
+  };
+
   const finish = () => {
     const mine = run.current;
-    if (mine === null || mine.id === null || phase !== "hearing") return;
+    if (mine === null || mine.id === null || mine.ending || mine.done) return;
     const id = mine.id;
+    mine.ending = true;
     finishedAt.current = Date.now();
     setPhase("settling");
-    void import("@/lib/tauriDictation").then((bridge) => bridge.finishDictation(id)).catch(() => undefined);
-    later(LAST_WORDS_MS, () => settle(mine, store.get().fixed));
+    voiceMic.closing(
+      (async () => {
+        const bridge = await import("@/lib/tauriDictation");
+        // 앱이 닫았다고 답하지 않으면 화면만 끝내지 않는다.
+        if (!(await answered(bridge.finishDictation(id)))) await giveUp(mine);
+      })()
+    );
+    later(LAST_WORDS_MS, () => void giveUp(mine));
   };
 
   /** 이번 말만 버린다. 초안은 바뀐 적이 없다. */
   const cancel = () => {
     const mine = run.current;
-    if (mine === null) return;
+    if (mine === null || mine.getting) return;
     run.current = null;
     voiceHolder.release(me);
-    void import("@/lib/tauriDictation").then((bridge) => bridge.dropDictation("talk")).catch(() => undefined);
-    if (phase === "hearing" || phase === "settling") caret.current = mine.at;
+    void closeTalk();
+    if (mine.id === null) voiceMic.closing(Promise.race([mine.opened, new Promise((resolve) => window.setTimeout(resolve, START_ANSWER_MS))]));
+    else caret.current = mine.at;
     setPhase("idle");
   };
+  // 통화가 마이크를 켜려 한다: 들은 데까지 끝맺고, 아직 열리지 않았으면 그만둔다.
+  const letGo = useRef(() => {});
+  letGo.current = () => (run.current?.id == null ? cancel() : finish());
 
   const closeNotice = () => {
     if (notice === "getting") {
@@ -241,39 +290,73 @@ export function useDictation({
     inputRef.current?.setSelectionRange(start, end);
   }, [phase, text, inputRef]);
 
+  // 들은 글은 끝난 뒤 남지 않는다: 어떻게 끝났든 여기를 지난다. 받은 바이트는 「멈췄어요」가 아직 말한다.
+  useLayoutEffect(() => {
+    const { got, total } = store.get();
+    if (phase === "idle") store.set({ ...NO_WORDS, got, total });
+  }, [phase, store]);
+
   // 통화가 시작되거나 칸이 막히면 들은 데까지 끝맺는다: 마이크는 바로 닫힌다.
-  const finishNow = useRef(finish);
-  finishNow.current = finish;
   useEffect(() => {
-    if (phase === "hearing" && (inCall || blocked)) finishNow.current();
+    if ((phase === "starting" || phase === "hearing") && (inCall || blocked)) letGo.current();
   }, [phase, inCall, blocked]);
+
+  // 마이크를 누른 때부터 글이 들어올 때까지 Esc는 어디에 초점이 있든 버리기다: 듣는 줄이 아직 없거나 사라졌어도 마이크를 닫을 수 있어야 한다.
+  // Enter는 「끝」인데, 초점이 입력 카드를 떠난 사이에는 다른 것의 키를 빼앗지 않는다.
+  const keys = useRef({ finish, cancel });
+  keys.current = { finish, cancel };
+  useEffect(() => {
+    if (phase === "idle") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.key === "Escape") {
+        swallowRepeat("Escape");
+        keys.current.cancel();
+      } else if (event.key === "Enter" && phase !== "starting") {
+        const target = event.target as HTMLElement | null;
+        const card = inputRef.current?.closest("[data-composer-frame]");
+        if (target !== document.body && !card?.contains(target)) return;
+        if (target?.closest("[data-voice-cancel]")) return;
+        if (!event.repeat) keys.current.finish();
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [phase, inputRef]);
   useEffect(() => {
     if (notice === "call" && !inCall) setNotice(null);
   }, [notice, inCall]);
 
   // 이 자리를 떠난다. 입력창의 정리(초안 저장)가 이어서 불리므로 그 전에 남긴다.
-  const leave = useRef(() => {});
-  leave.current = () => {
+  const leave = useRef((_keep: (value: string, caret: number) => void) => {});
+  leave.current = (keep) => {
     const mine = run.current;
-    timers.current.forEach((id) => window.clearTimeout(id));
-    timers.current.clear();
     if (mine === null || mine.getting) return;
-    run.current = null;
-    voiceHolder.release(me);
-    void import("@/lib/tauriDictation").then((bridge) => bridge.dropDictation("talk")).catch(() => undefined);
-    const put = mine.id === null ? null : insertHeard(latest.current.readText(), mine.at, store.get().fixed);
-    if (put !== null) latest.current.keep(put.value);
+    const { fixed } = store.get();
+    cancel();
+    caret.current = null;
+    const put = mine.id === null ? null : insertHeard(latest.current.readText(), mine.at, fixed);
+    if (put !== null) keep(put.value, put.caret);
   };
+  // 칸이 잠겼다. 대화는 그대로라 보이는 초안에 바로 남긴다.
+  useEffect(() => {
+    if (locked && phase !== "idle") leave.current(latest.current.replace);
+  }, [locked, phase]);
   useEffect(() => {
     if (!on) return;
-    const go = () => leave.current();
+    const go = () => {
+      timers.current.forEach((id) => window.clearTimeout(id));
+      timers.current.clear();
+      leave.current((value) => latest.current.keep(value));
+    };
     window.addEventListener("pagehide", go);
     window.addEventListener(BEFORE_RELAUNCH_EVENT, go);
     return () => {
       window.removeEventListener("pagehide", go);
       window.removeEventListener(BEFORE_RELAUNCH_EVENT, go);
       go();
-      setPhase("idle");
       setCooling(false);
       setNear(null);
     };

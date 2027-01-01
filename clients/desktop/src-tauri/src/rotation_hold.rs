@@ -198,6 +198,10 @@ pub fn hide_then_destroy_after_rotation<R: tauri::Runtime>(
     use tauri::Manager;
     api.prevent_close();
     let _ = window.hide();
+    // Nobody sees the window any more: an open microphone closes with it (#8098).
+    if let Some(dictation) = window.try_state::<crate::dictation::Dictation>() {
+        dictation.leave();
+    }
     let window = window.clone();
     std::thread::spawn(move || {
         if let Some(hold) = window.try_state::<RotationHold>() {

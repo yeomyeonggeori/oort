@@ -3,7 +3,6 @@
 //! An `AudioQueue` of AudioToolbox brings 16 kHz mono samples straight into the [`Feed`]. No sound file is made and no
 //! crate is added for it.
 
-use super::ear::Why;
 use super::feed::{Feed, RATE};
 use block2::RcBlock;
 use core_foundation::base::{CFType, TCFType};
@@ -142,6 +141,17 @@ extern "C" {
 const BUFFER_BYTES: u32 = (RATE / 20 * 4) as u32;
 const BUFFERS: usize = 4;
 
+/// The samples of a buffer, or nothing when it is not what was allocated: no memory, out of step, or longer than it is.
+unsafe fn samples(buffer: &Buffer) -> Option<&[f32]> {
+    let data = buffer.data as *const f32;
+    let count = buffer.size as usize / size_of::<f32>();
+    if count == 0 || data.is_null() || !data.is_aligned() || buffer.size > buffer.capacity {
+        return None;
+    }
+    // SAFETY: non-null, aligned and within the capacity, checked above; the queue wrote `size` bytes of floats into it.
+    Some(unsafe { std::slice::from_raw_parts(data, count) })
+}
+
 extern "C" fn on_buffer(
     user_data: *mut c_void,
     queue: Queue,
@@ -151,24 +161,28 @@ extern "C" fn on_buffer(
     _packets: *const c_void,
 ) {
     // SAFETY: `user_data` is the `Feed` the `Mic` keeps alive until the queue is disposed of, and the queue hands a
-    // buffer it filled with `size` bytes of the format checked in `open` (4-byte floats, allocated by the queue).
+    // buffer it filled with `size` bytes of the format checked in `open`. `samples` checks the rest.
     unsafe {
         let feed = &*(user_data as *const Feed);
-        let count = (*buffer).size as usize / 4;
-        if count > 0 {
-            feed.push(std::slice::from_raw_parts(
-                (*buffer).data as *const f32,
-                count,
-            ));
+        if let Some(samples) = samples(&*buffer) {
+            feed.push(samples);
         }
         // Fails once the queue is stopping; there is nothing to do about it then.
         let _ = AudioQueueEnqueueBuffer(queue, buffer, 0, null());
     }
 }
 
+/// The two calls that close a queue. A test puts its own in their place.
+#[derive(Clone, Copy)]
+struct Closers {
+    stop: unsafe extern "C" fn(Queue, u8) -> i32,
+    dispose: unsafe extern "C" fn(Queue, u8) -> i32,
+}
+
 /// An open microphone. Dropping it closes it.
 pub struct Mic {
     queue: Queue,
+    closers: Closers,
     device: u32,
     /// What the queue's callback writes into. Given up only after the queue is gone.
     feed: Arc<Feed>,
@@ -183,6 +197,10 @@ impl Mic {
     pub fn open(feed: Arc<Feed>) -> Result<Mic, &'static str> {
         let mut mic = Mic {
             queue: null_mut(),
+            closers: Closers {
+                stop: AudioQueueStop,
+                dispose: AudioQueueDispose,
+            },
             device: input_device().ok_or("no input device")?,
             feed,
         };
@@ -231,16 +249,37 @@ impl Mic {
     }
 }
 
-impl Drop for Mic {
-    fn drop(&mut self) {
+impl Mic {
+    /// Closes the microphone. `false`: macOS did not let go of it, and the next call tries again.
+    pub fn shut(&mut self) -> bool {
         // First: a buffer that is still on its way is not taken.
         self.feed.close();
-        if !self.queue.is_null() {
-            // SAFETY: both are synchronous with a true second argument, so no callback runs after them and the feed may go.
-            unsafe {
-                AudioQueueStop(self.queue, 1);
-                AudioQueueDispose(self.queue, 1);
-            }
+        if self.queue.is_null() {
+            return true;
+        }
+        // SAFETY: both are synchronous with a true second argument, so no callback runs after a disposal that succeeded.
+        // A stop that failed is not the last word: disposing of the queue stops it as well.
+        let gone = unsafe {
+            (self.closers.stop)(self.queue, 1);
+            (self.closers.dispose)(self.queue, 1) == 0
+        };
+        if gone {
+            self.queue = null_mut();
+        }
+        gone
+    }
+
+    /// Whether the Mac uses another input device than the one this opened.
+    pub fn moved(&self) -> bool {
+        input_device() != Some(self.device)
+    }
+}
+
+impl Drop for Mic {
+    fn drop(&mut self) {
+        if !self.shut() {
+            // The queue is still there and may call back: what it writes into must outlive it.
+            std::mem::forget(self.feed.clone());
         }
     }
 }
@@ -248,11 +287,18 @@ impl Drop for Mic {
 // ---- reasons to close it --------------------------------------------------------------------------------------------
 
 #[repr(C)]
-struct Address {
+pub struct Address {
     selector: u32,
     scope: u32,
     element: u32,
 }
+
+/// kAudioHardwarePropertyDefaultInputDevice, of the whole system.
+pub const INPUT: Address = Address {
+    selector: u32::from_be_bytes(*b"dIn "),
+    scope: u32::from_be_bytes(*b"glob"),
+    element: 0,
+};
 
 #[link(name = "CoreAudio", kind = "framework")]
 extern "C" {
@@ -273,21 +319,16 @@ extern "C" {
 
 /// The input device chosen on this Mac now. Plugging a headset in or out changes it.
 fn input_device() -> Option<u32> {
-    let address = Address {
-        selector: u32::from_be_bytes(*b"dIn "),
-        scope: u32::from_be_bytes(*b"glob"),
-        element: 0,
-    };
     let (mut id, mut size) = (0u32, 4u32);
     // SAFETY: reads one AudioDeviceID of the system object (1) into a u32.
     let read = unsafe {
-        AudioObjectGetPropertyData(1, &address, 0, null(), &mut size, (&raw mut id).cast())
+        AudioObjectGetPropertyData(1, &INPUT, 0, null(), &mut size, (&raw mut id).cast())
     };
     (read == 0 && id != 0).then_some(id)
 }
 
 /// True while the lock screen is up. No session to ask (nobody is at this Mac) counts as locked.
-fn locked() -> bool {
+pub fn locked() -> bool {
     // SAFETY: a copy rule: the dictionary, when there is one, is ours to release.
     let session = unsafe { CGSessionCopyCurrentDictionary() };
     if session.is_null() {
@@ -300,19 +341,6 @@ fn locked() -> bool {
         .find(CFString::from_static_string("CGSSessionScreenIsLocked"))
         .and_then(|value| value.downcast::<CFBoolean>())
         .is_some_and(bool::from)
-}
-
-impl Mic {
-    pub fn device(&self) -> u32 {
-        self.device
-    }
-}
-
-pub fn away(device: Option<u32>) -> Option<Why> {
-    if locked() {
-        return Some(Why::Away);
-    }
-    (device.is_some() && input_device() != device).then_some(Why::Device)
 }
 
 // ---- a recorded sentence in the microphone's place (test builds only) ------------------------------------------------
@@ -358,4 +386,80 @@ pub fn play(path: &std::path::Path, feed: Arc<Feed>) -> std::io::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// How many more times macOS refuses to let go.
+    static REFUSALS: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "C" fn refuses(_: Queue, _: u8) -> i32 {
+        let left = REFUSALS.load(Ordering::SeqCst);
+        REFUSALS.store(left.saturating_sub(1), Ordering::SeqCst);
+        if left > 0 {
+            -1
+        } else {
+            0
+        }
+    }
+
+    unsafe extern "C" fn never_stops(_: Queue, _: u8) -> i32 {
+        -1
+    }
+
+    fn mic(feed: &Arc<Feed>) -> Mic {
+        Mic {
+            // Only its being there counts: the calls below do not look at it.
+            queue: std::ptr::dangling_mut::<u8>().cast(),
+            closers: Closers {
+                stop: never_stops,
+                dispose: refuses,
+            },
+            device: 1,
+            feed: feed.clone(),
+        }
+    }
+
+    #[test]
+    fn a_microphone_that_did_not_close_says_so_and_what_it_writes_into_stays() {
+        let feed = Arc::new(Feed::default());
+        REFUSALS.store(1, Ordering::SeqCst);
+        let mut once = mic(&feed);
+        assert!(!once.shut(), "macOS did not let go");
+        assert!(feed.is_closed(), "no sample is taken all the same");
+        assert!(once.shut(), "the next try closes it");
+        drop(once);
+        assert_eq!(Arc::strong_count(&feed), 1);
+        REFUSALS.store(usize::MAX, Ordering::SeqCst);
+        drop(mic(&feed));
+        assert_eq!(
+            Arc::strong_count(&feed),
+            2,
+            "a queue that is still there may still write into it"
+        );
+    }
+
+    #[test]
+    fn a_buffer_that_is_not_what_was_allocated_is_not_read() {
+        let mut sound = [0.5f32; 4];
+        let buffer = |data: *mut c_void, size| Buffer {
+            capacity: 16,
+            data,
+            size,
+            user_data: null_mut(),
+            packet_capacity: 0,
+            packets: null_mut(),
+            packet_count: 0,
+        };
+        let data: *mut c_void = sound.as_mut_ptr().cast();
+        let count = |buffer: &Buffer| unsafe { samples(buffer) }.map(<[f32]>::len);
+        assert_eq!(count(&buffer(data, 16)), Some(4));
+        assert_eq!(count(&buffer(data, 20)), None, "longer than it is");
+        assert_eq!(count(&buffer(null_mut(), 16)), None);
+        assert_eq!(count(&buffer(data.wrapping_byte_add(1), 8)), None);
+        assert_eq!(count(&buffer(data, 0)), None);
+    }
 }

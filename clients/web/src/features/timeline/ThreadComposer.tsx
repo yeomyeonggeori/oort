@@ -7,7 +7,7 @@ import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
 import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
 import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import { caretOnFirstVisualLine } from "@/features/chat/caretLine";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   clearThreadDraft,
   readThreadDraft,
@@ -289,21 +289,6 @@ export function ThreadComposer({
   const [pickerWord, setPickerWord] = useState("");
   const askScope = makeAskScope(viewer.id, workspaceId, channelId, rootId);
 
-  // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 채널 입력창과 같은 훅·같은 카드). 보내면 같은 채널의
-  // 답글로 나가므로 물을 채널은 이 스레드가 선 채널이다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
-  const linkPreview = useComposerLinkPreview({
-    workspaceId,
-    channelId,
-    threadRootId: rootId,
-    text: draft,
-    paused: offline,
-  });
-  /** ✕·Esc: 이번 답글은 미리보기 없이 보낸다. 눌린 버튼이 사라지므로 포커스는 입력창이 받는다. */
-  const dismissLinkPreview = () => {
-    linkPreview.dismiss();
-    ref.current?.focus();
-  };
-
   // 트레이는 **이 스레드의 것**이다. 채널 컴포저와 열쇠가 다르므로, 스레드에 붙인
   // 파일이 패널을 닫는 순간 채널 입력창에 나타나는 일이 없다.
   const trayKey = surfaceKey(workspaceId, channelId, rootId, accountSlot);
@@ -314,7 +299,12 @@ export function ThreadComposer({
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
-  // 말로 쓰기(#8098): 채널 입력창과 같은 훅이다. 스레드를 옮기면 확정된 글까지 친 글과 똑같이 초안에 남는다.
+  /** 듣다가 떠나며 `draftRef`에만 남긴 말이 있다. 아래 효과가 저장한다. */
+  const spokenRef = useRef(false);
+  // 새 말을 할 수 없게 된 1:1이면(ADR-0241 D6) 칸이 통째로 물러난다. 듣던 것도 그 자리에서 그만둔다.
+  const door = useRoomDoor();
+  // 말로 쓰기(#8098): 채널 입력창과 같은 훅이고, 아래 효과보다 먼저 선다. 스레드를 옮기면 확정된 글까지 `draftRef`에 남긴 뒤에 아래 정리가
+  // 떠나는 스레드의 초안으로 저장한다.
   const voice = useDictation({
     scope: `${accountSlot}:${scope}`,
     inputRef: ref,
@@ -323,7 +313,7 @@ export function ThreadComposer({
     replace: autocomplete.replaceValue,
     keep: (value) => {
       draftRef.current = value;
-      setDraft(value);
+      spokenRef.current = true;
     },
     onStart: () => {
       autocomplete.close();
@@ -334,20 +324,59 @@ export function ThreadComposer({
       ...channels.flatMap(({ id, name }) => (name ? [{ id, name }] : [])),
     ],
     blocked: sending,
+    locked: door.locked,
   });
-  // 앱이 업데이트로 스스로 다시 실행하기 직전, 쓰던 답글을 저장소로 내린다(#3904).
-  // 스레드 입력창은 입력마다 저장하지 않으므로 이 한 번이 유일한 보호다.
-  useEffect(() => {
-    const flush = () => {
-      try {
-        writeThreadDraft(workspaceId, rootId, draftRef.current, Date.now(), channelId, accountSlot);
-      } catch {
-        /* 저장소가 막힌 환경에서도 다시 실행은 막지 않는다. */
-      }
-    };
-    window.addEventListener(BEFORE_RELAUNCH_EVENT, flush);
-    return () => window.removeEventListener(BEFORE_RELAUNCH_EVENT, flush);
+  // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 채널 입력창과 같은 훅·같은 카드). 보내면 같은 채널의
+  // 답글로 나가므로 물을 채널은 이 스레드가 선 채널이다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다. 말하는 동안에도 쉰다(#8098).
+  const linkPreview = useComposerLinkPreview({
+    workspaceId,
+    channelId,
+    threadRootId: rootId,
+    text: draft,
+    paused: offline || voice.phase !== "idle",
+  });
+  /** ✕·Esc: 이번 답글은 미리보기 없이 보낸다. 눌린 버튼이 사라지므로 포커스는 입력창이 받는다. */
+  const dismissLinkPreview = () => {
+    linkPreview.dismiss();
+    ref.current?.focus();
+  };
+  // 쓰던 답글은 그 스레드의 것이다. 패널은 스레드를 옮겨도 이 입력창을 다시 올리지 않으므로(`key="thread-panel"`) 떠나는 스레드의 열쇠로 남기고
+  // 들어온 스레드의 것을 꺼낸다(#8098). 스레드 입력창은 입력마다 저장하지 않으므로, 앱이 업데이트로 스스로 다시 실행하기 직전(#3904)에도 내린다.
+  // 입력창이 내려갈 때 친 답글은 예전처럼 남기지 않는다: 대화에서 나가며 지운 초안이 되살아나지 않게. 듣다가 내려간 말만 남긴다.
+  const closeAutocomplete = useRef(autocomplete.close);
+  closeAutocomplete.current = autocomplete.close;
+  const saveDraft = useCallback(() => {
+    try {
+      writeThreadDraft(workspaceId, rootId, draftRef.current, Date.now(), channelId, accountSlot);
+    } catch {
+      /* 저장소가 막힌 환경에서도 다시 실행은 막지 않는다. */
+    }
   }, [workspaceId, rootId, channelId, accountSlot]);
+  const shown = useRef({ scope, saveDraft });
+  useEffect(() => {
+    if (shown.current.scope !== scope) {
+      shown.current.saveDraft();
+      const restored = readThreadDraft(workspaceId, rootId, Date.now(), accountSlot);
+      draftRef.current = restored;
+      setDraft(restored);
+      setError(null);
+      setSecretBlocks(0);
+      closeAutocomplete.current();
+    }
+    shown.current = { scope, saveDraft };
+    const saveSpoken = () => {
+      if (!spokenRef.current) return;
+      spokenRef.current = false;
+      saveDraft();
+    };
+    window.addEventListener("pagehide", saveSpoken);
+    window.addEventListener(BEFORE_RELAUNCH_EVENT, saveDraft);
+    return () => {
+      window.removeEventListener("pagehide", saveSpoken);
+      window.removeEventListener(BEFORE_RELAUNCH_EVENT, saveDraft);
+      saveSpoken();
+    };
+  }, [scope, workspaceId, rootId, accountSlot, saveDraft]);
   useEffect(() => {
     const onSeed = (event: Event) => {
       const detail = (event as CustomEvent<ThreadComposerSeed>).detail;
@@ -380,7 +409,6 @@ export function ThreadComposer({
   // 답글도 한 줄로 끝나지 않는다. 메인 컴포저가 1행에서 6행까지 자라는 것과 같은
   // 규칙이다 (R2 M4) — 다른 것은 이 창이 320px 패널 안에 있어서 접히는 줄이 더
   // 빨리 생긴다는 점뿐이다.
-  const door = useRoomDoor();
   useAutoGrow(ref, door.locked ? "" : draft, { minRows: 1, maxRows: COMPOSER_MAX_ROWS });
   useReturnToInput(door.locked, ref);
 
@@ -478,8 +506,7 @@ export function ThreadComposer({
   const sendOnLine = (
     messages: readonly SendBundleMessage[],
     sent: ReturnType<typeof peekSent>,
-    suppressUnfurl: boolean,
-    sentText: string
+    suppressUnfurl: boolean
   ) => {
     const line = lineRef.current?.line;
     if (line === undefined) return;
@@ -504,7 +531,7 @@ export function ThreadComposer({
     });
     if (consent.editorDraft) line.consent.remember(rows, consent.editorDraft);
     const sendNormally = () => {
-      postReply(line, rows, messages, sent, suppressUnfurl, sentText);
+      postReply(line, rows, messages, sent, suppressUnfurl);
       if (rowsShown) clearSubmitted();
     };
     if (consent.beforeSend) return consent.beforeSend(rows, line, sendNormally);
@@ -513,7 +540,7 @@ export function ThreadComposer({
 
   function postReply(
     line: SendLineHandle["line"], rows: readonly PendingMessage[], messages: readonly SendBundleMessage[],
-    sent: ReturnType<typeof peekSent>, suppressUnfurl: boolean, sentText: string
+    sent: ReturnType<typeof peekSent>, suppressUnfurl: boolean
   ) {
     // 실패한 뒤 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(#6804 `retryPlan`): 줄에 실패로 남은 글은 다시 세우고(새 5분), 아직 날아가는 글은
     // 그대로 기다리며, 줄이 모르는 글만 새로 올린다. 같은 열쇠라 서버가 받고 답만 잃은 답글이 두 번 서지 않는다.
@@ -573,11 +600,8 @@ export function ThreadComposer({
               if (scopeRef.current === where) setError(formatMessage(replyFailureKey(end.cause)));
               return;
             }
-            if (scopeRef.current !== where) {
-              // 다른 스레드로 옮겨도 입력창은 다시 올라오지 않아 보낸 글이 그대로 남아 있을 수 있다. 그 글이 보낸 글 그대로일 때만 비운다(새로 쓴 글은 둔다).
-              if (sentText !== "" && draftRef.current.trim() === sentText) setDraft("");
-              return;
-            }
+            // 다른 스레드로 옮겼으면 지금 칸의 글은 그 스레드의 것이다. 보낸 스레드의 초안은 위의 `store`가 비웠다.
+            if (scopeRef.current !== where) return;
             setDraft("");
             setPicked(null);
             autocomplete.close();
@@ -625,7 +649,7 @@ export function ThreadComposer({
     }
     failedReplyRef.current = null;
     setError(null);
-    sendOnLine(messages, sent, suppressUnfurl, draft.trim());
+    sendOnLine(messages, sent, suppressUnfurl);
   };
 
   function clearSubmitted() {
@@ -908,7 +932,8 @@ export function ThreadComposer({
                 }
                 if (intent !== "send") return;
                 event.preventDefault();
-                submit();
+                // 누르고 있는 Enter의 되풀이는 보내기가 아니다(#8098, 대화의 입력창과 같다).
+                if (!event.repeat) submit();
               }}
               // 포커스 표시는 한 컨트롤인 바깥 그릇이 진다(글 칸의 옷은 채널 입력창과 한 벌이다).
               className={COMPOSER_TEXTAREA_CLASS}

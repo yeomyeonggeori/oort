@@ -50,6 +50,7 @@ import {
   type SessionContextValue,
   type SessionLifecycle,
 } from "@/app/session";
+import { voiceHolder, voiceMic } from "@/features/dictation/voice";
 import {
   HuddleSessionProvider,
   useHuddleSession,
@@ -199,6 +200,26 @@ async function joinA(host: HTMLElement): Promise<void> {
   await settle();
   expect(callText(host)).toBe(`${channelA}:joined`);
 }
+
+describe("마이크는 하나다 (#8098)", () => {
+  it("말로 쓰던 것이 마이크를 놓은 뒤에 통화가 마이크를 켠다", async () => {
+    const me = Symbol("voice");
+    let closed = () => {};
+    const end = vi.fn(() => voiceMic.closing(new Promise<void>((resolve) => (closed = resolve))));
+    voiceHolder.take(me, end);
+    const host = mount();
+    await act(async () => void call?.startOrJoin(channelA, null));
+    await settle();
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(connectHuddleAudio).not.toHaveBeenCalled();
+    voiceHolder.release(me);
+    closed();
+    await settle();
+    await settle();
+    expect(connectHuddleAudio).toHaveBeenCalledTimes(1);
+    expect(callText(host)).toBe(`${channelA}:joined`);
+  });
+});
 
 describe("허들 통화를 끝내는 길마다 서버 참가 기록이 함께 끝난다 (#2764)", () => {
   it("일시적인 503이면 즉시 오디오를 닫고 지정된 초 뒤 나가기를 다시 보낸다", async () => {

@@ -1,6 +1,8 @@
 use super::*;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// A release page on this machine: answers with `files`, and keeps every request it was sent, whole.
@@ -137,6 +139,7 @@ fn scene(name: &str) -> Scene {
         model: Model {
             lang: "ko",
             version: "t-1",
+            older: &["t-0"],
             asr,
             vad,
         },
@@ -174,10 +177,12 @@ fn the_files_are_fetched_checked_and_put_in_place() {
         .map(|e| e.file_name())
         .collect();
     assert_eq!(left, ["t-1"]);
-    assert_eq!(kept(&scene.root), 220_000);
-    forget(&scene.root).unwrap();
-    assert_eq!(kept(&scene.root), 0);
-    forget(&scene.root).unwrap();
+    let models = std::slice::from_ref(&scene.model);
+    let root = Folder::root(&scene.root, false).unwrap();
+    assert_eq!(scene.model.kept(&root), 220_000);
+    forget_of(models, &scene.root).unwrap();
+    assert!(!scene.root.exists());
+    forget_of(models, &scene.root).unwrap();
 }
 
 #[test]
@@ -328,4 +333,119 @@ fn what_ships_is_one_language_from_this_repository() {
     for part in model.parts() {
         assert_eq!((part.packed_sha256.len(), part.sha256.len()), (64, 64));
     }
+}
+
+/// A folder that is not ours, with a file that has to stay as it is.
+fn elsewhere(name: &str) -> (PathBuf, PathBuf) {
+    let folder = std::env::temp_dir().join(format!(
+        "oort-dictation-elsewhere-{name}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(folder.join("letters")).unwrap();
+    let file = folder.join("letters/ko.tzf.gz");
+    fs::write(&file, b"not ours").unwrap();
+    (folder, file)
+}
+
+#[test]
+fn a_link_in_the_place_of_the_unfinished_file_is_not_written_through() {
+    for hard in [false, true] {
+        let scene = scene(&format!("filelink-{hard}"));
+        let (folder, file) = elsewhere(&format!("filelink-{hard}"));
+        let partial = scene.root.join("t-1.part");
+        fs::create_dir_all(&partial).unwrap();
+        if hard {
+            fs::hard_link(&file, partial.join("ko.tzf.gz")).unwrap();
+        } else {
+            symlink(&file, partial.join("ko.tzf.gz")).unwrap();
+        }
+        let page = page(scene.files.clone(), Manner::Whole);
+        assert_eq!(get(&scene, &page), Ok(()));
+        assert!(scene.model.open(&scene.root).is_ok());
+        assert_eq!(fs::read(&file).unwrap(), b"not ours", "hard: {hard}");
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn a_link_in_the_place_of_one_of_our_folders_is_not_gone_into() {
+    for name in ["t-1", "t-1.part", "t-1.new", "t-0"] {
+        let scene = scene(&format!("folderlink-{name}"));
+        let (folder, file) = elsewhere(&format!("folderlink-{name}"));
+        fs::create_dir_all(&scene.root).unwrap();
+        symlink(folder.join("letters"), scene.root.join(name)).unwrap();
+        assert!(scene.model.open(&scene.root).is_err());
+        let page = page(scene.files.clone(), Manner::Whole);
+        assert_eq!(get(&scene, &page), Ok(()), "{name}");
+        assert!(scene.model.open(&scene.root).is_ok());
+        assert_eq!(fs::read(&file).unwrap(), b"not ours", "{name}");
+        let there = fs::read_dir(folder.join("letters")).unwrap().count();
+        assert_eq!(there, 1, "nothing was put behind {name}");
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn a_root_that_is_a_link_is_refused_and_what_it_leads_to_stays() {
+    let scene = scene("rootlink");
+    let (folder, file) = elsewhere("rootlink");
+    symlink(&folder, &scene.root).unwrap();
+    let page = page(scene.files.clone(), Manner::Whole);
+    assert_eq!(get(&scene, &page), Err(Halt::Cut));
+    assert!(page.asked.lock().unwrap().is_empty());
+    assert!(forget_of(std::slice::from_ref(&scene.model), &scene.root).is_err());
+    assert_eq!(kept(&scene.root), 0);
+    assert_eq!(fs::read(&file).unwrap(), b"not ours");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    fs::remove_file(&scene.root).unwrap();
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn only_folders_this_app_made_are_cleared_away() {
+    let scene = scene("others");
+    for name in ["t-0", "t-0.part", "notes"] {
+        fs::create_dir_all(scene.root.join(name)).unwrap();
+        fs::write(scene.root.join(name).join("ko.tzf"), b"older").unwrap();
+    }
+    let page = page(scene.files.clone(), Manner::Whole);
+    assert_eq!(get(&scene, &page), Ok(()));
+    let left = || {
+        let mut left: Vec<_> = fs::read_dir(&scene.root)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        left.sort();
+        left
+    };
+    assert_eq!(left(), ["notes", "t-1"]);
+    forget_of(std::slice::from_ref(&scene.model), &scene.root).unwrap();
+    assert_eq!(left(), ["notes"]);
+}
+
+#[test]
+fn what_is_unpacked_is_what_was_checked() {
+    let scene = scene("bytes");
+    let page = page(scene.files.clone(), Manner::Whole);
+    let root = Folder::root(&scene.root, true).unwrap();
+    let partial = root.folder("t-1.part", true).unwrap();
+    let fresh = root.folder("t-1.new", true).unwrap();
+    let url = format!("{}t-1/ko.tzf.gz", page.releases);
+    let watch = Watch {
+        stop: &AtomicBool::new(false),
+        got: &|_| {},
+    };
+    let part = &scene.model.asr;
+    let client = client(&page.releases).unwrap();
+    let packed =
+        tauri::async_runtime::block_on(part.fetch(&client, &url, &partial, 0, &watch)).unwrap();
+    // The file changes between the check and the unpacking.
+    fs::write(scene.root.join("t-1.part/ko.tzf.gz"), b"another").unwrap();
+    assert_eq!(part.unpack(&packed, &fresh), Ok(()));
+    assert_eq!(
+        fs::read(scene.root.join("t-1.new/ko.tzf")).unwrap(),
+        noise(7, 200_000)
+    );
 }

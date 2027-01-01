@@ -6,6 +6,8 @@ pub struct Dictation;
 
 impl Dictation {
     pub fn hush(&self) {}
+
+    pub fn leave(&self) {}
 }
 
 const UNSUPPORTED: &str = "unsupported_platform";

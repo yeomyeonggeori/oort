@@ -51,6 +51,8 @@ export interface VoiceName extends NamedOne {
 
 // 마이크는 하나다: 대화와 스레드의 입력창이 함께 서 있어도 한쪽이 듣거나 받는 동안 다른 쪽의 마이크는 쉰다.
 let holder: symbol | null = null;
+/** 쥔 입력창이 지금 마이크를 놓게 하는 법. */
+let letGo: (() => void) | null = null;
 const holders = new Set<() => void>();
 
 export const voiceHolder = {
@@ -59,15 +61,70 @@ export const voiceHolder = {
     holders.add(listener);
     return () => holders.delete(listener);
   },
-  take(me: symbol): boolean {
+  take(me: symbol, end: () => void): boolean {
     if (holder !== null && holder !== me) return false;
     holder = me;
+    letGo = end;
     holders.forEach((listener) => listener());
     return true;
   },
   release(me: symbol) {
     if (holder !== me) return;
     holder = null;
+    letGo = null;
     holders.forEach((listener) => listener());
   },
 };
+
+const closings = new Set<Promise<unknown>>();
+/** 통화가 기다리는 끝. 앱이 답하지 않아도 통화를 붙잡지 않는다: 그 마이크는 앱의 60초 시계가 닫는다. */
+const QUIET_MS = 5_000;
+
+/** 앱이 마이크를 닫았다고 답할 때까지를 함께 본다. 다음 듣기와 통화는 그 뒤에 마이크를 연다. */
+export const voiceMic = {
+  closing(work: Promise<unknown>): void {
+    const done = work.catch(() => undefined).finally(() => closings.delete(done));
+    closings.add(done);
+  },
+  /** 닫히는 중인 것이 없으면 `null`. */
+  closed(): Promise<void> | null {
+    if (closings.size === 0) return null;
+    return (async () => {
+      while (closings.size > 0) await Promise.all(closings);
+    })();
+  },
+  /** 말로 쓰는 중이면 끝맺고 마이크가 닫히기를 기다린다. 통화가 제 마이크를 켜기 전에 부른다. */
+  quiet(): Promise<void> | null {
+    letGo?.();
+    const closed = voiceMic.closed();
+    return closed && Promise.race([closed, new Promise<void>((resolve) => setTimeout(resolve, QUIET_MS))]);
+  },
+};
+
+const ANSWER_MS = 3_000;
+const TRIES = 3;
+
+/** 앱이 그렇다고 답했는가. 거절했거나 답이 없으면 아니다. */
+export function answered(ask: Promise<unknown>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(false), ANSWER_MS);
+    const say = (yes: boolean) => () => {
+      clearTimeout(late);
+      resolve(yes);
+    };
+    ask.then(say(true), say(false));
+  });
+}
+
+/** 하던 말을 버리고 마이크를 닫는다. 앱이 닫았다고 답할 때까지 다시 청한다. */
+export function closeTalk(): Promise<void> {
+  const work = (async () => {
+    const bridge = await import("@/lib/tauriDictation");
+    for (let n = 0; n < TRIES; n += 1) {
+      if (n > 0) await new Promise((resolve) => setTimeout(resolve, 300));
+      if (await answered(bridge.dropDictation("talk"))) return;
+    }
+  })();
+  voiceMic.closing(work);
+  return work.catch(() => undefined);
+}

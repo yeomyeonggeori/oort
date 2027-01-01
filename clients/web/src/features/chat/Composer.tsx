@@ -412,13 +412,6 @@ export function Composer({
   // 서버에 닿지 못함)에 따라 연결 상태 모델이 사전 키를 고르고(`connection.composer.*`), 이 파일은 읽기만 한다. 한 줄과 단추 `title`이
   // 같은 값을 쓴다.
   const blockedLine = useComposerBlockedLine();
-  // 링크를 넣고 멈추면 입력칸 위에 카드가 뜬다(#5005). 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
-  const linkPreview = useComposerLinkPreview({
-    workspaceId,
-    channelId,
-    text,
-    paused: offline,
-  });
   // 치는 동안 입력창 위에 맞는 이모티콘·GIF 추천이 뜬다(#5476 → #8109). 맞추기는 기기 안에서만 한다(네트워크 없음). 이미 미리 본 그림이 있거나(큰 그림은 하나),
   // 오프라인이거나(그림을 받을 수 없다), 멘션·채널·`:` 후보나 `/` 명령을 치는 중이면(`autocomplete.kind`) 줄이 서지 않는다.
   const suggest = useComposerSuggest({
@@ -580,6 +573,15 @@ export function Composer({
       ...directory.members.map((member) => ({ id: member.id, name: member.displayName, member })),
       ...channels.flatMap(({ id, name }) => (name ? [{ id, name }] : [])),
     ],
+    locked: door.locked,
+  });
+  // 링크를 넣고 멈추면 입력칸 위에 카드가 뜬다(#5005). 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다. 말하는 동안에도 쉰다: 그동안 이 입력창에서
+  // 밖으로 나가는 요청은 없다(ADR-0232 증보 2). 「끝」 뒤의 글은 친 글과 같다.
+  const linkPreview = useComposerLinkPreview({
+    workspaceId,
+    channelId,
+    text,
+    paused: offline || voice.phase !== "idle",
   });
   useEffect(() => {
     const restored = readDraft(workspaceId, channelId, Date.now(), accountSlot);
@@ -878,7 +880,8 @@ export function Composer({
     switch (intent) {
       case "send": {
         event.preventDefault();
-        if (canSend && !schedule.busy) trySend();
+        // 누르고 있는 Enter의 되풀이는 보내기가 아니다: 말을 끝낸 Enter에서 손을 떼기 전에 돌아온 글이 나가지 않게(#8098).
+        if (!event.repeat && canSend && !schedule.busy) trySend();
         return;
       }
       case "preview-dismiss":

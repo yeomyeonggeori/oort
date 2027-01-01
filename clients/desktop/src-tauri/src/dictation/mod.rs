@@ -7,20 +7,24 @@
 //! * `feed`  the sound of one press, in memory
 //! * `ear`   feed → engine (`crates/tinyasr`) → words; knows no network and no file
 //! * `mic`   permission, the microphone, and the reasons to close it
+//! * `leave` the moments it closes at once: window put away, lock, sleep, another input device
 //! * `model` the files the engine needs: fetched on the first press, checked, kept, thrown away
 //!
 //! Sound is gone when listening ends, however it ends. Nothing here logs a word that was said.
 
 mod ear;
 mod feed;
+mod leave;
 mod mic;
 mod model;
 
 use ear::{Heard, Press, Why};
 use feed::Feed;
+pub use leave::watch;
 use mic::{Allowed, Mic};
 use model::{Halt, Model, Watch};
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -97,20 +101,48 @@ struct Talk {
 }
 
 impl Talk {
-    /// The microphone is off when this returns.
-    fn close(&self) {
+    /// The microphone is off when this is true. `false`: macOS did not let go of it, and it is kept for the next try.
+    fn close(&self) -> bool {
         self.feed.close();
-        drop(self.mic.lock().unwrap_or_else(|e| e.into_inner()).take());
+        let mut mic = self.mic.lock().unwrap_or_else(|e| e.into_inner());
+        if mic.as_mut().is_some_and(|mic| !mic.shut()) {
+            return false;
+        }
+        *mic = None;
+        true
     }
 
-    fn cancel(&self) {
+    fn cancel(&self) -> bool {
         self.press.cancel.store(true, Ordering::SeqCst);
-        self.close();
+        self.close()
     }
 
-    fn finish(&self) {
-        self.press.finish.store(true, Ordering::SeqCst);
-        self.close();
+    fn end(&self, why: Why) -> bool {
+        self.press.end(why);
+        self.close()
+    }
+
+    /// The Mac uses another input device than the one this press opened.
+    fn moved(&self) -> bool {
+        let mic = self.mic.lock().unwrap_or_else(|e| e.into_inner());
+        mic.as_ref().is_some_and(Mic::moved)
+    }
+
+    /// Sees to it that the microphone closes: `limit` after now by the clock, whatever came in and however busy the
+    /// engine is, and again until it did when macOS does not let go of it.
+    fn guard(self: &Arc<Self>, limit: Duration) {
+        let talk = self.clone();
+        std::thread::spawn(move || {
+            if !talk.feed.closed_within(limit) {
+                talk.press.end(Why::Limit);
+            }
+            for _ in 0..100 {
+                if talk.close() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
     }
 }
 
@@ -146,15 +178,53 @@ impl Dictation {
         self.talk.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
-    /// Closes the microphone and throws away what was said: the page that asked is gone, or the app is ending.
-    pub fn hush(&self) {
-        self.turn.fetch_add(1, Ordering::SeqCst);
-        if let Some(talk) = self.take_talk() {
-            talk.cancel();
+    fn next_turn(&self) -> u64 {
+        self.turn.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// Closes the microphone and throws away what was said: the page that asked is gone, or the app is ending. A start
+    /// that is still waiting is given up. `false`: the microphone did not close yet.
+    pub fn hush(&self) -> bool {
+        self.next_turn();
+        self.drop_talk()
+    }
+
+    fn drop_talk(&self) -> bool {
+        let Some(talk) = self.take_talk() else {
+            return true;
+        };
+        if talk.cancel() {
+            return true;
+        }
+        // Still open: the next call finds it again.
+        self.talk
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert(talk);
+        false
+    }
+
+    /// The person is no longer in front of the window. The microphone closes now and the words said so far stay; a
+    /// start that is still waiting opens nothing.
+    pub fn leave(&self) {
+        self.next_turn();
+        if let Some(talk) = self.talking() {
+            talk.end(Why::Away);
         }
     }
 
-    fn stop_getting(&self) {
+    fn device_changed(&self) {
+        if let Some(talk) = self.talking().filter(|talk| talk.moved()) {
+            talk.end(Why::Device);
+        }
+    }
+
+    fn talking(&self) -> Option<Arc<Talk>> {
+        self.talk.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// `word`: what the page that waits for the download is told about it.
+    fn stop_getting(&self, word: Option<Told>) {
         if let Some(getting) = self
             .getting
             .lock()
@@ -171,14 +241,24 @@ impl Dictation {
             {
                 task.abort();
             }
+            if let Some(word) = word {
+                getting.tell(word);
+            }
         }
     }
 
-    fn finish(&self, id: u64) {
-        let talk = self.talk.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        if let Some(talk) = talk.filter(|talk| talk.id == id) {
-            talk.finish();
-        }
+    /// Throws the kept files away, and the download under way with them. The composer that waits for it is somewhere
+    /// else: it hears that nothing comes any more.
+    async fn forget(&self, root: &Path) -> Result<(), String> {
+        self.stop_getting(Some(Told::Halted));
+        let _files = self.files.lock().await;
+        model::forget(root).map_err(|e| e.kind().to_string())
+    }
+
+    fn finish(&self, id: u64) -> bool {
+        self.talking()
+            .filter(|talk| talk.id == id)
+            .is_none_or(|talk| talk.end(Why::Done))
     }
 }
 
@@ -222,39 +302,75 @@ pub async fn dictation_start<R: Runtime>(
         return Ok(Started::NoLanguage);
     };
     let recorded = recorded();
-    if recorded.is_none() {
-        let yes = match mic::allowed() {
-            Allowed::Yes => true,
-            Allowed::No => {
-                if settings {
-                    mic::open_settings();
-                }
-                false
-            }
-            Allowed::NotAsked => tauri::async_runtime::spawn_blocking(mic::ask)
-                .await
-                .unwrap_or(false),
-        };
-        if !yes {
-            return Ok(Started::Denied);
-        }
-    }
-    let root = root(&app)?;
-    begin(app, model, root, model::releases(), recorded, on_told).await
+    let heard_from_file = recorded.is_some();
+    let allowed = async move { heard_from_file || allow(settings).await };
+    let window = app.clone();
+    let place = Place {
+        root: root(&app)?,
+        releases: model::releases(),
+        recorded,
+        away: Arc::new(move || !window_shows(&window) || mic::locked()),
+        limit: LIMIT,
+    };
+    begin(app, model, place, allowed, on_told).await
 }
 
-/// [`dictation_start`] after the permission.
-async fn begin<R: Runtime>(
-    app: AppHandle<R>,
-    model: &'static Model,
+async fn allow(settings: bool) -> bool {
+    match mic::allowed() {
+        Allowed::Yes => true,
+        Allowed::No => {
+            if settings {
+                mic::open_settings();
+            }
+            false
+        }
+        Allowed::NotAsked => tauri::async_runtime::spawn_blocking(mic::ask)
+            .await
+            .unwrap_or(false),
+    }
+}
+
+/// One press lasts this long by the clock (ADR-0232 증보 2, 1).
+const LIMIT: Duration = Duration::from_secs(60);
+
+/// What a start finds around it. A test names its own.
+struct Place {
     root: PathBuf,
     releases: String,
     recorded: Option<PathBuf>,
+    /// Nobody is in front of the window: it is put away or the screen is locked.
+    away: Arc<dyn Fn() -> bool + Send + Sync>,
+    limit: Duration,
+}
+
+/// [`dictation_start`] with its surroundings. The turn is taken before the permission is waited for, so whatever gives
+/// the press up meanwhile (Esc, a call, a new page) is seen afterwards.
+async fn begin<R: Runtime>(
+    app: AppHandle<R>,
+    model: &'static Model,
+    place: Place,
+    allowed: impl Future<Output = bool> + Send,
     on_told: Channel<Told>,
 ) -> Result<Started, String> {
+    let Place {
+        root,
+        releases,
+        recorded,
+        away,
+        limit,
+    } = place;
     let state = app.state::<Dictation>();
-    state.hush();
-    let turn = state.turn.load(Ordering::SeqCst);
+    let turn = state.next_turn();
+    if !state.drop_talk() {
+        return Ok(Started::NoMicrophone);
+    }
+    let allowed = allowed.await;
+    if state.turn.load(Ordering::SeqCst) != turn {
+        return Ok(Started::Cancelled);
+    }
+    if !allowed {
+        return Ok(Started::Denied);
+    }
     if !model.is_here(&root) {
         return Ok(get(&app, model, root, releases, on_told));
     }
@@ -273,17 +389,21 @@ async fn begin<R: Runtime>(
     let Ok(models) = loaded else {
         return Ok(get(&app, model, root, releases, on_told));
     };
+    if away() {
+        return Ok(Started::Cancelled);
+    }
     let feed = Arc::new(Feed::default());
+    let opened = Instant::now();
     let Ok(mic) = open_source(recorded.as_deref(), &feed) else {
         return Ok(Started::NoMicrophone);
     };
-    let device = mic.as_ref().map(Mic::device);
     let talk = Arc::new(Talk {
         id: turn,
         press: Press::default(),
         feed,
         mic: Mutex::new(mic),
     });
+    talk.guard(limit.saturating_sub(opened.elapsed()));
     *state.talk.lock().unwrap_or_else(|e| e.into_inner()) = Some(talk.clone());
     // A cancel that came while the microphone was opening.
     if state.turn.load(Ordering::SeqCst) != turn {
@@ -293,10 +413,12 @@ async fn begin<R: Runtime>(
     let listening = app.clone();
     std::thread::spawn(move || {
         let app = listening;
-        let away = || match device {
-            Some(_) if !window_shows(&app) => Some(Why::Away),
-            Some(_) => mic::away(device),
-            None => None,
+        let left = || {
+            if away() {
+                Some(Why::Away)
+            } else {
+                talk.moved().then_some(Why::Device)
+            }
         };
         let tell = |heard: &Heard| {
             let Heard {
@@ -317,13 +439,16 @@ async fn begin<R: Runtime>(
             model.lang,
             &talk.feed,
             &talk.press,
-            away,
-            || talk.close(),
+            left,
+            || {
+                talk.close();
+            },
             tell,
         );
         let state = app.state::<Dictation>();
         let mut now = state.talk.lock().unwrap_or_else(|e| e.into_inner());
-        if now.as_ref().is_some_and(|now| now.id == talk.id) {
+        // One that did not close stays, so that a cancel finds it.
+        if now.as_ref().is_some_and(|now| now.id == talk.id) && talk.close() {
             *now = None;
         }
         drop(now);
@@ -397,10 +522,14 @@ fn get<R: Runtime>(
     Started::Getting { total }
 }
 
-/// 「끝」. The microphone is off when this answers; the words come through the channel as `ended`.
+/// What the page is told when macOS did not let go of the microphone: it asks again.
+const STILL_OPEN: &str = "the microphone did not close";
+
+/// 「끝」. The microphone is off when this answers `Ok`; the words come through the channel as `ended`.
 #[tauri::command]
-pub async fn dictation_finish<R: Runtime>(app: AppHandle<R>, id: u64) {
-    app.state::<Dictation>().finish(id);
+pub async fn dictation_finish<R: Runtime>(app: AppHandle<R>, id: u64) -> Result<(), String> {
+    let closed = app.state::<Dictation>().finish(id);
+    closed.then_some(()).ok_or_else(|| STILL_OPEN.into())
 }
 
 /// Throws one of three things away: what is being said, the download, or the kept files.
@@ -408,13 +537,13 @@ pub async fn dictation_finish<R: Runtime>(app: AppHandle<R>, id: u64) {
 pub async fn dictation_cancel<R: Runtime>(app: AppHandle<R>, what: What) -> Result<(), String> {
     let state = app.state::<Dictation>();
     match what {
-        What::Talk => state.hush(),
-        What::Download => state.stop_getting(),
-        What::Kept => {
-            state.stop_getting();
-            let _files = state.files.lock().await;
-            model::forget(&root(&app)?).map_err(|e| e.kind().to_string())?;
+        What::Talk => {
+            if !state.hush() {
+                return Err(STILL_OPEN.into());
+            }
         }
+        What::Download => state.stop_getting(None),
+        What::Kept => state.forget(&root(&app)?).await?,
     }
     Ok(())
 }
@@ -424,6 +553,21 @@ pub async fn dictation_status<R: Runtime>(app: AppHandle<R>) -> Result<Status, S
     Ok(Status {
         kept: model::kept(&root(&app)?),
     })
+}
+
+#[cfg(test)]
+impl Dictation {
+    /// A press that listens, without a microphone and an engine. Answers how it was ended, when its feed is closed.
+    pub fn pretend(&self) -> impl Fn() -> Option<Why> {
+        let talk = Arc::new(Talk {
+            id: self.next_turn(),
+            press: Press::default(),
+            feed: Arc::default(),
+            mic: Mutex::new(None),
+        });
+        *self.talk.lock().unwrap() = Some(talk.clone());
+        move || talk.press.ended().filter(|_| talk.feed.is_closed())
+    }
 }
 
 #[cfg(test)]

@@ -5,10 +5,13 @@
 //! workspace, no text and no sound. A file whose bytes are not the ones below is thrown away, before it is unpacked and
 //! again every time it is opened.
 
+mod folder;
+
+use folder::Folder;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -26,6 +29,8 @@ pub struct Model {
     pub lang: &'static str,
     /// The folder it is kept in, and the release it is fetched from. Another file means another version.
     version: &'static str,
+    /// Versions an earlier app fetched. Another version moves this one here, so that it is removed afterwards.
+    older: &'static [&'static str],
     asr: Part,
     vad: Part,
 }
@@ -34,6 +39,7 @@ pub struct Model {
 const MODELS: &[Model] = &[Model {
     lang: "ko",
     version: "ko-1",
+    older: &[],
     asr: Part {
         name: "ko.tzf",
         packed: 37_771_646,
@@ -121,34 +127,33 @@ impl Model {
         self.parts().iter().map(|part| part.packed).sum()
     }
 
-    fn home(&self, root: &Path) -> PathBuf {
-        root.join(self.version)
+    fn partial(&self) -> String {
+        format!("{}.part", self.version)
     }
 
-    fn partial(&self, root: &Path) -> PathBuf {
-        root.join(format!("{}.part", self.version))
+    fn fresh(&self) -> String {
+        format!("{}.new", self.version)
     }
 
     /// Whether both files are in place, by their size. What is in them is checked in [`Model::open`].
     pub fn is_here(&self, root: &Path) -> bool {
-        self.parts().iter().all(|part| {
-            fs::metadata(self.home(root).join(part.name))
-                .is_ok_and(|file| file.is_file() && file.len() == part.size)
-        })
+        let Ok(home) = Folder::root(root, false).and_then(|root| root.folder(self.version, false))
+        else {
+            return false;
+        };
+        self.parts()
+            .iter()
+            .all(|part| size(&home, part.name) == Some(part.size))
     }
 
     /// Reads both files and checks them. What is checked is what is handed on. Files that are not the ones written here
     /// are removed, so the next press fetches them.
     pub fn open(&self, root: &Path) -> Result<Opened, Halt> {
+        let root = Folder::root(root, false)?;
+        let home = root.folder(self.version, false)?;
         let read = |part: &Part| -> Result<Vec<u8>, Halt> {
-            let mut bytes = Vec::with_capacity(part.size as usize);
-            fs::File::open(self.home(root).join(part.name))?
-                .take(part.size + 1)
-                .read_to_end(&mut bytes)?;
-            if bytes.len() as u64 != part.size || hash(&bytes) != part.sha256 {
-                return Err(Halt::Wrong);
-            }
-            Ok(bytes)
+            let file = home.read(part.name)?;
+            checked(file, part.size, part.sha256)
         };
         let opened = read(&self.asr).and_then(|asr| {
             Ok(Opened {
@@ -157,57 +162,123 @@ impl Model {
             })
         });
         if matches!(opened, Err(Halt::Wrong)) {
-            let _ = fs::remove_dir_all(self.home(root));
+            let _ = self.sweep(&root, self.version);
         }
         opened
     }
 
     /// Fetches what is missing, checks it, unpacks it and puts it in place. Older versions go only after that.
     pub async fn get(&self, root: &Path, releases: &str, watch: Watch<'_>) -> Result<(), Halt> {
-        let partial = self.partial(root);
-        fs::create_dir_all(&partial)?;
+        let root = Folder::root(root, true)?;
+        let partial = ours(&root, &self.partial())?;
+        self.sweep(&root, &self.fresh())?;
+        let fresh = ours(&root, &self.fresh())?;
         let client = client(releases)?;
         let mut before = 0;
         for part in self.parts() {
             let url = format!("{releases}{}/{}.gz", self.version, part.name);
-            part.fetch(&client, &url, &partial, before, &watch).await?;
-            before += part.packed;
-        }
-        let fresh = root.join(format!("{}.new", self.version));
-        let _ = fs::remove_dir_all(&fresh);
-        fs::create_dir_all(&fresh)?;
-        for part in self.parts() {
-            if let Err(halt) = part.unpack(&partial, &fresh) {
-                let _ = fs::remove_dir_all(&fresh);
+            let packed = part.fetch(&client, &url, &partial, before, &watch).await;
+            if let Err(halt) = packed.and_then(|packed| part.unpack(&packed, &fresh)) {
+                let _ = self.sweep(&root, &self.fresh());
                 return Err(halt);
             }
+            before += part.packed;
         }
-        let home = self.home(root);
-        let _ = fs::remove_dir_all(&home);
-        fs::rename(&fresh, &home)?;
-        // The new one is checked and in place: everything else in this folder is an older version or a leftover.
-        for entry in fs::read_dir(root)?.flatten() {
-            if entry.path() != home {
-                let _ = fs::remove_dir_all(entry.path());
-            }
+        let home = ours(&root, self.version)?;
+        for part in self.parts() {
+            fresh.hand_over(part.name, &home)?;
+        }
+        // The new one is checked and in place. Only folders this app is known to have made go, by their names.
+        for name in self.names().filter(|name| name != self.version) {
+            let _ = self.sweep(&root, &name);
         }
         Ok(())
     }
+
+    /// The folders this app makes: this version and the older ones, whole, half fetched and half unpacked.
+    fn names(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once(&self.version)
+            .chain(self.older)
+            .flat_map(|version| ["", ".part", ".new"].map(|end| format!("{version}{end}")))
+    }
+
+    /// The files this app puts into them, and the one the Finder adds to a folder someone looked at.
+    fn files(&self) -> impl Iterator<Item = String> + '_ {
+        self.parts()
+            .into_iter()
+            .flat_map(|part| [part.name.into(), part.gz()])
+            .chain([".DS_Store".into()])
+    }
+
+    /// Removes one of our folders and the files we put there. A link in its place goes by itself, and a file of someone
+    /// else's in it stays, with the folder.
+    fn sweep(&self, root: &Folder, name: &str) -> std::io::Result<()> {
+        match root.folder(name, false) {
+            Ok(folder) => {
+                for file in self.files() {
+                    folder.remove(&file)?;
+                }
+                root.remove_folder(name)
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(_) => root.remove(name),
+        }
+    }
+
+    fn kept(&self, root: &Folder) -> u64 {
+        self.names()
+            .filter_map(|name| root.folder(&name, false).ok())
+            .flat_map(|folder| self.files().map(move |file| size(&folder, &file)))
+            .flatten()
+            .sum()
+    }
+}
+
+/// One of our folders, made when it is not there. What stands in its place, a link or a file, goes first.
+fn ours(root: &Folder, name: &str) -> std::io::Result<Folder> {
+    root.folder(name, true).or_else(|_| {
+        root.remove(name)?;
+        root.folder(name, true)
+    })
+}
+
+fn size(folder: &Folder, name: &str) -> Option<u64> {
+    Some(folder.read(name).ok()?.metadata().ok()?.len())
+}
+
+/// The whole file, when it is the one written here. It never reads more than that.
+fn checked(file: fs::File, size: u64, sha256: &str) -> Result<Vec<u8>, Halt> {
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.take(size + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size || hash(&bytes) != sha256 {
+        return Err(Halt::Wrong);
+    }
+    Ok(bytes)
 }
 
 impl Part {
+    fn gz(&self) -> String {
+        format!("{}.gz", self.name)
+    }
+
+    /// The packed file, checked: the very bytes that are unpacked next.
     async fn fetch(
         &self,
         client: &reqwest::Client,
         url: &str,
-        partial: &Path,
+        partial: &Folder,
         before: u64,
         watch: &Watch<'_>,
-    ) -> Result<(), Halt> {
-        let path = partial.join(format!("{}.gz", self.name));
-        let mut have = fs::metadata(&path).map_or(0, |file| file.len());
+    ) -> Result<Vec<u8>, Halt> {
+        let name = self.gz();
+        // A link, or another name for someone else's file, is not written into: it goes and a new file comes.
+        let mut file = partial.open(&name).or_else(|_| {
+            partial.remove(&name)?;
+            partial.open(&name)
+        })?;
+        let mut have = file.metadata()?.len();
         if have > self.packed {
-            fs::remove_file(&path)?;
+            file.set_len(0)?;
             have = 0;
         }
         (watch.got)(before + have);
@@ -220,28 +291,25 @@ impl Part {
             match response.status().as_u16() {
                 // Goes on where it stopped, when the answer says it does.
                 206 if have > 0 && starts_at(&response, have) => {}
-                200 => have = 0,
+                200 => {
+                    file.set_len(0)?;
+                    have = 0;
+                }
                 // A range the server does not have, or a piece of something else: begin again next time.
                 206 | 416 => {
-                    let _ = fs::remove_file(&path);
+                    partial.remove(&name)?;
                     return Err(Halt::Cut);
                 }
                 _ => return Err(Halt::Cut),
             }
-            let mut file = fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .append(have > 0)
-                .truncate(have == 0)
-                .open(&path)?;
+            file.seek(SeekFrom::Start(have))?;
             while let Some(piece) = response.chunk().await? {
                 if watch.stop.load(Ordering::SeqCst) {
                     return Err(Halt::Stopped);
                 }
                 have += piece.len() as u64;
                 if have > self.packed {
-                    drop(file);
-                    fs::remove_file(&path)?;
+                    partial.remove(&name)?;
                     return Err(Halt::Wrong);
                 }
                 file.write_all(&piece)?;
@@ -255,16 +323,17 @@ impl Part {
         if watch.stop.load(Ordering::SeqCst) {
             return Err(Halt::Stopped);
         }
-        if hash(&fs::read(&path)?) != self.packed_sha256 {
-            fs::remove_file(&path)?;
-            return Err(Halt::Wrong);
+        file.seek(SeekFrom::Start(0))?;
+        let packed = checked(file, self.packed, self.packed_sha256);
+        if packed == Err(Halt::Wrong) {
+            partial.remove(&name)?;
         }
-        Ok(())
+        packed
     }
 
-    /// Never writes more than the size written here, whatever the archive claims.
-    fn unpack(&self, partial: &Path, fresh: &Path) -> Result<(), Halt> {
-        let packed = fs::File::open(partial.join(format!("{}.gz", self.name)))?;
+    /// Takes the bytes that were checked, not the file again. Never writes more than the size written here, whatever the
+    /// archive claims.
+    fn unpack(&self, packed: &[u8], fresh: &Folder) -> Result<(), Halt> {
         let mut bytes = Vec::with_capacity(self.size as usize);
         flate2::read::GzDecoder::new(packed)
             .take(self.size + 1)
@@ -273,7 +342,7 @@ impl Part {
         if bytes.len() as u64 != self.size || hash(&bytes) != self.sha256 {
             return Err(Halt::Wrong);
         }
-        let mut file = fs::File::create(fresh.join(self.name))?;
+        let mut file = fresh.create(self.name)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
         Ok(())
@@ -282,24 +351,30 @@ impl Part {
 
 /// What the kept files take on this Mac, unfinished downloads included.
 pub fn kept(root: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(root) else {
+    let Ok(root) = Folder::root(root, false) else {
         return 0;
     };
-    entries
-        .flatten()
-        .filter_map(|entry| fs::read_dir(entry.path()).ok())
-        .flat_map(|files| files.flatten())
-        .filter_map(|file| file.metadata().ok())
-        .map(|file| file.len())
-        .sum()
+    MODELS.iter().map(|model| model.kept(&root)).sum()
 }
 
-/// Throws everything away. The next press fetches it again.
+/// Throws them away. The next press fetches them again.
 pub fn forget(root: &Path) -> std::io::Result<()> {
-    match fs::remove_dir_all(root) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+    forget_of(MODELS, root)
+}
+
+fn forget_of(models: &[Model], root: &Path) -> std::io::Result<()> {
+    let folder = match Folder::root(root, false) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        folder => folder?,
+    };
+    for model in models {
+        for name in model.names() {
+            model.sweep(&folder, &name)?;
+        }
     }
+    // Empty now, unless something of someone else's is in it. A link is not removed by this.
+    let _ = fs::remove_dir(root);
+    Ok(())
 }
 
 fn hash(bytes: &[u8]) -> String {

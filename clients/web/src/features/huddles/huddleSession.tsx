@@ -30,6 +30,7 @@ import type { PlainMessageKey } from "@momo/core/i18n";
 import { SessionProvider, useOptionalSession, type SignOutOptions } from "@/app/session";
 import type { RealtimeHandle } from "@/lib/realtime";
 import type { HuddleAudioSession } from "./huddleRuntime";
+import { voiceMic } from "@/features/dictation/voice";
 import { loadHuddleRuntime } from "./huddleRuntimeLoader";
 import {
   readHuddleMicDeviceId,
@@ -572,6 +573,8 @@ export function HuddleSessionProvider({
         const [runtime, joined] = await Promise.all([
           runtimePromise,
           joinedPromise,
+          // 마이크는 하나다(#8098): 말로 쓰던 것이 마이크를 놓은 뒤에 통화가 켠다.
+          voiceMic.quiet(),
         ]);
         joinedForRollback = { channelId, huddleId: joined.huddle.id };
         if (stale()) {

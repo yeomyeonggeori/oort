@@ -23,6 +23,7 @@ struct Sound {
 pub struct Feed {
     sound: Mutex<Sound>,
     more: Condvar,
+    shut: Condvar,
 }
 
 /// What the listening thread finds when it looks.
@@ -52,6 +53,17 @@ impl Feed {
     pub fn close(&self) {
         self.sound.lock().unwrap_or_else(|e| e.into_inner()).closed = true;
         self.more.notify_one();
+        self.shut.notify_all();
+    }
+
+    /// Waits for the closing, by the clock and not by how much sound came. `false`: the time is up and it is open.
+    pub fn closed_within(&self, limit: Duration) -> bool {
+        let sound = self.sound.lock().unwrap_or_else(|e| e.into_inner());
+        self.shut
+            .wait_timeout_while(sound, limit, |s| !s.closed)
+            .unwrap_or_else(|e| e.into_inner())
+            .0
+            .closed
     }
 
     #[cfg(any(test, feature = "e2e"))]
