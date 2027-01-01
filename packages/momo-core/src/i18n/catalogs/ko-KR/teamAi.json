@@ -108,6 +108,8 @@
   "teamAi.consent.cancel": "안 보내기",
   "teamAi.consent.sent": "{to} 보냈어요",
   "teamAi.consent.join": "팀의 AI가 내 글도 읽기",
+  "teamAi.consent.companies": "AI 회사",
+  "teamAi.consent.joinNotice": "답에 필요한 글을 {companies}로 보내요",
   "teamAi.consent.destinations": "답에 필요한 글을 {to} 보내요.",
   "teamAi.consent.allow": "허락하기",
   "teamAi.consent.decline": "안 하기",

@@ -489,8 +489,10 @@ describe("진행 낱말과 메뉴 이름 (design-review #1937)", () => {
   it("알림은 두 상태의 이름과 아이콘만 쓰며 진행 낱말은 없다", () => {
     for (const muted of [false, true]) {
       const item = channelActionItems(ALL, { ...REST, muted }).find(i => i.key === "mute");
-      expect(item?.label).toBe(muted ? "알림 꺼짐" : "알림 켜짐");
-      expect(item?.icon).toBe(muted ? "bell-off" : "bell");
+      expect(item?.label).toBe(muted ? "알림 켜기" : "알림 끄기");
+      expect(item?.icon).toBe(muted ? "bell" : "bell-off");
+      // 상태는 아이콘이 아니라 이 칸으로 읽는다.
+      expect(item?.muted).toBe(muted);
       expect(item?.busyLabel).toBeUndefined();
     }
   });
@@ -715,7 +717,7 @@ describe("줄 아이콘과 하위 메뉴 (#5777)", () => {
       ["move-to-section", "section"],
       ["mark-read", "mark-read"],
       ["mark-unread", "mark-unread"],
-      ["mute", "bell"],
+      ["mute", "bell-off"],
       ["memory", "memory"],
       ["github", "github"],
       ["star", "star"],
@@ -725,13 +727,13 @@ describe("줄 아이콘과 하위 메뉴 (#5777)", () => {
     expect(new Set(items.map((i) => i.icon)).size).toBe(items.length);
   });
 
-  it("낱말이 상태인 항목은 아이콘도 상태를 따른다: 알림 꺼짐 · 별표 떼기", () => {
+  it("낱말이 할 일인 항목은 아이콘도 할 일을 그린다: 알림 켜기 · 별표 떼기", () => {
     const items = channelActionItems(EVERY, {
       ...WITH_SECTIONS,
       muted: true,
       starred: true,
     });
-    expect(items.find((i) => i.key === "mute")?.icon).toBe("bell-off");
+    expect(items.find((i) => i.key === "mute")?.icon).toBe("bell");
     expect(items.find((i) => i.key === "star")?.icon).toBe("unstar");
   });
 
@@ -790,7 +792,7 @@ describe("줄 아이콘과 하위 메뉴 (#5777)", () => {
     const drawn = channelActionItems(EVERY, WITH_SECTIONS)
       .map((i) => i.icon)
       .filter(isChannelActionStatusIcon);
-    expect(drawn).toEqual(["bell"]);
+    expect(drawn).toEqual(["bell-off"]);
     expect(isChannelActionStatusIcon("bell-off")).toBe(true);
     expect(isChannelActionStatusIcon("star")).toBe(false);
     expect(isChannelActionStatusIcon(undefined)).toBe(false);

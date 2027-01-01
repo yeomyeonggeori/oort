@@ -11,7 +11,7 @@ import { REMINDER_WATERMARK_STORAGE_KEY } from "@/features/reminders/watermark";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import type { HiddenReports } from "./hiddenContext";
-import { CH, hiding, installDom, LOUD, MARK, ME, messageId, PEER, quietClient, roster, session, within, WS } from "./hiddenTestKit";
+import { ASKER, blocking, BOT, CH, hiding, installDom, LOUD, MARK, ME, messageId, PEER, quietClient, roster, session, within, WS } from "./hiddenTestKit";
 
 // 배너는 되돌릴 수 없다: 한 번 뜬 이름과 글은 알림 센터에 남는다. 그래서 신고한 글의 목록을 모르는 동안에는 띄우지 않고 기다렸다가, 목록이 온
 // 다음에 고른다 (ADR-0241 D5).
@@ -92,6 +92,28 @@ describe("새 글의 배너", () => {
     know(hiding([messageId(2), messageId(9)]));
     await act(async () => osNotifier().flush());
     expect(said()).toHaveLength(1);
+  });
+
+  it("차단한 사람의 글은 이름도 본문도 배너로 뜨지 않는다. 다른 사람의 글은 뜬다", async () => {
+    await open(blocking([LOUD]));
+    await come(mention(2, LOUD, MARK.body), mention(3, PEER, "보통 글"));
+    expect(said()).toEqual([expect.stringContaining("보통 글")]);
+    expect(said().join()).not.toMatch(new RegExp(`${MARK.body}|${MARK.name}`));
+  });
+
+  it("「○○ 님 요청」 글은 누가 부탁했는지 답이 온 다음에 고른다. 차단한 사람의 요청이면 뜨지 않는다", async () => {
+    const asked: string[] = [];
+    const know = await open(blocking([ASKER], { askRequester: (id) => void asked.push(id) }));
+    const byRequest = (seq: number) => {
+      const event = mention(seq, BOT, `${MARK.body} ${seq}`);
+      return { ...event, payload: { ...event.payload, refs: [{ id: messageId(900 + seq), role: "origin", kind: "message", ordinal: 0 }] } } as MessageNewEvent;
+    };
+    await come(byRequest(4), byRequest(5));
+    expect(said()).toEqual([]);
+    expect(new Set(asked.map((id) => id.toLowerCase()))).toEqual(new Set([messageId(4), messageId(5)]));
+    know(blocking([ASKER], { requesters: new Map([[messageId(4), ASKER], [messageId(5), PEER]]) }));
+    await act(async () => osNotifier().flush());
+    expect(said()).toEqual([expect.stringContaining(`${MARK.body} 5`)]);
   });
 
   it("오래 못 읽었으면 가장 최근 스무 개만 이어서 띄운다", async () => {

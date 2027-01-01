@@ -2,11 +2,8 @@ import { useEffect, useRef, type ChangeEvent, type CompositionEvent, type RefObj
 import type { ComposerKeyIntent } from "@momo/core/features/chat/composerKeys";
 import { isKeywordOnlyInput } from "@momo/core/features/expressions/suggest";
 import type { Expression } from "@momo/core/features/expressions/types";
-import { expressionWordAt } from "@momo/core/features/expressions/suggestMeaning";
 import { applyKeyboardModality } from "@/design/focusModality";
 import type { ComposerExpressionSuggestProps, ExpressionSuggestHandle } from "./ComposerExpressionSuggest";
-import { useExpressions } from "./context";
-import { suggestIndexOf } from "./suggestMemory";
 import { useExpressionSuggest } from "./useExpressionSuggest";
 
 // =============================================================================
@@ -72,7 +69,6 @@ export function useComposerSuggest({
   setPending: (item: Expression | null) => void;
 }): ComposerSuggest {
   const suggest = useExpressionSuggest({ workspaceId, channelId, rootId, text, enabled });
-  const { cache } = useExpressions();
   const rowRef = useRef<ExpressionSuggestHandle>(null);
   const composing = useRef(false);
   const hangul = useRef(false);
@@ -201,7 +197,7 @@ export function useComposerSuggest({
       setPending(null);
       inputRef.current?.focus();
     },
-    wordHere: () => (enabled ? (expressionWordAt(text, inputRef.current?.selectionStart, suggestIndexOf(cache.items)) ?? "") : ""),
+    wordHere: () => (enabled ? suggest.wordAt(inputRef.current?.selectionStart) : ""),
     reread: suggest.reread,
   };
 }

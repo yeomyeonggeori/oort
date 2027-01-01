@@ -120,7 +120,7 @@ export function DevToolsPage({
   const revoke = useRevokeDevCredential(workspaceId);
   const [target, setTarget] = useState<Target | null>(null);
   // 같은 단추를 연달아 눌러 요청이 두 번 나가는 것을 막는다. 질의 라이브러리의 「보내는 중」은 다음 틱에야 서서 한 프레임
-  // 안의 두 번째 탭은 그것으로 못 막는다(`AvatarPage` 의 `running` 과 같은 이유).
+  // 안의 두 번째 탭은 그것으로 못 막는다(`ProfileEditPage` 의 `running` 과 같은 이유).
   const sending = useRef(false);
 
   // 확인 단계가 서는 순간: 맨 위로 올리고, 무엇을 묻는지 읽어 준다(눌렀던 행이 사라져 보조기술의 초점이 갈 곳을 잃는다).

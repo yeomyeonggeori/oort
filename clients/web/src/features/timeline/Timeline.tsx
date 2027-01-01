@@ -1300,10 +1300,18 @@ export function Timeline({
     holdRef.current?.prepended((row) => Number(row) >= before.oldest);
   }, [items, epoch, firstItemIndex]);
 
-  // 진입 첫 그림(#5678): 새로 선 스크롤 상자는 가장 새 줄이 바닥에 붙을 때까지 그리지 않는다(`entryReveal.ts`). 상자가 바뀌면(대화를
-  // 바꿔 목록이 다시 섬) 새 상자는 `data-placed` 없이 태어나 저절로 가려지고 여기서 다시 지켜본다.
-  useEffect(() => {
+  // Virtuoso가 상자를 넘길 때 바로 관찰한다(#8448). setScrollerEl이 반영된 뒤의 효과까지 기다리면
+  // 그 사이 마지막 줄이 바닥에 닿아도 data-placed를 달 수 없다. 목록이 떠날 때는 같은 콜백에 null이 온다.
+  const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
+    const scrollerEl = node instanceof HTMLElement ? node : null;
+    if (scrollerEl === scrollerElRef.current) return;
+    revealRef.current?.stop();
+    revealRef.current = null;
+    enteringRef.current = null;
+    scrollerElRef.current = scrollerEl;
+    setScrollerEl(scrollerEl);
     if (!scrollerEl) return;
+    if (!scrollerEl.hasAttribute("tabindex")) scrollerEl.tabIndex = -1;
     const target = entryTargetRef.current;
     // 들어가는 사이에 그 글이 사라졌으면(지워짐) 가장 새 줄이다.
     const landingRow = () => {
@@ -1337,12 +1345,7 @@ export function Timeline({
     );
     if (elsewhereEpochRef.current === epochRef.current) reveal.reveal("jump");
     revealRef.current = reveal;
-    return () => {
-      reveal.stop();
-      enteringRef.current = null;
-      if (revealRef.current === reveal) revealRef.current = null;
-    };
-  }, [scrollerEl, followAgain]);
+  }, [followAgain]);
 
   // 내 메아리가 들어온 커밋에서 위 바로잡기에게 「이제 바닥」이라고 알린다(#5603): 위를 읽던 중이면 그 자리에서 맨 아래로 옮기고,
   // 이어지는 줄 높이 변화(메아리 → 확정본)에도 바닥에 붙인다. 보던 줄을 지키는 바로잡기(WebKit 수동 앵커, #5583)와 같은 모듈이
@@ -1383,14 +1386,6 @@ export function Timeline({
   const reducedMotion = usePrefersReducedMotion();
   const topPill = useUnreadPillPresence(showJumpUnread, unreadJumpCount, reducedMotion, epoch);
   const bottomPill = useUnreadPillPresence(!atBottom && jumpLatestEpoch === epoch, newCount, reducedMotion, epoch);
-
-  const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
-    scrollerElRef.current = node instanceof HTMLElement ? node : null;
-    if (node instanceof HTMLElement && !node.hasAttribute("tabindex")) {
-      node.tabIndex = -1;
-    }
-    setScrollerEl(node instanceof HTMLElement ? node : null);
-  }, []);
 
   const [remindState, setRemindState] = useState<{
     open: boolean;

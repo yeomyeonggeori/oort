@@ -12,7 +12,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import { useHidden } from "./hiddenContext";
 import { FIRST_ANSWER_MS, HiddenProvider } from "./HiddenProvider";
 import { forgetHidden } from "./hiddenStore";
-import { directory, hiding, installDom, leaks, loud, MARK, ME, messageId, PEER, quietClient, say, session, within, WS } from "./hiddenTestKit";
+import { ASKER, BOT, directory, hiding, installDom, leaks, loud, LOUD, MARK, ME, messageId, PEER, quietClient, roster, say, session, within, WS } from "./hiddenTestKit";
 
 // 신고 목록이 글보다 먼저다 (ADR-0241 D5의 「목록이 글보다 먼저예요」 · 「새로 깐 기기」 · 옛 서버). 서버와 가상 목록만 가짜다. 화면이 바뀔 때마다
 // 표식을 세므로, 한 번이라도 비쳤으면 잡힌다.
@@ -23,12 +23,22 @@ const BAD = 2;
 const mine = (...seqs: number[]) => ({ reports: seqs.map((seq) => ({ target: { kind: "message", id: messageId(seq) }, reportedAtMs: 1, state: "received" })) });
 const KEY = () => slotScopedName("momo.web.hidden.v1", getCurrentSlot());
 const OWNER = `${WS}:${ME}`;
-const store = (...ids: string[]) => localStorage.setItem(KEY(), JSON.stringify(ids));
+const BLOCK_KEY = () => slotScopedName("momo.web.blocked.v1", getCurrentSlot());
+/** 두 목록이 다 기기에 있다: 차단한 사람은 없다. */
+const store = (...ids: string[]) => {
+  localStorage.setItem(KEY(), JSON.stringify(ids));
+  localStorage.setItem(BLOCK_KEY(), JSON.stringify(ids.slice(0, 1)));
+};
 
 type Reply = { status: number; body: unknown };
 let ko: AppLocale;
 let reply: () => Promise<Reply> | Reply;
 let reads: number;
+/** 차단 목록의 답. 보통은 차단이 없는 옛 서버다. */
+let blocks: () => Promise<Reply> | Reply;
+let blockReads: number;
+let requests: Record<string, unknown>;
+let resolves: string[];
 let seen: Set<string>;
 let watch: MutationObserver;
 let personal: { onFrame(frame: unknown): void; onResync(): void } | null;
@@ -41,10 +51,25 @@ beforeAll(async () => {
 beforeEach(() => {
   localStorage.clear();
   reads = 0;
+  blockReads = 0;
+  requests = {};
+  resolves = [];
+  blocks = () => ({ status: 404, body: { error: { code: "not_found", message: "x" } } });
   personal = null;
   reply = () => ({ status: 200, body: mine(BAD) });
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    if (!String(input).endsWith("/moderation/reports/mine")) return new Response("{}", { status: 404 });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), "http://oort.test");
+    if (pathname.endsWith("/roster")) return new Response(JSON.stringify({ members: roster }));
+    if (pathname.endsWith("/members/me/blocks")) {
+      blockReads += 1;
+      const { status, body } = await blocks();
+      return new Response(JSON.stringify(body), { status });
+    }
+    if (pathname.endsWith("/message-refs/resolve")) {
+      resolves.push(...(JSON.parse(String(init!.body)) as { messageIds: string[] }).messageIds);
+      return new Response(JSON.stringify({ refs: requests }));
+    }
+    if (!pathname.endsWith("/moderation/reports/mine")) return new Response("{}", { status: 404 });
     reads += 1;
     const { status, body } = await reply();
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -259,5 +284,104 @@ describe("다른 기기와 이어진다", () => {
     await settle();
     expect(leaks()).toEqual([]);
     expect(JSON.parse(localStorage.getItem(KEY())!)).toEqual([OWNER, messageId(BAD)]);
+  });
+});
+
+describe("차단한 사람의 목록", () => {
+  const blocked = (...ids: string[]) => ({ status: 200, body: { blocks: ids.map((memberId) => ({ memberId, blockedAtMs: 1 })) } });
+  const noReports = () => ({ status: 200, body: mine() });
+  beforeEach(() => { reply = noReports; });
+
+  it("답이 올 때까지 글을 그리지 않고, 차단한 사람의 글은 한 번도 비치지 않는다. 기기에는 번호만 둔다", async () => {
+    const answer = createDeferred<Reply>();
+    blocks = () => answer.promise;
+    render(app());
+    await settle();
+    expect(rows()).toBe(0);
+    await act(async () => answer.resolve(blocked(LOUD.toUpperCase())));
+    await screen.findByRole("button", { name: "차단한 사람의 글 보기" });
+    expect([...seen]).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(BLOCK_KEY())!)).toEqual([OWNER, LOUD]);
+    expect(document.querySelector(".hidden-face[data-mark=blocked] svg.lucide-ban")).not.toBeNull();
+  });
+
+  it("기기에 있으면 첫 그림부터 가리고, 서버에 닿지 못해도 그대로다", async () => {
+    localStorage.setItem(KEY(), JSON.stringify([OWNER]));
+    localStorage.setItem(BLOCK_KEY(), JSON.stringify([OWNER, LOUD]));
+    blocks = () => ({ status: 503, body: {} });
+    render(app());
+    await waitFor(() => expect(rows()).toBe(2));
+    await settle();
+    expect([...seen]).toEqual([]);
+  });
+
+  it("차단이 없는 서버(404)면 할 수 없다고 답하고, 신고는 그대로 가린다. 반대도 같다", async () => {
+    reply = () => ({ status: 200, body: mine(BAD) });
+    const view = render(app());
+    await screen.findByRole("button", { name: "신고한 글 보기" });
+    expect([hidden.canReport, hidden.canBlock]).toEqual([true, false]);
+    view.unmount();
+    localStorage.clear();
+    reply = () => ({ status: 404, body: { error: { code: "not_found", message: "x" } } });
+    blocks = () => blocked(LOUD);
+    render(app());
+    await screen.findByRole("button", { name: "차단한 사람의 글 보기" });
+    expect([hidden.canReport, hidden.canBlock]).toEqual([false, true]);
+  });
+
+  it("다른 기기에서 차단하거나 풀면 신호로, 이어질 때마다 다시 읽는다", async () => {
+    blocks = () => blocked();
+    render(app());
+    await waitFor(() => expect(leaks()).toContain(MARK.body));
+    blocks = () => blocked(LOUD);
+    act(() => personal!.onFrame({ type: "moderation.changed" }));
+    await waitFor(() => expect(leaks()).toEqual([]));
+    expect(blockReads).toBe(2);
+    blocks = () => blocked();
+    act(() => personal!.onResync());
+    await waitFor(() => expect(leaks()).toContain(MARK.body));
+  });
+
+  it("방금 차단한 것은 바로 가려지고, 차단보다 먼저 떠난 읽기의 답이 늦게 와도 다시 비치지 않는다", async () => {
+    blocks = () => blocked();
+    render(app());
+    await waitFor(() => expect(leaks()).toContain(MARK.body));
+    const late = createDeferred<Reply>();
+    blocks = () => late.promise;
+    act(() => personal!.onFrame({ type: "moderation.changed" }));
+    await settle();
+    blocks = () => blocked(LOUD);
+    act(() => hidden.setBlock(LOUD.toUpperCase(), { memberId: LOUD, blockedAtMs: 2 }));
+    await waitFor(() => expect(leaks()).toEqual([]));
+    seen.clear();
+    await act(async () => late.resolve(blocked()));
+    await settle();
+    expect([...seen]).toEqual([]);
+  });
+
+  it("로그아웃하면 기기에 하나도 남지 않는다", async () => {
+    blocks = () => blocked(LOUD);
+    const view = render(app());
+    await screen.findByRole("button", { name: "차단한 사람의 글 보기" });
+    act(() => forgetHidden(getCurrentSlot()));
+    view.unmount();
+    await settle();
+    expect(JSON.stringify({ ...localStorage })).not.toContain(LOUD);
+  });
+
+  it("「○○ 님 요청」 글은 부탁한 사람을 한 번에 묻고, 답이 오기 전에는 그리지 않는다", async () => {
+    blocks = () => blocked(ASKER);
+    const origin = (seq: number) => [{ id: messageId(900 + seq), role: "origin", kind: "message", ordinal: 0 }] as never;
+    requests = { [messageId(4)]: [{ id: messageId(904), role: "origin", kind: "message", ordinal: 0, state: "ready", onBehalfOfMemberId: ASKER }] };
+    render(within(
+      <HiddenProvider>
+        <Timeline messages={[say(4, BOT, MARK.body, { refs: origin(4) }), say(5, BOT, "다른 사람의 요청", { refs: origin(5) })]} directory={directory} channelKind="public" status="ready" reachedStart actions={{ myMemberId: ME } as never} />
+      </HiddenProvider>,
+      { locale: ko, value: hiding([]), client: quietClient(), sessionValue }
+    ));
+    await screen.findByRole("button", { name: "차단한 사람의 글 보기" });
+    await waitFor(() => expect(document.body.textContent).toContain("다른 사람의 요청"));
+    expect(seen.has(MARK.body)).toBe(false);
+    expect(new Set(resolves)).toEqual(new Set([messageId(4), messageId(5)]));
   });
 });

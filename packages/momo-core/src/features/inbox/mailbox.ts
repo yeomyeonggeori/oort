@@ -8,6 +8,7 @@ import type { PlainMessageKey } from "../../i18n/keys";
 import { copyWithoutInvites } from "../../lib/inviteMask";
 import { approvalRowControl, awaitedApprovalId } from "../approvals/canDecide";
 import type { InboxWireKind, ServerInboxItem } from "./serverInbox";
+import type { MessageRefStub } from "../timeline/originRef";
 import {
   mailboxSource,
   sourceSaysKind,
@@ -152,6 +153,8 @@ export interface MailboxEntry {
   messageId?: string;
   /** 이름과 말이 온 글. `messageId`(앵커)와 다를 때만 있다: 내 글에 달린 답글의 줄은 자리가 내 글이고 말은 마지막 답글이다. */
   saidInMessageId?: string;
+  /** 말이 온 글의 참조 자리표. 가릴지 정할 때만 읽는다(ADR-0241 D5). */
+  refs?: readonly MessageRefStub[];
   /** 스레드 항목의 루트 메시지 id. 답장은 이 루트로 보낸다. */
   rootId?: string;
   /** 스레드 항목: 내 글(루트)의 본문 한 줄. 패널이 맥락 맨 위에 둔다. */
@@ -170,8 +173,10 @@ export interface MailboxEntry {
   /** 답글 항목: 내가 쓴 글(인용된 글)의 본문 한 줄. */
   quotedPreview?: string;
   quotedDeleted?: boolean;
-  /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
+  /** 가린 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
   hidden?: true;
+  /** 얼굴 자리에 금지 표시가 선다: 내가 차단한 사람 쪽의 글이다. 없으면 깃발이다. */
+  hiddenMark?: "blocked";
   /**
    * 에이전트가 든 대화 하나를 말하는 줄이다(`foldAgentTalks`, #8126). 읽음은 항목(`itemId`)이 아니라 그 대화의 읽음 위치다: 위치를 `seq`까지 올리면
    * 접힌 글이 모두 함께 읽힌다(ADR-0199 D3의 위치 → 항목).
@@ -251,6 +256,7 @@ export function dmEntry(input: {
     source: mailboxSource("dm", input.place, false),
     actor: mine ? formatMessage("inbox.mailbox.actorMe") : actorToken(actor),
     actorMemberId: latest.authorMemberId,
+    ...(latest.refs === undefined ? {} : { refs: latest.refs }),
     actorIsAgent: !mine && actor.isAgent,
     preview: mine
       ? formatMessage("inbox.mailbox.previewMine", {
@@ -286,6 +292,7 @@ export function mentionEntry(
     source: mailboxSource("mention", place, message.rootId !== undefined),
     actor: actorToken(actor),
     actorMemberId: message.authorMemberId,
+    ...(message.refs === undefined ? {} : { refs: message.refs }),
     actorIsAgent: actor.isAgent,
     preview: bodyLine(formatMessage, message),
     atMs: message.createdAtMs,
@@ -335,7 +342,7 @@ export function threadEntry(input: {
     typeLabel: formatMessage("inbox.mailboxType.thread", { channel: input.channelLabel }),
     source: mailboxSource("thread", input.place, true),
     actor,
-    ...(reply ? { actorMemberId: reply.authorMemberId, saidInMessageId: reply.id } : {}),
+    ...(reply ? { actorMemberId: reply.authorMemberId, saidInMessageId: reply.id, ...(reply.refs === undefined ? {} : { refs: reply.refs }) } : {}),
     actorIsAgent: replyAuthor?.isAgent ?? false,
     preview: reply
       ? bodyLine(formatMessage, reply)
@@ -478,6 +485,7 @@ export function serverEntry(
     ),
     actor: actorToken(input.actor),
     actorMemberId: item.actorMemberId,
+    ...(item.refs === undefined ? {} : { refs: item.refs }),
     actorIsAgent: input.actor.isAgent,
     preview: previewLine(formatMessage, item.message.preview, item.message.deleted),
     atMs: item.createdAtMs,

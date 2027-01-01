@@ -37,6 +37,7 @@ import {
 import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
+import type {QuietChoice} from '@momo/core/features/channels/quiet';
 import {normalizeChannelTopic} from '@momo/core/features/channels/model';
 import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {
@@ -149,6 +150,8 @@ import {
   seedDraft,
   useDraftFilled,
 } from '../features/conversation/drafts';
+import {LockedDock} from '../features/conversation/LockedDock';
+import {RoomDoorScope, useRoomDoor} from '../features/conversation/roomDoor';
 import {adoptSentAttachments, attachmentSurfaceKey} from '../features/attachments/draftStore';
 import {ChannelMediaPage} from '../features/attachments/ChannelMediaPage';
 import {
@@ -223,7 +226,7 @@ import {useMarkRead} from '../features/inbox/useInbox';
 import type {RecentSearch} from '../features/search/searchRecents';
 import {dmClosureMode} from '../features/sidebar/dmVerdicts';
 import type {ChannelRowTarget, DmLeaveHeld,} from '../features/sidebar/channelRowActions';
-import {useChannelRowActions} from '../features/sidebar/useChannelRowActions';
+import {muteFor, useChannelRowActions} from '../features/sidebar/useChannelRowActions';
 import {visitFlushReason} from '../features/readState/advertise';
 import {useAppForeground, useViewingBeat,} from '../features/readState/useViewingBeat';
 import {useReportViewedConversation} from '../push/viewedConversation';
@@ -417,27 +420,7 @@ interface Visit {
   cachedAt: number;
 }
 
-export default function ConversationScreen({
-  channelId,
-  title: openedTitle,
-  anchor,
-  notification,
-  liveActivityRun,
-  onBack,
-  onOpenWorkItem,
-  onOpenConversation,
-  onOpenAgent,
-  onDelegateWork,
-  groupDmEnabled = false,
-  shellCovered = false,
-  onAskMac,
-  onOpenWorkSession,
-  onOpenWorkList,
-  onOpenSettings,
-  onOpenSearch,
-  onDmLeftReceipt,
-  onOpenMemberAdd,
-}: {
+interface ConversationScreenProps {
   channelId: string;
   title: string;
   /**
@@ -510,7 +493,38 @@ export default function ConversationScreen({
   onDmLeftReceipt?: (message: string) => void;
   /** 시안 I1-a · I1-b: 대화 정보 「멤버 추가」와 멘션 「에이전트 추가」가 같은 멤버 추가 시트를 연다. */
   onOpenMemberAdd?: (target: ChannelMemberAddTarget) => void;
-}): React.JSX.Element {
+}
+
+/** 대화 화면은 1:1의 문(`roomDoor.tsx`) 안에 선다: 입력칸 · 스레드 · 글의 메뉴 · 허들이 한 답을 읽는다. */
+export default function ConversationScreen(conversation: ConversationScreenProps): React.JSX.Element {
+  return (
+    <RoomDoorScope channelId={conversation.channelId}>
+      <Conversation {...conversation} />
+    </RoomDoorScope>
+  );
+}
+
+function Conversation({
+  channelId,
+  title: openedTitle,
+  anchor,
+  notification,
+  liveActivityRun,
+  onBack,
+  onOpenWorkItem,
+  onOpenConversation,
+  onOpenAgent,
+  onDelegateWork,
+  groupDmEnabled = false,
+  shellCovered = false,
+  onAskMac,
+  onOpenWorkSession,
+  onOpenWorkList,
+  onOpenSettings,
+  onOpenSearch,
+  onDmLeftReceipt,
+  onOpenMemberAdd,
+}: ConversationScreenProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
@@ -566,6 +580,8 @@ export default function ConversationScreen({
     null,
   );
   const timeline = useTimeline(rail, workspaceId, channelId, member.id, historyFloor,);
+  const door = useRoomDoor();
+  const {noteNewest} = door;
   /**
    * 타임라인이 **이 방의** 첫 페이지를 들고 있다 (#2569).
    *
@@ -577,6 +593,10 @@ export default function ConversationScreen({
   const timelineHoldsThisChannel =
     timeline.loadedChannelId !== null &&
     uuidEq(timeline.loadedChannelId, channelId);
+  const lastSeq = timeline.state.newestSeq;
+  useEffect(() => {
+    if (timelineHoldsThisChannel) noteNewest(channelId, lastSeq);
+  }, [timelineHoldsThisChannel, noteNewest, channelId, lastSeq]);
   // 누른 한 사람(#8126): 얼굴 카드 → 1:1 프로필 → 첫 글.
   const [person, setPerson] = useState<PersonView | null>(null);
   // 프로필 사진 크게 보기(#4319). 시트가 먼저 내려간 뒤 이 화면이 연다 — Modal 위에 Modal 을 쌓지 않는다(`phone-sheets.md` §1 규칙 2).
@@ -1303,6 +1323,7 @@ export default function ConversationScreen({
       channel: channel ?? {id: channelId, kind: 'public', topic: ''},
       title,
       muted: channel?.muted ?? false,
+      mutedUntilMs: channel?.mutedUntilMs,
       selfRole,
       readState: liveReadState,
       // 「목록에서 숨기기」: 코어 `dmCloseOffered` 한 함수(웹 호버 X · 사이드바 행 시트와 같다) + 서버가 닫기를 싣는 동안만 + 닫을 때 적을 투영 행이
@@ -1376,10 +1397,10 @@ export default function ConversationScreen({
     [openRowActions, menuTarget, formatMenuMessage],
   );
   const runMenuAction = useCallback(
-    (key: ChannelActionKey) => {
+    (key: ChannelActionKey, choice?: QuietChoice) => {
       // 같은 행동이 도는 중이면 다시 보내지 않는다 — 두 번 누른 「목록에서 숨기기」가 요청과 뒤로가기를 두 번 내지 않게.
       if (isRowActionPending(key)) return;
-      runRowAction(menuTarget, key);
+      runRowAction(menuTarget, key, undefined, muteFor(choice));
     },
     [isRowActionPending, runRowAction, menuTarget],
   );
@@ -1446,8 +1467,9 @@ export default function ConversationScreen({
   }, []);
   useEffect(() => setAdding(null), [channelId]);
   const canAddAgent = useMemo(
-    () => (channel?.kind === 'dm' ? canAddDmAgent(agentCalls.picks) : canAddChannelAgent(channelAgents(channel, directory, member.id))),
-    [channel, directory, member.id, agentCalls.picks],
+    // 막힌 1:1에서는 서버가 부르기를 늘 거절한다(ADR-0241). 더하는 문을 세우지 않는다.
+    () => (channel?.kind === 'dm' ? !door.locked && canAddDmAgent(agentCalls.picks) : canAddChannelAgent(channelAgents(channel, directory, member.id))),
+    [channel, directory, member.id, agentCalls.picks, door.locked],
   );
 
   // ---- 걸어 둔 답글 대상 (#4869) ---------------------------------------------
@@ -2366,6 +2388,17 @@ export default function ConversationScreen({
     },
     [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage, openThread],
   );
+  // 보내다가 「새 말을 받지 않는다」는 답을 받은 글은 줄로 남지 않고 쓰던 글로 돌아온다: 잠긴 칸 위에 「보내지 못한 글」로 선다(ADR-0241 D6).
+  // 이 화면에서 단 답글도 사람이 쓴 칸은 여기라 여기로 온다. 스레드가 열려 있으면 그 답글은 스레드의 것이다(`ThreadPanel`).
+  const {pending: unsentRows, failures: sendFailures} = timeline;
+  const threadOpen = thread !== null;
+  useEffect(() => {
+    if (!door.locked || composerFilled) return;
+    const refused = unsentRows.find(row => sendFailures.get(row.clientMsgId)?.rejected === true && !(threadOpen && row.rootId !== undefined));
+    if (refused === undefined) return;
+    if (refused.rootId === undefined) onPencil(refused.clientMsgId);
+    else if (seedDraft(channelDraftKey(channelId), refused.body, Date.now(), channelId)) discard(refused.clientMsgId);
+  }, [door.locked, composerFilled, unsentRows, sendFailures, threadOpen, onPencil, channelId, discard]);
   const closeThread = useCallback(() => {
     setThread(null);
     setThreadLanding(null);
@@ -2493,7 +2526,7 @@ export default function ConversationScreen({
   const firedEntryAnchorRef = useRef<string | null>(null);
   useClearMobileRenotifyNoticesForChannel(workspaceId, member.id, channelId);
   useEffect(() => {
-    if (!anchor || timeline.status !== 'ready') return;
+    if (!anchor || timeline.status !== 'ready' || !timelineHoldsThisChannel) return;
     if (firedEntryAnchorRef.current === anchor.messageId) return;
     firedEntryAnchorRef.current = anchor.messageId;
     if (anchor.origin === 'renotify') {
@@ -2506,8 +2539,20 @@ export default function ConversationScreen({
       }
     }
     if (anchor.origin === 'answer') {
-      // 업무 줄은 답의 id만 안다. 채널에서 부른 일의 답은 스레드 답글이라 채널 목록에는 없다: 답을 찾아 그 스레드를 열고 거기 내려앉는다(#8126).
+      // 업무의 답과 홈의 부름은 글의 id만 안다. 이미 받은 글은 바로 열고, 없으면 답글과 뿌리를 함께 찾는다.
       const {messageId} = anchor;
+      const messages = timeline.state.messages;
+      const target = messages.find(message => uuidEq(message.id, messageId));
+      if (target && !target.rootId) {
+        requestJump('search', messageId, target.seq);
+        return;
+      }
+      const root = target?.rootId && messages.find(message => uuidEq(message.id, target.rootId));
+      if (root) {
+        setThread({root});
+        setThreadLanding({messageId, token: Date.now()});
+        return;
+      }
       const stale = () => firedEntryAnchorRef.current !== messageId;
       void findAnswer(workspaceId, channelId, messageId).then(
         found => {
@@ -2526,7 +2571,7 @@ export default function ConversationScreen({
       return;
     }
     requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
-  }, [anchor, workspaceId, channelId, timeline.status, timeline.state.messages, requestJump, formatMessage]);
+  }, [anchor, workspaceId, channelId, timelineHoldsThisChannel, timeline.status, timeline.state.messages, requestJump, formatMessage]);
   // 내 답을 기다리는 부름(#8126)이 다른 글에 밀려 올라가 있으면, 갈 곳을 들고 온 것이 아닐 때 그 줄로 들어간다. 대화마다 한 번이다.
   const askedChannelRef = useRef<string | null>(null);
   useEffect(() => {
@@ -3246,7 +3291,11 @@ export default function ConversationScreen({
                 nudgeRunProgress(channelId);
               }}
             />
+            {door.locked ? (
+              <LockedDock surface="composer" directory={directory} draftKey={channelDraftKey(channelId)} blockedPeerId={door.blockedPeerId} releasing={door.releasing} />
+            ) : (
             <Composer
+              hold={door.waiting}
               channel={channel}
               channelLabel={calledName}
               // 조사를 정하는 사실 (#1384): DM 의 title 은 방 이름이 아니라 상대
@@ -3300,6 +3349,7 @@ export default function ConversationScreen({
                   : undefined
               }
             />
+            )}
             </View>
           </>
         }
@@ -3454,6 +3504,7 @@ export default function ConversationScreen({
               : undefined
           }
           onEnlargeAvatar={setAvatarViewer}
+          editor={{workspaceId, memberId: member.id}}
           // 프로필의 빠른 동작과 줄(#8126). 고정 목록 · 검색은 이 페이지 **밑**의 층이라 페이지를 걷고 연다.
           huddle={{channelId, selfMemberId: member.id}}
           onOpenSearch={() => {
@@ -3467,7 +3518,7 @@ export default function ConversationScreen({
               openPins();
             },
           }}
-          dmAgentAdd={{
+          dmAgentAdd={door.locked ? undefined : {
             calls: agentCalls,
             onWritten: () => {
               closeInfo();

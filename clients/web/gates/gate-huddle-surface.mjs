@@ -178,6 +178,7 @@ function installRoutes(context, state) {
       return json(route, { huddle: huddleBody(state), ended: state.count === 0 });
     }
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     return json(route, {});
   });
 }

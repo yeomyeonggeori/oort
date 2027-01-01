@@ -15,6 +15,12 @@ export const catalog: MessageCatalog = {
       "value": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
     }
   ],
+  "connection.load.blocksTitle": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar las personas bloqueadas"
+    }
+  ],
   "connection.load.reasonServer": [
     {
       "type": 0,

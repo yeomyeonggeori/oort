@@ -9,6 +9,13 @@ describe("목적지 선택 판정 (#3334, ADR-0202 D6)", () => {
       .filter(([, v]) => v)
       .map(([k]) => k);
 
+  it("열린 프로젝트나 개별 창에만 선택 표시를 남긴다", () => {
+    for (const search of ["?view=panes&project=p", "?view=panes&pane=q", "?view=panes&project=p&pane=q"]) {
+      expect(only(destinationActive("/work", "jobs", search))).toEqual([]);
+    }
+    expect(only(destinationActive("/work", "jobs", "?project=p"))).toEqual(["work"]);
+  });
+
   it.each([
     ["/", null, ["chat"]],
     ["/c/abc", null, ["chat"]],

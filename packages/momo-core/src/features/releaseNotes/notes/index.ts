@@ -14,6 +14,7 @@ import { RELEASE_NOTE_0_1_52 } from "./v0_1_52";
 import { RELEASE_NOTE_0_1_53 } from "./v0_1_53";
 import { RELEASE_NOTE_0_1_55 } from "./v0_1_55";
 import { RELEASE_NOTE_0_1_56 } from "./v0_1_56";
+import { RELEASE_NOTE_0_1_57 } from "./v0_1_57";
 
 // =============================================================================
 // 앱에 묶어 넣는 업데이트 소식의 등록부 (#4937).
@@ -26,6 +27,7 @@ import { RELEASE_NOTE_0_1_56 } from "./v0_1_56";
 // =============================================================================
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = listReleaseNotes([
+  RELEASE_NOTE_0_1_57,
   RELEASE_NOTE_0_1_56,
   RELEASE_NOTE_0_1_55,
   RELEASE_NOTE_0_1_53,

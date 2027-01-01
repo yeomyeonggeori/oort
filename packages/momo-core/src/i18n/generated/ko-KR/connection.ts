@@ -262,6 +262,12 @@ export const catalog: MessageCatalog = {
       "value": "작업 상세를 불러오지 못했어요"
     }
   ],
+  "connection.load.blocksTitle": [
+    {
+      "type": 0,
+      "value": "차단한 사람을 불러오지 못했어요"
+    }
+  ],
   "connection.load.channelListTitle": [
     {
       "type": 0,

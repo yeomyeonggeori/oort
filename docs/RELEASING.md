@@ -125,6 +125,8 @@ migration이 든 릴리스면 PR 본문의 「되돌릴 때」 줄을 CHANGELOG 
 
 앞 판이 모르는 표를 새로 만들고 그 권한을 좁힌 판은, 되돌릴 때 권한을 한 번 더 닫는다. 역할 파일은 있는 표 전부에 권한을 준 다음 아는 표만 좁히고 배포할 때마다 돌기 때문이다. **앞 판의 역할 파일이 새 스키마 위에서 돈 뒤에** 표마다 정해 둔 SQL을 슈퍼유저 연결로 돌린다. 사람 차단 표(`member_block`, migration 340, #8175)는 `infra/rust/sql/close_member_block_grants.sql`이다. 앞 판의 나무에는 이 파일이 없으니 새 판의 태그에서 꺼낸다(`git show <새 판 태그>:infra/rust/sql/close_member_block_grants.sql`). SQL이 끝에 역할마다의 권한을 스스로 맞춰 보고 다르면 오류로 멈춘다. 앞 판을 다시 배포했으면 다시 돌리고, 새 판으로 올리면 그 판의 역할 파일이 닫으니 돌리지 않는다. 0.1.56이 만든 표와 함수(migration 351~357: 업무 소식 · 전용 코메토 · 기억 자격 함수 · AI 허락 · 프로젝트의 칸)는 `infra/rust/sql/close_0_1_56_grants.sql` 하나로 닫는다. 0.1.54나 그 앞까지 돌리면 두 파일을 모두 돌린다.
 
+**업무를 프로젝트로 옮기기(migration 360, #8080)가 든 판**은 옮긴 업무가 한 건이라도 있으면 360 앞 판으로 내리기 **전에** 모든 `api`에서 `MOMO_PROJECTS_ENABLED`를 끄고, 360이 든 판을 다시 올린 **뒤에** 켠다. 앞 판은 옮긴 때의 읽기 경계를 모르기 때문이다. 앞 판과 새 판의 `api`가 잠깐이라도 함께 도는 배포도 같다. 올리기 전에 끄고, 모두 새 판이 된 뒤에 켠다. 꺼져 있는 동안 프로젝트와 그 업무는 404이고 자료는 그대로다.
+
 새 크레이트·빈이 들어간 릴리스면 `scripts/check_dockerfile_crates.sh` 도 통과시킨다 — `server-rust/Dockerfile` 의존성 캐시 COPY 목록이 워크스페이스 멤버와 어긋나면 이미지 빌드만 깨진다(v0.1.27 publish 실패, #3876). PR CI `alignment` 잡이 `scripts/check_ghcr_notice_bundle.sh` 경유로 같은 검사를 매 PR 돈다.
 
 서버 이미지의 `ort-payload` 단계는 ONNX Runtime 라이브러리를 두 길 중 **빌드 인자 `ORT_SOURCE`가 고른 한 길**로만 가져온다(#5995, #6012). 두 길 모두 같은 파일 해시 확인(라이브러리 · 라이선스 파일 둘)을 지난다.

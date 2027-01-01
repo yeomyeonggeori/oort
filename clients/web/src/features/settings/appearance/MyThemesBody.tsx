@@ -50,8 +50,16 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
 import { bandNextKey } from "./bandNext";
-import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
+import type { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
 import { ThemeTile } from "./ThemeTile";
+
+// 설정 화면 조각(`SettingsRoute`)에서 값을 가져오지 않는다: 하나라도 가져오면 이 지연 조각이 설정 전체의 파일 이름 예순 개를
+// 함께 달고 나간다(gzip 1 KB 안팎, `gates/gate-theme-bundle.mjs`). 그래서 카드와 함께 쓰는 시험 자리 이름은 타입으로만 맞춘다.
+const TEST_ID = {
+  row: "my-themes-row",
+  create: "my-themes-create",
+  editor: "my-theme-editor",
+} satisfies Partial<typeof MY_THEMES_CARD_TEST_ID>;
 
 // 「내 테마」 카드의 몸통(꾸미기 CZ-2 #6186, 시안 4 C2). **지연 청크**다(`MyThemesCard`가 싣는다).
 //
@@ -415,7 +423,7 @@ function Editor({
   };
 
   return (
-    <div className="flex min-w-0 flex-col border-t border-line" data-testid={MY_THEMES_CARD_TEST_ID.editor}>
+    <div className="flex min-w-0 flex-col border-t border-line" data-testid={TEST_ID.editor}>
       <div className="flex min-w-0 flex-col gap-3 px-4 py-3">
         <h3 className="break-keep text-body font-semibold text-ink">
           {t(draft.isNew ? "settings.myTheme.editorNew" : "settings.myTheme.editorEdit")}
@@ -714,7 +722,7 @@ export default function MyThemesBody() {
 
   return (
     <>
-      <div className="settings-row" data-stack="" data-testid={MY_THEMES_CARD_TEST_ID.row}>
+      <div className="settings-row" data-stack="" data-testid={TEST_ID.row}>
         <div className="theme-gallery-region">
           <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="my-themes-group">
             <legend className="sr-only">{t("settings.myTheme.title")}</legend>
@@ -787,7 +795,7 @@ export default function MyThemesBody() {
                 );
               })}
               <div className="flex min-h-control-lg items-start">
-                <Button ref={createRef} type="button" variant="secondary" onClick={create} data-testid={MY_THEMES_CARD_TEST_ID.create}>
+                <Button ref={createRef} type="button" variant="secondary" onClick={create} data-testid={TEST_ID.create}>
                   <Plus aria-hidden="true" />
                   {t("settings.myTheme.create")}
                 </Button>

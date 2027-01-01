@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { MessageArgs, MessageKey, MessageService } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
@@ -299,7 +299,12 @@ export function DesktopNotificationPermissionPanel({
   );
 }
 
-export function DesktopNotificationGroup() {
+export function DesktopNotificationGroup({
+  phoneTest,
+}: {
+  /** 「폰 알림 확인」 줄(#4342). 이 기기의 권한 바로 아래에 선다. */
+  phoneTest?: ReactNode;
+} = {}) {
   const desktop = isDesktop();
   const surface: NotificationSurface = desktop ? "desktop" : "browser";
   // 브라우저는 읽기가 동기라 첫 그림부터 실제 상태다(권한 요청과는 별개).
@@ -398,6 +403,7 @@ export function DesktopNotificationGroup() {
             onOpenSettings={desktop ? () => void openNotificationSettings() : undefined}
           />
         </div>
+        {phoneTest}
       </SettingsSection>
 
       <SettingsSection

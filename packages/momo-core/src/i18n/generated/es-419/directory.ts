@@ -534,6 +534,12 @@ export const catalog: MessageCatalog = {
       "value": "Lleva más de un día sin mirar las señales. Si lo quitaste en el asistente, invítalo de nuevo"
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "Ver conversación"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,

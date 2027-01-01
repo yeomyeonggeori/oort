@@ -8,6 +8,7 @@ import {
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { customStatusAccessibleText } from "../presence/customStatus";
 import { humanPresenceDot } from "../presence/statusDot";
+import { isDmUnavailable } from "../moderation/dmUnavailable";
 import { defaultIdentityStatusKey } from "../workspace/avatar";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
@@ -642,6 +643,8 @@ export function openDmErrorMessage(
   error: unknown,
   name: string
 ): string {
+  // 새 1:1을 열 수 없다(ADR-0241 D6). 잠긴 입력칸과 글자까지 같은 말이고, 까닭은 말하지 않는다.
+  if (isDmUnavailable(error)) return formatMessage("moderation.dm.locked");
   if (error instanceof ApiError) {
     if (error.status === 404) {
       return formatMessage("directory.openDm.notActive", { name });

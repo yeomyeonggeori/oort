@@ -197,7 +197,9 @@ import { RequestCards } from "@/features/agents/RequestCards";
 import { useReportVisible } from "@/features/agents/useReportVisible";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
+import { canBlockMember } from "@momo/core/features/moderation/blocks";
 import type { HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
+import { useRoomDoor } from "@/features/chat/roomDoor";
 import { soleRun, useHidden, useHiddenVerdict, useReveal, type Reveal } from "@/features/moderation/hiddenContext";
 import { HiddenNameMark, HiddenRow, HideAgain } from "@/features/moderation/hiddenParts";
 
@@ -478,12 +480,12 @@ export function MessageRow(props: Omit<Parameters<typeof OpenMessageRow>[0], "re
   reveal?: Reveal;
 }) {
   const { message } = props;
-  const verdict = useHiddenVerdict()(message.id);
+  const verdict = useHiddenVerdict()(message.id, message);
   const alone = useReveal(message.id);
   const reveal = props.reveal ?? alone;
   // 보이던 글이 이 자리에서 가려졌으면 글이 무늬로 녹는다. 목록이 새로 세운 줄은 처음부터 무늬다.
   const wasShown = useRef(false);
-  const run = props.hidden ?? (verdict === "reported" ? soleRun(message, reveal) : undefined);
+  const run = props.hidden ?? (verdict === null || verdict === "unknown" ? undefined : soleRun(message, reveal, verdict));
   if (verdict !== null && run?.open !== true) {
     return <HiddenRow message={message} run={run} bubble={props.bubble} fresh={wasShown.current} reveal={reveal} />;
   }
@@ -534,7 +536,7 @@ function OpenMessageRow({
   viewerMemberId,
 }: {
   message: Message;
-  /** 신고한 글을 펼친 줄이면 그 묶음. 이름 옆에 깃발이, 끝 줄에 「다시 가리기」가 선다. */
+  /** 가린 글을 펼친 줄이면 그 묶음. 이름 옆에 표시(깃발 · 금지)가, 끝 줄에 「다시 가리기」가 선다. */
   hidden?: HiddenRun;
   reveal: Reveal;
   startsGroup: boolean;
@@ -688,6 +690,7 @@ function OpenMessageRow({
   // #5191 — 밖(입력칸의 ↑ 키)에서 온 「고쳐 줘」 요청: 이 행을 가리키면 이 행이 받아 자기 편집기를 연다(`editRequest.ts`).
   const editRequests = useContext(EditRequestContext);
   const reports = useHidden();
+  const { locked } = useRoomDoor();
   const handledEditNonce = useRef<number | null>(null);
   // 지금 열린 편집기를 연 요청. 끝날 때(저장·취소) 요청한 쪽에 알려 초점을 돌려주게 한다. 메뉴로 연 편집기는 null이다.
   const editOpenedBy = useRef<number | null>(null);
@@ -965,19 +968,21 @@ function OpenMessageRow({
   // reply with nowhere to open is a dead end.
   const available = {
     // 보관된 채널에서는 읽기 · 복사 · 고정 · 지우기만 남는다(서버가 나머지를 409로 거절한다, ADR-0229 R22).
-    reply: Boolean(actions && onOpenThread) && !channelArchived && canReplyToMessage(message),
+    // 새 말을 할 수 없는 1:1에서는 답장 · 반응 · 고치기 · 고정하기가 빠지고 지우기 · 복사 · 고정 풀기는 남는다(ADR-0241 D11).
+    reply: Boolean(actions && onOpenThread) && !channelArchived && !locked && canReplyToMessage(message),
     // 답글과 **다른 축**이다: 이미 답글인 행도 인용할 수 있다(규칙 1). 컴포저에
     // 걸 곳이 없는 표면에서는 내놓지 않는다.
-    quote: Boolean(actions && onQuoteMessage) && canQuoteMessage(message),
-    react: Boolean(actions) && !channelArchived && canReactToMessage(message),
+    quote: Boolean(actions && onQuoteMessage) && !locked && canQuoteMessage(message),
+    react: Boolean(actions) && !channelArchived && !locked && canReactToMessage(message),
     // 이슈 #1112. 작성자 관문이 없다 — 고정은 채널의 사실이고, 푸는 것도 누구나
     // 할 수 있다(서버가 같은 규칙을 강제한다).
-    pin: Boolean(actions) && canPinMessage(message),
+    pin: Boolean(actions) && (!locked || Boolean(actions?.pinned)) && canPinMessage(message),
     remind: Boolean(actions) && canRemindMessage(message),
     markUnread: Boolean(actions) && canMarkUnreadMessage(message),
-    edit: Boolean(actions) && !channelArchived && canEditMessage(message, actions?.myMemberId),
+    edit: Boolean(actions) && !channelArchived && !locked && canEditMessage(message, actions?.myMemberId),
     delete: Boolean(actions) && canDeleteMessage(message, actions?.myMemberId),
     report: Boolean(actions) && reports.canReport && canReportMessage(message, actions?.myMemberId),
+    block: Boolean(actions) && reports.canBlock && !deleted && canBlockMember(author, actions?.myMemberId) && !reports.blocks.some((one) => uuidEq(one.memberId, author?.id)),
   };
   const actionable =
     Boolean(actions) &&
@@ -1093,6 +1098,7 @@ function OpenMessageRow({
     },
     onDelete: () => setConfirmOpen(true),
     onReport: () => reports.report({ message, list: rememberList(), opener: rowOpener }),
+    onBlock: () => reports.report({ message, list: rememberList(), opener: rowOpener, step: "block" }),
   };
 
   // The phone's summons. Armed only when there is something to summon, so a
@@ -1267,13 +1273,13 @@ function OpenMessageRow({
       chips={actions.chips}
       directory={directory}
       myMemberId={actions.myMemberId}
-      disabled={deleted || channelArchived}
+      disabled={deleted || channelArchived || locked}
       onToggle={(emoji) => callbacks.onReact(emoji)}
       onOpenPicker={available.react ? openReactionPicker : undefined}
       bubble={inBubble && bubble ? { side: bubble.side, emojiOnly: bubble.content === "largeEmoji" && !attBlock } : undefined}
     />
   );
-  const nameMark = hidden && <HiddenNameMark />;
+  const nameMark = hidden && <HiddenNameMark mark={hidden.mark} />;
   const hideAgain = hidden?.last && <HideAgain run={hidden} reveal={reveal} />;
   const authorProfile = author ? { label: formatMessage("timeline.message.openProfile", { name: `${author.displayName} @${author.handle}` }), onOpen: (anchor: HTMLElement) => openMemberProfile(author.id, anchor) } : undefined;
   const hoverToolbar = actions && showHoverToolbar && (

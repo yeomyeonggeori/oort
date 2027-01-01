@@ -1,15 +1,12 @@
 import {useQuery} from '@tanstack/react-query';
-import {getAgentDmDelivery} from '@momo/core/features/hostedAgents/api';
-import {
-  dmComposerHint,
-  parseAgentDmDelivery,
-} from '@momo/core/features/hostedAgents/dmApproval';
+import {dmComposerHint} from '@momo/core/features/hostedAgents/dmApproval';
 import {
   memberFor,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
 import {attachParticle} from '@momo/core/lib/koreanParticle';
+import {dmDeliveryKey, readDmDelivery} from './dmDeliveryKey';
 
 // =============================================================================
 // DM 컴포저 힌트 (#2891, ADR-0162 증보 2). 웹 `useDmDeliveryHint` 와 같은 규칙.
@@ -34,9 +31,8 @@ export function useDmDeliveryHint({
   dmAgent: RosterMember | null;
 }): string | null {
   const delivery = useQuery({
-    queryKey: ['agent-dm-delivery', workspaceId, channelId],
-    queryFn: async () =>
-      parseAgentDmDelivery(await getAgentDmDelivery(workspaceId, channelId)),
+    queryKey: dmDeliveryKey(workspaceId, channelId),
+    queryFn: () => readDmDelivery(workspaceId, channelId),
     enabled: dmAgent !== null,
     staleTime: 30_000,
     retry: false,

@@ -38,7 +38,7 @@ function urlOf(input: string | URL | Request): string {
 function standing(url: string, method?: string): Response | undefined {
   const consent = aiConsentOff(url, method);
   if (consent) return jsonResponse(200, consent);
-  return url.includes('/moderation/') ? jsonResponse(404, {}) : undefined;
+  return url.includes('/moderation/') || url.includes('/members/me/blocks') ? jsonResponse(404, {}) : undefined;
 }
 
 /**

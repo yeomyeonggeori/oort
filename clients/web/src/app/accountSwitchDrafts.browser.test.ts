@@ -141,6 +141,7 @@ async function openApp(rig: Rig): Promise<{ context: BrowserContext; page: Page 
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });
     if (path.includes("/messages")) return json(route, { messages: [] });
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     return json(route, {});
   });
 
