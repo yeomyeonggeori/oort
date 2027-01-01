@@ -23,7 +23,7 @@ import {
 } from '../src/features/agents/workingSignal';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {line, space} from '../src/design/tokens';
-import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
+import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../src/design/atoms';
 import AppShell from '../src/shell/AppShell';
 import {HOME} from '../src/screens/SidebarScreen';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
@@ -556,10 +556,11 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
       );
       await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/표로 정리하는 중/));
       expect(box()).toEqual(called);
-      // 못 봤다는 말만 두 줄까지 자라고, 그때도 같은 칸 안이다.
+      // 못 봤다는 말만 두 줄까지 자라고, 그때도 같은 칸 안이다. 큰 글자에서는 말이 잘리는 것보다 칸이 자라는 쪽이 낫다.
       act(() => markAgentWorking(waiting()));
       await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/아직 못 봤어요/));
-      expect(box()).toEqual({...called, lines: 2});
+      if (scale >= STACK_PILL_SCALE) expect(screen.getByTestId('assistant-text').props.numberOfLines).toBeUndefined();
+      else expect(box()).toEqual({...called, lines: 2});
     },
   );
 

@@ -2856,6 +2856,12 @@ export const catalog: MessageCatalog = {
       "value": "PNG, JPG, GIF, WebP. 5MB까지 올릴 수 있어요."
     }
   ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "사진 고르기"
+    }
+  ],
   "settings.avatar.remove": [
     {
       "type": 0,
@@ -2902,6 +2908,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지우는 중이에요. 끝나면 다시 바꿀 수 있어요."
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "사진 찍기"
     }
   ],
   "settings.avatar.tooLarge": [
@@ -7832,6 +7844,12 @@ export const catalog: MessageCatalog = {
       "value": "모양"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "차단한 사람"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,
@@ -8224,12 +8242,6 @@ export const catalog: MessageCatalog = {
       "value": "프로필 사진(흐림)"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "프로필 사진"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -8342,6 +8354,12 @@ export const catalog: MessageCatalog = {
       "value": "표시 이름"
     }
   ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "프로필 고치기"
+    }
+  ],
   "settings.profile.handleLabel": [
     {
       "type": 0,
@@ -8436,10 +8454,28 @@ export const catalog: MessageCatalog = {
       "value": "프로필 저장"
     }
   ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "다시"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "저장했어요"
+    }
+  ],
   "settings.profile.saveFailed": [
     {
       "type": 0,
-      "value": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도하세요."
+      "value": "저장하지 못했어요"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "한 줄 소개"
     }
   ],
   "settings.profile.title": [
@@ -8452,6 +8488,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 ID"
+    }
+  ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "한 번 더"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "방금 왔어요"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "오지 않았어요"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "폰 알림 확인"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "보내 보기"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "보내는 중"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "폰으로 보냈어요"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "알림 확인"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "폰에 닿지 않았어요"
     }
   ],
   "settings.quota.checkedAgo": [

@@ -203,9 +203,11 @@
   "sidebar.latest.videos": "{count, plural, =1 {(Video)} other {(# videos)}}",
   "sidebar.latest.files": "{count, plural, =1 {(File)} other {(# files)}}",
   "sidebar.latest.expression": "(Emoticon)",
+  "sidebar.latest.link": "(Link)",
   "sidebar.latest.approval": "(Approval request)",
   "sidebar.latest.inviteLink": "(Invite link)",
   "sidebar.latest.card": "(Card)",
   "sidebar.latest.agentCalledMine": "Called {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.agentCalledBy": "{actor} called {agent}{josa, select, final {} other {}}"
+  "sidebar.latest.agentCalledBy": "{actor} called {agent}{josa, select, final {} other {}}",
+  "sidebar.activityCard.working": "{name} is working"
 }

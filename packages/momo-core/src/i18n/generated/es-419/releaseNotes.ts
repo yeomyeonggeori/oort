@@ -1863,6 +1863,138 @@ export const catalog: MessageCatalog = {
       "value": "Si lideras un proyecto, abre “Configuración del proyecto” en la Mac y elige un “Canal de novedades”."
     }
   ],
+  "releaseNotes.v0157.agentsLine1": [
+    {
+      "type": 0,
+      "value": "“Nueva conversación” muestra también los asistentes que no puedes llamar ahora y el motivo."
+    }
+  ],
+  "releaseNotes.v0157.agentsLine2": [
+    {
+      "type": 0,
+      "value": "En el teléfono, las tarjetas de aprobación se desplazan con la lista y se leen completas incluso con letra grande."
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleChanged": [
+    {
+      "type": 0,
+      "value": "Para leer un mensaje oculto, tócalo. Ninguno de los dos puede enviar mensajes nuevos en la conversación privada."
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTitle": [
+    {
+      "type": 0,
+      "value": "Oculta los mensajes y avisos de las personas que bloquees"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTryIt": [
+    {
+      "type": 0,
+      "value": "Elige “Bloquear” en el perfil o en el menú de un mensaje. Para revertirlo, ve a “Personas bloqueadas” en Configuración y elige “Desbloquear”."
+    }
+  ],
+  "releaseNotes.v0157.channelCardChanged": [
+    {
+      "type": 0,
+      "value": "Una tarjeta muestra qué agente está trabajando o el último mensaje si aún no lo leíste."
+    }
+  ],
+  "releaseNotes.v0157.channelCardTitle": [
+    {
+      "type": 0,
+      "value": "Mira qué pasa en un canal"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTryIt": [
+    {
+      "type": 0,
+      "value": "En la lista de la izquierda, pasa el cursor sobre el nombre de un canal con mensajes nuevos."
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "En pantallas estrechas, Safari muestra el último mensaje en cuanto abres la conversación."
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "En el teléfono, ve a Inicio y toca la fila del asistente que llamaste en una respuesta para abrir ese hilo."
+    }
+  ],
+  "releaseNotes.v0157.editProfileChanged": [
+    {
+      "type": 0,
+      "value": "En el teléfono puedes editar tu foto de perfil y tu nombre en la misma pantalla. La foto se sube al guardar los cambios."
+    }
+  ],
+  "releaseNotes.v0157.editProfileTitle": [
+    {
+      "type": 0,
+      "value": "Cambia tu foto y tu nombre a la vez"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTryIt": [
+    {
+      "type": 0,
+      "value": "Toca tu foto en la parte superior de Configuración, cambia tu “Nombre visible” y guarda los cambios."
+    }
+  ],
+  "releaseNotes.v0157.muteDurationChanged": [
+    {
+      "type": 0,
+      "value": "Puedes silenciarla una hora, hasta mañana temprano o hasta que vuelvas a activar las notificaciones. El menú indica cuándo se reanudarán."
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTitle": [
+    {
+      "type": 0,
+      "value": "Elige cuánto tiempo silenciar una conversación"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTryIt": [
+    {
+      "type": 0,
+      "value": "Elige “Silenciar” en el menú de la conversación y luego “Una hora”. Puedes tocar “Deshacer” enseguida."
+    }
+  ],
+  "releaseNotes.v0157.settingsLine1": [
+    {
+      "type": 0,
+      "value": "Si ves “Enviar prueba” en Configuración, úsalo para comprobar si recibes notificaciones en el teléfono."
+    }
+  ],
+  "releaseNotes.v0157.settingsLine2": [
+    {
+      "type": 0,
+      "value": "El teléfono elimina la ubicación y los datos de la toma antes de subir tu foto de perfil."
+    }
+  ],
+  "releaseNotes.v0157.suggestionsChanged": [
+    {
+      "type": 0,
+      "value": "Las sugerencias en coreano e inglés pasaron de 30 a 154 significados. Los emoticonos y GIF que coinciden aparecen juntos."
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTitle": [
+    {
+      "type": 0,
+      "value": "Recibe más sugerencias mientras escribes"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTryIt": [
+    {
+      "type": 0,
+      "value": "Si tu equipo tiene emoticonos, escribe una de sus etiquetas tal como aparece y mira encima del cuadro de mensaje."
+    }
+  ],
+  "releaseNotes.v0157.summary": [
+    {
+      "type": 0,
+      "value": "Puedes bloquear a alguien para ocultar sus mensajes y avisos, y elegir por cuánto tiempo silenciar cada conversación."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -13,7 +13,7 @@ import { cn } from "@/design/lib/cn";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import { ensurePointerTrail, lastPointerAt } from "./pointerTrail";
-import { badgeFor, type DotTone } from "./sidebarBadge";
+import { badgeFor, quietBadge, type DotTone } from "./sidebarBadge";
 import {
   shouldShowSectionActions,
   sidebarSectionListId,
@@ -70,6 +70,8 @@ export interface SidebarRowProps {
    * 않으므로 이 프롭이 없고 예전 그대로 또렷하다.
    */
   dim?: boolean;
+  /** 조용히 한 대화다(#4344). 알약의 수는 남고 색이 물러선다. */
+  quiet?: boolean;
   /** Trailing slot, e.g. the agent turn badge. */
   trailing?: ReactNode;
   testId?: string;
@@ -149,6 +151,7 @@ export function SidebarRow({
   spoken,
   agent = false,
   dim = false,
+  quiet = false,
   unreadCount = 0,
   mentionCount = 0,
   trailing,
@@ -165,7 +168,8 @@ export function SidebarRow({
 }: SidebarRowProps) {
   const formatMessage = useFormatMessage();
   // 알약은 한 줄에 하나다(필요 > 일반). 규칙은 `badgeFor`가 진다.
-  const pill = badgeFor({ needsMe: mentionCount, unread: unreadCount });
+  const badge = badgeFor({ needsMe: mentionCount, unread: unreadCount });
+  const pill = quiet ? quietBadge(badge) : badge;
   const hasUnread = unreadCount > 0;
   const closable = onClose !== undefined;
   const rowRef = useRef<HTMLLIElement>(null);
@@ -254,7 +258,7 @@ export function SidebarRow({
       {pill ? (
         <AttentionPill
           spec={pill}
-          testId={pill.tone === "ink" ? "mention-badge" : "unread-count"}
+          testId={badge?.tone === "ink" ? "mention-badge" : "unread-count"}
         />
       ) : dot ? (
         <AttentionDot tone={dot} testId="row-dot" />

@@ -4,6 +4,7 @@ export const messageKeys = [
   "sidebar.action.closeChannelList",
   "sidebar.action.openChannelList",
   "sidebar.action.searchAndNavigate",
+  "sidebar.activityCard.working",
   "sidebar.agentCoverage.hiddenDetail",
   "sidebar.agentCoverage.hiddenTitle",
   "sidebar.ai.appsHint",
@@ -81,6 +82,7 @@ export const messageKeys = [
   "sidebar.latest.expression",
   "sidebar.latest.files",
   "sidebar.latest.inviteLink",
+  "sidebar.latest.link",
   "sidebar.latest.photos",
   "sidebar.latest.videos",
   "sidebar.list.phoneEmpty",
@@ -216,6 +218,9 @@ export const argumentSpecs = {
   "sidebar.action.closeChannelList": {},
   "sidebar.action.openChannelList": {},
   "sidebar.action.searchAndNavigate": {},
+  "sidebar.activityCard.working": {
+    "name": "string"
+  },
   "sidebar.agentCoverage.hiddenDetail": {},
   "sidebar.agentCoverage.hiddenTitle": {
     "names": "string"
@@ -322,6 +327,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "sidebar.latest.inviteLink": {},
+  "sidebar.latest.link": {},
   "sidebar.latest.photos": {
     "count": "number"
   },
@@ -552,6 +558,7 @@ export interface MessageArgs {
   "sidebar.action.closeChannelList": Record<string, never>;
   "sidebar.action.openChannelList": Record<string, never>;
   "sidebar.action.searchAndNavigate": Record<string, never>;
+  "sidebar.activityCard.working": { name: string };
   "sidebar.agentCoverage.hiddenDetail": Record<string, never>;
   "sidebar.agentCoverage.hiddenTitle": { names: string };
   "sidebar.ai.appsHint": Record<string, never>;
@@ -629,6 +636,7 @@ export interface MessageArgs {
   "sidebar.latest.expression": Record<string, never>;
   "sidebar.latest.files": { count: number };
   "sidebar.latest.inviteLink": Record<string, never>;
+  "sidebar.latest.link": Record<string, never>;
   "sidebar.latest.photos": { count: number };
   "sidebar.latest.videos": { count: number };
   "sidebar.list.phoneEmpty": Record<string, never>;

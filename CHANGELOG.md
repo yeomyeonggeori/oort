@@ -11,6 +11,39 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+## [0.1.57] - 2027-01-02
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.57>. Server, web, Mac app, phone app and download page. One database migration (359).
+
+### Added
+- On web, desktop and phone, block someone from their profile or a message menu, or after reporting a message. Press a hidden message to read it. Blocking pauses new one-on-one messages in both directions and keeps your draft available to copy. Choose "Unblock" under "Blocked people" in Settings to resume (#8175, PR #8641 and PR #8656, ADR-0241).
+- On web, desktop and phone, mute a conversation for an hour, until 9 a.m. tomorrow or until you turn notifications back on. The menu shows when alerts resume, and you can undo the change right away (#4344, PR #8640).
+- On supported servers, send a test notification from Settings on web, desktop or phone to check that it reaches your phone (#4342, PR #8640).
+- On web and desktop, hover over a channel name or focus it with the keyboard to see an agent at work or the latest unread message (#4276, PR #8640).
+- On web, desktop and phone, people joining a workspace by invitation can review the team's AI providers and choose whether to share their messages with them. People can join with the switch off. **Off by default** (`MOMO_AI_CONSENT_ENABLED`, #8177, PR #8622 and PR #8653, ADR-0251).
+
+### Changed
+- On your phone, edit your profile photo and display name together from the top of Settings. The photo uploads when you save. If a step fails, retry just that step. Agent profiles use the same editor for names you can change. Web and desktop use matching labels and layouts (#4489, PR #8646).
+- On web, desktop and phone, suggestions match 154 meanings in Korean and English, up from 30. Matching team emoticons and GIFs appear together, with exact matches first. Other languages still match names and tags directly. Set creators can check tag coverage with `expressions/tooling/check-set.mjs` (#8090, PR #8655, ADR-0218).
+- "New conversation" explains why an assistant is unavailable on web, desktop and phone. On the phone, assistant status above the message box matches the conversation header, and admins can reopen team memory from Settings (#8126, PR #8643).
+- Web and desktop preload conversation cards while idle after loading the list. Agent profiles and team memory settings use the same wording (#8126, PR #8643).
+- ADR-0236 documents the design for moving several channel tasks to a project and optionally keeping them visible in the channel (#8080, PR #8644).
+
+### Fixed
+- On narrow Safari screens, conversations show the latest message as soon as the list reaches the bottom (#8448, PR #8648).
+- On the phone, tapping an assistant’s row on Home opens the thread where you called it. With large text, approval cards scroll with the list and assistant status stays readable. The main button on a question card stays on the right when the text wraps (#8126, PR #8643).
+- On web and desktop, opening a project highlights only that project in the sidebar (#8126, PR #8643).
+- PostgreSQL tests cover UTC day boundaries, team memory defaults, role grants and workspace checks for link previews (#8097 and #8120, PR #8629 and PR #8632).
+
+### Security
+- The server filters push notifications, Inbox entries and mention counts for messages from blocked people, their personal agents and agents acting at their request. It also filters new requests and follow-ups from blocked people to your personal agents. Approvals and work items keep their own rules (#8175, PR #8642, ADR-0241).
+- When AI consent is enforced, the server checks consent for the recipients of agent calls, work requests, retries and scheduled messages. A scheduled message that needs consent stays available to send after consent is granted (#8177, PR #8622 and PR #8642, ADR-0251).
+- The phone removes location and capture metadata from profile photos before upload (#4489, PR #8646).
+
+### Upgrade notes
+- Apply **migration 359** (`359_blocked_among.sql`) and reapply the role SQL before starting the updated services (#8175, PR #8642).
+- No new environment variables. The existing `MOMO_AI_CONSENT_ENABLED` defaults to `false` (#8177, ADR-0251).
+
 ## [0.1.56] - 2027-01-01
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.56>. Tag target: `main=a4db135c2043ad5c25f5f433379976da82cb0315`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. Server, web, Mac app, phone app and download page. Eight database migrations (351 to 358).

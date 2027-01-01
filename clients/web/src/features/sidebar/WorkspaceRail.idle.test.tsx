@@ -238,7 +238,9 @@ describe("지금 · 전환 · 다시 로그인 · 한 타일은 그대로", () =
 
 describe("타일 파일은 배지 색을 직접 적지 않는다", () => {
   it("WorkspaceRail.tsx에 표지 색 클래스 0", () => {
-    for (const cls of [...Object.values(BADGE_TONE_CLASS), ...Object.values(DOT_TONE_CLASS)].flatMap((value) => value.split(" "))) {
+    const marks = [...Object.values(BADGE_TONE_CLASS), ...Object.values(DOT_TONE_CLASS)].flatMap((value) => value.split(" "));
+    // 조용한 알약의 글자색은 보통 회색 글자다. 표지의 색은 그 채움(`bg-muted-soft`)이 진다.
+    for (const cls of marks.filter((mark) => mark !== "text-ink-muted")) {
       expect(RAIL_SOURCE).not.toContain(cls);
     }
   });

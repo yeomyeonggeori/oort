@@ -288,6 +288,20 @@ describe("진입 자리 잡기 전의 맨 위 닿음은 옛 쪽을 읽지 않는
       expect(onStartReached).toHaveBeenCalledTimes(1);
     });
 
+    it("상자를 받은 뒤 React가 다시 그리기 전에 마지막 줄이 바닥에 닿아도 바로 보인다 (#8448)", () => {
+      const node = scroller();
+      Object.defineProperties(node, { clientHeight: { value: 800 }, scrollHeight: { value: 2400 } });
+      node.lastElementChild!.setAttribute("data-index", String(node.childElementCount - 1));
+      node.scrollTop = 1600 - 51;
+      act(() => {
+        virtuoso.giveScroller?.();
+        expect(node.hasAttribute("data-placed")).toBe(false);
+        node.scrollTop = 1600;
+        node.dispatchEvent(new Event("scroll"));
+        expect(node.getAttribute("data-placed")).toBe("bottom");
+      });
+    });
+
     it("상자보다 먼저 온 「메시지로 이동」은 지킨다: 진입이 바닥으로 데려가지 않는다", () => {
       const node = scroller();
       Object.defineProperties(node, { clientHeight: { value: 800 }, scrollHeight: { value: 4000 } });

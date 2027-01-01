@@ -335,6 +335,8 @@ export interface PreviewMessage {
   replyCount: number;
   /** 첨부는 이름만 온다. 빈 배열일 수 있다. */
   attachmentNames: string[];
+  /** 내가 차단한 사람 쪽의 글이다(ADR-0241 D5). 이름 · 글 · 파일 이름은 서버가 비웠다. */
+  hidden?: true;
 }
 
 export interface ChannelPreview {
@@ -377,6 +379,7 @@ function previewMessageFromWire(value: unknown): PreviewMessage {
     deleted,
     replyCount,
     attachmentNames: names.filter((name): name is string => typeof name === "string"),
+    ...(bool(source, "hidden") ? { hidden: true as const } : {}),
   };
 }
 

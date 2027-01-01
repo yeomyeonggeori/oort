@@ -142,6 +142,7 @@ import {
 } from 'react-native';
 import {blend} from '@momo/core/design/scrim';
 import {font, line, PRESSED_OPACITY, radius, reactionPill, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {useRoomDoor} from './roomDoor';
 import {landedFace, pressFace, ROW_FACE} from './rowFace';
 import {bubbleFor, conversationFloor} from './bubble';
 import {useBubbleChoice, usePalette, useStyles, useTheme} from '../../design/theme';
@@ -330,12 +331,16 @@ import {
   type CompletionTone,
 } from '@momo/core/features/timeline/completionReportCard';
 import {quoteAccessibilityPhrase} from './Quote';
+import {canBlockMember} from '@momo/core/features/moderation/blocks';
+import {hiddenVerdict} from '@momo/core/features/moderation/hidden';
 import {hiddenOpenLabel} from '@momo/core/features/moderation/hiddenLook';
 import type {HiddenRun} from '@momo/core/features/moderation/hiddenRuns';
-import {SHUT, soleRun, useHidden, useHiddenVerdict, useReveal, type Reveal} from '../moderation/hiddenContext';
-import {focusOn, HiddenBubble, HiddenFace, HiddenNameMark, HideAgain, Settle, stackDrop} from '../moderation/HiddenRow';
+import {isBlocked, SHUT, soleRun, subjectOf, useHidden, useHiddenVerdict, useReveal, type Reveal} from '../moderation/hiddenContext';
+import {focusOn, HiddenBubble, HiddenFace, hiddenMarkKey, HiddenNameMark, HideAgain, Settle, stackDrop} from '../moderation/HiddenRow';
 import {useHiddenText} from '../moderation/useHiddenText';
 import {useMaskCard} from '../moderation/maskCard';
+import {saidOfOrigin} from './OriginLine';
+import {saidOfQuote} from './Quote';
 import {useLongPress, type PressDragSink} from './useLongPress';
 import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
@@ -2867,11 +2872,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     return own.card ? {...own, card: maskCard(own.card)} : own;
   }, [message, authorKind, maskCard]);
   const reports = useHidden();
+  const {locked} = useRoomDoor();
   const verdictOf = useHiddenVerdict();
   const hiddenText = useHiddenText();
   // 이 줄이 가리키는 가린 글을 이 자리에서 펼쳤는가(ADR-0241 D5).
   const [quoteOpen, setQuoteOpen] = useState(false);
-  const quoteVeiled = drawnQuote != null && verdictOf(drawnQuote.targetId) !== null;
+  const quoteVeiled = drawnQuote != null && verdictOf(drawnQuote.targetId, saidOfQuote(drawnQuote)) !== null;
   // 신고한 글을 막 펼쳤다: 누른 무늬가 사라져서, 화면 읽기의 초점은 그 자리에 선 첫 글이 받는다.
   useEffect(() => {
     if (hidden?.ids[0] === messageId && reveal?.isFresh(messageId)) focusOn(hostRef.current);
@@ -2894,7 +2900,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     if (!requestCardTarget) return undefined;
     const target = rowPresentation(requestCardTarget).card;
     return target?.kind === 'approval'
-      ? hiddenText(requestCardTarget.id, phoneRequestBundle(formatMessage, maskCard(target), directory, undefined, null, undefined, nowMs, false, requestRun).sentence)
+      ? hiddenText(requestCardTarget.id, phoneRequestBundle(formatMessage, maskCard(target), directory, undefined, null, undefined, nowMs, false, requestRun).sentence, requestCardTarget)
       : undefined;
   }, [requestCardTarget, directory, formatMessage, nowMs, requestRun, hiddenText, maskCard]);
   const suggestion = useMemo(
@@ -2934,12 +2940,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const delegatingName = teamAiNameOf(formatMessage, delegatingMember);
   const teamAiSend = useTeamAiDelegateSend({
     delegate: teamAiDelegate,
-    workspaceId: actions?.workspaceId,
+    workspaceId: locked ? undefined : actions?.workspaceId,
     channelId: message.channelId,
     viewerMemberId: readerId,
     sourceBody:
       // 맡길 원래 글을 내가 신고했으면 그 말을 옮기지 않는다(ADR-0241 D5).
-      teamAiDelegate === null || verdictOf(teamAiDelegate.sourceMessageId) !== null
+      teamAiDelegate === null || verdictOf(teamAiDelegate.sourceMessageId, null) !== null
         ? null
         : delegateSourceBody(teamAiDelegate, message, quote),
     teamAiNames: teamAiDelegate === null ? NO_NAMES : teamAiCallNames(delegatingMember),
@@ -3061,6 +3067,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const [lifted, setLifted] = useState(false);
   /** 방금 여기서 신고했다(ADR-0241 D11): 떠 있는 사본은 이미 무늬이고, 닫는 순간 목록의 줄도 가려진다. */
   const [reported, setReported] = useState(false);
+  /** 방금 여기서 차단했다. 차단한 1:1 안에서는 옛 글을 가리지 않고, 바로 풀기도 하니 가릴지는 목록에 묻는다. */
+  const [blocked, setBlocked] = useState(false);
+  const veil = reported ? 'reported' : blocked && hiddenVerdict(reports.book, subjectOf(message.id, message, reports.requesters)) === 'blocked' ? 'blocked' : null;
   const releaseHeld = reports.hold;
   const pressDrag = useRef<PressDragSink | null>(null);
   const lockScroll = useContext(ListScrollLockContext);
@@ -3168,7 +3177,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
     isMarkedReply && !deleted && !replyHomeRedundant && message.rootId !== undefined
-      ? verdictOf(message.rootId) !== null ? formatMessage('moderation.hidden.replied') : replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
+      ? verdictOf(message.rootId, replyParent ?? null) !== null ? formatMessage('moderation.hidden.replied') : replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
           directory,
           myMemberId: readerId,
           formatMessage,
@@ -3225,26 +3234,29 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // and a reply is never offered a reply of its own (momo threads are one level).
   const available = useMemo<MessageActionAvailability>(
     () => ({
-      reply: replyInline || replyThread,
+      // 새 말을 받지 않는 1:1에서는 답장 · 반응 · 고치기 · 고정이 빠지고, 고정 풀기 · 지우기 · 복사는 남는다(ADR-0241 D11).
+      reply: !locked && (replyInline || replyThread),
       // 인용은 답글과 **다른 축**이다(core `model.ts`): 이미 답글인 행은 답글을
       // 더 달 수 없지만 인용은 할 수 있다. 두 답을 하나로 접으면 ADR-0148 이
       // 나눈 두 장치가 UI 에서 다시 합쳐진다.
-      quote: actions?.onQuote !== undefined && canQuoteMessage(message),
-      react: actions !== undefined && canReactToMessage(message),
+      quote: !locked && actions?.onQuote !== undefined && canQuoteMessage(message),
+      react: !locked && actions !== undefined && canReactToMessage(message),
       // 고정에는 작성자 관문이 없다 — 채널의 사실이라 누구나 걸고 누구나 푼다
       // (서버가 같은 규칙을 강제한다). 핸들러 유무를 함께 보는 모양은 `quote` 와
       // 같다: 고정할 채널이 없는 표면에서는 내놓지 않는다.
       pin:
-        actions?.onTogglePin !== undefined && canPinMessage(message),
-      edit: actions !== undefined && canEditMessage(message, actions.myMemberId),
+        actions?.onTogglePin !== undefined && (!locked || pinned === true) && canPinMessage(message),
+      edit: !locked && actions !== undefined && canEditMessage(message, actions.myMemberId),
       delete:
         actions !== undefined && canDeleteMessage(message, actions.myMemberId),
       // 이 서버에 신고가 있고 남이 쓴 글일 때만이다(ADR-0241 D1). 이미 신고해서 펼친 글에도 있다: 끝난 신고 뒤에 다시 하면 새 신고다.
       report: actions !== undefined && reports.canReport && canReportMessage(message, actions.myMemberId),
     }),
-    [actions, message, replyInline, replyThread, reports.canReport],
+    [actions, message, replyInline, replyThread, reports.canReport, locked, pinned],
   );
-  const actionable = actions !== undefined && hasAnyAction(available);
+  const blockable = reports.canBlock && !isBlocked(reports.blocks, message.authorMemberId) && canBlockMember(memberFor(directory, message.authorMemberId), actions?.myMemberId);
+  // 잠긴 1:1의 남의 글에는 할 일이 없을 수 있다. 복사는 그래도 된다.
+  const actionable = actions !== undefined && (hasAnyAction(available) || blockable || (locked && hasBody && !deleted));
 
   // ===========================================================================
   // 행 안의 컨트롤을 로터에 올린다 (design-review H-1)
@@ -3282,12 +3294,13 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     lockScroll?.(false);
     setLifted(false);
     setSheetOpen(false);
-    if (!reported) return;
+    setBlocked(false);
+    if (veil === null) return;
     // 같은 그림에서 가린다: 메뉴가 걷히고 나서 원래 글이 한 번이라도 다시 비치지 않게. 펼쳐 두었던 가린 글도 다시 가린다.
     setReported(false);
     releaseHeld(null);
     if (hidden) reveal?.set(hidden.ids, false);
-  }, [lockScroll, reported, releaseHeld, hidden, reveal]);
+  }, [lockScroll, veil, releaseHeld, hidden, reveal]);
   // 메뉴가 선 채 줄이 사라져도 목록은 다시 밀린다.
   useEffect(() => (sheetOpen ? () => lockScroll?.(false) : undefined), [sheetOpen, lockScroll]);
 
@@ -3881,15 +3894,15 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const originAnswer = originFirst && hasOriginStub
     ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
     : null;
-  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage, hidden: verdictOf(originAnswer.messageId) !== null}).spoken : null;
+  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage, hidden: verdictOf(originAnswer.messageId, saidOfOrigin(originAnswer)) !== null}).spoken : null;
   const rowLabel = [
-      ...(hidden ? [formatMessage('moderation.hidden.mark')] : []),
+      ...(hidden ? [formatMessage(hiddenMarkKey(hidden.mark))] : []),
       rowAccessibilityLabel({
       formatMessage,
       message: {
         ...message,
         // 가린 글을 가리키는 카드의 글에도 그 말이 섞여 있다.
-        body: signalSummarySpoken ?? hiddenText(presentation.card?.kind === 'approval' ? presentation.card.action?.messagePreview?.messageId : undefined, spokenExpression(body)),
+        body: signalSummarySpoken ?? hiddenText(presentation.card?.kind === 'approval' ? presentation.card.action?.messagePreview?.messageId : undefined, spokenExpression(body), null),
       },
       authorLabel,
       authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
@@ -4071,7 +4084,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             directory={directory}
             memberId={message.authorMemberId}
             overrideName={signal?.addressLabel}
-            mark={hidden ? <HiddenNameMark /> : undefined}
+            mark={hidden ? <HiddenNameMark mark={hidden.mark} /> : undefined}
             // 남의 글(#6188)은 시각이 말풍선 옆으로 갔다 — 이름 줄은 덩어리가 없는 묶음에서만 시각을 오른쪽 끝에 진다.
             time={!sideOther || otherHeadTime ? timeLabel(message.createdAtMs) : undefined}
             timeAtEnd={sideOther}
@@ -4356,7 +4369,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         )}
 
         </>)}
-        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} entries={chipEntries} onToggle={actions ? onChipPress : undefined} end={sideMine}
+        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} entries={chipEntries} onToggle={actions && !locked ? onChipPress : undefined} end={sideMine}
           onFold={() => { if (!longPress.consumeTap()) setExpanded(open => !open); }} />}
 
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
@@ -4529,7 +4542,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           />
         ) : null}
 
-        {!bubbleShape && <Chips entries={chipEntries} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
+        {!bubbleShape && <Chips entries={chipEntries} onToggle={actions && !locked ? onChipPress : undefined} end={sideMine} />}
 
         {/* 이 답이 참고한 기억 (#3166). 정착한 에이전트 턴 기록에만 서고, 참고한 것이
             없으면 칩 자신이 아무것도 그리지 않는다. */}
@@ -4668,10 +4681,10 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           end={sideMine}
           start={sideOther && shape ? avatarColumn + ROW_FACE.inner : isLead ? ROW_FACE.inner : ROW_FACE.inner + CONV.avatar + CONV.avatarGap}
           held={
-            reported ? (
+            veil !== null ? (
               <View style={[styles.heldVeil, {minHeight: pressAt?.height}]}>
                 <Settle fresh melt>
-                  <HiddenMessageRow message={message} shape={shape} hidden={soleRun(message, SHUT)} reveal={SHUT} />
+                  <HiddenMessageRow message={message} shape={shape} hidden={soleRun(message, SHUT, veil)} reveal={SHUT} />
                 </Settle>
               </View>
             ) : (
@@ -4679,9 +4692,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             )
           }
           dragRef={pressDrag}
-          // 신고한 뒤에 닫을 때는 목록의 줄이 먼저 돌아오지 않는다. 가려진 채로 `closeSheet`에서 선다.
-          onLifted={on => (on || !reported ? setLifted(on) : undefined)}
+          // 신고하거나 차단한 뒤에 닫을 때는 목록의 줄이 먼저 돌아오지 않는다. 가려진 채로 `closeSheet`에서 선다.
+          onLifted={on => (on || veil === null ? setLifted(on) : undefined)}
           onReported={() => setReported(true)}
+          blockable={blockable}
+          onBlocked={() => setBlocked(true)}
           onClose={closeSheet}
           onToggleReaction={emoji => {
             closeSheet();
@@ -5120,11 +5135,12 @@ export function sameMessageRowProps(
  */
 function MessageRowSwipeable(props: MessageRowProps): React.JSX.Element {
   const {message, actions, standby} = props;
+  const {locked} = useRoomDoor();
   const onReplyInline = actions?.onReplyInline;
   const swipeable = useMemo(
     () =>
-      onReplyInline !== undefined && standby !== true && canReplyBySwipe(message),
-    [onReplyInline, standby, message],
+      onReplyInline !== undefined && !locked && standby !== true && canReplyBySwipe(message),
+    [onReplyInline, locked, standby, message],
   );
   const commit = useCallback(
     () => onReplyInline?.(message),
@@ -5144,11 +5160,11 @@ function MessageRowSwipeable(props: MessageRowProps): React.JSX.Element {
  */
 function MessageRowGate(row: MessageRowProps): React.JSX.Element {
   const {message} = row;
-  const verdict = useHiddenVerdict()(message.id);
+  const verdict = useHiddenVerdict()(message.id, message);
   const alone = useReveal(message.id);
   if (verdict === null) return <MessageRowSwipeable {...row} hidden={undefined} reveal={undefined} />;
   const reveal = row.reveal ?? alone;
-  const run = verdict === 'unknown' ? undefined : row.hidden ?? soleRun(message, reveal);
+  const run = verdict === 'unknown' ? undefined : row.hidden ?? soleRun(message, reveal, verdict);
   if (run?.open !== true) return <HiddenMessageRow {...row} hidden={run} reveal={reveal} />;
   return (
     <Settle fresh={reveal.isFresh(message.id)}>
@@ -5188,7 +5204,7 @@ export function HiddenMessageRow({message, shape, landed, standby, registerRowNo
         <View>
           {face ? (
             <View style={[styles.hiddenFace, {left: -column, bottom: stackDrop(hidden?.ids.length ?? 1)}]}>
-              <HiddenFace size={face} flagged={hidden !== undefined} />
+              <HiddenFace size={face} mark={hidden?.mark} />
             </View>
           ) : null}
           <HiddenBubble messageId={id} run={hidden} tail={bubble !== undefined} reveal={reveal} />

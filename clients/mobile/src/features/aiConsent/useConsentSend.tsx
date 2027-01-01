@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, fetchRoster, type RosterMember } from '@momo/core/lib/api';
 import { mentionedAgents } from '@momo/core/features/routing/mentionTargets';
-import { CONSENT_WAIT_MS, consentSendRoute, prepareConsentSend } from '@momo/core/features/aiConsent/send';
+import { CONSENT_WAIT_MS, consentSendRoute, targetsFor, prepareConsentSend } from '@momo/core/features/aiConsent/send';
 import type { ConsentRead } from '@momo/core/features/aiConsent/api';
 import type { Destination, RequestContext } from '@momo/core/features/aiConsent/model';
 import type { PendingMessage } from '@momo/core/features/timeline/model';
@@ -17,7 +17,7 @@ import { buildPendingRows } from '../conversation/buildPendingRows';
 import { sendLineDiscard } from '../conversation/sendLine';
 import { deviceOnlineNow } from '../connection/deviceOnline';
 import { useConsent } from './ConsentProvider';
-import { LINE_STOPPED, OPEN_FAILED, consentLine, targetsFor, type Draft, type EditorDraft } from './consentLine';
+import { LINE_STOPPED, OPEN_FAILED, consentLine, type Draft, type EditorDraft } from './consentLine';
 
 type Plan = ReturnType<typeof prepareConsentSend<EditorDraft>>;
 type Held = { submission: Draft; signature: string; targets?: readonly Destination[]; required?: boolean };
@@ -153,7 +153,7 @@ export function useConsentSend(options: Options) {
         scope,
       };
       latest.current.restore(original, rows[rows.length - 1].attachments ?? []);
-      void refetch?.();
+      if (!required || refusal.consentTargets?.length !== 0) void refetch?.();
     }
     const unsubscribe = consentLine.subscribe(recover);
     recover();
@@ -170,12 +170,13 @@ export function useConsentSend(options: Options) {
   const agents = data?.mode === 'off' ? [] : mentionedAgents(draft.text, directory.members);
   if (data?.mode !== 'off' && dmAgent && !agents.some(a => a.id === dmAgent.id)) agents.unshift(dmAgent);
   const saved = held?.signature === signature ? held : undefined;
-  const targets = saved?.targets ?? targetsFor(agents, data?.mode === 'missing');
+  const targets = saved?.required ? saved.targets : targetsFor(agents, data?.mode === 'missing');
   const request: RequestContext = { targets: targets ?? [], channel: !dmAgent, agent: dmAgent?.displayName };
   const card = consent?.view?.composer(request);
   const missing = !targets || (saved?.required && !targets.length);
-  const show = saved && consent?.view && (card || missing) && data?.mode !== 'off';
-  const sendRoute = consentSendRoute(consent?.q, agents.length > 0 || !!saved);
+  const noRecipient = saved?.required && saved.targets?.length === 0;
+  const show = saved && consent && (noRecipient || (consent.view && (card || missing)));
+  const sendRoute = consentSendRoute(consent?.q, targets?.length !== 0 || !!saved);
   const blocked = !!show || waiting || busy || (!!denied && !!saved);
 
   function cancel() {
@@ -328,7 +329,7 @@ export function useConsentSend(options: Options) {
   const t = consent?.locale.formatMessage;
   const alert = error ?? (saved?.required === false ? t?.('chat.row.sendFailed') : undefined);
   const panel =
-    data?.mode !== 'off' && !denied && t && (show || alert) ? (
+    !denied && t && (show || (data?.mode !== 'off' && alert)) ? (
       <GroupCard style={styles.gutter} testID="consent-card">
         <View style={styles.content}>
           <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: height * 0.21 }}>
@@ -342,7 +343,7 @@ export function useConsentSend(options: Options) {
                 <View style={styles.row}>
                   {agents[0] && <Avatar directory={directory} memberId={agents[0].id} size={40} />}
                   <View style={styles.copy} accessibilityLiveRegion="polite">
-                    <Text style={styles.title}>{card?.line ?? t('teamAi.consent.refresh')}</Text>
+                    <Text style={styles.title}>{card?.line ?? t(noRecipient ? 'onboarding.aiConnectStage.nonAdminLine' : 'teamAi.consent.refresh')}</Text>
                     {card?.kind === 'ask' && <Text style={styles.body}>{card.team}</Text>}
                     {card?.effective && <Text style={styles.note}>{card.effective}</Text>}
                     {card?.kind === 'ask' && card.multiple && <Text style={styles.note}>{card.multiple}</Text>}

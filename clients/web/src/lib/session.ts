@@ -35,6 +35,7 @@ import {
   type LoginResponse,
   type LogoutOptions,
   redeemInvite,
+  type JoinConsents,
   type SignOutOutcome,
 } from "@momo/core/lib/api";
 import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
@@ -1838,6 +1839,7 @@ export function addAccount(credentials: {
  * and only a join that succeeded takes a slot and becomes current (I-8).
  */
 export function addAccountByInvite(invite: {
+  aiConsents?: JoinConsents;
   code: string;
   email: string;
   password: string;
@@ -1846,7 +1848,7 @@ export function addAccountByInvite(invite: {
   server?: string;
 }): Promise<AddAccountResult> {
   return addIssuedAccount(invite.server, (base) =>
-    redeemInvite(invite.code, invite.email, invite.password, invite.displayName, base)
+    redeemInvite(invite.code, invite.email, invite.password, invite.displayName, base, invite.aiConsents)
   );
 }
 

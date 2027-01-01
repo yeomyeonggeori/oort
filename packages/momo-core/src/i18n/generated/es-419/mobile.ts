@@ -816,12 +816,6 @@ export const catalog: MessageCatalog = {
       "value": "Solicitud cancelada"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "Silenciado"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -832,12 +826,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Marcado como leído"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "Notificaciones activadas"
     }
   ],
   "mobile.home.didUnpin": [
@@ -1148,18 +1136,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puedes volver desde Explorar canales."
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "Silenciar"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "Activar notificaciones"
     }
   ],
   "mobile.profile.addAgentBlocked": [

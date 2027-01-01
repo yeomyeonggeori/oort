@@ -18,6 +18,8 @@
   "teamAi.consent.cancel": "送信しない",
   "teamAi.consent.sent": "{to}に送りました",
   "teamAi.consent.join": "チームのAIに自分のメッセージも読ませる",
+  "teamAi.consent.companies": "AI企業",
+  "teamAi.consent.joinNotice": "回答に必要なメッセージを{companies}に送ります",
   "teamAi.consent.destinations": "回答に必要なメッセージを{to}に送ります。",
   "teamAi.consent.allow": "許可する",
   "teamAi.consent.decline": "許可しない",

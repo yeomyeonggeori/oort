@@ -623,7 +623,7 @@ describe("AC3 · AC4 · AC5 · 주인의 끄기(G4), 비주인 읽기 전용, �
 
     expect(
       document.querySelector('[data-testid="agent-team-memory-profile-reason"]')?.textContent
-    ).toContain("워크스페이스 소유자나 관리자가 아직 허용하지 않아 꺼져 있어요.");
+    ).toContain("아직 못 보내요");
     expect(
       document.querySelector('[data-testid="agent-team-memory-profile-personal-note"]')?.textContent
     ).toContain("1:1 대화에서도 부른 사람의 개인 기억이 실리지 않아요.");

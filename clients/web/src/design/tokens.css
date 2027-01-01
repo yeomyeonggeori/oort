@@ -3579,6 +3579,73 @@
   }
 }
 
+/* 채널 줄 곁의 작은 카드(#4276 확정 시안 4장 A): 292 · 반경 18 · 안 여백 6, 줄은 40 · 반경 12. 폭은 `ChannelActivityCard.tsx` 의 `ROOM_PX` 가 같이 읽는다. */
+@utility channel-activity-card {
+  /* 팝오버의 기본 여백 · 반경보다 앞선다. */
+  &[data-overlay-layer] {
+    inline-size: 292px;
+    padding: 6px;
+    border-radius: 18px;
+  }
+}
+@utility channel-activity-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 6px var(--spacing-2);
+  border-radius: 12px;
+  text-align: start;
+  font-size: var(--text-body);
+}
+
+/* 조용히 하기를 바꾼 뒤의 한 줄(#4344 확정 시안 2장 A): 본문 판의 가운데, 입력 카드 바로 위에 떠 있다. 자리는 아무것도 막지 않고 줄만 눌린다. */
+@utility quiet-receipt-slot {
+  position: absolute;
+  inset-inline: var(--spacing-3);
+  inset-block-end: 112px;
+  z-index: var(--layer-content-float);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+
+  /* 좁은 폭의 입력 상자는 바닥에서 110 까지 올라온다. */
+  @media (width < 600px) {
+    inset-block-end: 120px;
+  }
+}
+@utility quiet-receipt {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: var(--spacing-4) var(--spacing-1);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: quiet-receipt-in var(--motion-standard) var(--motion-ease-standard) both;
+
+  /* 단추가 없는 줄(되돌리지 못했다는 말)은 양 끝이 같다. */
+  &:not(:has(button)) {
+    padding-inline-end: var(--spacing-4);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes quiet-receipt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 /* 「안 읽은 동안」 카드 (#8126): 양 끝이 대화의 글 · 입력 카드와 한 선에 선다. 막대가 자리를 차지하면 대화처럼 오른쪽만 그만큼 비킨다. */
 @utility missed-summary-lane {
   margin-inline: var(--spacing-4);

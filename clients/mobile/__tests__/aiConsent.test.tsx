@@ -6,13 +6,11 @@ import type { Member, Message, RosterMember } from '@momo/core/lib/api';
 import { createDeferred } from '@momo/core/testkit';
 import { consentLine } from '../src/features/aiConsent/consentLine';
 import { makeDirectory } from '@momo/core/features/workspace/directory';
-import { consentsFromWire } from '@momo/core/features/aiConsent/api';
-import { consentModel } from '@momo/core/features/aiConsent/model';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 import { ConsentProvider, useConsent } from '../src/features/aiConsent/ConsentProvider';
 import { ConsentSettings } from '../src/features/aiConsent/ConsentSettings';
-import { ConsentNote, ConsentTask, JoinConsent } from '../src/features/aiConsent/TeamConsent';
+import { ConsentNote, ConsentTask } from '../src/features/aiConsent/TeamConsent';
 import { Composer } from '../src/features/conversation/Composer';
 import {
   listenSendLine,
@@ -78,7 +76,7 @@ let legacy: boolean;
 let failRead: boolean;
 let readGate: Promise<void> | undefined;
 let requests: string[];
-let refuse: boolean;
+let refuse: boolean | 'empty';
 let failSave: boolean;
 let posts: { clientMsgId: string; body: string; attachmentIds?: string[] }[];
 let writes: boolean[];
@@ -149,7 +147,7 @@ beforeEach(() => {
       posts.push(JSON.parse(String(init.body)));
       if (refuse) {
         allowed = null;
-        return response(409, { error: { code: 'ai_consent_required', targets: [{ key }] } });
+        return response(409, { error: { code: 'ai_consent_required', targets: refuse === 'empty' ? [] : [{ key }] } });
       }
       return response(200, sent);
     }
@@ -168,7 +166,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-function Editor({ channel = false, rootId, early, room = channelId }: {
+function Editor({ channel = false, rootId, early, room = channelId, recipient = agent }: {
+  recipient?: RosterMember;
   channel?: boolean;
   rootId?: string;
   early?: boolean;
@@ -183,7 +182,7 @@ function Editor({ channel = false, rootId, early, room = channelId }: {
         channelLabel="코메토"
         recipient="person"
         directory={directory}
-        dmAgent={channel ? null : agent}
+        dmAgent={channel ? null : recipient}
         attachmentTarget={{ workspaceId, channelId: room, rootId }}
         draftKey={'channel:' + room}
         viewerHumanId={id}
@@ -501,20 +500,6 @@ it('서버가 준 수만 답 아래에 보여요', async () => {
   expect(await screen.findByTestId('consent-omitted')).toHaveTextContent('글 1개는 빼고 봤어요');
 });
 
-it('참여 모형은 처음에 꺼져 있고 본 회사와 고지 판만 넘겨요', async () => {
-  const choice = jest.fn();
-  function Preview() {
-    const consent = useConsent();
-    const prompt = consent && consentModel(consentsFromWire(data()), consent.locale, { server: consent.server }).join;
-    return prompt ? <JoinConsent prompt={prompt} disabled={false} onChoice={choice} /> : null;
-  }
-  mount(<Preview />);
-  const row = await screen.findByRole('switch');
-  expect(row.props.accessibilityState).toMatchObject({ checked: false });
-  fireEvent.press(row);
-  expect(choice).toHaveBeenCalledWith([{ key, noticeVersion: 1 }], true);
-});
-
 it('오프라인에서 처음 부른 글은 허락 전 줄에 들어가지 않아요', async () => {
   mount();
   await screen.findByTestId('composer-input');
@@ -740,4 +725,23 @@ describe('못 보낸 글은 어떤 길에서도 사라지지 않아요', () => {
     ]);
     expect(posts).toHaveLength(1);
   });
+});
+
+it.each([true, false])('빈 명부는 허락 없이 보내요 (조회 중 %s)', async pending => {
+  if (pending) readGate = createDeferred<void>().promise;
+  mount(<Editor early={pending} recipient={{ ...agent, aiConsentTargets: [] }} />);
+  await submit();
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(card()).toBeNull();
+});
+
+it.each([true, false])('빈 409는 초안을 돌려주고 관리자의 연결 안내를 보여요 (조회 실패 %s)', async failed => {
+  failRead = failed;
+  refuse = 'empty';
+  mount(<Editor channel />);
+  await submit();
+  expect(await screen.findByText('에이전트 연결은 관리자가 해요.')).toBeTruthy();
+  expect(screen.getByDisplayValue(text)).toBeTruthy();
+  expect(screen.queryByTestId('consent-allow')).toBeNull();
+  expect(posts).toHaveLength(1);
 });

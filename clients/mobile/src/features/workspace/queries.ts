@@ -408,10 +408,12 @@ export function resetRosterServerState(): void {
   }
 }
 
-export function useDirectory(workspaceId: string) {
+/** `enabled`가 거짓이면 이 자리는 명부를 읽지 않는다. 다른 자리가 읽은 것은 보인다. */
+export function useDirectory(workspaceId: string, {enabled = true}: {enabled?: boolean} = {}) {
   const queryClient = useQueryClient();
   const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.roster(workspaceId),
+    enabled,
     // Keep a rolled-back presence edit visible during an outage. A denial
     // still drops the entire roster and clears the operator confirmation.
     keepPrevious: true,

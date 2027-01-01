@@ -375,6 +375,7 @@ export const messageKeys = [
   "settings.avatar.conflict",
   "settings.avatar.empty",
   "settings.avatar.hint",
+  "settings.avatar.pick",
   "settings.avatar.remove",
   "settings.avatar.removeAria",
   "settings.avatar.removeConfirm",
@@ -383,6 +384,7 @@ export const messageKeys = [
   "settings.avatar.removeQuestion",
   "settings.avatar.removing",
   "settings.avatar.removingStatus",
+  "settings.avatar.shoot",
   "settings.avatar.tooLarge",
   "settings.avatar.tooOften",
   "settings.avatar.typeInvalid",
@@ -1120,6 +1122,7 @@ export const messageKeys = [
   "settings.navD.scopeWorkspaceReadable",
   "settings.navD.sectionAiHub",
   "settings.navD.sectionAppearance",
+  "settings.navD.sectionBlocked",
   "settings.navD.sectionCode",
   "settings.navD.sectionDevices",
   "settings.navD.sectionDevTools",
@@ -1184,7 +1187,6 @@ export const messageKeys = [
   "settings.phonePage.admin",
   "settings.phonePage.always",
   "settings.phonePage.avatarBlurred",
-  "settings.phonePage.avatarTitle",
   "settings.phonePage.close",
   "settings.phonePage.connection",
   "settings.phonePage.deviceKeyHint",
@@ -1203,6 +1205,7 @@ export const messageKeys = [
   "settings.profile.accountTitle",
   "settings.profile.description",
   "settings.profile.displayNameLabel",
+  "settings.profile.edit",
   "settings.profile.handleLabel",
   "settings.profile.languageCurrent",
   "settings.profile.languageHint",
@@ -1218,9 +1221,21 @@ export const messageKeys = [
   "settings.profile.logoutLabel",
   "settings.profile.memberIdLabel",
   "settings.profile.save",
+  "settings.profile.saveAgain",
+  "settings.profile.saved",
   "settings.profile.saveFailed",
+  "settings.profile.taglineLabel",
   "settings.profile.title",
   "settings.profile.workspaceIdLabel",
+  "settings.pushTest.again",
+  "settings.pushTest.arrived",
+  "settings.pushTest.missed",
+  "settings.pushTest.phoneTitle",
+  "settings.pushTest.send",
+  "settings.pushTest.sending",
+  "settings.pushTest.sent",
+  "settings.pushTest.title",
+  "settings.pushTest.unreached",
   "settings.quota.checkedAgo",
   "settings.quota.checkedJustNow",
   "settings.quota.description",
@@ -2299,6 +2314,7 @@ export const argumentSpecs = {
   "settings.avatar.conflict": {},
   "settings.avatar.empty": {},
   "settings.avatar.hint": {},
+  "settings.avatar.pick": {},
   "settings.avatar.remove": {},
   "settings.avatar.removeAria": {},
   "settings.avatar.removeConfirm": {},
@@ -2307,6 +2323,7 @@ export const argumentSpecs = {
   "settings.avatar.removeQuestion": {},
   "settings.avatar.removing": {},
   "settings.avatar.removingStatus": {},
+  "settings.avatar.shoot": {},
   "settings.avatar.tooLarge": {},
   "settings.avatar.tooOften": {},
   "settings.avatar.typeInvalid": {},
@@ -3197,6 +3214,7 @@ export const argumentSpecs = {
   "settings.navD.scopeWorkspaceReadable": {},
   "settings.navD.sectionAiHub": {},
   "settings.navD.sectionAppearance": {},
+  "settings.navD.sectionBlocked": {},
   "settings.navD.sectionCode": {},
   "settings.navD.sectionDevices": {},
   "settings.navD.sectionDevTools": {},
@@ -3265,7 +3283,6 @@ export const argumentSpecs = {
   "settings.phonePage.admin": {},
   "settings.phonePage.always": {},
   "settings.phonePage.avatarBlurred": {},
-  "settings.phonePage.avatarTitle": {},
   "settings.phonePage.close": {},
   "settings.phonePage.connection": {},
   "settings.phonePage.deviceKeyHint": {},
@@ -3286,6 +3303,7 @@ export const argumentSpecs = {
   "settings.profile.accountTitle": {},
   "settings.profile.description": {},
   "settings.profile.displayNameLabel": {},
+  "settings.profile.edit": {},
   "settings.profile.handleLabel": {},
   "settings.profile.languageCurrent": {
     "languageName": "string"
@@ -3303,9 +3321,21 @@ export const argumentSpecs = {
   "settings.profile.logoutLabel": {},
   "settings.profile.memberIdLabel": {},
   "settings.profile.save": {},
+  "settings.profile.saveAgain": {},
+  "settings.profile.saved": {},
   "settings.profile.saveFailed": {},
+  "settings.profile.taglineLabel": {},
   "settings.profile.title": {},
   "settings.profile.workspaceIdLabel": {},
+  "settings.pushTest.again": {},
+  "settings.pushTest.arrived": {},
+  "settings.pushTest.missed": {},
+  "settings.pushTest.phoneTitle": {},
+  "settings.pushTest.send": {},
+  "settings.pushTest.sending": {},
+  "settings.pushTest.sent": {},
+  "settings.pushTest.title": {},
+  "settings.pushTest.unreached": {},
   "settings.quota.checkedAgo": {
     "amount": "string",
     "unit": "string"
@@ -4430,6 +4460,7 @@ export interface MessageArgs {
   "settings.avatar.conflict": Record<string, never>;
   "settings.avatar.empty": Record<string, never>;
   "settings.avatar.hint": Record<string, never>;
+  "settings.avatar.pick": Record<string, never>;
   "settings.avatar.remove": Record<string, never>;
   "settings.avatar.removeAria": Record<string, never>;
   "settings.avatar.removeConfirm": Record<string, never>;
@@ -4438,6 +4469,7 @@ export interface MessageArgs {
   "settings.avatar.removeQuestion": Record<string, never>;
   "settings.avatar.removing": Record<string, never>;
   "settings.avatar.removingStatus": Record<string, never>;
+  "settings.avatar.shoot": Record<string, never>;
   "settings.avatar.tooLarge": Record<string, never>;
   "settings.avatar.tooOften": Record<string, never>;
   "settings.avatar.typeInvalid": Record<string, never>;
@@ -5175,6 +5207,7 @@ export interface MessageArgs {
   "settings.navD.scopeWorkspaceReadable": Record<string, never>;
   "settings.navD.sectionAiHub": Record<string, never>;
   "settings.navD.sectionAppearance": Record<string, never>;
+  "settings.navD.sectionBlocked": Record<string, never>;
   "settings.navD.sectionCode": Record<string, never>;
   "settings.navD.sectionDevices": Record<string, never>;
   "settings.navD.sectionDevTools": Record<string, never>;
@@ -5239,7 +5272,6 @@ export interface MessageArgs {
   "settings.phonePage.admin": Record<string, never>;
   "settings.phonePage.always": Record<string, never>;
   "settings.phonePage.avatarBlurred": Record<string, never>;
-  "settings.phonePage.avatarTitle": Record<string, never>;
   "settings.phonePage.close": Record<string, never>;
   "settings.phonePage.connection": Record<string, never>;
   "settings.phonePage.deviceKeyHint": Record<string, never>;
@@ -5258,6 +5290,7 @@ export interface MessageArgs {
   "settings.profile.accountTitle": Record<string, never>;
   "settings.profile.description": Record<string, never>;
   "settings.profile.displayNameLabel": Record<string, never>;
+  "settings.profile.edit": Record<string, never>;
   "settings.profile.handleLabel": Record<string, never>;
   "settings.profile.languageCurrent": { languageName: string };
   "settings.profile.languageHint": Record<string, never>;
@@ -5273,9 +5306,21 @@ export interface MessageArgs {
   "settings.profile.logoutLabel": Record<string, never>;
   "settings.profile.memberIdLabel": Record<string, never>;
   "settings.profile.save": Record<string, never>;
+  "settings.profile.saveAgain": Record<string, never>;
+  "settings.profile.saved": Record<string, never>;
   "settings.profile.saveFailed": Record<string, never>;
+  "settings.profile.taglineLabel": Record<string, never>;
   "settings.profile.title": Record<string, never>;
   "settings.profile.workspaceIdLabel": Record<string, never>;
+  "settings.pushTest.again": Record<string, never>;
+  "settings.pushTest.arrived": Record<string, never>;
+  "settings.pushTest.missed": Record<string, never>;
+  "settings.pushTest.phoneTitle": Record<string, never>;
+  "settings.pushTest.send": Record<string, never>;
+  "settings.pushTest.sending": Record<string, never>;
+  "settings.pushTest.sent": Record<string, never>;
+  "settings.pushTest.title": Record<string, never>;
+  "settings.pushTest.unreached": Record<string, never>;
   "settings.quota.checkedAgo": { amount: string; unit: string };
   "settings.quota.checkedJustNow": Record<string, never>;
   "settings.quota.description": Record<string, never>;

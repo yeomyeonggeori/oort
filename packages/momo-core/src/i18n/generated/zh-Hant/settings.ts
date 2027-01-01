@@ -1817,6 +1817,30 @@ export const catalog: MessageCatalog = {
       "value": "想要什麼樣的圖示？"
     }
   ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "更換個人資料照片"
+    }
+  ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "選擇照片"
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "移除照片"
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "拍照"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -5255,6 +5279,12 @@ export const catalog: MessageCatalog = {
       "value": "外觀"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "已封鎖的人"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,
@@ -5579,12 +5609,6 @@ export const catalog: MessageCatalog = {
       "value": "個人資料照片（已變暗）"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "個人資料照片"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -5671,6 +5695,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "顯示"
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "顯示名稱"
+    }
+  ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "編輯個人資料"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "儲存個人資料"
+    }
+  ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "已儲存"
+    }
+  ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能儲存"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "一句話介紹"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "個人資料"
+    }
+  ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "再傳一次"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "剛剛收到"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "沒有收到"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "檢查手機通知"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "傳一則試試"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "正在傳送"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "已傳送到手機"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "檢查通知"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "沒有送達手機"
     }
   ],
   "settings.quota.description": [

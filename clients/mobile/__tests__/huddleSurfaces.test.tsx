@@ -40,6 +40,7 @@ import {
 import {productionHuddleRuntime} from '../src/features/huddle/productionRuntime';
 import {PROJECTION_REFRESH_MS} from '../src/features/huddle/useChannelHuddle';
 import {useHuddleHeaderSlot} from '../src/features/huddle/useHuddleHeaderSlot';
+import {RoomDoorContext} from '../src/features/conversation/roomDoor';
 
 // =============================================================================
 // 폰 허들 표면(#2768 1단계): 띠가 어디에 서는가 · 서버가 꺼졌거나 런타임이 없으면 0개 · 기록 글 카드와 한 줄 · 통화 화면의 낭독 이름.
@@ -387,6 +388,29 @@ describe('서버가 허들을 안 켰거나 런타임이 없으면 단추 · 띠
   }
 
   const FULL_ROOM = Array.from({length: 15}, (_, i) => ({memberId: `aaaaaaaa-0000-4000-8000-0000000002${String(i).padStart(2, '0')}`, displayName: `참가자${i}`, joinedAtMs: 0}));
+
+  it.each([['없는', null], ['있는', huddle(CH_A, 2)]])('새 말을 받지 않는 1:1에서는 시작도 참가도 흐리고 안 눌린다. 이미 들어가 있는 통화는 그대로다 — 허들이 %s 방 (ADR-0241 D6)', async (_name, active) => {
+    const shut = {locked: true, blockedPeerId: null, waiting: false, releasing: false, noteNewest() {}};
+    const fake = createFakeHuddleRuntime();
+    const testApi = api({fetchActiveHuddle: jest.fn(async () => active)});
+    const box: {slot: ReturnType<typeof useHuddleHeaderSlot>; call: HuddleCallValue | null} = {slot: undefined, call: null};
+    const Probe = () => {
+      box.slot = useHuddleHeaderSlot({channelId: CH_A, selfMemberId: ME});
+      box.call = useHuddleCall();
+      return null;
+    };
+    render(<Provider runtime={fake.runtime} testApi={testApi}><RoomDoorContext.Provider value={shut}><Probe /></RoomDoorContext.Provider></Provider>);
+    await flush();
+    expect(box.slot).toMatchObject({state: 'idle', label: '허들 시작', disabled: true});
+    await act(async () => (box.slot as {onPress: () => void}).onPress());
+    await flush();
+    expect([testApi.startHuddle, testApi.joinHuddle].map(ask => (ask as jest.Mock).mock.calls.length)).toEqual([0, 0]);
+    if (active !== null) {
+      await act(async () => { void box.call!.startOrJoin(CH_A, active); });
+      await flush();
+      expect(box.slot).toMatchObject({state: 'joined'});
+    }
+  });
 
   it('허들이 서 있지 않으면 시작이다', async () => {
     const result = await slotWith(api({fetchActiveHuddle: jest.fn(async () => null)}));

@@ -33,9 +33,11 @@
   "sidebar.latest.videos": "{count, plural, =1 {(影片)} other {(影片 # 部)}}",
   "sidebar.latest.files": "{count, plural, =1 {(檔案)} other {(檔案 # 個)}}",
   "sidebar.latest.expression": "(貼圖)",
+  "sidebar.latest.link": "（連結）",
   "sidebar.latest.approval": "(核准請求)",
   "sidebar.latest.inviteLink": "(邀請連結)",
   "sidebar.latest.card": "(卡片)",
   "sidebar.latest.agentCalledMine": "呼叫了 {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.agentCalledBy": "{actor} 呼叫了 {agent}{josa, select, final {} other {}}"
+  "sidebar.latest.agentCalledBy": "{actor} 呼叫了 {agent}{josa, select, final {} other {}}",
+  "sidebar.activityCard.working": "{name} 正在工作"
 }

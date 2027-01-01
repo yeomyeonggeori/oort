@@ -9,6 +9,16 @@ export const catalog: MessageCatalog = {
       "value": "開啟頻道清單"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在工作"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,
@@ -142,6 +152,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "(邀請連結)"
+    }
+  ],
+  "sidebar.latest.link": [
+    {
+      "type": 0,
+      "value": "（連結）"
     }
   ],
   "sidebar.latest.photos": [
