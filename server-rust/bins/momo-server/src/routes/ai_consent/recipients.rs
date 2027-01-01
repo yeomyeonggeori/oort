@@ -6,15 +6,35 @@ use momo_db::{sqlx, DbError, PgConnection};
 use momo_messaging::members_visible_to_viewer_in_tx;
 use momo_settings::{resolve_ai_recipient, same_origin, AiDestination, AiRecipient};
 use serde::Serialize;
-use sqlx::Row;
+use sqlx::{postgres::PgRow, Row};
 use uuid::Uuid;
 
-use crate::AppState;
+use super::Config;
+
+/// 누구를 위해 받는 곳을 모으나요.
+pub(super) enum Audience<'a> {
+    /// 내 설정이에요. 이름은 내 명부에서 볼 수 있는 에이전트만 붙여요.
+    Me,
+    /// 이미 고른 에이전트예요. 보내기와 명부에서 써요.
+    Calls(&'a [Uuid]),
+    /// 참여하기 전이에요. 에이전트 이름을 붙이지 않아요.
+    Preview,
+}
+
+#[derive(Default)]
+pub(super) struct Loaded {
+    pub(super) targets: Targets,
+    pub(super) unavailable: BTreeSet<Option<i32>>,
+    /// 살펴본 에이전트예요. 멈추거나 끊긴 에이전트는 없어요.
+    pub(super) seen: BTreeSet<Uuid>,
+    /// 글을 보낼 주소 가운데 읽지 못한 곳이 있는 에이전트예요. 어디로 가는지 다 알 수 없어요.
+    pub(super) unreadable: BTreeSet<Uuid>,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Agent {
-    member_id: Uuid,
+    pub(super) member_id: Uuid,
     name: String,
 }
 
@@ -35,7 +55,7 @@ fn add(targets: &mut Targets, recipient: Option<AiRecipient>, agent: Option<(Uui
     }
 }
 
-fn address(state: &AppState, url: &str) -> Option<AiRecipient> {
+fn address(state: &Config, url: &str) -> Option<AiRecipient> {
     let target = resolve_ai_recipient(AiDestination::Address(url))?;
     if target.key.ends_with(".invalid") {
         return None;
@@ -76,27 +96,100 @@ const AGENTS: &str = r#"
        AND NOT coalesce(p.paused,false) AND NOT coalesce(p.paused_by_admin,false)
        AND NOT EXISTS (SELECT FROM team_agent_lifecycle t
                         WHERE t.workspace_id=a.workspace_id AND t.agent_member_id=a.member_id AND t.archived_at IS NOT NULL)
+       AND ($2::uuid[] IS NULL OR a.member_id = ANY($2))
      ORDER BY a.member_id, h.id
 "#;
 
+/// 이 에이전트의 글이 팀이나 설치의 키로 가나요. 바깥 연결 · 기기 · 개인 키 · 고정한 키는 저마다 주소가 있어요.
+fn uses_team_keys(row: &PgRow) -> Result<bool, DbError> {
+    let own_way = row.try_get::<Option<&str>, _>("execution_mode")? == Some("hosted_dial_in")
+        || row.try_get::<Option<Uuid>, _>("connection_id")?.is_some()
+        || row
+            .try_get::<Option<&str>, _>("subscription_harness")?
+            .is_some()
+        || row.try_get::<bool, _>("uses_owner_key")?
+        || row.try_get::<Option<&str>, _>("pin")?.is_some();
+    Ok(!own_way)
+}
+
+/// 팀이나 설치의 키로 답하고 요약하는 곳이에요. 답하는 주소와 요약하는 주소를 읽지 못한 것은 따로 세요.
+/// 코메토만 요약하는 곳에도 글을 보내요.
+#[derive(Default)]
+struct Team {
+    replies: Vec<AiRecipient>,
+    reply_unread: bool,
+    summaries: Vec<AiRecipient>,
+    summary_unread: bool,
+}
+
+/// 설치에 둔 키의 자리와 주소예요. 주소를 읽을 수 없으면 자리만 있어요.
+async fn installed(
+    conn: &mut PgConnection,
+    me: Uuid,
+) -> Result<BTreeMap<i32, Option<String>>, DbError> {
+    // 예약 게시와 초대 미리 보기에는 로그인 세션이 없어요. 설치 주소를 읽는 동안만
+    // 서버가 확인한 글쓴이나 초대 발급자를 묶고, 답을 읽기 전에 원래대로 돌려요.
+    let held: String =
+        sqlx::query_scalar("SELECT coalesce(current_setting('app.requester_member_id', true), '')")
+            .fetch_one(&mut *conn)
+            .await?;
+    if held.is_empty() {
+        super::bind_requester(conn, &me.to_string()).await?;
+    }
+    let server = sqlx::query_as("SELECT slot, origin FROM momo_vault_private.ai_consent_origins()")
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect();
+    if held.is_empty() {
+        super::bind_requester(conn, "").await?;
+    }
+    Ok(server)
+}
+
 pub(crate) async fn load(
     conn: &mut PgConnection,
-    state: &AppState,
+    state: &Config,
     ws: Uuid,
     me: Uuid,
-) -> Result<(Targets, BTreeSet<Option<i32>>), DbError> {
+    audience: Audience<'_>,
+) -> Result<Loaded, DbError> {
     let mut targets = Targets::new();
     let mut unavailable = BTreeSet::new();
-    let provider = &state.settings.env_provider;
-    let env = provider
-        .key_configured()
-        .then_some(provider.base_url.as_str());
-    let server: BTreeMap<i32, Option<String>> =
-        sqlx::query_as("SELECT slot, origin FROM momo_vault_private.ai_consent_origins()")
-            .fetch_all(&mut *conn)
-            .await?
-            .into_iter()
-            .collect();
+    let env = state.env_address.as_deref();
+    let selected = match audience {
+        Audience::Calls(ids) => Some(ids),
+        _ => None,
+    };
+    let rows = sqlx::query(AGENTS)
+        .bind(ws)
+        .bind(selected)
+        .fetch_all(&mut *conn)
+        .await?;
+    // 부른 에이전트가 쓰는 곳만 읽어요. 내 설정과 참여 전에는 이 공간에서 보낼 수 있는 곳을 모두 읽어요.
+    let everything = selected.is_none();
+    let (mut wants_team, mut wants_summary, mut wants_slot) = (everything, everything, false);
+    for row in &rows {
+        if uses_team_keys(row)? {
+            wants_team = true;
+            wants_summary |= row.try_get::<bool, _>("cometto")?;
+        }
+        wants_slot |= row.try_get::<Option<i32>, _>("link_position")?.is_some();
+    }
+    let keys: Vec<(i32, String, bool, bool, bool)> = if wants_team {
+        sqlx::query_as(
+            "SELECT position, base_url, enabled AND revoked_at IS NULL, use_team_agent_reply, use_automated_work
+               FROM workspace_provider_link WHERE workspace_id=$1 ORDER BY position",
+        )
+        .bind(ws).fetch_all(&mut *conn).await?
+    } else {
+        vec![]
+    };
+    let server = if wants_slot || (wants_team && keys.is_empty()) {
+        installed(conn, me).await?
+    } else {
+        BTreeMap::new()
+    };
     // 없는 줄과 주소를 읽을 수 없는 줄은 달라요. 고정한 설치 키는 환경 변수로 바꾸지 않아요.
     let slot_address =
         |unavailable: &mut BTreeSet<Option<i32>>, slot: Option<i32>, url: Option<&str>| {
@@ -106,74 +199,84 @@ pub(crate) async fn load(
             }
             recipient
         };
-    let keys: Vec<(i32, String, bool, bool, bool)> = sqlx::query_as(
-        "SELECT position, base_url, enabled AND revoked_at IS NULL, use_team_agent_reply, use_automated_work
-           FROM workspace_provider_link WHERE workspace_id=$1 ORDER BY position",
-    )
-    .bind(ws).fetch_all(&mut *conn).await?;
-    let mut replies = vec![];
-    let mut summaries = vec![];
-    if keys.is_empty() {
-        let fallback = env.filter(|_| !server.contains_key(&0));
-        if server.contains_key(&0) || fallback.is_some() {
-            for (&slot, origin) in &server {
-                replies.extend(slot_address(
-                    &mut unavailable,
-                    Some(slot),
-                    origin.as_deref(),
-                ));
-            }
-            if let Some(url) = fallback {
-                replies.extend(slot_address(&mut unavailable, None, Some(url)));
-            }
-        }
-        if let Some(url) = crate::routes::memory::unasked_work_address_in_tx(
-            conn,
-            ws,
-            me,
-            fallback.map(str::to_owned),
-        )
-        .await?
-        {
-            let source = server
-                .values()
-                .filter_map(Option::as_deref)
-                .chain(fallback)
-                .find(|s| same_origin(&url, s));
-            summaries.extend(source.and_then(|url| address(state, url)));
-        }
-    } else {
-        for (pos, url, enabled, reply, summary) in &keys {
-            if *enabled && (*reply || *summary) {
-                let recipient = slot_address(&mut unavailable, Some(*pos), Some(url));
-                if *reply {
-                    replies.extend(recipient.clone());
+    let mut team = wants_team.then(Team::default);
+    if let Some(team) = &mut team {
+        let mut reply = |recipient: Option<AiRecipient>| {
+            team.reply_unread |= recipient.is_none();
+            team.replies.extend(recipient);
+        };
+        let mut summarize = |recipient: Option<AiRecipient>| {
+            team.summary_unread |= recipient.is_none();
+            team.summaries.extend(recipient);
+        };
+        if keys.is_empty() {
+            let fallback = env.filter(|_| !server.contains_key(&0));
+            if server.contains_key(&0) || fallback.is_some() {
+                for (&slot, origin) in &server {
+                    reply(slot_address(
+                        &mut unavailable,
+                        Some(slot),
+                        origin.as_deref(),
+                    ));
                 }
-                if *summary {
-                    summaries.extend(recipient);
+                if let Some(url) = fallback {
+                    reply(slot_address(&mut unavailable, None, Some(url)));
                 }
             }
+            let summary = if wants_summary {
+                let fallback = fallback.map(str::to_owned);
+                crate::routes::memory::unasked_work_address_in_tx(conn, ws, me, fallback).await?
+            } else {
+                None
+            };
+            if let Some(url) = summary {
+                let source = server
+                    .values()
+                    .filter_map(Option::as_deref)
+                    .chain(fallback)
+                    .find(|s| same_origin(&url, s));
+                summarize(source.and_then(|url| address(state, url)));
+            }
+        } else {
+            for (pos, url, enabled, replies, summarizes) in &keys {
+                if *enabled && (*replies || *summarizes) {
+                    let recipient = slot_address(&mut unavailable, Some(*pos), Some(url));
+                    if *replies {
+                        reply(recipient.clone());
+                    }
+                    if *summarizes {
+                        summarize(recipient);
+                    }
+                }
+            }
         }
-    }
-    for summary in &summaries {
-        add(&mut targets, Some(summary.clone()), None);
+        if everything {
+            for summary in &team.summaries {
+                add(&mut targets, Some(summary.clone()), None);
+            }
+        }
     }
 
-    let rows = sqlx::query(AGENTS).bind(ws).fetch_all(&mut *conn).await?;
+    let mut seen = BTreeSet::new();
+    let mut unreadable = BTreeSet::new();
     let ids = rows
         .iter()
         .map(|row| row.try_get("member_id"))
         .collect::<Result<Vec<Uuid>, _>>()?;
-    let visible = members_visible_to_viewer_in_tx(conn, ws, me, &ids).await?;
+    // 보내기에서는 이미 부른 대상만, 참여 전에는 회사만 골라요.
+    let visible = match audience {
+        Audience::Me => members_visible_to_viewer_in_tx(conn, ws, me, &ids).await?,
+        Audience::Calls(_) => ids.iter().copied().collect(),
+        Audience::Preview => Default::default(),
+    };
     for (row, id) in rows.iter().zip(ids) {
         let name: &str = row.try_get("display_name")?;
         let agent = visible.contains(&id).then_some((id, name));
+        seen.insert(id);
         let hosted = row.try_get::<Option<&str>, _>("execution_mode")? == Some("hosted_dial_in");
         let connection: Option<Uuid> = row.try_get("connection_id")?;
         if hosted || connection.is_some() {
-            if let Some(connection) =
-                connection.filter(|_| state.agent_port.config.hosted_delivery_enabled)
-            {
+            if let Some(connection) = connection.filter(|_| state.hosted) {
                 add(
                     &mut targets,
                     resolve_ai_recipient(AiDestination::Connection(connection)),
@@ -194,11 +297,11 @@ pub(crate) async fn load(
             );
         } else if row.try_get::<bool, _>("uses_owner_key")? {
             if let Some(personal) = row.try_get::<Option<&str>, _>("personal_url")? {
-                add(
-                    &mut targets,
-                    slot_address(&mut unavailable, None, Some(personal)),
-                    agent,
-                );
+                let target = slot_address(&mut unavailable, None, Some(personal));
+                if target.is_none() {
+                    unreadable.insert(id);
+                }
+                add(&mut targets, target, agent);
             }
         } else if let Some(pin) = row.try_get::<Option<&str>, _>("pin")? {
             if pin == "operator_env" {
@@ -210,6 +313,7 @@ pub(crate) async fn load(
                     });
                     if target.is_none() {
                         unavailable.insert(None);
+                        unreadable.insert(id);
                     }
                     add(&mut targets, target, agent);
                 }
@@ -217,6 +321,9 @@ pub(crate) async fn load(
                 let label: Option<&str> = row.try_get("link_endpoint_label")?;
                 if let Some(origin) = server.get(&pos) {
                     let target = slot_address(&mut unavailable, Some(pos), origin.as_deref());
+                    if target.is_none() {
+                        unreadable.insert(id);
+                    }
                     if origin
                         .as_deref()
                         .zip(label)
@@ -226,16 +333,25 @@ pub(crate) async fn load(
                     }
                 }
             }
-        } else {
-            for recipient in &replies {
+        } else if let Some(team) = &team {
+            let cometto = row.try_get::<bool, _>("cometto")?;
+            if team.reply_unread || (cometto && team.summary_unread) {
+                unreadable.insert(id);
+            }
+            for recipient in &team.replies {
                 add(&mut targets, Some(recipient.clone()), agent);
             }
-            if row.try_get::<bool, _>("cometto")? {
-                for recipient in &summaries {
+            if cometto {
+                for recipient in &team.summaries {
                     add(&mut targets, Some(recipient.clone()), agent);
                 }
             }
         }
     }
-    Ok((targets, unavailable))
+    Ok(Loaded {
+        targets,
+        unavailable,
+        seen,
+        unreadable,
+    })
 }

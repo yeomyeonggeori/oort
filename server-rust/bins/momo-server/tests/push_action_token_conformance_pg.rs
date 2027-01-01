@@ -2608,3 +2608,38 @@ async fn a_reply_leaves_no_text_or_token_in_the_server_log() {
     assert!(!written.contains(&text), "the reply text is not logged");
     assert!(!written.contains(&action), "the token is not logged");
 }
+
+#[path = "common/ai_consent.rs"]
+mod ai_consent;
+
+/// ADR-0251 5절: 잠금 화면에서 부르는 답장도 허락을 확인해요. 거절하면 글도 답장 횟수도 남지 않아요.
+/// Falsified by: answering through a road that skips the check in `deliver_message_via_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_reply_that_calls_an_agent_waits_for_consent() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let consent = ai_consent::switched_on(&momo_app_pool().await).await;
+    let w = world_built(move |state| state.with_ai_consent(consent)).await;
+    ai_consent::team_sends_to_openai(&w.su, w.workspace, w.owner).await;
+    let session = w.login().await;
+    let action = w.mint_action(&session).await;
+    let (_, colleague) = w.colleague().await;
+    let message = w.posted_by(&colleague.access, None).await;
+    w.notified(w.owner, message).await;
+    let (key, text) = (Uuid::new_v4(), "@pat-agent 요약해 줘");
+    let outbox = w.outbox_of("agent_job").await;
+    let refused = w.reply(&action, message, key, text).await;
+    assert_eq!(refused, (409, ai_consent::refusal(&[ai_consent::OPENAI])));
+    assert_eq!(w.rows_with_key(w.owner, key).await, 0);
+    assert_eq!(w.outbox_of("agent_job").await, outbox);
+    assert!(w.reply_audits().await.is_empty());
+
+    ai_consent::answer(&w.su, w.workspace, w.owner, ai_consent::OPENAI, true).await;
+    for _ in 0..2 {
+        let (status, body) = w.reply(&action, message, key, text).await;
+        assert!(status < 300, "{body}");
+        assert_eq!(w.rows_with_key(w.owner, key).await, 1);
+        assert_eq!(w.outbox_of("agent_job").await, outbox + 1);
+    }
+}

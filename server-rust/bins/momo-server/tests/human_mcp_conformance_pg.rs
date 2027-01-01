@@ -4541,3 +4541,70 @@ async fn diagnostic_timeout_or_db_failure_never_changes_call_response() {
     .unwrap();
     assert_eq!(slow_rows, 0);
 }
+
+#[path = "common/ai_consent.rs"]
+mod ai_consent;
+
+/// ADR-0251 5절: 개발자 연결과 도구도 그 사람의 허락을 확인하고, 대신 허락하지 못해요.
+/// Falsified by: a road of a developer's key that skips the check in `deliver_message_via_in_tx`.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_developers_key_calls_an_agent_only_where_its_person_allowed() {
+    let _guard = test_lock().await;
+    momo_test_support::ensure_schema_and_roles();
+    let consent = ai_consent::switched_on(&momo_test_support::momo_app_pool().await).await;
+    let s = studio_with(move |state| state.with_ai_consent(consent)).await;
+    ai_consent::team_sends_to_openai(&s.w.su, s.w.ws, s.holder.id).await;
+    let agent = Uuid::new_v4();
+    for sql in [
+        "INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ($1,$2,'agent','helper','helper')",
+        "INSERT INTO agent (member_id,workspace_id,model,base_url) VALUES ($1,$2,'hermes-agent','https://managed.invalid/v1')",
+        "INSERT INTO workspace_membership (member_id,workspace_id,role) VALUES ($1,$2,'member')",
+    ] {
+        let made = sqlx::query(sql).bind(agent).bind(s.w.ws);
+        made.execute(&s.w.su).await.expect("an agent");
+    }
+    sqlx::query("INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ($1,$2,$3)")
+        .bind(s.w.ws)
+        .bind(s.a)
+        .bind(agent)
+        .execute(&s.w.su)
+        .await
+        .expect("a seat");
+    let key = s.w.card(s.holder.id, &DEV_SCOPES, None).await;
+    let before = s.w.ledger(s.a).await;
+    let text = "@helper 요약해 줘";
+    let id = Uuid::new_v4();
+    let refused = s.w.rest_send(&key, s.a, &message_body(id, text)).await;
+    refused.expect(409);
+    let expected = ai_consent::refusal(&[ai_consent::OPENAI]);
+    assert_eq!(refused.json(), expected);
+    let post = json!({"channelId": s.a, "clientMsgId": id, "body": text});
+    let tool = s.w.tool(&key, "oort_me_post", post.clone()).await;
+    assert!(tool.is_error, "{tool:?}");
+    assert_eq!(tool.structured["error"], expected["error"], "{tool:?}");
+    assert_eq!(s.w.ledger(s.a).await, before);
+
+    // 열쇠로는 본인 대신 허락할 수 없어요.
+    let answers = json!({"surface": "settings", "locale": "ko", "choices": [
+        {"key": ai_consent::OPENAI, "noticeVersion": 1, "allowed": true, "expectedAt": null}]});
+    let put =
+        s.w.rest(Method::PUT, "members/me/ai-consents", &key, Some(&answers))
+            .await;
+    put.expect(403);
+    ai_consent::answer(&s.w.su, s.w.ws, s.colleague.id, ai_consent::OPENAI, true).await;
+    let still = s.w.tool(&key, "oort_me_post", post.clone()).await;
+    assert!(still.is_error, "{still:?}");
+
+    ai_consent::answer(&s.w.su, s.w.ws, s.holder.id, ai_consent::OPENAI, true).await;
+    for _ in 0..2 {
+        let sent = s.w.tool(&key, "oort_me_post", post.clone()).await;
+        assert!(!sent.is_error, "{sent:?}");
+    }
+    let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE client_msg_id=$1")
+        .bind(id)
+        .fetch_one(&s.w.su)
+        .await
+        .expect("count");
+    assert_eq!(sent, 1);
+}
