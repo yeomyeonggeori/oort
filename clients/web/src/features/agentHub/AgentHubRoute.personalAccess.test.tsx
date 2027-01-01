@@ -71,7 +71,7 @@ describe("개인 에이전트 역할별 노출과 읽기 차단 (#7815 ①)", ()
     mount(mkSession(id, name), new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     await waitFor(() => expect(q("agent-identity-card")).not.toBeNull());
     expect([api.fetchAgentProfile, api.fetchAgentAllowedModels, api.fetchAgentToolCatalog].map((fn) => vi.mocked(fn).mock.calls.length)).toEqual([0, 0, 0]);
-    for (const h of ["agent-identity-edit", "agent-hub-pause", "agent-hub-profile-save", "agent-hub-instructions",
+    for (const h of ["agent-identity-save", "agent-hub-pause", "agent-hub-profile-save", "agent-hub-instructions",
       "agent-hub-model-summary", "agent-hub-effort-summary", "agent-hub-channels", "agent-hub-schedule", "agent-hub-tab-connection"]) expect(q(h), h).toBeNull();
     expect(document.body.textContent).not.toContain(PRIVATE_MODEL);
     expect(document.body.textContent).not.toContain(PRIVATE_PROMPT);
@@ -84,13 +84,13 @@ describe("개인 에이전트 역할별 노출과 읽기 차단 (#7815 ①)", ()
     mount(mkSession(OWNER, "한지후"), client);
     await waitFor(() => expect(q("agent-hub-instructions")).not.toBeNull());
     expect(api.fetchAgentProfile).toHaveBeenCalledWith(WS, AGENT);
-    expect([q("agent-identity-edit"), q("agent-hub-tab-connection")].every(Boolean)).toBe(true);
+    expect([q("agent-identity-save"), q("agent-hub-tab-connection")].every(Boolean)).toBe(true);
     expect((q("agent-hub-instructions") as HTMLTextAreaElement).value).toBe(PRIVATE_PROMPT);
     vi.mocked(api.fetchAgentProfile).mockClear();
     mount(mkSession(ADMIN, "관리자"), client);
     await waitFor(() => expect(q("agent-hub-instructions")).toBeNull());
     expect(api.fetchAgentProfile).toHaveBeenCalledTimes(0);
-    expect([q("agent-identity-edit"), q("agent-hub-tab-connection")]).toEqual([null, null]);
+    expect([q("agent-identity-save"), q("agent-hub-tab-connection")]).toEqual([null, null]);
     expect(document.body.textContent).not.toContain(PRIVATE_MODEL);
     expect(document.body.textContent).not.toContain(PRIVATE_PROMPT);
   });

@@ -44,7 +44,8 @@ const person = (id: string, displayName: string, handle: string): RosterMember =
     channelCount: 1, channelIds: [HERE], capabilities: [], createdAtMs: 0, updatedAtMs: 0,
   }) as RosterMember;
 const MEMBERS = [person(SELF, '이도현', 'dohyun'), person(OTHER, '박서연', 'seoyeon')];
-const DIRECTORY = makeDirectory(MEMBERS);
+const BOT = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const DIRECTORY = makeDirectory([...MEMBERS, {...person(BOT, '달무리 도우미', 'dalmuri'), kind: 'agent', ownerHumanId: SELF}]);
 const GENERAL = {id: HERE, workspaceId: WS, kind: 'public', name: 'general', muted: false};
 const LINE = {id: 'm-here', channelId: HERE, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: OTHER, type: 'text', body: '안녕하세요, 서연이에요', state: 'sent', createdAtMs: 1};
 const ME = {id: SELF, workspaceId: WS, kind: 'human' as const, displayName: '이도현', handle: 'dohyun'};
@@ -94,11 +95,11 @@ function Host({dms, first}: {dms: Channel[]; first: PersonView}): React.JSX.Elem
     />
   );
 }
-const show = (dms: Channel[] = []) =>
+const show = (dms: Channel[] = [], first: PersonView = {memberId: OTHER, view: 'card'}) =>
   render(
     <QueryClientProvider client={client}>
       <SessionProvider member={ME}>
-        <Host dms={dms} first={{memberId: OTHER, view: 'card'}} />
+        <Host dms={dms} first={first} />
       </SessionProvider>
     </QueryClientProvider>,
   );
@@ -134,6 +135,12 @@ it('대화가 없는 사람: 카드 · 프로필 · 첫 글 장을 열어도 만
   await waitFor(() => expect(screen.queryByTestId('first-message-pane')).toBeNull());
   expect(screen.getByTestId('conversation-info-page')).toBeTruthy();
   expect(posts).toEqual([]);
+});
+
+it('다른 대화에서 연 내 에이전트의 프로필에서도 이름을 고치는 장이 열린다 (확정 시안 3 A)', () => {
+  show([], {memberId: BOT, view: 'profile'});
+  fireEvent.press(screen.getByTestId('conversation-info-edit'));
+  expect(screen.getByTestId('profile-edit-name').props.value).toBe('달무리 도우미');
 });
 
 it('보내면 한 번 열고, 글은 그 대화의 보내기에 맡긴다 — 이 장은 스스로 보내지 않는다', async () => {

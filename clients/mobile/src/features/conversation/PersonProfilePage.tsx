@@ -116,6 +116,7 @@ export function PersonProfilePage({
         onCancelLeave={noop}
         onClose={onClose}
         peer={member}
+        editor={{workspaceId, memberId: selfMemberId}}
         peerOnlyMine={personalAgentRows([member], selfMemberId).length > 0}
         status={status}
         nowMs={nowMs}

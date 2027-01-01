@@ -400,6 +400,7 @@ type Heard = Option<(PushReason, Option<NotificationKind>)>;
 /// What the judgment says `member` hears for `message` (one device each, so at most one target).
 async fn judged(pool: &PgPool, world: &World, message: Uuid, member: Uuid) -> Heard {
     let mut conn = pool.acquire().await.expect("acquire notifier connection");
+    momo_test_support::bind_workspace(&mut conn, world.ws).await;
     let targets: Vec<JudgedTarget> = judge_targets(&mut conn, world.ws, message)
         .await
         .expect("judge targets");

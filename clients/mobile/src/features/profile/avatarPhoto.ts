@@ -3,10 +3,10 @@ import {
   memberAvatarUploadError,
 } from '@momo/core/features/settings/memberAvatarCopy';
 import {uploadMyAvatarWith} from '@momo/core/features/settings/memberAvatarUpload';
-import {MEMBER_AVATAR_MAX_BYTES, type RosterMember} from '@momo/core/lib/api';
+import {ApiError, MEMBER_AVATAR_MAX_BYTES, uuidEq, type RosterMember} from '@momo/core/lib/api';
 
 // =============================================================================
-// 내 프로필 사진 바꾸기 — 고르기 → 정사각 → 512 로 줄이기 → 올리기 (#4384).
+// 내 프로필 사진 바꾸기 — 고르기 → 정사각 → 512 로 줄이기 → (저장을 누르면) 올리기 (#4384).
 //
 // 서버는 이미 있다(`POST …/members/me/avatar/uploads` → Drive PUT → `…/complete`,
 // ADR-0161 증보). 이 파일은 폰이 그것을 부르기 전에 하는 일의 순서와 약속이다:
@@ -18,7 +18,7 @@ import {MEMBER_AVATAR_MAX_BYTES, type RosterMember} from '@momo/core/lib/api';
 //   * 줄인 파일이 5MiB 를 넘으면 서버를 부르지 않는다(세션을 열지 않는다).
 //   * Drive PUT 이 실패하면 complete 를 부르지 않는다(코어 `uploadMyAvatarWith`).
 //   * 성공하면 줄인 파일로 내 아바타 캐시를 바로 채운다(서버가 준 `?v=` 주소가 키) — 이니셜이 깜빡이지 않는다.
-//   * 임시 파일(고른 것·줄인 것)은 어느 길로 끝나든 지운다.
+//   * 임시 파일은 남기지 않는다: 고른 것은 줄인 뒤 바로, 줄인 것은 올린 뒤 또는 프로필 장이 버릴 때 지운다.
 //
 // 고르기·줄이기·올리기·지우기는 포트(`AvatarPhotoPorts`)로 받는다. 네이티브 구현은
 // `avatarPhotoNative.ts` 에만 있고, 시험은 포트를 바꿔 호출 인자와 순서를 잰다.
@@ -77,17 +77,29 @@ export interface AvatarPhotoPorts {
   cameraAvailable(): boolean;
 }
 
-type AvatarFailure =
+export type AvatarFailure =
   | {kind: 'denied'; source: AvatarSource}
   | {kind: 'camera-unavailable'}
   | {kind: 'unreadable'}
   | {kind: 'too-large'}
-  | {kind: 'upload'; message: string};
+  /** `refused`: 서버가 이 사진(또는 지금)을 까닭이 있어 거절했다. 같은 것을 바로 또 보내도 같다. */
+  | {kind: 'upload'; message: string; refused: boolean};
 
-type AvatarOutcome =
-  | {ok: true; avatarUrl: string}
+/** 자르고 줄이고 정보를 지운 사진 한 장. 아직 올리지 않았다. */
+export interface PreparedAvatar {
+  uri: string;
+  size: number;
+}
+
+type PreparedOutcome =
+  | {ok: true; photo: PreparedAvatar}
   | {ok: false; cancelled: true}
   | {ok: false; cancelled: false; failure: AvatarFailure};
+
+type UploadedOutcome = {ok: true; avatarUrl: string} | {ok: false; failure: AvatarFailure};
+
+/** 까닭이 정해진 거절: 형식 · 크기 · 쓸 수 없는 그림 · 너무 잦음. */
+const REFUSED_STATUS: readonly number[] = [409, 413, 422, 429];
 
 /** 정사각이 아니면 가운데 정사각. 1px 차이는 정사각으로 본다(반올림 차이). */
 export function centerSquareCrop(width: number, height: number): SquareCrop | null {
@@ -133,16 +145,16 @@ export function avatarFailureCopy(failure: AvatarFailure): string {
   }
 }
 
-export async function changeAvatarPhoto(
-  workspaceId: string,
+/**
+ * 고르고, 자르고, 줄이고, 위치와 촬영 정보를 지운다. 서버는 부르지 않는다 — 프로필 장은 이것을 미리 보이기만 하고
+ * 「저장」을 눌렀을 때 {@link uploadAvatarPhoto} 로 올린다. 고른 원본은 어느 길로 끝나든 여기서 지우고, 돌려준 파일은
+ * 부르는 쪽이 지운다(올리기가 성공하면 그쪽이 지운다).
+ */
+export async function prepareAvatarPhoto(
   source: AvatarSource,
   ports: AvatarPhotoPorts,
-): Promise<AvatarOutcome> {
-  const fail = (failure: AvatarFailure): AvatarOutcome => ({
-    ok: false,
-    cancelled: false,
-    failure,
-  });
+): Promise<PreparedOutcome> {
+  const fail = (failure: AvatarFailure): PreparedOutcome => ({ok: false, cancelled: false, failure});
 
   const picked = await ports.pick(source);
   if (picked.kind === 'cancelled') return {ok: false, cancelled: true};
@@ -159,43 +171,62 @@ export async function changeAvatarPhoto(
     return fail({kind: 'unreadable'});
   }
 
-  let shrunkUri: string | null = null;
+  let shrunk: {uri: string};
   try {
-    let shrunk: {uri: string; width: number; height: number};
-    try {
-      shrunk = await ports.shrink(
-        picked.uri,
-        shrinkRequestFor(picked.width, picked.height),
-      );
-    } catch {
-      return fail({kind: 'unreadable'});
-    }
-    shrunkUri = shrunk.uri;
-
-    const size = ports.sizeOf(shrunk.uri);
-    if (size === null || size <= 0) return fail({kind: 'unreadable'});
-    if (size > MEMBER_AVATAR_MAX_BYTES) return fail({kind: 'too-large'});
-
-    try {
-      const media = await uploadMyAvatarWith(
-        workspaceId,
-        {name: AVATAR_FILE_NAME, mime: AVATAR_MIME, size},
-        uploadUrl => ports.put(uploadUrl, shrunk.uri, AVATAR_MIME),
-      );
-      try {
-        // discard(finally) 보다 먼저 — 줄인 파일이 아직 있을 때만 복사할 수 있다.
-        ports.seed(media.avatarUrl, shrunk.uri);
-      } catch {
-        // 캐시 시드는 덤이다. 실패해도 업로드는 성공이다.
-      }
-      return {ok: true, avatarUrl: media.avatarUrl};
-    } catch (error: unknown) {
-      return fail({kind: 'upload', message: memberAvatarUploadError(error)});
-    }
-  } finally {
+    shrunk = await ports.shrink(picked.uri, shrinkRequestFor(picked.width, picked.height));
+  } catch {
     ports.discard(picked.uri);
-    if (shrunkUri !== null && shrunkUri !== picked.uri) ports.discard(shrunkUri);
+    return fail({kind: 'unreadable'});
   }
+  if (shrunk.uri !== picked.uri) ports.discard(picked.uri);
+
+  const size = ports.sizeOf(shrunk.uri);
+  if (size === null || size <= 0 || size > MEMBER_AVATAR_MAX_BYTES) {
+    ports.discard(shrunk.uri);
+    return fail({kind: size === null || size <= 0 ? 'unreadable' : 'too-large'});
+  }
+  return {ok: true, photo: {uri: shrunk.uri, size}};
+}
+
+/** 준비한 사진을 올린다. 실패하면 파일을 남긴다 — 「다시」가 같은 사진을 또 고르게 하지 않는다. */
+export async function uploadAvatarPhoto(
+  workspaceId: string,
+  photo: PreparedAvatar,
+  ports: AvatarPhotoPorts,
+): Promise<UploadedOutcome> {
+  try {
+    const media = await uploadMyAvatarWith(
+      workspaceId,
+      {name: AVATAR_FILE_NAME, mime: AVATAR_MIME, size: photo.size},
+      uploadUrl => ports.put(uploadUrl, photo.uri, AVATAR_MIME),
+    );
+    try {
+      // discard 보다 먼저 — 줄인 파일이 아직 있을 때만 복사할 수 있다.
+      ports.seed(media.avatarUrl, photo.uri);
+    } catch {
+      // 캐시 시드는 덤이다. 실패해도 업로드는 성공이다.
+    }
+    ports.discard(photo.uri);
+    return {ok: true, avatarUrl: media.avatarUrl};
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      failure: {
+        kind: 'upload',
+        message: memberAvatarUploadError(error),
+        refused: error instanceof ApiError && REFUSED_STATUS.includes(error.status),
+      },
+    };
+  }
+}
+
+/** roster 에서 한 사람(나 또는 내 비서)의 이름만 바꾼다. 나머지 행은 같은 객체다. */
+export function withMemberName(
+  rows: RosterMember[] | undefined,
+  memberId: string,
+  displayName: string,
+): RosterMember[] | undefined {
+  return rows?.map(row => (uuidEq(row.id, memberId) ? {...row, displayName} : row));
 }
 
 /**

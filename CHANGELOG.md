@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [0.1.56] - 2027-01-01
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.56>. Server, web, Mac app, phone app and download page. Eight database migrations (351 to 358).
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.56>. Tag target: `main=a4db135c2043ad5c25f5f433379976da82cb0315`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. Server, web, Mac app, phone app and download page. Eight database migrations (351 to 358).
 
 ### Added
 - Web, desktop and phone: an assistant you call (Muse, Dots, Grok Bot, Pickle or Hermes) moves right above the message box while it works. Press it to see what it is doing or to stop it. After 3 minutes unseen, the line says whether you can call it again. Finished requests stay as one short line with the time, only when something was done (#8092, PR #8609).

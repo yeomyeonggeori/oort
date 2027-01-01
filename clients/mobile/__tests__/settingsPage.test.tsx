@@ -858,7 +858,8 @@ describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는
     '안쪽 장 %s: 왼쪽에 ‹ 뒤로 하나, 오른쪽은 비고 X 는 없다',
     async page => {
       await mountPage(page);
-      expect(buttonsBySlot('settings-sub-header')).toEqual([['설정으로 돌아가기'], [], []]);
+      // 프로필 장만 오른쪽에 제 동작(「저장」)을 둔다. 나머지는 비어 있다.
+      expect(buttonsBySlot('settings-sub-header')).toEqual([['설정으로 돌아가기'], [], page === 'avatar' ? ['저장'] : []]);
       expect(within(screen.getByTestId('settings-sub-header')).queryByLabelText(/닫기/)).toBeNull();
     },
   );
@@ -905,10 +906,10 @@ describe('안쪽 장은 모두 새 카드 가족이다 — 옛 반경 8 카드�
     expect(oldCards()).toBe(0);
   });
 
-  it('프로필 사진 장 — 옛 카드가 없다', async () => {
+  it('프로필 장 — 옛 카드가 없다', async () => {
     const page = await openPage();
     fireEvent.press(within(page).getByTestId('self-profile-avatar', {includeHiddenElements: true}));
-    await waitFor(() => expect(screen.getByTestId('avatar-page')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('profile-edit-page')).toBeTruthy());
     expect(oldCards()).toBe(0);
   });
 });
@@ -940,7 +941,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     expect(new Set(indents)).toEqual(new Set([dividerIndent('plain')]));
   });
 
-  it('M3·N1: 설정 머리의 얼굴과 프로필 사진 장의 얼굴은 같은 크기·같은 3:1 링이다', async () => {
+  it('M3·N1: 설정 머리의 얼굴과 프로필 장의 얼굴은 같은 크기·같은 자리의 링이다', async () => {
     const page = await openPage();
     const ringOf = (testID: string) => {
       const {borderRadius, borderWidth, borderColor} = StyleSheet.flatten(
@@ -963,9 +964,9 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     expect(faces('self-profile-avatar')).toBeGreaterThan(0);
 
     fireEvent.press(within(page).getByTestId('self-profile-avatar', {includeHiddenElements: true}));
-    await waitFor(() => expect(screen.getByTestId('avatar-page-face')).toBeTruthy());
-    expect(ringOf('avatar-page-face')).toEqual(hero);
-    expect(faces('avatar-page-face')).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByTestId('profile-edit-face')).toBeTruthy());
+    expect(ringOf('profile-edit-face')).toEqual(hero);
+    expect(faces('profile-edit-face')).toBeGreaterThan(0);
   });
 
   it('M2: 로그아웃 확인은 공용 ConfirmStep 과 같은 문법이다 — 단추의 모양과 글이 모두 같다', async () => {
@@ -1085,7 +1086,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
   it('N1: 한 줄 문장의 줄 높이는 토큰이다 — 프로필 화면 네 파일에 lineHeight 18 리터럴이 없다', () => {
     const literal = /lineHeight:\s*18\b/;
     const dir = path.join(__dirname, '../src/features/profile');
-    const offenders = ['SettingsPage.tsx', 'AvatarPage.tsx', 'PauseUntilPage.tsx', 'PauseUntilCustom.tsx'].filter(
+    const offenders = ['SettingsPage.tsx', 'ProfileEditPage.tsx', 'PauseUntilPage.tsx', 'PauseUntilCustom.tsx'].filter(
       file => literal.test(fs.readFileSync(path.join(dir, file), 'utf8')),
     );
     expect(offenders).toEqual([]);

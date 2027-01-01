@@ -167,6 +167,10 @@ export const CONV_ICONS = {
   block: require('./ban20.png') as ImageSourcePropType,
   // 처리함의 「내보내기」. Lucide `user-minus`.
   removePerson: require('./user-minus20.png') as ImageSourcePropType,
+  // 프로필 고치기(확정 시안 3 A). 얼굴의 카메라와 메뉴의 `camera` · `images`(20pt), 저장 못 함의 `circle-alert`(16pt). Lucide, 위와 같은 출처 · 같은 레시피.
+  camera: require('./camera20.png') as ImageSourcePropType,
+  photos: require('./images20.png') as ImageSourcePropType,
+  alert: require('./circle-alert16.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -227,6 +231,9 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   flag: 20,
   block: 20,
   removePerson: 20,
+  camera: 20,
+  photos: 20,
+  alert: 16,
 };
 
 // ---- 「시키기」 층의 아이콘 셋 (#8126, 확정 시안 phone-1228 1 A) ---------------------
