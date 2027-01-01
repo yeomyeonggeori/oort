@@ -1187,5 +1187,14 @@
   "settings.devAccess.pickTool": "请选择用于哪个工具。",
   "settings.devAccess.projectReportHint": "可以查看此项目的工作项，推进阶段、留下进展并交接。无法使用消息。",
   "settings.devAccess.projectAllHint": "可以查看此项目的工作项、提出建议，推进阶段、留下进展并交接。无法使用消息。",
-  "settings.devAccess.sayNext": "试着对工具说「处理下一个工作项」。"
+  "settings.devAccess.sayNext": "试着对工具说「处理下一个工作项」。",
+  "settings.pushTest.title": "检查通知",
+  "settings.pushTest.phoneTitle": "检查手机通知",
+  "settings.pushTest.send": "发一条试试",
+  "settings.pushTest.again": "再发一次",
+  "settings.pushTest.sending": "正在发送",
+  "settings.pushTest.arrived": "刚刚收到",
+  "settings.pushTest.missed": "没有收到",
+  "settings.pushTest.sent": "已发送到手机",
+  "settings.pushTest.unreached": "没有送达手机"
 }

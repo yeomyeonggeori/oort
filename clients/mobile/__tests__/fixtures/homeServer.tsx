@@ -39,6 +39,7 @@ export interface Room {
   /** 허락을 받고 에이전트가 들어온 대화(#8126). */
   admitted?: boolean;
   muted?: boolean;
+  mutedUntilMs?: number;
   unread?: number;
   calls?: number;
   /** 목록에서 숨긴 대화. */
@@ -124,6 +125,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
   }
   if (path.endsWith('/notification-pref') && room !== undefined) {
     room.muted = body?.muted === true;
+    room.mutedUntilMs = body?.mutedUntilMs as number | undefined;
     return jsonResponse(200, {muted: room.muted});
   }
   if (path.endsWith('/read-state')) {
@@ -180,7 +182,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
   }
   if (path.endsWith('/messages')) return jsonResponse(200, {messages: []});
   if (path.endsWith('/channels')) {
-    return jsonResponse(200, {channels: state.rooms.map(({id, kind, name, others, admitted, muted = false}) => ({id, workspaceId: WS_ID, kind, name, muted, ...(kind === 'dm' ? {memberIds: [ME, ...(others ?? [])]} : {}), ...(admitted ? {dmKey: `admitted:${id}`} : {})}))});
+    return jsonResponse(200, {channels: state.rooms.map(({id, kind, name, others, admitted, muted = false, mutedUntilMs}) => ({id, workspaceId: WS_ID, kind, name, muted, mutedUntilMs, ...(kind === 'dm' ? {memberIds: [ME, ...(others ?? [])]} : {}), ...(admitted ? {dmKey: `admitted:${id}`} : {})}))});
   }
   return no(404, 'not_found');
 }
@@ -248,8 +250,10 @@ export function hold(id: string): void {
   fireEvent(row, 'longPress');
 }
 /** 꾹 눌러 메뉴의 한 줄을 고른다. */
-export async function choose(id: string, item: string): Promise<void> {
+/** `then`: 누르면 그 자리에서 펼쳐지는 줄(「알림 끄기」)에서 고를 것. */
+export async function choose(id: string, item: string, then?: string): Promise<void> {
   hold(id);
   fireEvent.press(await screen.findByTestId(`channel-sheet-${item}`));
+  if (then !== undefined) fireEvent.press(screen.getByTestId(`channel-sheet-${then}`));
   await act(async () => { await jest.advanceTimersByTimeAsync(600); });
 }

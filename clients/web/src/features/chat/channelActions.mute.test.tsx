@@ -60,7 +60,7 @@ it('웹 두 메뉴는 응답 전 현재 상태를 바꾸고 실패는 해당 채
     expect(actions.state.muted).toBe(true);
     for (const surface of ['header', 'row'] as const) {
       const item = itemsForSurface(surface, actions.available, actions.state).find(row => row.key === 'mute');
-      expect(item).toMatchObject({label: '알림 꺼짐', icon: 'bell-off'});
+      expect(item).toMatchObject({label: '알림 켜기', icon: 'bell', muted: true});
       expect(item?.busyLabel).toBeUndefined();
     }
     act(() => actions.run('mute')); expect(api).toHaveBeenCalledTimes(1);
@@ -121,7 +121,7 @@ it.each([
     }
     await flush();
     expect(api).toHaveBeenCalledTimes(1);
-    expect(api).toHaveBeenCalledWith('ws', 'c1', true);
+    expect(api).toHaveBeenCalledWith('ws', 'c1', true, undefined);
     expect(client.getQueryData<Channel[]>(['channels', 'ws'])!.map(row => row.muted)).toEqual([true, true]);
     // 별도 채널의 동시 편집도 롤백으로 덮어쓰지 않는다.
     act(() => client.setQueryData<Channel[]>(['channels', 'ws'], rows => rows!.map(row => row.id === 'c2' ? {...row, topic: 'edited'} : row)));

@@ -1187,5 +1187,14 @@
   "settings.devAccess.pickTool": "どのツールで使うか選んでください。",
   "settings.devAccess.projectReportHint": "このプロジェクトの業務を見て、担当の段階を進めながら進み具合を残し、引き継ぎます。メッセージは使えません。",
   "settings.devAccess.projectAllHint": "このプロジェクトの業務を見て、提案し、担当の段階を進めながら進み具合を残し、引き継ぎます。メッセージは使えません。",
-  "settings.devAccess.sayNext": "ツールに「次の業務をやって」と伝えてみてください。"
+  "settings.devAccess.sayNext": "ツールに「次の業務をやって」と伝えてみてください。",
+  "settings.pushTest.title": "通知の確認",
+  "settings.pushTest.phoneTitle": "スマホの通知を確認",
+  "settings.pushTest.send": "送ってみる",
+  "settings.pushTest.again": "もう一度",
+  "settings.pushTest.sending": "送信中",
+  "settings.pushTest.arrived": "今届きました",
+  "settings.pushTest.missed": "届きませんでした",
+  "settings.pushTest.sent": "スマホに送りました",
+  "settings.pushTest.unreached": "スマホに届きませんでした"
 }

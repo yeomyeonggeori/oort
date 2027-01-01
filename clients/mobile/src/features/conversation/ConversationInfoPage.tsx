@@ -386,7 +386,7 @@ function InfoBody({
     : null;
 
   const mute = items.find(item => item.key === 'mute');
-  const muted = mute?.icon === 'bell-off';
+  const muted = mute?.muted === true;
   const rest = items.filter(item => item.key !== 'mute');
   const canAddAgent = !group && isDm && dmAgentAdd !== undefined && canAddDmAgent(dmAgentAdd.calls.picks);
   const agentTag = agents === undefined ? null : <DmAgentTag agents={agents.agents} directory={directory} />;

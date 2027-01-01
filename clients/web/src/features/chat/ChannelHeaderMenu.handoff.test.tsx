@@ -93,6 +93,9 @@ vi.mock("@/design/ui/dropdown-menu", async () => {
       menu.onCloseAutoFocus = onCloseAutoFocus ?? null;
       return ctx.open ? React.createElement("div", rest, children) : null;
     },
+    DropdownMenuSub: ({ children }: { children?: ReactNode }) => children,
+    DropdownMenuSubTrigger: passthrough("button"),
+    DropdownMenuSubContent: () => null,
     DropdownMenuItem: ({
       children,
       onSelect,
