@@ -240,6 +240,7 @@ pub async fn spawn(
     Json(request): Json<WorkSpawnRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let settings = state.device_keys.clone();
+    let consent = super::ai_consent::Config::from_state(&state);
     let task = validated_spawn(&principal, &settings, request).inspect_err(log_refusal)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
@@ -256,6 +257,7 @@ pub async fn spawn(
                     via_token_id,
                     &settings,
                     &task,
+                    &consent,
                 )
                 .await
             })
@@ -515,6 +517,7 @@ async fn spawn_in_tx(
     via_token_id: Option<Uuid>,
     settings: &DeviceKeySettings,
     task: &Spawn,
+    consent: &super::ai_consent::Config,
 ) -> Rejectable<(WorkControlRow, bool)> {
     let request = &task.request;
     let signature = &request.human_signature;
@@ -676,6 +679,18 @@ async fn spawn_in_tx(
             .await?
     {
         return Ok(Err(refusal));
+    }
+    if let Err(error) = consent
+        .device_in_tx(
+            conn,
+            workspace_id,
+            member_id,
+            derived.id,
+            signature.agent_member_id,
+        )
+        .await?
+    {
+        return Ok(Err(error));
     }
     // Slot admission (ADR-0188 D4: a remote spawn takes one too).
     if let Err(error) = acquire_slot_in_tx(conn, workspace_id, member_id, derived.id).await {

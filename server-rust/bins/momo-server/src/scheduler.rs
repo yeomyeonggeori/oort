@@ -185,7 +185,7 @@ pub(crate) enum Delivery {
     Sent(Box<SentMessage>),
     /// It was refused, and the transaction is healthy (the savepoint was rolled back). The
     /// caller closes the row `failed` with this reason in the same transaction.
-    Refused(ScheduleFailure),
+    Refused(ScheduleFailure, Option<Vec<crate::dto::AiConsentTarget>>),
 }
 
 /// The refusals of the canonical send, as the reasons of D8. The variants a schedule cannot
@@ -209,6 +209,7 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
         | DeliverRefusal::QuoteTarget(_)
         | DeliverRefusal::RunBinding(_)
         | DeliverRefusal::NoSigningKey
+        | DeliverRefusal::Consent(_)
         | DeliverRefusal::Routing(_)
         | DeliverRefusal::Apps(_) => ScheduleFailure::NotAllowed,
     }
@@ -242,7 +243,7 @@ pub(crate) async fn deliver_schedule_in_tx(
 ) -> Result<Delivery, DbError> {
     let author = match get_member(conn, row.author_member_id).await? {
         Some(member) if member.status == "active" => member,
-        _ => return Ok(Delivery::Refused(ScheduleFailure::AuthorInactive)),
+        _ => return Ok(Delivery::Refused(ScheduleFailure::AuthorInactive, None)),
     };
     let attachment_ids = reserved_attachment_ids_in_tx(conn, author.id, row.id).await?;
     // A schedule always carries text or an attachment (create and edit both refuse an empty one).
@@ -250,7 +251,10 @@ pub(crate) async fn deliver_schedule_in_tx(
     // reservation with it — and an empty message is not something its author wrote. Say what
     // happened (`attachment_unavailable`) rather than send nothing.
     if row.body.as_deref().is_none_or(str::is_empty) && attachment_ids.is_empty() {
-        return Ok(Delivery::Refused(ScheduleFailure::AttachmentUnavailable));
+        return Ok(Delivery::Refused(
+            ScheduleFailure::AttachmentUnavailable,
+            None,
+        ));
     }
     clear_owner_guc(conn).await?;
 
@@ -303,7 +307,7 @@ pub(crate) async fn deliver_schedule_in_tx(
         // channel. Do not report that message as this schedule's send (D7).
         Ok(sent) if sent.deduped => {
             rollback_to_savepoint(conn).await?;
-            Ok(Delivery::Refused(ScheduleFailure::SendError))
+            Ok(Delivery::Refused(ScheduleFailure::SendError, None))
         }
         Ok(sent) => {
             momo_db::sqlx::query("RELEASE SAVEPOINT scheduled_send")
@@ -313,7 +317,12 @@ pub(crate) async fn deliver_schedule_in_tx(
         }
         Err(refusal) => {
             rollback_to_savepoint(conn).await?;
-            Ok(Delivery::Refused(failure_of_refusal(&refusal)))
+            let reason = failure_of_refusal(&refusal);
+            let targets = match refusal {
+                DeliverRefusal::Consent(targets) => Some(targets),
+                _ => None,
+            };
+            Ok(Delivery::Refused(reason, targets))
         }
     }
 }
@@ -620,7 +629,7 @@ async fn send(
                             late_ms,
                         })
                     }
-                    Delivery::Refused(reason) => {
+                    Delivery::Refused(reason, _) => {
                         invariant(
                             mark_failed_in_tx(conn, author, id, reason, ScheduleActor::System)
                                 .await?,
