@@ -361,6 +361,12 @@ describe("비서의 자리", () => {
     expect(rail(turn({ system: true }), 10 * MIN).lead.unseen).toBeUndefined();
     expect(rail(turn({ ours: "mine" }), 10 * MIN).lead.unseen).toBeUndefined();
   });
+  it("이름이 같은 비서가 둘이라 핸들이 붙어도 토씨는 이름을 따른다", () => {
+    const said = (name: string) =>
+      activityRail([turn()], () => ({ name, handle: "@muse-all" }), T + 3 * MIN)!.text;
+    expect(said("뮤즈")).toBe("뮤즈(@muse-all)가 아직 못 봤어요");
+    expect(said("김비서들")).toBe("김비서들(@muse-all)이 아직 못 봤어요");
+  });
   it("대기 신호가 일하는 것처럼 보여도 가져가야 일한다", () => {
     const early = rail({ ...turn(), state: "working", headlines: ["정리하는 중"] }, MIN);
     expect(early.active).toBe(false);

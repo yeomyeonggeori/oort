@@ -352,7 +352,7 @@ export const CARD_CHANGE_ICONS = [
 ] as const;
 export type CardChangeIcon = (typeof CARD_CHANGE_ICONS)[number];
 const KNOWN_ICONS: ReadonlySet<unknown> = new Set(CARD_CHANGE_ICONS);
-const isKnownIcon = (value: unknown): value is CardChangeIcon => KNOWN_ICONS.has(value);
+export const isKnownIcon = (value: unknown): value is CardChangeIcon => KNOWN_ICONS.has(value);
 
 export interface CardChange {
   id: string | number;
