@@ -1171,11 +1171,11 @@ async fn work_confirmations_in_tx(
 const LAST_GIVEN: &str = "SELECT (array_agg(a.actor_member_id ORDER BY a.id DESC))[1] AS by_id, \
             (array_agg(a.created_at ORDER BY a.id DESC))[1] AS came, \
             (array_agg(CASE WHEN a.actor_member_id <> $2 THEN a.created_at END ORDER BY a.id DESC) \
-               FILTER (WHERE a.action = 'work_item.assignee_changed'))[1] AS given_at \
+               FILTER (WHERE a.action IN ('work_item.assignee_changed', 'work_item.transferred_to_project')))[1] AS given_at \
        FROM audit_log a \
       WHERE q.to_accept \
         AND a.workspace_id = $1 AND a.target_type = 'work_item' AND a.target_id = q.id \
-        AND ((a.action = 'work_item.assignee_changed' \
+        AND (a.action = 'work_item.transferred_to_project' OR (a.action = 'work_item.assignee_changed' \
               AND a.detail->>'from' IS DISTINCT FROM a.subject_member_id::text) \
           OR (a.action = 'work_item.updated' AND a.actor_member_id <> $2 \
               AND a.detail->'changed' ?| ARRAY['work_item_title_changed', \

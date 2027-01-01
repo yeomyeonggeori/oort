@@ -2890,6 +2890,302 @@ export const catalog: MessageCatalog = {
       "value": "团队工作"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "全选"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 已经移动过了。"
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 的负责人不在此项目中。请先更改负责人。"
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "正在移动"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "刚刚有内容发生了变化。请重新阅读后再移动。"
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 已关闭。"
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 0,
+      "value": "已移动 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工作项"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "无法移动。请重试。"
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "你没有权限移动此工作项。"
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "一次最多移动 50 个"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 的负责人已离开工作区。请先指定负责人。"
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 刚刚有改动。请重新阅读后再移动。"
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 的标题"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 频道中也显示"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "正在加载"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 刚刚被移到了别处。"
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 0,
+      "value": "新增可见成员 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人："
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "此项目还没有阶段。"
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "取消全选"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "移动后无法撤销"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "找不到工作项或项目。"
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "移动"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "与所选工作项不在同一频道"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "无法加载要移动的内容。"
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "项目成员将可以看到私密频道的工作项"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "目标项目"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 0,
+      "value": "移动 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 0,
+      "value": "移动 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工作项"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "请输入标题"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "移动到项目"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "无法确认是否已移动。请再按一次。"
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "新增可见成员有变化。请重新阅读后再移动。"
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,

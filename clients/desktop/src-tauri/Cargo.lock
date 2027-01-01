@@ -2431,6 +2431,7 @@ dependencies = [
  "block2",
  "core-foundation 0.10.1",
  "core-foundation-sys",
+ "flate2",
  "hex",
  "keyring",
  "libc",
@@ -2458,6 +2459,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-updater",
  "tauri-plugin-wdio-webdriver",
+ "tinyasr",
  "unicode-normalization",
  "url",
  "uuid",
@@ -4790,6 +4792,10 @@ checksum = "2c9d3793400a45f954c52e73d068316d76b6f4e36977e3fcebb13a2721e80237"
 dependencies = [
  "crunchy",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

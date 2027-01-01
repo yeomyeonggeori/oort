@@ -963,8 +963,10 @@ mod tests {
         assert!(read("commands/action/member.role.set").contains("[미지원]"));
         assert!(read("settings/customize/bubble").contains("[예약]"));
         assert!(read("settings/customize/fontSize").contains("larger"));
+        let remind = read("help/remind");
+        assert!(remind.contains("폰: 여기서는 할 수 없어요.") && remind.contains("[English]"));
         let voice = read("help/voice-ask");
-        assert!(voice.contains("웹 · 맥: 여기서는 할 수 없어요.") && voice.contains("[English]"));
+        assert!(voice.contains("웹 · 맥: 맥 앱의 입력칸에서") && !voice.contains("할 수 없어요."));
         for bad in ["", "help", "/etc/passwd", "help/../x", "https://a.b/c"] {
             assert_eq!(
                 m.read_for(&on, bad, READ_CHARS_MAX),

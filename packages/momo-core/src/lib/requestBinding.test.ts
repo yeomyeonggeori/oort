@@ -4,6 +4,7 @@ import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/hos
 import {
   authedRequest,
   authedRequestOnce,
+  authedResponseOnce,
   authenticate,
   claimOwnerPassword,
   joinWithInvite,
@@ -83,6 +84,7 @@ afterEach(() => {
 const readSites: Array<[string, () => Promise<unknown>]> = [
   ["요청 문(authedRequest)", () => authedRequest("/v1/me")],
   ["단발 요청 문(authedRequestOnce)", () => authedRequestOnce("/v1/me")],
+  ["단발 요청 문(authedResponseOnce)", () => authedResponseOnce("/v1/me")],
   ["기능 요청 문(reminders)", () => listReminders(WS)],
   ["기능 요청 문(settings)", () => fetchProviderLink()],
   ["기능 요청 문(memory)", () => listMemoryDigests(WS, "c1")],
@@ -226,6 +228,7 @@ describe("D4 — a request that carries no credential is sent as before", () => 
   const tokenless: Array<[string, () => Promise<unknown> | void]> = [
     ["요청 문(authedRequest)", () => authedRequest("/v1/me")],
     ["단발 요청 문(authedRequestOnce)", () => authedRequestOnce("/v1/me")],
+    ["단발 요청 문(authedResponseOnce)", () => authedResponseOnce("/v1/me")],
     ["첨부 내용 받기", () => fetchAttachmentContent(WS, "c1", "f1")],
     ["아바타 받기", () => fetchMemberAvatar(`/v1/workspaces/${WS}/members/m1/avatar/content`)],
     ["화면을 떠날 때의 요청", () => leaveHuddleOnPageExit(WS, "h1")],

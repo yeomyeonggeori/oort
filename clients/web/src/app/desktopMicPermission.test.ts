@@ -30,7 +30,7 @@ function readShell(path: string): string {
 }
 
 interface TauriConf {
-  bundle?: { macOS?: { entitlements?: string; hardenedRuntime?: boolean } };
+  bundle?: { macOS?: { entitlements?: string; hardenedRuntime?: boolean; files?: Record<string, string> } };
 }
 
 /** `<key>{key}</key>` 바로 뒤의 값 요소. 주석은 건너뛴다. 키가 없으면 null. */
@@ -51,9 +51,16 @@ describe("데스크탑 셸의 허들 마이크 권한", () => {
     const value = valueAfterKey(readShell("Info.plist"), "NSMicrophoneUsageDescription");
     expect(value, "NSMicrophoneUsageDescription 없음").toMatch(/^<string>[\s\S]+<\/string>$/);
     const text = value!.replace(/^<string>|<\/string>$/g, "").trim();
-    expect(text).toContain("허들");
-    expect(text).toContain("마이크");
-    expect(text).not.toMatch(/[—–]/);
+    // 두 쓰임(허들 · 말로 쓰기)과 글로 바꾸는 곳을 함께 말한다. ADR-0232 증보 2의 글 그대로다(#8098).
+    expect(text).toBe("허들에서 말할 때와 말을 글로 옮길 때만 마이크를 써요. 글로 바꾸는 일은 이 맥 안에서만 해요.");
+  });
+
+  it("같은 문장이 일곱 언어로 앱에 실린다", () => {
+    for (const lang of ["ko", "en", "ja", "zh-Hans", "zh-Hant", "es-419", "fr"]) {
+      const source = `lproj/${lang}.lproj/InfoPlist.strings`;
+      expect(conf.bundle?.macOS?.files?.[`Resources/${lang}.lproj/InfoPlist.strings`]).toBe(source);
+      expect(readShell(source)).toMatch(/^"NSMicrophoneUsageDescription" = "[^"—–]{20,}";$/m);
+    }
   });
 
   it("번들러가 엔타이틀먼트 파일로 서명한다", () => {

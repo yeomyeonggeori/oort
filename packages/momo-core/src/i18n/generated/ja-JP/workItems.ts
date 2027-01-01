@@ -2866,6 +2866,294 @@ export const catalog: MessageCatalog = {
       "value": "チームの作業"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "すべて選択"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "はすでに移動済みです。"
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "の担当者がこのプロジェクトにいません。先に担当を変更してください。"
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "移動中"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "その間に変わったものがあります。もう一度読んでから移動してください。"
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "はすでに閉じています。"
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を移動しました"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "移動できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "この業務を移動する権限がありません。"
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "一度に移動できるのは50件までです"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "の担当者がワークスペースを退出しました。先に担当を決めてください。"
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "その間に業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "が変わりました。もう一度読んでから移動してください。"
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "のタイトル"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "チャンネルにも表示"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "読み込み中"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "はその間に別の場所へ移動されました。"
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 0,
+      "value": "新しく見られるようになる人 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人・"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "このプロジェクトにはまだ段階がありません。"
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "すべて解除"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "移動すると元に戻せません"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "業務またはプロジェクトが見つかりません。"
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "移動"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "選択した業務とチャンネルが違います"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "移動する内容を読み込めませんでした。"
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "非公開チャンネルの業務をプロジェクトのメンバーが見られるようになります"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "移動先のプロジェクト"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を移動"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 0,
+      "value": "業務"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を移動"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "タイトルを入力してください"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "プロジェクトに移動"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "移動できたか確認できませんでした。もう一度押してください。"
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "新しく見られるようになる人が変わりました。もう一度読んでから移動してください。"
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,
