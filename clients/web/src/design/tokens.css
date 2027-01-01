@@ -3094,6 +3094,12 @@
 @utility talk-pill-top {
   inset-block-start: calc(var(--talk-top, 0px) + var(--spacing-2));
 }
+/* 떠 있는 날짜는 글 사이의 날짜와 같은 세로줄에 선다: 스크롤 막대가 자리를 차지하는 창에서는 글의 칸이 막대만큼 좁다(`composer-dock`과 같은 값). */
+@layer components {
+  [data-day-overlay] {
+    padding-inline-end: var(--scrollbar-size, 0px);
+  }
+}
 @utility talk-pill-bottom {
   inset-block-end: max(var(--spacing-2), calc(var(--talk-bottom, 0px) + var(--spacing-1) - var(--talk-rail-idle, 0px)));
 }
@@ -3661,9 +3667,10 @@
       background-color: transparent;
     }
 
-    /* 카드 아래에 빈 상태 줄을 두지 않는다. */
+    /* 카드 아래는 막힘 줄의 칸(`typing-line`, 24)이 진다. 폼의 아래 여백은 0이고 그 칸은 말이 없을 때도 같은 높이로 서므로, 카드는 판 바닥에서
+     * 24 위에 늘 같은 자리로 뜬다(판 좌우와 같은 틈, #8126 B). */
     & > form {
-      padding: var(--spacing-2) var(--spacing-6);
+      padding: var(--spacing-2) var(--spacing-6) 0;
     }
 
     /* 막대가 자리를 차지하는 브라우저(마우스를 꽂은 맥 · Windows)에서는 목록이 막대만큼 좁다. 독도 그만큼 비워야 내 글과 입력 카드의 오른쪽 끝이 같다. */
@@ -4002,7 +4009,8 @@
   }
 }
 
-/* 오프라인 안내가 있는 동안만 한 줄. 확대해도 글자와 함께 자란다. */
+/* 입력 카드와 판 바닥 사이의 칸. 보내기가 막힌 이유가 여기 선다(#5575 H1). 칸은 말이 없을 때도 같은 높이라, 연결이 흔들려도 카드와 대화 목록이
+ * 움직이지 않는다. 넓은 창은 판 좌우와 같은 24, 폰 폭은 글 한 줄 + 위아래 4다. 확대해도 글자와 함께 자란다. */
 @utility typing-line {
   display: flex;
   align-items: center;
@@ -4013,6 +4021,12 @@
   font-size: var(--text-meta);
   line-height: var(--text-meta--line-height);
   color: var(--ink-muted);
+
+  @media (width >= 600px) {
+    block-size: var(--spacing-6);
+    padding-block: 3px;
+    padding-inline: 18px;
+  }
 }
 
 /* 입력창 높이를 재는 거울의 옷 (#5567, design-review M-4).

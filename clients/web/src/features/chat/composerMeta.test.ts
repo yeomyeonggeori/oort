@@ -60,8 +60,20 @@ describe("작성 중 표시는 입력창 밖에 선다", () => {
   it("카드 아래에는 보내기가 막힐 때만 안내를 둔다", () => {
     expect(composer).not.toContain("useTypists");
     expect(composer).toContain("<TypingLine blocked={offline ? blockedLine : null} />");
-    expect(typingLine).toContain("if (!blocked) return null");
     expect(typingLine.match(/role="status"/g)).toHaveLength(1);
-    expect(tokens).toContain("block-size: calc(var(--text-meta--line-height) + 2 * var(--spacing-1))");
+  });
+  it("안내의 칸은 말이 없을 때도 서 있다: 연결이 흔들려도 대화의 바닥이 움직이지 않는다 (#5575 H1)", () => {
+    // 칸은 조건 없이 그려지고 안의 문장만 서고 진다.
+    expect(typingLine).toMatch(/return \(\s*<div\s+className="typing-line"/);
+    expect(typingLine).not.toContain("return null");
+    const line = /@utility typing-line \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
+    const wideAt = line.indexOf("@media (width >= 600px)");
+    expect(wideAt).toBeGreaterThan(-1);
+    // 넓은 창은 판 좌우와 같은 24(#8126 B), 폰 폭은 글 한 줄 + 위아래 4.
+    expect(line.slice(wideAt)).toMatch(/block-size: var\(--spacing-6\);/);
+    expect(line.slice(0, wideAt)).toContain("block-size: calc(var(--text-meta--line-height) + 2 * var(--spacing-1))");
+    // 카드 아래의 여백은 이 칸 하나가 진다.
+    expect(composer).toContain('className="relative p-3 pb-0 data-rail:pt-0"');
+    expect(tokens).toMatch(/& > form \{\s*padding: var\(--spacing-2\) var\(--spacing-6\) 0;\s*\}/);
   });
 });

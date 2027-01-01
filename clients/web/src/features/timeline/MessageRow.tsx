@@ -455,7 +455,7 @@ export function TypingRow({ item, bubble, directory }: { item: TypingItem; bubbl
             {many && parts ? (
               <>
                 <span className="min-w-0 truncate">{parts.lead.map(p => p.text).join("")}</span>
-                <span className="whitespace-pre">{parts.tail}</span>
+                <span className="whitespace-pre" data-numeric>{parts.tail}</span>
               </>
             ) : <RespondingDots human />}
           </p>

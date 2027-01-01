@@ -12,7 +12,7 @@ import {AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View} from 're
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
 import {useStyles} from '../../design/theme';
-import {COMETTO_WORK, font, line as lineHeight, PRESSED_OPACITY, space, type Palette} from '../../design/tokens';
+import {COMETTO_WORK, font, line as lineHeight, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {AgentRailLiveActivityControl} from '../../liveActivity/LiveActivityControls';
 import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
@@ -129,7 +129,7 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
         <Text style={styles.label} numberOfLines={agent.unseen ? 2 : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
         {agent.active && <RespondingDots paused={!visible || !!open} />}
       </LiftedPressable>}
-      {visible && agent.unseen && <RecallAssistant key={agent.key} agentId={agent.memberId} directory={directory} />}
+      {visible && agent.unseen && <RecallAssistant key={agent.key} lead={agent} runs={runs} directory={directory} />}
       {open && rail && <ActivityWindow anchor={anchor} close={close}>
         {rail.agents.map((each, index) => <LiveGroup key={each.runId ?? each.key} agent={each}
           record={runs.find(run => uuidEq(run.id, each.runId))}
@@ -145,10 +145,18 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
   );
 }
 
+/**
+ * 배경 사진 위에서 줄의 글자가 딛는 바탕(#8092). 기본 바닥에서는 지나가는 글을 띠(`RailFade`)가 지우는데, 사진에 띠를 칠하면 사진이 끊긴다.
+ * 그래서 사진 위에서만 글자가 상대 말풍선과 같은 바탕을 입는다.
+ */
+export const railTextGround = (color: Palette) => color.backdrop === 'image'
+  ? {backgroundColor: color.surface, borderRadius: radius.row, overflow: 'hidden' as const, paddingHorizontal: space.md, paddingVertical: space.xs}
+  : undefined;
+
 const buildStyles = (color: Palette) => StyleSheet.create({
   rail: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: COMETTO_WORK.left, gap: space.sm},
   trigger: {flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: COMETTO_WORK.gap},
-  label: {fontSize: font.label, lineHeight: lineHeight.label, color: color.textMuted, flexShrink: 1},
+  label: {fontSize: font.label, lineHeight: lineHeight.label, color: color.textMuted, flexShrink: 1, ...railTextGround(color)},
   warning: {fontSize: font.label, color: color.danger},
   pressed: {opacity: PRESSED_OPACITY},
 });

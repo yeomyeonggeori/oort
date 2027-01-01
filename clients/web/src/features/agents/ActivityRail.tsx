@@ -4,7 +4,8 @@ import { uuidEq, type AgentRunProgress } from "@momo/core/lib/api";
 import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import { approvalWaitingLine, requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
-import { activityRail, type ActivityRail } from "@momo/core/features/agents/activityRail";
+import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
+import { recallTarget, servesRecall } from "@momo/core/features/agents/recall";
 import { isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
 import {
@@ -23,6 +24,7 @@ import { railAssistantBrand } from "@momo/core/features/workspace/avatar";
 import { RailAgentsPopover } from "./RailAgentsPopover";
 import { AssistantSpot } from "./AssistantSpot";
 import { useAgentLiveness, useAgentLivenessLookup } from "./useAgentLiveness";
+import { RecallButton } from "./RecallButton";
 import { WakeAgentButton } from "./WakeAgentButton";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { decisionNote } from "@/features/inbox/approvalsPanel";
@@ -36,7 +38,7 @@ import {
   useTickingNow,
   type AgentWorkingSignal,
 } from "./agentWorkingSignal";
-import { nudgeRunProgress, useChannelRuns } from "./agentRunProgressStore";
+import { nudgeRunProgress, useChannelRuns, useServerRecalls } from "./agentRunProgressStore";
 import { ComettoSpot, wearsCometto, type ComettoTurn } from "./ComettoSpot";
 import { RailAskLine } from "./RailAskLine";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
@@ -128,7 +130,15 @@ export const RAIL_SHELL_CLASS = "@container flex h-composer-banner tap-target sh
 export const RAIL_LINE_CLASS =
   "flex h-full min-w-0 max-w-full items-center gap-2 rounded-sm text-left text-meta press hover:bg-surface-hover focus-visible:focus-ring";
 
-function CallAgain({ memberId }: { memberId: string }) {
+/** 「다시 부르기」. 새 길을 아는 서버면 진행 답이 말한 대로 서고, 모르는 서버에서만 예전 길(초인종 연결의 관리자)이다. 둘이 함께 서지 않는다. */
+function CallAgain({ lead, runs }: { lead: RailAgent; runs: readonly AgentRunProgress[] }) {
+  const known = useServerRecalls();
+  if (!known && !servesRecall(runs)) return <RingAgain memberId={lead.memberId} />;
+  const run = recallTarget(runs, lead);
+  return run === undefined ? null : <RecallButton key={lead.memberId} run={run} />;
+}
+
+function RingAgain({ memberId }: { memberId: string }) {
   const { liveness } = useAgentLiveness(memberId);
   return liveness ? <WakeAgentButton key={memberId} agentId={memberId} state={liveness.state} wake={liveness.wake} recall /> : null;
 }
@@ -310,7 +320,7 @@ export function ActivityRailView({
         (rail !== null && (
           <RailLine rail={rail} note={note} live={live} directory={directory} assistant={assistant} cometto={standing ? cometto.memberId : null} />
         ))}
-      {lead?.unseen && <CallAgain memberId={lead.memberId} />}
+      {lead?.unseen && <CallAgain lead={lead} runs={runs} />}
     </div>
   );
 }

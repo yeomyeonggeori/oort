@@ -213,7 +213,7 @@ function railAgentOf(
     state: turn.state,
     phase,
     ...(unseen ? { unseen: options.formatMessage("timeline.agentRail.unseen", {
-      name: label, josa: takesFinalForm(label) ? "final" : "other",
+      name: label, josa: takesFinalForm(name.name) ? "final" : "other",
     }) } : {}),
     ...(status ? { status } : {}),
     word: status?.label ?? (phase === "approval" && options.approvalWordFor !== undefined

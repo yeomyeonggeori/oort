@@ -122,6 +122,9 @@ async function build(): Promise<string> {
 
 interface Spot { x: number; y: number; h: number }
 
+/** `expect.poll`만 기본이 1초다. 느린 기계의 WebKit에서 모자라므로 이 파일의 다른 기다림(`waitFor`)과 같은 30초로 둔다. */
+const SHOWS = { timeout: 30_000 };
+
 describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #8091)", () => {
   let html: string;
   const browsers = new Map<string, Browser>();
@@ -178,12 +181,19 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
       };
       requestAnimationFrame(look);
     });
-  const tracked = (page: Page) =>
-    page.evaluate(() => {
+  /** 느린 기계는 정한 시간에 대여섯 장만 그린다. 시간이 아니라 그린 장으로 센다: 열 장 넘게 그렸고 카드가 멎을 때까지 적는다. */
+  const tracked = async (page: Page) => {
+    await page.waitForFunction(() => {
+      const { seen } = (window as unknown as { tracked: { seen: Spot[] } }).tracked;
+      const last = seen.slice(-3);
+      return seen.length > 10 && last.every((spot) => spot.x === last[0]!.x);
+    });
+    return page.evaluate(() => {
       const state = (window as unknown as { tracked: { on: boolean; seen: Spot[] } }).tracked;
       state.on = false;
       return state.seen;
     });
+  };
   /** 위아래로 움직이지 않고, 옆으로는 한 방향으로만 민다. */
   const expectGlide = (spots: Spot[], direction: 1 | -1) => {
     expect(spots.length).toBeGreaterThan(10);
@@ -203,7 +213,7 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
       expect(await page.getByTestId("agent-connect-pick-claude").isChecked()).toBe(true);
       expect(await page.getByTestId("agent-connect-pick-codex").count()).toBe(0);
       await page.getByTestId("local-agent-action-codex").click();
-      await expect.poll(() => shell(page, (one) => one.opened)).toEqual(["https://developers.openai.com/codex/cli"]);
+      await expect.poll(() => shell(page, (one) => one.opened), SHOWS).toEqual(["https://developers.openai.com/codex/cli"]);
       expect(await shell(page, (one) => one.spawned.length)).toBe(0);
 
       await next(page).click();
@@ -325,14 +335,14 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
     expect(await shell(page, (one) => one.spawned.some((pane) => pane.tool === "codex"))).toBe(false);
     await button.click();
     await page.locator('[data-testid="agent-connect-terminal"][data-harness="codex"]').waitFor();
-    await expect.poll(() => shell(page, (one) => one.spawned.at(-1)?.kind)).toBe("workHostCodexLogin");
+    await expect.poll(() => shell(page, (one) => one.spawned.at(-1)?.kind), SHOWS).toBe("workHostCodexLogin");
   };
 
   it.each(ENGINES)("%s: 두 도구를 켜도 기기와 이 맥은 한 번씩만 등록하고 차례로 로그인한다", async (engine) => {
     await on(engine, { auth: { claude: "needs_login", codex: "needs_login" }, signed: false, registered: false }, async (page, server) => {
       server.codexLogin = false;
       await enterCodex(page);
-      await expect.poll(() => shell(page, (one) => one.spawned.map((pane) => pane.tool))).toEqual(["claude"]);
+      await expect.poll(() => shell(page, (one) => one.spawned.map((pane) => pane.tool)), SHOWS).toEqual(["claude"]);
       await shell(page, (one) => { one.auth.claude = "logged_in"; one.exit(); });
       await page.getByTestId("readiness-signing-password").fill("typed-by-person");
       await page.getByTestId("readiness-signing-submit").click();

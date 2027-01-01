@@ -51,6 +51,21 @@ fn the_api_document_has_the_address_and_what_it_answers() {
     assert_eq!(statuses, ["200", "403", "404", "405", "410", "503"]);
 }
 
+/// 증보 27: the words the door of 「다시 부르기」 refuses with are the ones the API document lists.
+#[test]
+fn the_api_document_has_every_word_a_recall_is_refused_with() {
+    use momo_server::dto::RecallRefusedDto;
+    let refused = between(OPENAPI, "\n    AgentRunRecallRefused:\n", "\n    Agent");
+    let codes = [
+        RecallRefusedDto::not_waiting("running"),
+        RecallRefusedDto::not_reachable("queued"),
+        RecallRefusedDto::too_soon(1),
+    ]
+    .map(|refused| refused.error.code);
+    let listed = format!("enum: [{}]", codes.join(", "));
+    assert!(refused.contains(&listed), "{listed}");
+}
+
 /// WK4: the looks have a pool of their own, of the size that ADR-0245 counts, and only while the switch is on.
 #[test]
 fn the_door_opens_its_own_pool_and_only_when_switched_on() {

@@ -2884,7 +2884,9 @@ export default function ConversationScreen({
   }, [docked, railTurns, messages, workRail, directory, formatMessage, evalNowMs, livenessFor]);
   const railQuiet = docked || dmSight !== undefined || (railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
-  const railFloor = workRail === null || railQuiet ? undefined : floor;
+  // 비서의 줄(docked)도 입력창 위에 글자로 선다: 지나가는 글을 똑같이 지운다(#8092).
+  const railStands = docked ? assistantRail !== null : workRail !== null && !railQuiet;
+  const railFloor = railStands ? floor : undefined;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
   const talkCovered = shellCovered || layoutCovered || avatarViewer !== null || infoOpen || picking || nameMenu || mediaOpen || pinsOpen || adeOpen || person !== null || workOpen ||

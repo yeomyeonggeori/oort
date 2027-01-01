@@ -833,6 +833,39 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     expect(screen.queryByTestId('jump-missed')).toBeNull();
   });
 
+  // 어제 안 가져간 부름 하나가 그 뒤의 새 글 아홉을 모두 가리고, 누르면 어제 글로 가던 일이다(#8092).
+  it('그 뒤로 안 읽은 새 글이 있으면 줄은 마지막 글을 말하고, 누르면 새 글로 간다. 거두는 길은 남는다', async () => {
+    const state = world({outside: true, runs: [asked('m-long-ago')]});
+    state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, unread: 9, said: said(JIAN, '새 상자가 왔어요', 1)} : room));
+    await openHome(state);
+    await answered();
+    toPane('rooms');
+    hold('ch-ship');
+    // 메뉴의 「요청 취소」가 서면 안 가져간 일을 이미 읽은 것이다.
+    await screen.findByTestId('channel-sheet-cancel-request');
+    expect(words('ch-ship')).toBe('백지안: 새 상자가 왔어요');
+    expect(row('ch-ship').getByTestId('home-badge-unread')).toHaveTextContent('9');
+    expect(row('ch-ship').queryByTestId('responding-dots', HIDDEN)).toBeNull();
+    pressMenuBackdrop('channel-sheet');
+    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
+    await screen.findByTestId('assistant-open');
+    expect(landedOn()).toBeUndefined();
+  });
+
+  it.each([[0, '배송 길잡이: 아직 못 봤어요'], [2, '백지안: 새 상자가 왔어요']] as const)('승인을 기다리는 일은 안 읽은 글이 %s개여도 맨 위 카드가 먼저 묻고, 줄은 그 일을 말하지 않는다', async (count, expected) => {
+    const waits = run('ch-ship', {id: 'run-ap-1', status: 'awaiting_approval', phase: 'awaiting_approval', approvalId: 'ap-1'});
+    const state = world({outside: true, runs: [waits, asked('m-long-ago')], approvals: [approval('ap-1', {channelId: 'ch-ship'})]});
+    state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, unread: count, said: said(JIAN, '새 상자가 왔어요', 1)} : room));
+    await openHome(state);
+    await answered();
+    expect(await screen.findByTestId('home-waiting')).toBeTruthy();
+    toPane('rooms');
+    await waitFor(() => expect(sent(state, 'GET', '/agent-runs').length).toBeGreaterThan(0));
+    await settle(50);
+    expect(words('ch-ship')).toBe(expected);
+    expect(screen.getByTestId('home-waiting')).toBeTruthy();
+  });
+
   it('그 줄을 꾹 누르면 요청을 거둘 수 있다 — 한 번 묻고, 실패하면 물음이 남는다', async () => {
     const state = world({outside: true, runs: [asked('m-long-ago')]});
     await openRooms(state);

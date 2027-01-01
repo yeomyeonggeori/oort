@@ -3,8 +3,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it } from "vitest";
+import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale } from "@/i18n/localeStore";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
@@ -12,6 +14,7 @@ import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { activityRail, type ActivityRail } from "@momo/core/features/agents/activityRail";
+import type { RecallAnswer } from "@momo/core/features/agents/recall";
 import { signalFromProgress } from "@momo/core/features/agents/runPhase";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { ActivityRailView, RAIL_SHELL_CLASS } from "./ActivityRail";
@@ -327,6 +330,64 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
         }
       }
       expect(problems).toEqual([]);
+    },
+    120_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "「다시 부르기」 자리: 단추 · 한 말 · 못 부른 까닭 어느 것이 서도 칸의 높이가 같고, 말은 칸 안에서 잘리지 않는다 (#8092)",
+    async () => {
+      const run = {
+        id: "r1", channelId: CH, agentMemberId: A, triggerMessageId: "m", status: "queued", phase: "queued", leaseState: "none", stepCount: 0, ahead: [],
+        createdAtMs: T, updatedAtMs: T, canRecall: true,
+      } as AgentRunProgress;
+      const rail = activityRail([signalFromProgress(run)!], nameFor, T + 12 * MIN, { formatMessage: koreanFormatMessage });
+      const drawn = (kind: RecallAnswer["kind"] | null) => {
+        const client = new QueryClient();
+        if (kind !== null) client.setQueryData(["assistant-recall", WS, A], { kind, runId: "r1", untilMs: kind === "failed" ? 0 : Date.now() + MIN });
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        act(() => root.render(createElement(LocaleProvider, { locale: koLocale, children: createElement(QueryClientProvider, { client,
+          children: createElement(SessionProvider, { value: { workspaceId: WS } as SessionContextValue,
+            children: createElement(ActivityRailView, { rail, live: true, directory, channelId: CH, runs: [run] }) }) }) })));
+        const html = host.innerHTML;
+        act(() => root.unmount());
+        return html;
+      };
+      const states = ([null, "sent", "soon", "unreachable", "failed"] as const).map((kind) => ({ kind, html: drawn(kind) }));
+      const css = await compileTokensCss([...HARNESS_CLASSES, ...states.flatMap(({ html }) => classesOf(html))]);
+      const playwright = await import("playwright");
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          for (const [width, height] of [[320, RAIL_PHONE], [390, RAIL_PHONE], [720, RAIL]] as const) {
+            const ctx = await browser.newContext({ viewport: { width, height: 700 } });
+            await serveFace(ctx);
+            const p = await ctx.newPage();
+            for (const { kind, html } of states) {
+              await drawAt(p, css, html, width);
+              const g = await p.evaluate(() => {
+                const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+                const around = at("composer-working")!.getBoundingClientRect();
+                const inside = (el: HTMLElement | null) => {
+                  if (el === null) return true;
+                  const box = el.getBoundingClientRect();
+                  return box.left >= around.left && box.right <= around.right + 0.5 && box.top >= around.top - 0.5 && box.bottom <= around.bottom + 0.5;
+                };
+                const note = at("recall-agent-note")!;
+                return {
+                  shell: Math.round(around.height), button: at("recall-agent-button") !== null, said: note.textContent !== "",
+                  inside: inside(at("recall-agent-button")) && inside(note), cut: note.scrollHeight > note.clientHeight + 1,
+                };
+              });
+              expect([engine, width, kind, g]).toEqual([engine, width, kind, { shell: height, button: kind === null || kind === "failed", said: kind !== null, inside: true, cut: false }]);
+            }
+            await ctx.close();
+          }
+        } finally {
+          await browser.close();
+        }
+      }
     },
     120_000
   );

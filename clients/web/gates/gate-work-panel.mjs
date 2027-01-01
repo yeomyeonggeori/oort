@@ -4,7 +4,7 @@
 // TC-1 (#1758): 헤더 터미널은 도크다. 이 게이트의 WorkPanel(작업 세션 pane)
 // 진입은 제품이 받는 주소(`?work-panel=1`, `openWorkPanelByAddress`)다. 작업 콘솔은 온라인 호스트가 있을 때만
 // 서는 표면이고(`SurfaceRoute`, #2780) 이 게이트의 픽스처는 호스트가 없어 콘솔 경유 진입은 서지 않는다(#5048).
-// agent-work-panel 은 컴포저 경로 그대로다.
+// agent-work-panel 은 에이전트와의 1:1의 「하는 일」 줄로 연다(#8097). 입력창 위 줄은 작은 창만 연다(#8092).
 //
 // 이 게이트가 지키는 것은 화면의 모양이 아니라 **패널이 하는 말이 참인가**이다.
 //
@@ -79,13 +79,14 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { openWorkPanelByAddress } from "./work-openers.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.WORK_PANEL_GATE_PORT || 5189);
+const engines = (process.env.WORK_PANEL_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
 const origin = `http://127.0.0.1:${port}`;
 const workspaceId = "00000000-0000-7000-8000-000000000001";
 const memberId = "00000000-0000-7000-8000-000000000101";
@@ -281,7 +282,7 @@ const channels = [
  * 이름 위에 자기 단언을 세워 두지 않았고(그쪽은 seq·프레임을 잰다), 이 띠에서
  * 달라지는 것은 오직 **글자 폭** 하나여야 비교가 성립한다.
  */
-const LONG_CHANNEL_NAME = "release-2026-08-hotfix";
+const LONG_CHANNEL_NAME = "release-2026-08-fix";
 /**
  * 머리 절이 900px 양보 폭(실측 글 318px)에도 안 드는 이름.
  * `LONG_CHANNEL_NAME` 머리 절은 246px 이라 그 띠를 못 잰다 — 절 생략이
@@ -290,6 +291,8 @@ const LONG_CHANNEL_NAME = "release-2026-08-hotfix";
 const HEAD_CLAUSE_CHANNEL_NAME = "release-2026-08-hotfix-canary-rollback";
 
 function channelsFor(scenario) {
+  // 작업 패널로 들어가는 길은 에이전트와의 1:1에 있다(#8097).
+  if (scenario.agentDm === true) return channels.map((channel) => ({ ...channel, kind: "dm", name: undefined, memberIds: [memberId, agentId] }));
   if (typeof scenario.channelName === "string") {
     return channels.map((channel) => ({ ...channel, name: scenario.channelName }));
   }
@@ -326,9 +329,9 @@ const reply = {
 };
 
 const scenarios = [
-  { name: "burst", roster: 20, channels: 20, frameGapMs: 0, toolBeforeOpen: false },
-  { name: "slow-roster", roster: 280, channels: 40, frameGapMs: 120, toolBeforeOpen: false },
-  { name: "pre-open-tool", roster: 40, channels: 280, frameGapMs: 40, toolBeforeOpen: true },
+  { name: "burst", agentDm: true, roster: 20, channels: 20, frameGapMs: 0, toolBeforeOpen: false },
+  { name: "slow-roster", agentDm: true, roster: 280, channels: 40, frameGapMs: 120, toolBeforeOpen: false },
+  { name: "pre-open-tool", agentDm: true, roster: 40, channels: 280, frameGapMs: 40, toolBeforeOpen: true },
 ];
 
 /**
@@ -568,12 +571,41 @@ async function panelText(page) {
     );
 }
 
-async function openPanelFromComposer(page) {
-  // #4619: 입력창 레일의 줄은 팝오버를 연다(일하는 에이전트 목록 + 「활동 보기」). 에이전트 행이 그 run의 작업 패널을 연다.
-  await page.getByTestId("composer-working-open").first().waitFor();
-  await page.getByTestId("composer-working-open").first().click();
-  await page.getByTestId("composer-working-agent").first().click();
+/**
+ * 에이전트와의 1:1에서 「하는 일」 줄이 그 run의 작업 패널을 연다(#8097). 넓은 창에서는 그 줄이 대화 옆에 서고, 옆 자리가 없는 폭에서는
+ * 머리의 이름을 누르면 나오는 작은 창에 있다.
+ */
+async function openPanelFromAgentDm(page) {
+  const wide = page.viewportSize().width >= 1280;
+  if (!wide) await page.locator("button.dm-pill").click();
+  await page.locator(`${wide ? ".dm-place[data-open]" : ".dm-work-pop"} .dm-group li button`).first().click().catch(async (error) => {
+    const seen = await page.evaluate(() => [...document.querySelectorAll(".dm-place, .dm-pill, .dm-work-pop, [data-testid='agent-work-panel']")].map((node) => `${node.className}: ${node.textContent}`));
+    throw new Error(`에이전트와의 1:1에 「하는 일」 줄이 없다(폭 ${page.viewportSize().width}): ${JSON.stringify(seen)}\n${error.message}`);
+  });
   await page.getByTestId("agent-work-panel").waitFor();
+}
+
+/** 채널의 입력창 위 줄은 작은 창을 열 뿐, 큰 서랍(작업 패널)으로 보내지 않는다(#8092). 다시 누르면 닫히고 대화 폭은 그대로다. */
+async function exerciseComposerRail(browser) {
+  const context = await browser.newContext({ locale: "ko-KR", viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await installRealtimeSocket(page);
+  await installRoutes(context, CO_OPEN_SCENARIO);
+  await login(page);
+  await publish(page, statusFrame("queued", "queued"));
+  await publish(page, statusFrame("streaming", "running"));
+  const width = async () => Math.round((await page.getByTestId("composer-input").boundingBox()).width);
+  const before = await width();
+  await page.getByTestId("composer-working-open").first().click();
+  const popover = page.getByTestId("composer-working-popover");
+  await popover.getByTestId("composer-working-agent").getByText("김인턴").waitFor();
+  await wait(300);
+  if ((await page.getByTestId("agent-work-panel").count()) !== 0) throw new Error("composer-rail: 입력창 위 줄이 큰 서랍을 열었다 (#8092)");
+  if ((await width()) !== before) throw new Error(`composer-rail: 작은 창이 입력창 폭을 바꿨다 (${before} -> ${await width()}px)`);
+  await popover.getByTestId("activity-close").click();
+  await popover.waitFor({ state: "detached" });
+  console.log("[rail] 입력창 위 줄 -> 작은 창 · 큰 서랍 0");
+  await context.close();
 }
 
 async function exerciseScenario(browser, scenario) {
@@ -608,7 +640,7 @@ async function exerciseScenario(browser, scenario) {
     await wait(scenario.frameGapMs + 40);
   }
 
-  await openPanelFromComposer(page);
+  await openPanelFromAgentDm(page);
 
   // ---- 1. 도착 순서 --------------------------------------------------------
   // 패널이 붙기 전에 지나간 `streaming` 프레임은 로그에 없다(그것이 잘림 고지의
@@ -798,7 +830,9 @@ async function exerciseScenario(browser, scenario) {
   await page.getByTestId("agent-work-panel").waitFor({ state: "detached" });
   await publish(page, partialFrame({ text_delta: MISSED_DELTA }));
   await wait(scenario.frameGapMs + 60);
-  await openPanelFromComposer(page);
+  // 승인을 받고 다시 일한다. 진행 읽기가 없는 이 판에서 「하는 일」 줄은 일하는 신호가 있을 때만 선다(승인을 기다리는 동안의 줄은 원장이 그린다).
+  await publish(page, statusFrame("streaming", "running"));
+  await openPanelFromAgentDm(page);
   if (proveRedVolatile) {
     // red seam: 다시 연 패널에 지나간 문장을 되쏜다. 아래 단언이 살아 있다면
     // "다시 열면 그 시점부터"가 화면에서 깨진 것을 잡아야 한다.
@@ -861,7 +895,7 @@ async function captureShots(browser) {
       page,
       statusFrame("streaming", "running", { spent_micro_usd: 1_200 })
     );
-    await openPanelFromComposer(page);
+    await openPanelFromAgentDm(page);
     await publish(page, statusFrame("thinking", "running"));
     for (const slice of DELTAS) await publish(page, partialFrame({ text_delta: slice }));
     await publish(page, statusFrame("streaming", "running"));
@@ -930,7 +964,7 @@ async function captureWorkPaneShots(browser) {
  * 브라우저만 안다.
  */
 async function exerciseCoOpen(browser) {
-  const scenario = CO_OPEN_SCENARIO;
+  const scenario = { ...CO_OPEN_SCENARIO, agentDm: true };
   const context = await browser.newContext({
     locale: "ko-KR",
     viewport: { width: 900, height: 800 },
@@ -950,7 +984,7 @@ async function exerciseCoOpen(browser) {
 
   // red seam: 작업 패널을 열지 않는다. 스레드가 그대로 남으므로 아래 "부차 표면은
   // 하나" 단언이 살아 있다면 반드시 깨진다.
-  if (!proveRedCoOpen) await openPanelFromComposer(page);
+  if (!proveRedCoOpen) await openPanelFromAgentDm(page);
 
   // 규칙: 부차 표면은 한 번에 하나. 작업 패널이 열려 있는 동안 채팅 표면의
   // 부차 패널은 **물러난다**(닫히는 것이 아니라 가려진다 — 스레드가 작업 세션
@@ -1882,18 +1916,17 @@ async function exerciseHeadClauseBand(browser, width) {
  * 결함이라 고칠 자리도 다르다 — 관찰 대상에 글자 축을 더하는 결정이고, 그 결정은
  * 이 회전의 범위가 아니다.)
  *
- * 1280 -> 928 인 이유: 1280 은 base 에서 문장 전체가 넉넉히 드는 폭이고(그래서
- * 「사라졌다」의 출발점이 광고가 선 화면이다), 928 은 pane 이 320px 를 유지하는
- * 왼쪽 끝이며 키운 글자(17.5px, 문장 339px)가 글 상자(~318px)를 넘는 첫 띠다.
- * 옛 980 은 컴포저가 더 좁던 판의 눈금이었고, 900px 양보 이후 그 폭에서는 키운
- * 문장도 든다(실측 339 <= 370). 900 은 pane 이 이미 양보하는 폭이라 이 축의
- * 「첫 띠」가 아니다.
+ * 1280 -> 1076 인 이유: 1280 은 base 에서 문장 전체가 넉넉히 드는 폭이고(그래서
+ * 「사라졌다」의 출발점이 광고가 선 화면이다), 1076 은 글 상자가 340px 쯤이라 **옛 글자로는 들고 키운 글자로는 안 드는** 폭이다.
+ * 앞 판의 928 은 사이드바가 넓어진 뒤 글 상자가 284px 이 되어, 옛 글자로도 문장(리눅스 313 · 326px)이 안 들었다: 자가 늙어도 답이 같아
+ * 이 레인이 아무것도 재지 못했다.
  *
- * 넷을 잰다:
+ * 다섯을 잰다:
  *   1. base 에서 광고가 서 있다 — 안 그러면 아래 「사라졌다」가 아무것도 안 잰다.
  *   2. 키운 글자에서 이 폭이 정말 그 띠인가 — 문장 전체는 안 들고
  *   3. 머리 절은 든다(안 그러면 여기는 `exerciseHeadClauseBand` 의 띠다).
- *   4. 그 폭에서 광고가 통째로 사라졌다 — 자가 새 글자로 다시 쟀다는 뜻이다.
+ *   4. 옛 글자로 재면 문장이 든다 — 안 그러면 늙은 자와 새 자의 답이 같다.
+ *   5. 그 폭에서 광고가 통째로 사라졌다 — 자가 새 글자로 다시 쟀다는 뜻이다.
  */
 async function exerciseProbeRuler(browser, wideWidth, width) {
   const context = await browser.newContext({
@@ -2018,6 +2051,12 @@ async function exerciseProbeRuler(browser, wideWidth, width) {
       `probe-ruler-${width}: even the head clause no longer fits (${geometry.headWidth} > ${geometry.available}px), so this is the head-clause band, not the clause-dropping band. Lower the root font-size or widen the window.`
     );
   }
+  const staleWidth = Math.round((geometry.wholeWidth * Number.parseFloat(before.fontSize)) / Number.parseFloat(geometry.fontSize));
+  if (staleWidth > geometry.available) {
+    throw new Error(
+      `probe-ruler-${width}: the sentence would not fit even at the old font size (${staleWidth} > ${geometry.available}px), so a stale ruler and a fresh one give the same answer here. Widen the window.`
+    );
+  }
   if (geometry.placeholderText.includes(MENTION_AFFORDANCE)) {
     throw new Error(
       `probe-ruler-${width}: the affordance survived a box it no longer fits after the font grew ("${geometry.placeholderText}", ${geometry.wholeWidth} > ${geometry.available}px). The probe measured with a STALE font: placeholderFit.ts must re-copy PROBE_PROPERTIES on every recompute, not once per effect — the box moved the ruler, and rem/base-font changes are not in that effect's deps.`
@@ -2133,8 +2172,11 @@ async function main() {
     portEnvVar: "WORK_PANEL_GATE_PORT",
   });
   try {
-    const browser = await chromium.launch();
+    for (const engine of engines) {
+    console.log(`[engine] ${engine}`);
+    const browser = await playwright[engine].launch();
     try {
+      await exerciseComposerRail(browser);
       for (const scenario of scenarios) {
         await exerciseScenario(browser, scenario);
       }
@@ -2155,9 +2197,9 @@ async function main() {
       // 방 이름만 넉 자 길다.
       await exerciseHeadClauseBand(browser, 900);
       // 자를 움직이는 다른 축 — 같은 상자, 큰 글자 (#1422 수리 회전 M1). 1280 에서
-      // 글자를 키운 뒤 928 으로 좁힌다: 자를 늙게 하는 사건과 자를 쓰게 하는
+      // 글자를 키운 뒤 1076 으로 좁힌다: 자를 늙게 하는 사건과 자를 쓰게 하는
       // 사건이 따로 오는 그 순서가 이 결함이 화면에 나오는 순서다.
-      await exerciseProbeRuler(browser, 1280, 928);
+      await exerciseProbeRuler(browser, 1280, 1076);
       // 좁은 웹 창의 채널 컴포저 바닥 (#5093, #5048 D4). 사이드바가 324가 된 뒤 600~629px에서
       // 컴포저가 210px였다. 격자(폭 × 사이드바 × 스레드)와, 양보하는 열이 접힐 때의 전환.
       await exerciseNarrowShellComposerFloor(browser);
@@ -2168,7 +2210,7 @@ async function main() {
       for (const width of [600, 700, 899]) {
         await exerciseThreadPaneNarrow(browser, width);
       }
-      if (process.env.WORK_PANEL_GATE_SHOTS === "1") {
+      if (process.env.WORK_PANEL_GATE_SHOTS === "1" && engine === engines[0]) {
         await captureShots(browser);
         await captureWorkPaneShots(browser);
         await captureThreadPaneShots(browser);
@@ -2176,6 +2218,7 @@ async function main() {
       }
     } finally {
       await browser.close();
+    }
     }
   } finally {
     await server.stop();

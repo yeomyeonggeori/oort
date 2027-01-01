@@ -60,7 +60,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { landingClass } from "./landing-class.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
@@ -163,6 +163,7 @@ const EMPTY_ACTIONS = emptyActionLabels();
 const LANDING_CLASS = landingClass(webRoot);
 
 const port = Number(process.env.COMPOSER_GATE_PORT || 5198);
+const engines = (process.env.COMPOSER_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
 const origin = `http://127.0.0.1:${port}`;
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
@@ -307,7 +308,7 @@ function row(channelId, over) {
  * 불투명하게 남아야 할 필드(`arguments`·`tool_grant`)도 함께 실어 그것들이
  * 화면에 새지 않는 것까지 이 판에서 본다.
  */
-function approvalRow() {
+function approvalRow(reversible) {
   return row(channelA, {
     id: APPROVAL_MSG,
     seq: 250,
@@ -329,13 +330,17 @@ function approvalRow() {
       tool_grant: { grant_id: "g-31", scopes: ["shell:write"] },
       status: "pending",
       source: "hermes_gateway",
+      // 되돌릴 수 있는지 모르는 요청(서버가 말하지 않음)이 기본이다.
+      ...(reversible ? { is_reversible: true, decision_mode: "inline" } : {}),
     },
   });
 }
 
 const FILLER = 8;
+/** 막 선 카드는 1초 동안 누름을 받지 않는다(`useArrivalGuard`). */
+const ARRIVAL_GUARD_MS = 1_100;
 
-function pageA() {
+function pageA(reversible) {
   const rows = [];
   for (let i = 0; i < FILLER; i++) {
     rows.push(
@@ -359,7 +364,7 @@ function pageA() {
       body: WRAPPED_PARAGRAPH,
       createdAtMs: base,
     }),
-    approvalRow(),
+    approvalRow(reversible),
     row(channelA, {
       id: FOLDABLE_MSG,
       seq: 255,
@@ -568,7 +573,7 @@ async function installRealtimeSocket(page) {
   });
 }
 
-async function installRoutes(context) {
+async function installRoutes(context, { reversible = false } = {}) {
   await context.route("**/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -647,7 +652,7 @@ async function installRoutes(context) {
         return json(route, { messages: [] });
       }
       return json(route, {
-        messages: path.includes(channelB) ? pageB() : pageA(),
+        messages: path.includes(channelB) ? pageB() : pageA(reversible),
       });
     }
 
@@ -989,6 +994,59 @@ async function exerciseComposer(browser) {
   await context.close();
 }
 
+// ---- 5b. 되돌릴 수 있는 요청은 카드에서 바로 답한다 · 세 문장이 같은 옷을 입지 않는다 (design-review M-3, #8567) ----
+async function exerciseApproval(browser, layout) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", locale: "ko-KR" });
+  await openLayout(context, layout);
+  const page = await context.newPage();
+  await installRealtimeSocket(page);
+  await installRoutes(context, { reversible: true });
+  await login(page);
+  await openChannel(page, channelA);
+  await rowLocator(page, APPROVAL_MSG).waitFor();
+  const card = rowLocator(page, APPROVAL_MSG).getByTestId("agent-card");
+  await card.scrollIntoViewIfNeeded();
+  await wait(ARRIVAL_GUARD_MS);
+  if ((await card.getByTestId("approval-approve").count()) !== 1) throw new Error("되돌릴 수 있는 대기 승인 카드에 결정 단추가 없다");
+  const words = (node) => node.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { size: Number.parseFloat(style.fontSize), weight: Number(style.fontWeight), color: style.color, width: el.getBoundingClientRect().width };
+  });
+  await context.setOffline(true);
+  await wait(500);
+  const blockedNote = card.getByTestId("approval-note-offline");
+  if ((await blockedNote.count()) !== 1) {
+    throw new Error(
+      "연결이 끊겼는데 승인 카드가 버튼을 그대로 세우고 있다: 누르면 결코 나가지 " +
+        "않는 요청이고, 그 사실을 말하는 줄이 화면에 없다 (M-3 오프라인 갈래)"
+    );
+  }
+  if ((await card.getByTestId("approval-approve").count()) !== 0) throw new Error("오프라인인데 승인 버튼이 남아 있다");
+  const blockedTone = await blockedNote.getAttribute("data-tone");
+  const blocked = await words(blockedNote);
+  await context.setOffline(false);
+  await card.getByTestId("approval-approve").waitFor({ timeout: 5_000 });
+  await wait(ARRIVAL_GUARD_MS);
+  // 한 번 누르면 결정된다(#3819). 카드는 결과 한 줄로 접히고(#8567), 그 줄이 영수증이다. 보조기술에는 같은 사실을 따로 읽어 준다.
+  await card.getByTestId("approval-approve").click();
+  const result = card.getByTestId("request-bundle-result");
+  await result.waitFor({ timeout: 5_000 });
+  await wait(800);
+  if ((await card.getByTestId("approval-approve").count()) !== 0) throw new Error("결정했는데 승인 단추가 남아 있다");
+  const receipt = card.getByTestId("approval-note-receipt");
+  if ((await receipt.count()) !== 1 || (await receipt.textContent()).trim() === "") throw new Error("결정을 보조기술에 알리는 영수증이 없다");
+  const said = await words(result);
+  console.log(`[card] 결과 "${await result.textContent()}" ${JSON.stringify(said)} · 오프라인 ${JSON.stringify(blocked)} (tone=${blockedTone})`);
+  if (said.width < 8 || said.size < blocked.size || said.weight <= blocked.weight) {
+    throw new Error("결정한 결과가 오프라인 문장보다 앞에 서지 않는다: 카드에서 가장 값어치 있는 문장이 가장 조용한 차림으로 나온다 (M-3)");
+  }
+  if (said.color === blocked.color) {
+    throw new Error("결정한 결과와 오프라인 문장이 같은 색이다: 하나는 방금 내가 한 행동의 기록이고 하나는 일시적 차단이다");
+  }
+  if (blockedTone !== "blocked") throw new Error(`오프라인 줄의 격이 blocked가 아니라 ${blockedTone}이다`);
+  await context.close();
+}
+
 // ---- 5~8. 타임라인 (문장의 격·경계의 색·복구 어휘·묘비의 접힘) ---------------
 
 async function exerciseTimeline(browser, layout) {
@@ -1177,6 +1235,17 @@ async function exerciseTimeline(browser, layout) {
     );
   }
 
+  // 선이 있는 구분선은 라벨이 왼쪽, 선이 오른쪽이다(날짜는 선이 없는 글자라 `gate-time-borders.mjs`가 따로 잰다).
+  const sides = await unread.evaluate((node) => {
+    const label = node.querySelector("span").getBoundingClientRect();
+    const rule = node.querySelector("[data-divider-rule]").getBoundingClientRect();
+    const row = node.getBoundingClientRect();
+    return { side: node.getAttribute("data-label-side"), lead: label.left - row.left, gap: rule.left - label.right, rule: rule.width, rest: row.right - rule.right };
+  });
+  if (sides.side !== "leading" || sides.gap < 0 || sides.rule < 40 || sides.lead > 40) {
+    throw new Error(`안읽음 구분선의 라벨이 왼쪽, 선이 오른쪽이 아니다: ${JSON.stringify(sides)}`);
+  }
+
   // ---- 7. 복구 표지는 남의 새 줄에만 서고, 내부 어휘를 쓰지 않는다 ------------
   //     (design-review C-1 · #4328)
   //
@@ -1269,65 +1338,23 @@ async function exerciseTimeline(browser, layout) {
     }
   }
 
-  // ---- 5. 승인 카드의 세 문장이 같은 옷을 입지 않는다 (design-review M-3) ----
+  // ---- 5a. 되돌릴 수 있는지 모르는 요청은 바로 승인하지 않는다 (#8567) ------------
+  //     카드에는 「열어서 결정」 하나만 서고, 누르면 값과 근거를 보여 주는 결정 화면이 열린다.
   const card = rowLocator(page, APPROVAL_MSG).getByTestId("agent-card");
   await card.scrollIntoViewIfNeeded();
-  await wait(300);
-  // 온라인: 결정 컨트롤이 선다.
-  if ((await card.getByTestId("approval-approve").count()) !== 1) {
-    throw new Error("대기 승인 카드에 결정 컨트롤이 없다");
-  }
-  await context.setOffline(true);
-  await wait(500);
-  const blockedNote = card.getByTestId("approval-note-offline");
-  if ((await blockedNote.count()) !== 1) {
-    throw new Error(
-      "연결이 끊겼는데 승인 카드가 버튼을 그대로 세우고 있다: 누르면 결코 나가지 " +
-        "않는 요청이고, 그 사실을 말하는 줄이 화면에 없다 (M-3 오프라인 갈래)"
-    );
-  }
+  await wait(ARRIVAL_GUARD_MS);
   if ((await card.getByTestId("approval-approve").count()) !== 0) {
-    throw new Error("오프라인인데 승인 버튼이 남아 있다");
+    throw new Error("되돌릴 수 있는지 모르는 요청인데 카드에서 바로 승인된다: 보지 않고 누른 한 번이 되돌릴 수 없는 일이 된다 (#8567)");
   }
-  const blockedTone = await blockedNote.getAttribute("data-tone");
-  const blockedColor = await colorOf(blockedNote);
-  const blockedSize = await blockedNote.evaluate((node) =>
-    Number.parseFloat(getComputedStyle(node).fontSize)
-  );
-  await context.setOffline(false);
-  await wait(600);
-  // 결정한다 → 영수증. 격이 올라가야 한다. 승인은 한 번 누르면 결정된다(#3819가 확정
-  // 단계를 걷어냈다) — 이 판은 그 뒤에도 `approval-commit` 을 기다리고 있어 base 에서
-  // 이미 빨갰다. 누른 자리를 영수증 줄이 잇는다.
-  await card.getByTestId("approval-approve").click();
-  await card.getByTestId("approval-note-receipt").waitFor({ timeout: 5_000 });
-  await wait(800);
-  const receipt = card.getByTestId("approval-note-receipt");
-  if ((await receipt.count()) !== 1) {
-    throw new Error("결정했는데 영수증 줄이 없다");
-  }
-  const receiptColor = await colorOf(receipt);
-  const receiptSize = await receipt.evaluate((node) =>
-    Number.parseFloat(getComputedStyle(node).fontSize)
-  );
-  console.log(
-    `[card] 영수증 ${receiptSize}px ${receiptColor} · 오프라인 ${blockedSize}px ${blockedColor} (tone=${blockedTone})`
-  );
-  if (!(receiptSize > blockedSize)) {
-    throw new Error(
-      `영수증(${receiptSize}px)이 오프라인 문장(${blockedSize}px)보다 크지 않다: ` +
-        "카드에서 가장 값어치 있는 문장이 가장 조용한 차림으로 나온다 (M-3)"
-    );
-  }
-  if (receiptColor === blockedColor) {
-    throw new Error(
-      "영수증과 오프라인 문장이 같은 색이다: 하나는 방금 내가 한 되돌릴 수 없는 " +
-        "행동의 기록이고 하나는 일시적 차단이다"
-    );
-  }
-  if (blockedTone !== "blocked") {
-    throw new Error(`오프라인 줄의 격이 blocked가 아니라 ${blockedTone}이다`);
-  }
+  const openDecision = card.getByRole("button", { name: "열어서 결정" });
+  if ((await openDecision.count()) !== 1) throw new Error("모르는 요청의 카드에 「열어서 결정」이 없다: 답할 길이 사라졌다");
+  await openDecision.click();
+  const stage = page.getByTestId("decision-stage");
+  await stage.waitFor({ timeout: 5_000 });
+  await stage.getByTestId("decision-stage-approve").waitFor({ timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await stage.waitFor({ state: "detached", timeout: 5_000 });
+  console.log("[card] 모르는 요청 -> 「열어서 결정」 -> 결정 화면");
 
   // ---- 10. 아바타가 얼굴이다 (진단 H-11) -----------------------------------
   // 말풍선 꼴은 모양 묶음 끝 말풍선 옆 사진이다: 두 글 모두 자기 묶음의 끝이다(#6999).
@@ -1647,17 +1674,22 @@ async function main() {
     portEnvVar: "COMPOSER_GATE_PORT",
   });
   try {
-    const browser = await chromium.launch();
+    for (const engine of engines) {
+    console.log(`[engine] ${engine}`);
+    const browser = await playwright[engine].launch();
     try {
       await exerciseComposer(browser);
       // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
       await exerciseTimeline(browser, "row");
       await exerciseTimeline(browser, "bubble");
+      await exerciseApproval(browser, "row");
+      await exerciseApproval(browser, "bubble");
       await exerciseTouch(browser);
       await exerciseEmptyFirstAction(browser);
-      if (process.env.COMPOSER_GATE_SHOTS === "1") await captureShots(browser);
+      if (process.env.COMPOSER_GATE_SHOTS === "1" && engine === engines[0]) await captureShots(browser);
     } finally {
       await browser.close();
+    }
     }
   } finally {
     await server.stop();

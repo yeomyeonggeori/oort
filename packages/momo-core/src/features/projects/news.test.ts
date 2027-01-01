@@ -122,6 +122,42 @@ describe("업무 소식", () => {
     }
   });
 
+  it("붐비거나 끊겨 못 물었으면 30초를 기다리지 않고 다시 묻는다", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const cases: [unknown, number, number][] = [
+        [new Error("끊김"), 3_000, 2],
+        [Object.assign(new Error("붐빔"), { status: 503 }), 3_000, 2],
+        [Object.assign(new Error("많음"), { status: 429, retryAfterSeconds: 8 }), 7_900, 1],
+        [Object.assign(new Error("없음"), { status: 404 }), 29_000, 1],
+      ];
+      for (const [error, wait, asked] of cases) {
+        const lookup = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(answer);
+        const news = new ProjectNews(lookup);
+        news.watch(id(1), vi.fn());
+        news.connect();
+        await settle();
+        expect(news.read(id(1))).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(wait);
+        expect(lookup).toHaveBeenCalledTimes(asked);
+        expect(news.read(id(1))?.title).toBe(asked === 2 ? row.title : undefined);
+        news.disconnect();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(lookup).toHaveBeenCalledTimes(asked);
+      }
+      // 계속 못 물으면 3 · 6 · 12초 뒤까지만 서두르고, 그다음은 30초 차례를 따른다.
+      const lookup = vi.fn().mockRejectedValue(new Error("끊김"));
+      const news = new ProjectNews(lookup);
+      news.watch(id(1), vi.fn());
+      news.connect();
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(lookup).toHaveBeenCalledTimes(4);
+      news.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("채널 하나 또는 null만 저장한다", async () => {
     for (const channelId of [id(3), null]) {
       request.mockResolvedValueOnce({ json: () => ({ newsChannel: channelId ? linked : { linked: false, stopped: false } }) });

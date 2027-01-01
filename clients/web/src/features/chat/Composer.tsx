@@ -900,7 +900,7 @@ export function Composer({
       onDrop={drop.onDrop}
       data-dragging={drop.dragging ? "" : undefined}
       className={cn(
-        // 입력 카드 아래는 폼 여백만 둔다. 보내기가 막혔을 때만 안내가 선다.
+        // 카드 아래의 여백은 폼이 아니라 늘 서 있는 칸(`typing-line`)이 진다. 보내기가 막히면 그 안에 안내가 선다.
         "composer-dock safe-area-bottom shrink-0",
         // 처음 연 1:1은 말을 할 수 있는지 답이 올 때까지(길어도 1초) 자리만 지킨다. 초점과 타자는 받는다.
         door.waiting && "opacity-0",
@@ -987,7 +987,7 @@ export function Composer({
       )}
       <form
         onSubmit={onSubmit}
-        className="relative p-3 data-rail:pt-0"
+        className="relative p-3 pb-0 data-rail:pt-0"
         // 레일 칸이 윗 여백을 대신한다(칸 24 + 여백 12가 겹쳐 쌓이지 않는다).
         data-rail={railReserved ? "" : undefined}
         data-dock-body=""
