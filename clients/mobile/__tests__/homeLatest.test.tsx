@@ -8,7 +8,7 @@ import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {Dimensions, FlatList} from 'react-native';
+import {Dimensions, FlatList, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -20,6 +20,7 @@ import {AppRunsCard} from '../src/features/appRuns/AppRunsCard';
 import {AppUpdateBanner} from '../src/features/appUpdate/AppUpdateBanner';
 import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
+import {PRESS_MENU} from '../src/features/conversation/pressMenuLayout';
 import {homeColumns, homeRowHeight, listenOrder} from '../src/features/home/latest/homeColumns';
 import {homeRows, initialOf, type HomeRow} from '../src/features/home/latest/homeRows';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
@@ -739,7 +740,21 @@ describe('꾹 누른 메뉴와 되돌리기 줄', () => {
     await openHome(state);
     await answered();
     const puts = () => sent(state, 'PUT', '/channels/dm-jian/notification-pref').map(call => call.body);
-    await choose('dm-jian', 'mute-toggle', 'quiet-morning');
+    // 때가 서는 메뉴만 넓다: 「내일 아침까지」와 「오전 9:00」가 한 줄에 선다(확정 시안 1-01 A).
+    const wide = (): number | undefined => {
+      for (let node = screen.getByTestId('press-menu').parent; node !== null; node = node.parent) {
+        const width = StyleSheet.flatten(node.props.style as never)?.['width' as never] as unknown;
+        if (typeof width === 'number') return width;
+      }
+      return undefined;
+    };
+    hold('dm-jian');
+    await screen.findByTestId('channel-sheet-mute-toggle');
+    const narrow = wide() as number;
+    fireEvent.press(screen.getByTestId('channel-sheet-mute-toggle'));
+    await screen.findByTestId('channel-sheet-quiet-morning');
+    expect(wide()).toBeCloseTo((narrow * PRESS_MENU.timedWidth) / PRESS_MENU.width);
+    fireEvent.press(screen.getByTestId('channel-sheet-quiet-morning'));
     await waitFor(() => expect(puts()).toHaveLength(1));
     const until = puts()[0]?.mutedUntilMs as number;
     expect(puts()).toEqual([{muted: true, mutedUntilMs: until}]);
