@@ -363,6 +363,12 @@ export const catalog: MessageCatalog = {
       "value": "连接本机上的智能体"
     }
   ],
+  "onboarding.aiConnectStage.nonAdminLine": [
+    {
+      "type": 0,
+      "value": "由管理员连接智能体。"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,

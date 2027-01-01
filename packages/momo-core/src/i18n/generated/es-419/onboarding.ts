@@ -359,6 +359,12 @@ export const catalog: MessageCatalog = {
       "value": "Conectar los agentes de esta computadora"
     }
   ],
+  "onboarding.aiConnectStage.nonAdminLine": [
+    {
+      "type": 0,
+      "value": "Un administrador conecta a los agentes."
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,

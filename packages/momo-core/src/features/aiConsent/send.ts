@@ -1,8 +1,25 @@
 import type { LocaleService } from "../../i18n/context";
+import type { RosterMember } from "../../lib/api";
 import type { PendingMessage } from "../timeline/model";
 import { isConsentConflict, type ConsentRead } from "./api";
 import type { consentActions, deviceChoice } from "./actions";
 import { consentModel, type Destination, type RequestContext } from "./model";
+
+// Only the roster can name destinations. A legacy device choice uses the agent ID locally.
+export function targetsFor(agents: readonly Pick<RosterMember, "id" | "displayName" | "aiConsentTargets">[], legacy: boolean): Destination[] | undefined {
+  const targets: Destination[] = [];
+  for (const agent of agents) {
+    const values = agent.aiConsentTargets;
+    if (Array.isArray(values) && values.length === 0) continue;
+    if (legacy) {
+      targets.push({ key: agent.id });
+      continue;
+    }
+    if (!Array.isArray(values) || !values.every(value => typeof value?.key === "string" && value.key.trim())) return;
+    for (const { key } of values) targets.push({ key, name: agent.displayName });
+  }
+  return targets;
+}
 
 export const CONSENT_WAIT_MS = 2_000;
 

@@ -18,6 +18,8 @@
   "teamAi.consent.cancel": "不傳送",
   "teamAi.consent.sent": "已傳給{to}",
   "teamAi.consent.join": "允許團隊的 AI 讀取我的訊息",
+  "teamAi.consent.companies": "AI 公司",
+  "teamAi.consent.joinNotice": "我們會將回答所需的訊息傳送給{companies}",
   "teamAi.consent.destinations": "回答所需的訊息會傳給{to}。",
   "teamAi.consent.allow": "允許",
   "teamAi.consent.decline": "不允許",

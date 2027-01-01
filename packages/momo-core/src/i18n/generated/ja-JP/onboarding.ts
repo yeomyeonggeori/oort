@@ -347,6 +347,12 @@ export const catalog: MessageCatalog = {
       "value": "このコンピューターのエージェントを接続"
     }
   ],
+  "onboarding.aiConnectStage.nonAdminLine": [
+    {
+      "type": 0,
+      "value": "エージェントの接続は管理者が行います。"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,

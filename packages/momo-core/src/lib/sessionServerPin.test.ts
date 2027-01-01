@@ -5,8 +5,12 @@ import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/hos
 import {
   activateDeviceLinkSession,
   authedResponse,
+  authedRequest,
+  ApiError,
   claimOwnerPassword,
   joinWithInvite,
+  previewJoin,
+  redeemInvite,
   login,
   logout,
   probeDeviceLinkAccess,
@@ -453,4 +457,42 @@ describe("확인 번호를 기다리는 기기 연결 세션은 그 세션을 �
     expect(result.server).toBe(A);
     expect(h.adopted).toEqual([]);
   });
+});
+
+describe("참여 전 회사 확인", () => {
+  const company = { key: "company:openai", label: "OpenAI", noticeVersion: 3 };
+  it.each([404, 500, 0, 200])("확인할 수 없으면 참여 본문은 그대로예요 (%i)", async status => {
+    const h = harness();
+    h.once(A, "/v1/join/preview", () => {
+      if (!status) throw new TypeError("offline");
+      return { status, body: { aiConsentTargets: [company, { ...company, noticeVersion: 0 }] } };
+    });
+    expect(await previewJoin("code", A)).toEqual([]);
+    h.once(A, "/v1/join", () => answerOfA({ createdMember: true }));
+    await redeemInvite("code", "a@example.test", "pw", undefined, A);
+    expect(JSON.parse(h.sent[1].body)).not.toHaveProperty("aiConsents");
+  });
+  it("다른 세션의 인증값 없이 본문으로만 코드를 보내고 가입할 때만 답해요", async () => {
+    const h = harness();
+    h.once(B, "/v1/join/preview", () => ({ status: 200, body: { aiConsentTargets: [company] } }));
+    expect(await previewJoin(" code ", B)).toEqual([company]);
+    expect(h.sent).toEqual([{ origin: B, path: "/v1/join/preview", method: "POST", authorization: null,
+      body: JSON.stringify({ code: "code" }) }]);
+    const aiConsents = { locale: "ko-KR", choices: [{ key: company.key, noticeVersion: 3, allowed: false }] };
+    h.once(B, "/v1/join", () => answerOfA({ createdMember: true }));
+    await redeemInvite("code", "a@example.test", "pw", undefined, B, aiConsents);
+    expect(JSON.parse(h.sent[1].body).aiConsents).toEqual(aiConsents);
+  });
+});
+
+it("409의 빈 대상과 알 수 없는 대상을 구분해요", async () => {
+  const h = harness();
+  const code = "ai_consent_required";
+  for (const targets of [[], undefined]) {
+    h.once(A, "/v1/messages", () => ({ status: 409, body: { error: { code, targets } } }));
+    const error = await authedRequest("/v1/messages", { method: "POST" }).catch((cause: unknown) => cause);
+    if (!(error instanceof ApiError)) throw new Error("Expected a rejected send");
+    expect(error.code).toBe(code);
+    expect(error.consentTargets).toEqual(targets);
+  }
 });

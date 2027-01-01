@@ -8,6 +8,7 @@ export const messageKeys = [
   "teamAi.consent.changed",
   "teamAi.consent.channel",
   "teamAi.consent.closedDestination",
+  "teamAi.consent.companies",
   "teamAi.consent.contact",
   "teamAi.consent.decline",
   "teamAi.consent.destinations",
@@ -19,6 +20,7 @@ export const messageKeys = [
   "teamAi.consent.explain",
   "teamAi.consent.failed",
   "teamAi.consent.join",
+  "teamAi.consent.joinNotice",
   "teamAi.consent.legacy",
   "teamAi.consent.local",
   "teamAi.consent.localReply",
@@ -155,6 +157,7 @@ export const argumentSpecs = {
   "teamAi.consent.closedDestination": {
     "name": "string"
   },
+  "teamAi.consent.companies": {},
   "teamAi.consent.contact": {},
   "teamAi.consent.decline": {},
   "teamAi.consent.destinations": {
@@ -173,6 +176,9 @@ export const argumentSpecs = {
   "teamAi.consent.explain": {},
   "teamAi.consent.failed": {},
   "teamAi.consent.join": {},
+  "teamAi.consent.joinNotice": {
+    "companies": "string"
+  },
   "teamAi.consent.legacy": {
     "server": "string"
   },
@@ -359,6 +365,7 @@ export interface MessageArgs {
   "teamAi.consent.changed": { agent: string; to: string };
   "teamAi.consent.channel": { to: string };
   "teamAi.consent.closedDestination": { name: string };
+  "teamAi.consent.companies": Record<string, never>;
   "teamAi.consent.contact": Record<string, never>;
   "teamAi.consent.decline": Record<string, never>;
   "teamAi.consent.destinations": { to: string };
@@ -370,6 +377,7 @@ export interface MessageArgs {
   "teamAi.consent.explain": Record<string, never>;
   "teamAi.consent.failed": Record<string, never>;
   "teamAi.consent.join": Record<string, never>;
+  "teamAi.consent.joinNotice": { companies: string };
   "teamAi.consent.legacy": { server: string };
   "teamAi.consent.local": Record<string, never>;
   "teamAi.consent.localReply": Record<string, never>;
