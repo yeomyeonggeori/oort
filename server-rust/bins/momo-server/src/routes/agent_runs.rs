@@ -179,6 +179,7 @@ pub async fn create(
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let gateway_enabled = state.agent_gateway.enabled();
     let connector_trial = state.cohosted.config.attest();
+    let consent = super::ai_consent::Config::from_state(&state);
     let shared_runner_allowed_models = state.shared_runner_allowed_models.clone();
     // With the managed gateway off AND hosted delivery closed no agent can take
     // a work run, so the answer needs no transaction (the pre-#3515 fast path,
@@ -603,6 +604,18 @@ pub async fn create(
                             "team subscription turn cannot start",
                         )));
                     }
+                }
+
+                // ADR-0251 5절: 이 부탁을 받을 수 있는 에이전트예요. 부탁한 사람의 허락이 하나라도 없으면 실행과
+                // 한도 셈을 함께 되돌리고 일감도 원문도 내보내지 않아요.
+                if let Err(refusal) = consent
+                    .check_in_tx(conn, workspace_id, actor_member_id, &[agent_member_id])
+                    .await?
+                {
+                    sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                        .execute(&mut *conn)
+                        .await?;
+                    return Ok(Err(refusal));
                 }
 
                 // The job and the wake-up both go through the ONE outbox egress

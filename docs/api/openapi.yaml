@@ -1736,6 +1736,47 @@ paths:
         "503":
           $ref: "#/components/responses/MembershipBusy"
 
+  /v1/join/preview:
+    post:
+      tags: [join]
+      operationId: previewJoin
+      summary: 참여하기 전에 팀의 AI가 글을 보내는 회사를 읽어요.
+      description: >
+        ADR-0251에 따라 로그인하기 전에 불러요. 초대 코드는 주소에 남지 않게 본문으로 받아요. 회사 이름만
+        알려 주고 에이전트 이름과 주소는 싣지 않아요. 고른 답은 `POST /v1/join`의 `aiConsents`에 넣어요.
+        꺼진 설치는 초대를 찾지 않고 빈 목록을 돌려줘요. 요청 횟수는 `POST /v1/join`과 같은 IP별 제한을 따라요.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+      responses:
+        "200":
+          description: 참여할 때 답할 수 있는 회사예요. 물을 곳이 없으면 비어 있어요.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinPreview"
+        "404":
+          description: 모르는 초대이거나 더 쓸 수 없는 초대예요. 까닭은 구별하지 않아요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}:
     get:
       tags: [workspace-settings]
@@ -7552,11 +7593,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is closed, or its project is archived (`project_archived`).
+          description: >
+            The work item is closed, or its project is archived (`project_archived`).
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
   /v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}:
     delete:
       tags: [work-item]
@@ -12057,8 +12103,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: 이 설치에서 허락 API를 열지 않았어요.
         "429":
           $ref: "#/components/responses/RateLimited"
     put:
@@ -13047,10 +13091,14 @@ paths:
             `clientRequestId`), or an attachment that is not complete or is
             already linked to a message.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -13195,10 +13243,14 @@ paths:
             `pending_limit_reached` when re-arming a failed row.
             `dm_unavailable` (ADR-0241 D6) when re-arming a failed row of a direct message that takes nothing
             new now.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -13319,10 +13371,15 @@ paths:
           description: >
             `scheduled_already_sent`, `scheduled_busy`, or a failure reason code
             when the send itself is refused.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. No message was written and the schedule is `failed` with its text; answer for
+            those keys and send it again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -17852,6 +17909,14 @@ paths:
             policy, target host is the source host, the workspace/member pool
             has no available slot, or (#3027) `error.code`
             resume_session_id_taken / device_nonce_replayed.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
 
   /v1/workspaces/{workspaceId}/work-sessions/{workSessionId}/permission-decisions:
     post:
@@ -18097,10 +18162,14 @@ paths:
             another instruction, or already a chat message's clientMsgId), or
             device_nonce_replayed.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "503":
           description: >
             `error.code` instance_id_unconfigured — no `MOMO_INSTANCE_ID`.
@@ -18211,10 +18280,14 @@ paths:
             spawn_nonce_reused, device_nonce_replayed, pool_exhausted or
             member_limit.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "503":
           description: >
             `error.code` instance_id_unconfigured — no `MOMO_INSTANCE_ID`.
@@ -21646,10 +21719,16 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: This notification has already carried its reply (`push_reply_limit`), or a send refusal the ordinary send answers with 409.
+          description: >
+            This notification has already carried its reply (`push_reply_limit`), or a send refusal the ordinary send answers with 409.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "413":
           description: Request body over 16 KiB.
         "429": {$ref: "#/components/responses/RateLimited"}
@@ -22400,10 +22479,14 @@ paths:
             pending send. Other conflicts of this route keep their own codes.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
             A retry of a line that was sent before still answers with that line.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "413":
           description: >
             A developer token's request body is over 2 MiB. Nothing is stored.
@@ -26122,9 +26205,15 @@ paths:
             caller made five requests for this agent here within a day.
             `dm_agent_nobody_to_ask`, `dm_agent_not_callable`, `dm_agent_room_full` and
             `dm_unavailable` as when calling.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and ask again. A call without a
+            message starts no work and is not asked about.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/AiConsentRequired'
         '429': {$ref: '#/components/responses/RateLimited'}
 
   /v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker:
@@ -31332,6 +31421,51 @@ components:
           type: string
 
     # ---- Public join -----------------------------------------------------------
+    AiConsentTarget:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key:
+          type: string
+          description: 허락을 나누는 열쇠예요. `AiConsents`의 `recipients`에 있는 `key`와 같아요.
+
+    AiConsentRequired:
+      type: object
+      additionalProperties: false
+      required: [error]
+      description: >
+        부탁한 사람이 아직 허락하지 않은 곳이 있어 아무것도 쓰지 않았어요(ADR-0251). 열쇠에 답한 뒤 같은
+        `clientMsgId`로 다시 보내면 글은 하나예요. 보낼 주소를 읽지 못하면 `targets`가 비어 있어요.
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, targets]
+          properties:
+            code:
+              type: string
+              enum: [ai_consent_required]
+            targets:
+              type: array
+              items: {$ref: "#/components/schemas/AiConsentTarget"}
+
+    JoinPreview:
+      type: object
+      additionalProperties: false
+      required: [aiConsentTargets]
+      properties:
+        aiConsentTargets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label, noticeVersion]
+            properties:
+              key: {type: string}
+              label: {type: string}
+              noticeVersion: {type: integer, format: int32, minimum: 1}
+
     JoinRequest:
       type: object
       description: >
@@ -31373,6 +31507,28 @@ components:
         timeZone:
           type: string
           description: Optional IANA time zone; defaults to UTC. Aliases `time_zone`, `tz`.
+        aiConsents:
+          type: object
+          additionalProperties: false
+          required: [locale, choices]
+          description: >
+            참여하며 고른 답이에요(ADR-0251). 이 요청이 새로 만든 계정에만 저장해요. 미리 보인 뒤 받는 곳이나 판이
+            달라진 선택은 빼고 나머지를 저장해요. 이미 있는 계정의 답은 바꾸지 않아요.
+          properties:
+            locale:
+              type: string
+              minLength: 1
+              maxLength: 35
+            choices:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [key, noticeVersion, allowed]
+                properties:
+                  key: {type: string}
+                  noticeVersion: {type: integer, format: int32, minimum: 1}
+                  allowed: {type: boolean}
 
     JoinMembership:
       type: object
@@ -31635,6 +31791,12 @@ components:
         product:
           allOf: [{$ref: "#/components/schemas/AssistantProduct"}]
           description: Last selection for a visible agent, including disconnected agents and guest views. Omitted when unknown.
+        aiConsentTargets:
+          type: array
+          items: {$ref: "#/components/schemas/AiConsentTarget"}
+          description: >
+            이 에이전트를 부르면 글이 갈 수 있는 곳이에요. 예비 키도 들어가요(ADR-0251). 온전한 앱 세션이 읽는 에이전트
+            줄에만 있어요. 허락을 받지 않는 공간에는 칸이 없어요. 물을 곳이 없으면 비어 있어요.
         id:
           type: string
           format: uuid

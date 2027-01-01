@@ -4103,6 +4103,13 @@ pub fn build_app(state: AppState) -> Router {
                 rate_limit::per_ip,
             )),
         )
+        .route(
+            "/v1/join/preview",
+            post(routes::join::preview).route_layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                rate_limit::per_ip,
+            )),
+        )
         // ADR-0166 / T-1: the sixth public write, and public for the same
         // construction reason as `/v1/join`. The caller holds a one-time claim
         // token and no bearer. Mounted outside auth middleware; own per-IP
