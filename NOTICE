@@ -118,6 +118,11 @@ The web bundle and the desktop app carry its regular and bold faces with every t
 and the full license text beside them as assets/D2Coding-OFL.txt. The small box-drawing font next to them (TermBox) is our
 own work. See legal/THIRD_PARTY_NOTICES.md ("Terminal font").
 
+Dictation in the desktop app for macOS (ADR-0232 증보 2, #8098): tinyasr 0.1.0 (https://github.com/dkaraush/tinyasr,
+commit c2e03f26, Apache-2.0) is compiled into the app. Its Korean model (Apache-2.0; trained primarily on YODAS v3, ESPnet,
+CC BY 3.0) and Silero VAD (MIT, Copyright (c) 2020-present Silero Team) are downloaded when dictation is first used. See
+legal/THIRD_PARTY_NOTICES.md ("Dictation engine and models"); the app carries the full texts.
+
 Emoji catalog: emojibase-data 18.0.0, Copyright (c) 2017-2019 Miles Johnson (MIT).
 Includes Unicode CLDR annotations; see packages/momo-core/src/features/emoji/LICENSE.emojibase.
 The server carries the catalog's emoji sequences (no names or keywords) in

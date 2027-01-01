@@ -642,7 +642,7 @@ const click = async (el: HTMLElement, testId: string) =>
 describe("관리자 안내: 설치는 관리자만 한다 (U-2)", () => {
   beforeEach(() => h.probe.mockResolvedValue([405, 405]));
 
-  it("관리자가 있으면 멤버에게 「○○님(관리자)에게 설치를 요청하세요」를 보이고 설치 버튼은 없다", async () => {
+  it("관리자가 있으면 멤버에게 「○○ 님(관리자)에게 설치를 요청하세요」를 보이고 설치 버튼은 없다", async () => {
     h.role = "member";
     h.others = [
       { id: "a1", kind: "human", status: "active", role: "admin", displayName: "김관리", handle: "kim" },
@@ -650,7 +650,7 @@ describe("관리자 안내: 설치는 관리자만 한다 (U-2)", () => {
     const el = await mount();
     await openDetail(el, NOTION);
     await until(() => (q(el, "plugin-detail")?.textContent ?? "").includes("(관리자)"));
-    expect(text(el, "plugin-detail")).toContain("김관리님(관리자)에게 설치를 요청하세요.");
+    expect(text(el, "plugin-detail")).toContain("김관리 님(관리자)에게 설치를 요청하세요.");
     expect(text(el, "plugin-detail")).not.toContain(NO_INSTALLER_SENTENCE);
     expect(writeControls(el)).toEqual([]);
   });

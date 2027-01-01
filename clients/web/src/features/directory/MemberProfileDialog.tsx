@@ -105,7 +105,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //
 // 폰 프로필 시트(`clients/mobile/src/features/directory/MemberProfileSheet.tsx`, `phone-sheets.md` §5)와 같은 차례다:
 //
-//   큰 얼굴(점) · 이름 [정지됨·초대됨 칩] · 「@핸들 · 역할」 · 접속 낱말·한 줄 상태
+//   큰 얼굴(점) · 이름 [정지됨·초대됨 칩] · 「@핸들 · 역할」 · 접속 낱말·한 줄 상태(차단한 사람은 그 자리에 「차단했어요」)
 //   → 행동(메시지 보내기 · 멘션 복사 · 에이전트면 라우팅 설정)
 //   → 정보(이메일 + 복사 · 에이전트면 책임자)
 //   → 신고하기 · 차단하기(나 말고 누구에게나, 차단은 사람에게만. 서버에 그 길이 있을 때만 — ADR-0241)
@@ -141,6 +141,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 덮는다: 다섯 줄 안내 + 비밀번호 칸이 얼굴 아래 자리보다 길어 창이 118~190px 자라고 200%에서 「링크 만들기」가 접힌 아래에
 // 섰다(검수 r1 M1). 얼굴까지 덮으면 단계가 창 높이를 다 쓰고 안에서 굴러서 바닥 줄(취소·링크 만들기)이 늘 창 안이다.
 // 대상의 이름은 단계 설명 첫 줄이 말한다.
+//
+// **차단 단계는 얼굴과 본문을 걷고 그 자리를 갖는다**(확정 시안 「사람 차단」): 물음이 이름을 부르고, 창은 물음만큼만 선다. 얼굴을 남기면 창이 71px
+// 길어졌다. 걷은 것은 떼지 않는다(`hidden`): 취소하면 그대로 돌아온다. 오른쪽 위 X 도 남고, 보내는 동안에만 듣지 않는다.
 //
 // 허들 행동은 없다: 허들은 채널 머리(`HuddleHeaderControl`)의 채널마다의 수명이고, 프로필에서 DM을 열며 곧장 허들을 거는
 // 길이 아직 없다(#5780 인계).
@@ -309,7 +312,6 @@ function ProfileHero({
             {member.displayName}
           </p>
           {removed ? null : <MembershipChip member={member} />}
-          {blocked && <StatusChip tone="danger" testId="member-profile-blocked">{t("moderation.block.tag")}</StatusChip>}
           {isAgent && member.status === "active" && <AgentLivenessLabel agentId={member.id} />}
         </div>
         <p className="min-w-0 max-w-full break-all text-body text-ink-muted" data-testid="member-profile-handle">
@@ -317,7 +319,10 @@ function ProfileHero({
           {kindWord ? ` · ${kindWord}` : ""}
           {personalBadge ? ` · ${personalBadge}` : ""}
         </p>
-        {declared || custom ? (
+        {blocked ? (
+          // 차단한 사람은 접속 · 상태 자리에 이 표시 하나다. 폰의 프로필과 같다(확정 시안 「사람 차단」).
+          <StatusChip tone="danger" icon={<Ban />} testId="member-profile-blocked">{t("moderation.block.tag")}</StatusChip>
+        ) : declared || custom ? (
           <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta text-ink-muted">
             {declared ? <span data-testid="member-profile-presence">{declared}</span> : null}
             {custom ? <CustomStatusMark status={custom} wrap className="text-meta text-ink-muted" /> : null}
@@ -1047,7 +1052,12 @@ function ReadyProfile({
   const blockRowRef = useRef<HTMLDivElement>(null);
   const wasBlocking = useRef(false);
   useEffect(() => {
-    if (wasBlocking.current && !blockStage.open) blockRowRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    if (wasBlocking.current && !blockStage.open) {
+      const row = blockRowRef.current?.querySelector("button");
+      row?.focus({ preventScroll: true });
+      // 본문을 걷은 동안 바깥 스크롤이 맨 위로 갔다. 낮은 창에서도 초점 받은 줄이 보이게 한다.
+      row?.scrollIntoView?.({ block: "nearest" });
+    }
     wasBlocking.current = blockStage.open;
   }, [blockStage.open]);
   const availability = dmAvailability(member, session.member.id);
@@ -1166,6 +1176,7 @@ function ReadyProfile({
               ? "block"
               : null;
   const underHero = stageUp && !resetUp;
+  const blockUp = stageKey === "block";
   useEffect(() => {
     if (stageKey === null) return;
     stageFrameRef.current?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
@@ -1185,16 +1196,20 @@ function ReadyProfile({
       <div className="grid min-h-0 grid-cols-1 grid-rows-1" data-testid="member-profile-cover">
         <div
           className={cn(
-            "col-start-1 row-start-1 flex min-h-0 flex-col gap-6 overflow-y-auto px-6 pb-6 pt-8",
+            "col-start-1 row-start-1 flex min-h-0 flex-col gap-6 overflow-y-auto",
+            // 차단 단계는 제 여백을 스스로 든다. 프로필의 여백까지 두르면 시안보다 아래가 24px 더 빈다.
+            blockUp ? "pt-6" : "px-6 pb-6 pt-8",
             resetUp && "invisible"
           )}
           aria-hidden={resetUp || undefined}
           data-testid="member-profile-scroll"
         >
-          <ProfileHero member={member} removed={removed} blocked={blocked} personalBadge={personalBadge} t={t} />
+          <div className={cn("min-w-0", blockUp && "hidden")}>
+            <ProfileHero member={member} removed={removed} blocked={blocked} personalBadge={personalBadge} t={t} />
+          </div>
           <div className="grid min-w-0 grid-cols-1 grid-rows-1" data-testid="member-profile-frame">
             <div
-              className={cn("col-start-1 row-start-1 flex min-w-0 flex-col gap-6", underHero && "invisible")}
+              className={cn("col-start-1 row-start-1 flex min-w-0 flex-col gap-6", blockUp ? "hidden" : underHero && "invisible")}
               aria-hidden={underHero || undefined}
               data-testid="member-profile-body"
             >
@@ -1506,10 +1521,11 @@ function MemberProfilePanel({
     : t("directory.profile.titleUnknown");
   // X 는 단계(비밀번호 재설정·역할 확인·정지·내보내기, 내보낸 결과)가 서 있지 않을 때만 선다: 링크가 선 뒤에는 「닫기」만
   // 닫아야 하고(다시 볼 길이 없는 값), 확인 단계에서는 그 단계의 취소가 문이다(Esc 도 단계만 내린다).
+  // 차단 단계는 창 전체를 갖는 한 장이라 X 도 선다(확정 시안). 보내는 동안에는 닫지 않는다.
   // 그 사람이 명부에서 사라졌으면(그사이 다른 사람이 내보냄 → 다시 읽은 명부) 단계는 서지 않으니 X 가 선다.
   const showClose =
     member === null ||
-    (reset.phase === PasswordResetPhase.Idle && pendingRole === null && pendingLifecycle === null && !reporting && !blocking && held?.removed !== true);
+    (reset.phase === PasswordResetPhase.Idle && pendingRole === null && pendingLifecycle === null && !reporting && held?.removed !== true);
 
   return (
     <DialogContent
@@ -1634,7 +1650,7 @@ function MemberProfilePanel({
       </DialogBody>
 
       {/* X 는 DOM 끝에 둔다: 열릴 때 첫 초점이 X 가 아니라 주 행동(메시지 보내기)으로 가고, 자리는 오른쪽 위다. */}
-      {showClose ? <CloseButton label={t("directory.profile.close")} onClose={close} /> : null}
+      {showClose ? <CloseButton label={t("directory.profile.close")} onClose={() => !(blocking && blockSending.current) && close()} /> : null}
     </DialogContent>
   );
 }

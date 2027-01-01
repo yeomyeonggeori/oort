@@ -1,0 +1,27 @@
+# Vendored from https://github.com/dkaraush/tinyasr at commit c2e03f26 (Apache-2.0, LICENSE beside this file).
+# `src/` is upstream's, byte for byte. Changed here (oort, #8098), this file only: `crate-type` is `rlib` alone
+# (upstream also builds a static library), `publish = false`, and the upstream release profile, `include`, `keywords`
+# and `readme` lines are left out (the app's own profile decides, see ../../Cargo.toml), and `[lints.rust]` quiets
+# upstream's one unused field. See ORIGIN.md.
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "On-device speech recognition with no dependencies (vendored, see ORIGIN.md)"
+repository = "https://github.com/dkaraush/tinyasr"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[lints.rust]
+dead_code = "allow"
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+# Upstream has no dependency, and this copy must not gain one.
+[dependencies]

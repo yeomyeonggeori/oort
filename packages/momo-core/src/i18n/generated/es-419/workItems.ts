@@ -3062,6 +3062,450 @@ export const catalog: MessageCatalog = {
       "value": "Trabajo del equipo"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "Seleccionar todo"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 0,
+      "value": "El trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " ya se movió."
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 0,
+      "value": "El responsable del trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " no está en este proyecto. Primero cambia el responsable."
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "Moviendo"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "Algo cambió mientras tanto. Vuelve a leerlo antes de mover."
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 0,
+      "value": "El trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " ya está cerrado."
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se movió "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se movieron "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se movieron "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo mover. Inténtalo de nuevo."
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para mover este trabajo."
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "Puedes mover hasta 50 a la vez"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 0,
+      "value": "El responsable del trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " dejó el espacio de trabajo. Primero elige otro responsable."
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "El trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " cambió mientras tanto. Vuelve a leerlo antes de mover."
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "Título del trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 0,
+      "value": "Mostrar también en "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "Cargando"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 0,
+      "value": "El trabajo "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " se movió a otro lugar mientras tanto."
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persona nueva podrá verlo: "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personas nuevas podrán verlo: "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personas nuevas podrán verlo: "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "Este proyecto aún no tiene etapas."
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "Quitar selección"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "Después de mover no se puede deshacer"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "No se encontró el trabajo o el proyecto."
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "Mover"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "Está en un canal distinto al de los trabajos seleccionados"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar lo que se va a mover."
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "Las personas del proyecto podrán ver el trabajo de un canal privado"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "Proyecto de destino"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mover "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mover "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mover "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mover "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mover "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mover "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "Escribe un título"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "Mover a un proyecto"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "No se pudo confirmar si se movió. Vuelve a presionar el botón."
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "Cambiaron las personas que podrán verlo. Vuelve a leerlo antes de mover."
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,

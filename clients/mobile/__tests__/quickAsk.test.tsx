@@ -1274,7 +1274,7 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     world.delivery = {state: 'awaiting_owner', ownerMemberId: ME};
     await askHermes('첫 번째');
     await pass(CUT_WAIT_MS + 100);
-    expect(screen.getByTestId('quick-ask-notice')).toHaveTextContent('한지후님이 이 대화를 승인해야 Hermes에게 전달돼요.');
+    expect(screen.getByTestId('quick-ask-notice')).toHaveTextContent('한지후 님이 이 대화를 승인해야 Hermes에게 전달돼요.');
     expect(screen.queryByTestId('quick-ask-state')).toBeNull();
     expect(screen.queryByText(/꺼져/, HIDDEN)).toBeNull();
   });

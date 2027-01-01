@@ -15,7 +15,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 // 웹·데스크탑 입력창의 도구 줄과 맥락 띠 (#4317).
 //
 // 도구 줄의 순서는 **리터럴 배열**로 못 박는다(컴포넌트가 쓰는 상수를 가져다 비교하면 같이 틀려도 통과한다).
-// 마이크는 #4306 이 붙기 전까지 DOM 에 없어야 하고(눌러도 아무 일 없는 단추 금지), 띠는 실을 것이 없으면 없다.
+// 마이크는 맥 앱에서만 서고(#8098, `composerVoice.test.tsx`) 브라우저에는 없다(눌러도 아무 일 없는 단추 금지). 띠는 실을 것이 없으면 없다.
 // =============================================================================
 
 const scheduledApi = vi.hoisted(() => ({
@@ -229,7 +229,7 @@ function toolRowTestIds(root: HTMLElement): string[] {
 }
 
 describe("도구 줄: 왼쪽 + · 멘션 · 이모지 · 서식, 오른쪽 보내기", () => {
-  it("순서는 + 멘션 이모지 서식이고 마이크는 없다", async () => {
+  it("순서는 + 멘션 이모지 서식이고, 브라우저에는 마이크가 없다", async () => {
     const root = await mount();
     expect(toolRowTestIds(root)).toEqual([
       "composer-attach",

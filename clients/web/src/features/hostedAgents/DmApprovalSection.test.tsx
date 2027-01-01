@@ -153,7 +153,7 @@ describe("DmApprovalSection", () => {
     });
     await render();
     const [ownerRow, memberRow] = rows();
-    expect(ownerRow.textContent).toContain("지후님과의 대화");
+    expect(ownerRow.textContent).toContain("지후 님과의 대화");
     expect(ownerRow.textContent).toContain("항상 열림");
     expect(ownerRow.querySelector("button")).toBeNull();
     expect(memberRow.textContent).toContain("닫힘");
@@ -166,7 +166,7 @@ describe("DmApprovalSection", () => {
     // One click only asks. Nothing is written until the question is answered.
     expect(setHostedDmApproval).not.toHaveBeenCalled();
     const question = host.querySelector('[data-testid="hosted-dm-approval-toggle-question"]')!;
-    expect(question.textContent).toContain("민지님과의 대화 내용을 이 에이전트가 읽고 답하게 할까요?");
+    expect(question.textContent).toContain("민지 님과의 대화 내용을 이 에이전트가 읽고 답하게 할까요?");
     const confirm = [...question.querySelectorAll("button")].find(
       (button) => button.textContent === "열기"
     )!;
@@ -184,7 +184,7 @@ describe("DmApprovalSection", () => {
     expect(host.querySelector('[data-testid="hosted-dm-approval-toggle"]')).toBeNull();
     expect(
       host.querySelector('[data-testid="hosted-dm-approval-readonly"]')?.textContent
-    ).toBe("지후님(소유자)만 바꿀 수 있어요.");
+    ).toBe("지후 님(소유자)만 바꿀 수 있어요.");
     expect(rows()[1].textContent).toContain("열림");
   });
 

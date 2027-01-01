@@ -134,7 +134,7 @@ export function HideAgain({ run, reveal }: { run: HiddenRun; reveal: Reveal }) {
         reveal.set(run.ids, false);
         focusMessage(event.currentTarget, run.ids[run.ids.length - 1]!);
       }}
-      className="rounded-full text-ink-muted hover:text-ink"
+      className="hidden-close rounded-full text-ink-muted hover:text-ink"
     >
       <EyeOff className="size-4" aria-hidden="true" />
     </IconButton>
@@ -189,7 +189,7 @@ export function HideQuote({ onHide, children }: { onHide: () => void; children: 
         data-testid="hidden-quote-close"
         data-row-action=""
         onClick={onHide}
-        className="rounded-full text-ink-muted hover:text-ink"
+        className="hidden-close rounded-full text-ink-muted hover:text-ink"
       >
         <EyeOff className="size-4" aria-hidden="true" />
       </IconButton>

@@ -107,7 +107,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // features/workItems: #7269 시안 W8 「중간 과정 n개 펼치기」 — 테두리 있는 전폭 줄 + 줄 끝 화살표. 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 채움만 하는 줄 단추로 짠다.
   // features/workItems: #8146 보기 줄의 바로 거르기 · 거르기 · 묶기(글 · 수 · 고른 표시가 한 단추 안에 서고 고르면 흰 면이 된다)와 속성 표의 값 단추(값이 곧 단추,
   // 폭을 다 쓰는 왼쪽 맞춤). 공용 Button의 굵은 가운데 글 · 누름 크기 효과가 맞지 않아 채움만 하는 단추로 짠다(1→5).
-  "features/workItems": { button: 5 },
+  // features/workItems: #8080 input 1 = 프로젝트로 옮길 업무를 줄에서 여럿 고르는 체크(확정 시안 5A). 공용 체크 부품이 없고, 켜고 끄는 설정이 아니라
+  // 「프로젝트로 옮기기」가 옮길 것을 고르는 자리라 Switch가 아니다(위 welcome · moderation의 체크와 같은 꼴).
+  "features/workItems": { button: 5, input: 1 },
   "features/workspace": { button: 1 },
   "features/workTab": { button: 4 },
 };

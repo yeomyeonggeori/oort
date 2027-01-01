@@ -21,6 +21,7 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
 import { resetSuggestMemoryForTest, suggestMemory } from "@/features/expressions/suggestMemory";
+import { rowWhileListening, type ComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import { SUGGEST_UNDO_MS } from "@/features/expressions/useExpressionSuggest";
 import { readExpressionSuggestOn, resetExpressionSuggestOnForTest, writeExpressionSuggestOn } from "@/features/expressions/suggestSetting";
 import { ExpressionSuggestRow } from "@/features/settings/appearance/ExpressionSuggestRow";
@@ -1357,5 +1358,13 @@ describe("설정에서 이모티콘 추천을 끄면 줄이 서지 않는다 (#5
     });
     await typeAndPause("한숨");
     expect(names()).toEqual(["한숨냥 미리 보기에 올리기"]);
+  });
+});
+
+describe("말로 쓰는 동안 (#8098)", () => {
+  it("줄 · 비슷한 것 · 되돌리기는 서지 않고, 말이 끝나면 그대로 돌아온다", () => {
+    const row = { items: [make(1, "thanks", "고마워", ["고마워"])], turns: true, muted: "고마워", similar: null, similarOpen: true } as unknown as ComposerSuggest["row"];
+    expect(rowWhileListening(row, true)).toMatchObject({ items: [], muted: null, similarOpen: false });
+    expect(rowWhileListening(row, false)).toBe(row);
   });
 });

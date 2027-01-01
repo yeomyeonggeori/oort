@@ -45,6 +45,13 @@ export interface ComposerSuggest {
   reread: () => void;
 }
 
+const NO_ROW: readonly Expression[] = [];
+
+/** 말로 쓰는 동안(#8098)에는 줄이 서지 않는다: 받아 적는 글은 아직 친 글이 아니다. 이미 고른 그림의 판은 남는다(보낼 것이 안 보이면 안 된다). */
+export function rowWhileListening(row: ComposerSuggest["row"], listening: boolean): ComposerSuggest["row"] {
+  return listening ? { ...row, items: NO_ROW, similarOpen: false, muted: null } : row;
+}
+
 export function useComposerSuggest({
   workspaceId,
   channelId,

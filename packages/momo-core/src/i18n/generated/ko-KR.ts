@@ -14,6 +14,7 @@ import { catalog as commonCatalog } from "./ko-KR/common";
 import { catalog as connectCatalog } from "./ko-KR/connect";
 import { catalog as connectionCatalog } from "./ko-KR/connection";
 import { catalog as desktopCatalog } from "./ko-KR/desktop";
+import { catalog as dictationCatalog } from "./ko-KR/dictation";
 import { catalog as directoryCatalog } from "./ko-KR/directory";
 import { catalog as downloadsCatalog } from "./ko-KR/downloads";
 import { catalog as draftsCatalog } from "./ko-KR/drafts";
@@ -69,6 +70,7 @@ export const catalog: MessageCatalog = {
   ...connectCatalog,
   ...connectionCatalog,
   ...desktopCatalog,
+  ...dictationCatalog,
   ...directoryCatalog,
   ...downloadsCatalog,
   ...draftsCatalog,

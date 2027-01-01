@@ -737,7 +737,7 @@ describe("empty surface copy", () => {
       kind: "human",
     });
     expect(copy.surface).toBe("dm");
-    expect(copy.headline).toBe("한지후님과의 대화를 시작하세요.");
+    expect(copy.headline).toBe("한지후 님과의 대화를 시작하세요.");
     expect(copy.primary.kind).toBe("write");
     expect(copy.secondary).toBeNull();
     expect(copy.detail).not.toContain("추가");
@@ -748,7 +748,7 @@ describe("empty surface copy", () => {
       displayName: "김인턴",
       kind: "agent",
     });
-    expect(copy.headline).toBe("김인턴님에게 첫 일을 맡겨보세요.");
+    expect(copy.headline).toBe("김인턴 님에게 첫 일을 맡겨보세요.");
     expect(copy.secondary).toBeNull();
   });
 
