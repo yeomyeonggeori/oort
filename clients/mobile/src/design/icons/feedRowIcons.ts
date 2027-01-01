@@ -41,6 +41,7 @@ export const FEED_TILE_ICONS = {
   workWaiting: require('./circle22.png') as ImageSourcePropType,
   file: require('./file22.png') as ImageSourcePropType,
   hidden: require('./flag22.png') as ImageSourcePropType,
+  blocked: require('./ban22.png') as ImageSourcePropType,
   key: require('./key-round22.png') as ImageSourcePropType,
 } as const;
 

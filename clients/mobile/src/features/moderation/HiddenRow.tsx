@@ -1,6 +1,7 @@
 import React, {useEffect, useRef} from 'react';
 import {AccessibilityInfo, Animated, findNodeHandle, Image, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {hiddenOpenLabel, mistGlyphs} from '@momo/core/features/moderation/hiddenLook';
+import type {HiddenMark} from '@momo/core/features/moderation/hidden';
 import type {HiddenRun} from '@momo/core/features/moderation/hiddenRuns';
 import {MODERATION_ICONS, MODERATION_ICON_SIZE} from '../../design/icons/moderationIcons';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
@@ -81,12 +82,22 @@ export function Settle({fresh, melt = false, children}: {fresh: boolean; melt?: 
   return <Animated.View style={{opacity: shown}}>{children}</Animated.View>;
 }
 
-/** 얼굴이 서던 자리의 동그라미. 아직 모르는 글(`run` 없음)에는 깃발도 없다. */
-export function HiddenFace({size, flagged}: {size: number; flagged: boolean}): React.JSX.Element {
+/** 펼친 글의 이름 옆 표시가 말하는 이름. */
+export const hiddenMarkKey = (mark: HiddenMark) => (mark === 'blocked' ? 'moderation.hidden.markBlocked' : 'moderation.hidden.mark');
+
+/** 얼굴이 서던 자리의 동그라미. 신고한 글은 깃발, 차단한 사람의 글은 빨간 금지 표시다. 아직 모르는 글에는 표시도 없다. */
+export function HiddenFace({size, mark}: {size: number; mark: HiddenMark | undefined}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <View style={[styles.face, {width: size, height: size, borderRadius: size / 2}]} testID="hidden-face">
-      {flagged ? <Image source={MODERATION_ICONS.flag} style={styles.faceFlag} accessibilityElementsHidden /> : null}
+    <View style={[styles.face, mark === 'blocked' && styles.faceBlocked, {width: size, height: size, borderRadius: size / 2}]} testID="hidden-face">
+      {mark === undefined ? null : (
+        <Image
+          source={mark === 'blocked' ? MODERATION_ICONS.ban : MODERATION_ICONS.flag}
+          style={[styles.faceFlag, mark === 'blocked' && styles.red]}
+          accessibilityElementsHidden
+          testID={`hidden-face-${mark}`}
+        />
+      )}
     </View>
   );
 }
@@ -109,7 +120,7 @@ export function HiddenBubble({messageId, run, tail, reveal}: {
   const look = bubbleFor(usePalette(), useBubbleChoice());
   const formatMessage = useFormatMessage();
   const count = run?.ids.length ?? 1;
-  const label = hiddenOpenLabel(count);
+  const label = hiddenOpenLabel(count, run?.mark);
   const button = useRef<View>(null);
   // 「다시 가리기」를 누르면 그 단추가 사라진다. 화면 읽기의 초점을 대신 선 이 줄이 받는다.
   useEffect(() => {
@@ -153,13 +164,13 @@ export function focusOn(view: View | null): void {
 }
 
 /** 펼친 글의 이름 옆에 작게 남는 표시. */
-export function HiddenNameMark(): React.JSX.Element {
+export function HiddenNameMark({mark}: {mark: HiddenMark}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     <Image
-      source={MODERATION_ICONS.flagSmall}
-      style={styles.nameFlag}
-      accessibilityLabel={useFormatMessage()('moderation.hidden.mark')}
+      source={mark === 'blocked' ? MODERATION_ICONS.banSmall : MODERATION_ICONS.flagSmall}
+      style={[styles.nameFlag, mark === 'blocked' && styles.red]}
+      accessibilityLabel={useFormatMessage()(hiddenMarkKey(mark))}
       testID="hidden-name-mark"
     />
   );
@@ -230,6 +241,8 @@ const buildStyles = (color: Palette) =>
       fontVariant: ['tabular-nums'],
     },
     face: {alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceMuted},
+    faceBlocked: {backgroundColor: color.dangerSurface},
+    red: {tintColor: color.danger},
     faceFlag: {width: MODERATION_ICON_SIZE.flag, height: MODERATION_ICON_SIZE.flag, tintColor: color.textMuted},
     nameFlag: {width: MODERATION_ICON_SIZE.flagSmall, height: MODERATION_ICON_SIZE.flagSmall, tintColor: color.textMuted, flexShrink: 0},
     close: {

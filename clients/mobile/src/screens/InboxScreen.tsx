@@ -97,7 +97,7 @@ import {
 import {
   agentArrivalRowView,
   feedItemRowView,
-  HIDDEN_LEAD,
+  hiddenLead,
   mailboxRowView,
   teamMemoryNoticeRowView,
 } from '../features/inbox/inboxRowModel';
@@ -2002,7 +2002,7 @@ function MentionRenotifySection({
   // 다시 부른 사람이 곧 쓴 사람이다: 신고한 글이면 때만 남는다(ADR-0241 D5).
   const metaText = entry.hidden ? clock : locale.formatMessage('inbox.renotify.metaLine', {name: entry.actor, time: clock});
   const lead = entry.hidden
-    ? HIDDEN_LEAD
+    ? hiddenLead(entry.hiddenMark)
     : entry.actorMemberId !== undefined
       ? ({kind: 'member', directory, memberId: entry.actorMemberId} as const)
       : ({

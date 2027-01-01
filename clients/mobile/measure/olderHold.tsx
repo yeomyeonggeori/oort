@@ -16,7 +16,7 @@ import {Timeline} from '../src/features/conversation/Timeline';
 import type {PillState, ScrollLogEntry, TimelineGeometry, TimelineJump} from '../src/features/conversation/Timeline';
 import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import {forgetUnfurlHeight} from '../src/features/conversation/unfurlReserve';
-import {HiddenContext, type HiddenReports} from '../src/features/moderation/hiddenContext';
+import {HiddenContext, NO_HIDING, type HiddenReports} from '../src/features/moderation/hiddenContext';
 import {usePinnedServerBase} from './stubServerBase';
 
 // =============================================================================
@@ -80,7 +80,7 @@ function bodyOf(seq: number): string {
 const idOf = (seq: number) => '00000000-0000-7000-8000-00005641' + String(seq).padStart(4, '0');
 
 /** 쪽이 갈리는 곳(1000번과 1001번 사이)에 걸친 가린 글. */
-const HIDDEN: HiddenReports = {book: {reported: new Set([998, 999, 1000, 1001, 1002].map(idOf))}, canReport: true, hide() {}, hold() {}};
+const HIDDEN: HiddenReports = {...NO_HIDING, book: {reported: new Set([998, 999, 1000, 1001, 1002].map(idOf))}, canReport: true};
 const NOT_HIDDEN: HiddenReports = {...HIDDEN, book: {reported: new Set()}};
 
 function make(kind: Kind, channelId: string, dm: boolean, seq: number): Message {

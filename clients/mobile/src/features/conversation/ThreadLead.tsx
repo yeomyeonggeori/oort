@@ -14,6 +14,7 @@ import {keyboardPaneLift} from './ConversationLayout';
 import {ReactionPickerSheet, timeLabel} from './MessageActionSheet';
 import type {MessageRowActions} from './MessageRow';
 import {LeadReactContext, ThreadLeadContext} from './rowContexts';
+import {useRoomDoor} from './roomDoor';
 import {ROW_FACE} from './rowFace';
 import type {HiddenRun} from '@momo/core/features/moderation/hiddenRuns';
 import {HiddenNameMark} from '../moderation/HiddenRow';
@@ -29,7 +30,7 @@ import {HiddenNameMark} from '../moderation/HiddenRow';
 
 export function ThreadLead({message, hidden, directory, nowMs, replyCount, hasChips, actions, children}: {
   message: Message;
-  /** 내가 신고한 원글(ADR-0241 D5). 가려져 있으면 얼굴 · 이름 · 때 · 반응 더하기가 없고, 펼치면 이름 옆에 작은 표시가 선다. */
+  /** 가린 원글(ADR-0241 D5). 가려져 있으면 얼굴 · 이름 · 때 · 반응 더하기가 없고, 펼치면 이름 옆에 작은 표시가 선다. */
   hidden?: HiddenRun;
   directory: Directory;
   nowMs: number;
@@ -49,7 +50,8 @@ export function ThreadLead({message, hidden, directory, nowMs, replyCount, hasCh
   const openProfile = actions?.onOpenProfile;
   const face = <Avatar directory={directory} memberId={message.authorMemberId} size={LEAD.face} ground="muted" />;
   const veiled = hidden?.open === false;
-  const react = !veiled && actions !== undefined && canReactToMessage(message) ? (
+  const {locked} = useRoomDoor();
+  const react = !veiled && !locked && actions !== undefined && canReactToMessage(message) ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={formatMessage('chat.actionSheet.allEmoji')}
@@ -69,7 +71,7 @@ export function ThreadLead({message, hidden, directory, nowMs, replyCount, hasCh
         <View style={styles.names}>
           <View style={styles.nameLine}>
             <Text style={styles.name} numberOfLines={1}>{name}</Text>
-            {hidden ? <HiddenNameMark /> : null}
+            {hidden ? <HiddenNameMark mark={hidden.mark} /> : null}
           </View>
           <Text style={styles.when} testID="thread-lead-when">{[day, timeLabel(message.createdAtMs)].join(' ')}</Text>
         </View>

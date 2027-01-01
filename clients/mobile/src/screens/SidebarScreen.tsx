@@ -108,7 +108,7 @@ import {usePins} from '../features/home/latest/usePins';
 import {useReadAhead} from '../features/home/latest/useReadAhead';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
 import {useHomeTop} from '../features/home/useHomeTop';
-import {useHidden} from '../features/moderation/hiddenContext';
+import {useHiddenVerdict} from '../features/moderation/hiddenContext';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading} from '../features/home/workspaceLogo';
 import {useSayArrival} from '../features/workspace/arrival';
@@ -824,7 +824,7 @@ export default function SidebarScreen({
     () => new Set(channelsQuery.groups.dms.filter(isGroupDm).map(dm => idKey(dm.id))),
     [channelsQuery.groups.dms],
   );
-  const {book} = useHidden();
+  const verdictOf = useHiddenVerdict();
   // 글이 하나도 없는 것을 아는 방: 읽음 투영이 0이라고 하거나, 투영 뒤에 막 연 방이라 아직 거기 없다.
   const {byChannel: readsByChannel} = readStates;
   const blank = useCallback(
@@ -842,10 +842,10 @@ export default function SidebarScreen({
     () =>
       newHome
         ? homeRows({
-            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, book, blank, listed,
+            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, verdictOf, blank, listed,
           })
         : [],
-    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, book, blank, listed],
+    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, verdictOf, blank, listed],
   );
   const ahead = useReadAhead(latestRows);
   // 찾기에 내주는 줄은 예전 목록의 이름 거르기와 무관하다. 옛 서버에는 마지막 글이 없어 이름과 안 읽은 수만 선다.

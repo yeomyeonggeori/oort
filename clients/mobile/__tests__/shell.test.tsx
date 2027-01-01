@@ -149,6 +149,11 @@ function installFetch(overrides: RouteOverrides = {}): jest.Mock {
     if (/\/inbox(\/|$)/.test(new URL(url).pathname)) {
       return jsonResponse(404, {error: {code: 'not_found', message: 'not found'}});
     }
+    // 차단 목록(ADR-0241)이 없는 구 서버다. 답이 없으면(던지면) 연결이 끊긴 것으로 읽혀 안내 띠가 서고, 느린 기계에서는 그 띠가
+    // 먼저 서서 목록의 오류 한 줄이 숨는다.
+    if (url.includes('/members/me/blocks')) {
+      return jsonResponse(404, {error: {code: 'not_found', message: 'not found'}});
+    }
     if (url.includes('/channels') && !url.includes('/messages')) {
       return overrides.channels
         ? overrides.channels()

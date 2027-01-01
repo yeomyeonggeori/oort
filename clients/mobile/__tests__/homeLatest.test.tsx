@@ -34,7 +34,7 @@ import {
   approval, choose, COMETTO, DOYUN, flatOf, HARIN, HIDDEN, hold, JIAN, landedOn, launch, LONG, ME, openHome, relaunch, ROUTE, rowIds, run, said, scrollTo, SELF, sent, SEOU, serve, TAEGYEONG, toPane, world, type HomeWorld, type Room,
 } from './fixtures/homeServer';
 import {menuRow, menuRowKeys, pressMenuBackdrop} from './fixtures/moreMenu';
-import {drainRender, installAppClock, jsonResponse, makeQueryClient, member, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
+import {createDeferred, drainRender, installAppClock, jsonResponse, makeQueryClient, member, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
 
 // 폰 홈의 목록 (#8126, 확정 시안 phone-home-3 · ADR-0239). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 재는 것은 틀리면 조용히 새거나 잃는 것들이다: 옛 서버의
 // 예전 목록 · 두 모습이 번갈아 서지 않는 것 · 줄의 높이 · 미리 보기 글이 남지 않는 것 · 늦은 답이 새 글을 덮지 않는 것 · 읽지 못한 고정을 덮어쓰지 않는 것.
@@ -365,6 +365,28 @@ describe('한 줄', () => {
     expect(byOther?.lead).toBeNull();
     expect(byMine?.words).toBe('코메토를 불렀어요');
     expect(byMine?.lead).toBeNull();
+  });
+
+  it('차단한 사람이 부탁한 글도 「가린 글」이다. 누가 부탁했는지 답이 오기 전에는 말이 서지 않는다 (ADR-0241 D5)', async () => {
+    const ref = {id: 'ref-1', role: 'origin', kind: 'message', ordinal: 0};
+    const asked = createDeferred<Response>();
+    const rooms: Room[] = [{id: 'dm-route', kind: 'dm', others: [ROUTE], said: {who: ROUTE, text: '부탁받은 말이에요', ago: 1, refs: [ref]}}];
+    const home = (...people: string[]) => openHome(world({
+      rooms,
+      answer: ({path}) => {
+        if (path.endsWith('/members/me/blocks')) return jsonResponse(200, {blocks: people.map(memberId => ({memberId, blockedAtMs: 1}))});
+        return path.endsWith('/message-refs/resolve') ? asked.promise : undefined;
+      },
+    }));
+    const shown = async () => screen.findByTestId('home-row-dm-route');
+    await home();
+    expect(await shown()).toHaveTextContent(/부탁받은 말이에요/);
+    await drainRender();
+    await home(JIAN);
+    expect(await shown()).not.toHaveTextContent(/부탁받은 말이에요|가린 글/);
+    await act(async () => asked.resolve(jsonResponse(200, {refs: {'m-dm-route': [{...ref, state: 'ready', onBehalfOfMemberId: JIAN}]}})));
+    await waitFor(async () => expect(await shown()).toHaveTextContent(/가린 글/));
+    expect(await shown()).not.toHaveTextContent(/부탁받은 말이에요/);
   });
 
   // 고치기 전에는 목록에 에이전트가 있어도 개인 에이전트만 세어 맥 앱 연결 안내 카드가 서서 빨개진다.

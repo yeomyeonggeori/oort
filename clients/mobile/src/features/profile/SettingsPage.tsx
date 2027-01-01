@@ -59,6 +59,7 @@ import {
   space,
   type Palette,
 } from '../../design/tokens';
+import {BlockedPeoplePage, BlockedPeopleSettingRow} from '../moderation/BlockedPeoplePage';
 import {MyReportsPage, MyReportsSettingRow} from '../moderation/MyReportsPage';
 import {useNow} from '../../lib/useNow';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
@@ -214,6 +215,7 @@ export type SettingsSubPage =
   | 'releaseNotes'
   | 'linkPreview'
   | 'myReports'
+  | 'blocked'
   | typeof TEAM_AI_HELPER_PAGE
   // 「사용 한도」 장(#5026). 이름은 `TeamAiLimitsSettings` 가 하이픈 낱말로 짓고 JSX 밖에서 선언한다(직접 문구 장부).
   | typeof AI_LIMITS_PAGE
@@ -242,7 +244,7 @@ const SUB_PAGE_TITLE_KEY = {
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | 'avatar' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | 'avatar' | 'blocked' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
     | typeof INVITE_PAGE
   >,
   string
@@ -332,6 +334,7 @@ export function SettingsPage({
             onOpenReleaseNotes={() => setPage(RELEASE_NOTES_SETTINGS_PAGE)}
             onOpenLinkPreview={() => setPage('linkPreview')}
             onOpenMyReports={() => setPage('myReports')}
+            onOpenBlocked={() => setPage('blocked')}
             onOpenTeamAiHelper={() => setPage(TEAM_AI_HELPER_PAGE)}
             onOpenAiLimits={() => setPage(AI_LIMITS_PAGE)}
             onOpenInvite={() => setPage(INVITE_PAGE)}
@@ -379,6 +382,8 @@ export function SettingsPage({
               onBack={backToMain}
               onSaved={() => say(formatMessage('settings.profile.saved'))}
             />
+          ) : page === 'blocked' ? (
+            <BlockedPeoplePage workspaceId={workspaceId} memberId={member.id} directory={directory} onBack={backToMain} />
           ) : page === TEAM_AI_HELPER_PAGE ? (
             <TeamAiHelperSettingsPage
               workspaceId={workspaceId}
@@ -428,7 +433,7 @@ function SubPage({
 }: {
   page: Exclude<
     SettingsSubPage,
-    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | 'avatar' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | 'avatar' | 'blocked' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
     | typeof INVITE_PAGE
   >;
   workspaceId: string;
@@ -548,6 +553,7 @@ export function SettingsContent({
   onOpenReleaseNotes,
   onOpenLinkPreview,
   onOpenMyReports,
+  onOpenBlocked,
   onOpenTeamAiHelper,
   onOpenAiLimits,
   onOpenInvite,
@@ -576,6 +582,8 @@ export function SettingsContent({
   onOpenLinkPreview?: () => void;
   /** 「내가 한 신고」 장을 연다(ADR-0241 D11). 없으면 행이 서지 않는다(캡처 하네스). */
   onOpenMyReports?: () => void;
+  /** 「차단한 사람」 장을 연다(ADR-0241 D11). 없으면 행이 서지 않는다(캡처 하네스). */
+  onOpenBlocked?: () => void;
   /** 관리자의 팀 AI 장(이름·할 수 있는 일, #4945)을 연다. 없으면 행이 서지 않고 아무것도 읽지 않는다(캡처 하네스). */
   onOpenTeamAiHelper?: () => void;
   /** 「사용 한도」 장(#5026)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
@@ -1151,6 +1159,7 @@ export function SettingsContent({
       {/* ⑧ 정보 — 연결 기록 복사. 계정(로그아웃) 위다(owner 10-31, #4936): 위험 행이 마지막 카드로 선다. */}
       <GroupCard label={formatMessage('settings.phonePage.about')} testID="settings-about-card">
         {onOpenReleaseNotes ? <ReleaseNotesSettingRow onPress={onOpenReleaseNotes} /> : null}
+        {onOpenBlocked ? <BlockedPeopleSettingRow onPress={onOpenBlocked} /> : null}
         {onOpenMyReports ? <MyReportsSettingRow onPress={onOpenMyReports} /> : null}
         <ListRow
           title={formatMessage(

@@ -11,7 +11,7 @@ import {useHidden} from '../src/features/moderation/hiddenContext';
 import {FIRST_ANSWER_MS, HiddenProvider} from '../src/features/moderation/HiddenProvider';
 import {RealtimeContext} from '../src/realtime/RealtimeProvider';
 import {SessionProvider, useAuthGate, useSession} from '../src/session/useSession';
-import {CH, directory, leaks, loud, MARK, ME, messageId, NOW, PEER, rest, say, SELF, WS} from './fixtures/hidden';
+import {ASKER, BOT, CH, directory, leaks, loud, LOUD, MARK, ME, messageId, NOW, PEER, rest, roster, say, SELF, WS} from './fixtures/hidden';
 import {createDeferred, drainRender, installFetch, jsonResponse, makeQueryClient, mmkvStore, renderWithQuery, resetSession, signIn} from './testkit';
 
 // 신고 목록이 글보다 먼저다 (ADR-0241 D5의 「목록이 글보다 먼저예요」 · 「새로 깐 기기」 · 옛 서버). 서버만 가짜다. 글이 그려질 때마다 표식을
@@ -21,9 +21,19 @@ const BAD = 2;
 const OWNER = `${WS}:${ME}`;
 const mine = (...seqs: number[]) => ({reports: seqs.map(seq => ({target: {kind: 'message', id: messageId(seq)}, reportedAtMs: 1, state: 'received'}))});
 const kept = () => new File(Paths.document, 'oort-hidden-messages.json');
+const people = () => new File(Paths.document, 'oort-blocked-people.json');
 const stored = () => (kept().exists ? kept().textSync() : undefined);
-const store = (...ids: string[]) => kept().write(JSON.stringify(ids));
+/** 기기에 둔 신고한 글. 차단한 사람은 없다고 적어 둔다: 한쪽 목록만 있으면 다른 쪽의 답을 기다린다. */
+const store = (...ids: string[]) => {
+  kept().write(JSON.stringify(ids));
+  people().write(JSON.stringify(ids.slice(0, 1)));
+};
 
+/** 차단 목록의 답. 보통은 차단이 없는 옛 서버다. */
+let blocks: () => Promise<Response> | Response;
+let blockReads: number;
+let requests: Record<string, unknown>;
+let resolves: string[];
 let reply: () => Promise<Response> | Response;
 let reads: number;
 let seen: Set<string>;
@@ -40,7 +50,20 @@ beforeEach(() => {
   personal = null;
   client = makeQueryClient();
   reply = () => jsonResponse(200, mine(BAD));
-  installFetch(url => {
+  blocks = () => jsonResponse(404, {error: {code: 'not_found', message: 'x'}});
+  blockReads = 0;
+  requests = {};
+  resolves = [];
+  installFetch((url, init) => {
+    if (url.endsWith('/roster')) return jsonResponse(200, {members: roster});
+    if (url.endsWith('/members/me/blocks')) {
+      blockReads += 1;
+      return blocks();
+    }
+    if (url.endsWith('/message-refs/resolve')) {
+      resolves.push(...(JSON.parse(String(init!.body)) as {messageIds: string[]}).messageIds);
+      return jsonResponse(200, {refs: requests});
+    }
     if (!url.endsWith('/moderation/reports/mine')) return jsonResponse(404, {});
     reads += 1;
     return reply();
@@ -297,11 +320,133 @@ describe('다른 기기와 이어진다', () => {
 
   it('붙잡은 글만 그대로 서 있고, 놓으면 가려진다. 붙잡은 동안에도 기기에는 적혀 있다', async () => {
     await start();
-    act(() => hidden.hold(messageId(BAD)));
+    act(() => hidden.hold({id: messageId(BAD)}));
     act(() => hidden.hide(messageId(BAD)));
     expect(leaks()).toContain(MARK.body);
     expect(stored()).toContain(messageId(BAD));
     act(() => hidden.hold(null));
     expect(leaks()).toEqual([]);
+  });
+});
+
+describe('차단한 사람의 목록', () => {
+  const blocked = (...them: string[]) => jsonResponse(200, {blocks: them.map(memberId => ({memberId, blockedAtMs: 1}))});
+  const name = () => screen.queryByTestId('hidden-message')?.props.accessibilityLabel;
+  beforeEach(() => {
+    reply = () => jsonResponse(200, mine());
+  });
+
+  it('답이 올 때까지 글을 그리지 않고, 차단한 사람의 글은 한 번도 비치지 않는다. 기기에는 번호만 둔다', async () => {
+    const answer = createDeferred<Response>();
+    blocks = () => answer.promise;
+    open();
+    await rest();
+    expect([plain(), covered()]).toEqual([0, 0]);
+    await act(async () => answer.resolve(blocked(LOUD.toUpperCase())));
+    await waitFor(() => expect(name()).toBe('차단한 사람의 글 보기'));
+    expect([...seen]).toEqual([]);
+    expect(JSON.parse(people().textSync())).toEqual([OWNER, LOUD]);
+  });
+
+  it('기기에 있으면 첫 그림부터 가리고, 서버에 닿지 못해도 그대로다', async () => {
+    store(OWNER);
+    people().write(JSON.stringify([OWNER, LOUD]));
+    blocks = () => jsonResponse(503, {});
+    open();
+    await waitFor(() => expect([plain(), covered()]).toEqual([1, 1]));
+    await rest();
+    expect([...seen]).toEqual([]);
+  });
+
+  it('차단이 없는 서버(404)면 할 수 없다고 답하고, 신고는 그대로 가린다. 반대도 같다', async () => {
+    reply = () => jsonResponse(200, mine(BAD));
+    const view = open();
+    await waitFor(() => expect(name()).toBe('신고한 글 보기'));
+    expect([hidden.canReport, hidden.canBlock]).toEqual([true, false]);
+    view.unmount();
+    client = makeQueryClient();
+    reply = () => jsonResponse(404, {error: {code: 'not_found', message: 'x'}});
+    blocks = () => blocked(LOUD);
+    open();
+    await waitFor(() => expect(name()).toBe('차단한 사람의 글 보기'));
+    expect([hidden.canReport, hidden.canBlock]).toEqual([false, true]);
+  });
+
+  it('다른 기기에서 차단하거나 풀면 신호로 차단 목록과 읽음 목록을 다시 읽는다. 이어질 때에도 다시 읽는다', async () => {
+    blocks = () => blocked();
+    open();
+    await waitFor(() => expect(leaks()).toContain(MARK.body));
+    const stale = jest.spyOn(client, 'invalidateQueries');
+    blocks = () => blocked(LOUD);
+    act(() => personal!.onFrame({type: 'moderation.changed'}));
+    await waitFor(() => expect(leaks()).toEqual([]));
+    expect(blockReads).toBe(2);
+    expect(stale.mock.calls.map(([filter]) => JSON.stringify(filter?.queryKey)).join()).toContain('read-state');
+    blocks = () => blocked();
+    act(() => personal!.onResync());
+    await waitFor(() => expect(leaks()).toContain(MARK.body));
+  });
+
+  it('방금 차단한 것은 바로 가려지고, 차단보다 먼저 떠난 읽기의 답이 늦게 와도 다시 비치지 않는다', async () => {
+    blocks = () => blocked();
+    open();
+    await waitFor(() => expect(leaks()).toContain(MARK.body));
+    const late = createDeferred<Response>();
+    blocks = () => late.promise;
+    act(() => personal!.onFrame({type: 'moderation.changed'}));
+    await rest();
+    blocks = () => blocked(LOUD);
+    act(() => hidden.setBlock(LOUD.toUpperCase(), {memberId: LOUD, blockedAtMs: 2}));
+    await waitFor(() => expect(leaks()).toEqual([]));
+    seen.clear();
+    await act(async () => late.resolve(blocked()));
+    await rest();
+    expect([...seen]).toEqual([]);
+  });
+
+  it('처음 차단한 순간에도 화면의 다른 글이 걷히지 않는다: 명부를 기다리느라 비우지 않는다', async () => {
+    blocks = () => blocked();
+    open();
+    await waitFor(() => expect(plain()).toBe(2));
+    const counts: number[] = [];
+    const look = setInterval(() => counts.push(plain() + covered()), 1);
+    blocks = () => blocked(LOUD);
+    act(() => hidden.setBlock(LOUD, {memberId: LOUD, blockedAtMs: 2}));
+    expect(hidden.book).not.toBeNull();
+    await waitFor(() => expect(covered()).toBe(1));
+    await rest(20);
+    clearInterval(look);
+    expect(counts.length).toBeGreaterThan(0);
+    expect(Math.min(...counts)).toBe(2);
+  });
+
+  it('로그아웃하면 기기에 두 목록이 모두 남지 않는다', async () => {
+    reply = () => jsonResponse(200, mine(BAD));
+    blocks = () => blocked(LOUD);
+    open();
+    await waitFor(() => expect([kept().exists, people().exists]).toEqual([true, true]));
+    act(() => session.signOut());
+    await rest();
+    expect([kept().exists, people().exists]).toEqual([false, false]);
+  });
+
+  it('「○○ 님 요청」 글은 부탁한 사람을 한 번에 묻고, 답이 오기 전에는 그리지 않는다', async () => {
+    blocks = () => blocked(ASKER);
+    const origin = (seq: number) => [{id: messageId(900 + seq), role: 'origin', kind: 'message', ordinal: 0}] as never;
+    requests = {[messageId(4)]: [{id: messageId(904), role: 'origin', kind: 'message', ordinal: 0, state: 'ready', onBehalfOfMemberId: ASKER}]};
+    renderWithQuery(
+      <React.Profiler id="app" onRender={() => queueMicrotask(watch)}>
+        <SessionProvider member={SELF}>
+          <HiddenProvider>
+            <Timeline messages={[say(4, BOT, MARK.body, {refs: origin(4)}), say(5, BOT, '다른 사람의 요청', {refs: origin(5)})]} directory={directory} channelId={CH} channelKind="public" status="ready" reachedStart myMemberId={ME} nowMs={NOW} />
+          </HiddenProvider>
+        </SessionProvider>
+      </React.Profiler>,
+      client,
+    );
+    await waitFor(() => expect(name()).toBe('차단한 사람의 글 보기'));
+    await waitFor(() => expect(screen.getByText('다른 사람의 요청')).toBeTruthy());
+    expect(seen.has(MARK.body)).toBe(false);
+    expect(new Set(resolves)).toEqual(new Set([messageId(4), messageId(5)]));
   });
 });

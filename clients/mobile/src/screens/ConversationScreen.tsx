@@ -150,6 +150,8 @@ import {
   seedDraft,
   useDraftFilled,
 } from '../features/conversation/drafts';
+import {LockedDock} from '../features/conversation/LockedDock';
+import {RoomDoorScope, useRoomDoor} from '../features/conversation/roomDoor';
 import {adoptSentAttachments, attachmentSurfaceKey} from '../features/attachments/draftStore';
 import {ChannelMediaPage} from '../features/attachments/ChannelMediaPage';
 import {
@@ -418,27 +420,7 @@ interface Visit {
   cachedAt: number;
 }
 
-export default function ConversationScreen({
-  channelId,
-  title: openedTitle,
-  anchor,
-  notification,
-  liveActivityRun,
-  onBack,
-  onOpenWorkItem,
-  onOpenConversation,
-  onOpenAgent,
-  onDelegateWork,
-  groupDmEnabled = false,
-  shellCovered = false,
-  onAskMac,
-  onOpenWorkSession,
-  onOpenWorkList,
-  onOpenSettings,
-  onOpenSearch,
-  onDmLeftReceipt,
-  onOpenMemberAdd,
-}: {
+interface ConversationScreenProps {
   channelId: string;
   title: string;
   /**
@@ -511,7 +493,38 @@ export default function ConversationScreen({
   onDmLeftReceipt?: (message: string) => void;
   /** 시안 I1-a · I1-b: 대화 정보 「멤버 추가」와 멘션 「에이전트 추가」가 같은 멤버 추가 시트를 연다. */
   onOpenMemberAdd?: (target: ChannelMemberAddTarget) => void;
-}): React.JSX.Element {
+}
+
+/** 대화 화면은 1:1의 문(`roomDoor.tsx`) 안에 선다: 입력칸 · 스레드 · 글의 메뉴 · 허들이 한 답을 읽는다. */
+export default function ConversationScreen(conversation: ConversationScreenProps): React.JSX.Element {
+  return (
+    <RoomDoorScope channelId={conversation.channelId}>
+      <Conversation {...conversation} />
+    </RoomDoorScope>
+  );
+}
+
+function Conversation({
+  channelId,
+  title: openedTitle,
+  anchor,
+  notification,
+  liveActivityRun,
+  onBack,
+  onOpenWorkItem,
+  onOpenConversation,
+  onOpenAgent,
+  onDelegateWork,
+  groupDmEnabled = false,
+  shellCovered = false,
+  onAskMac,
+  onOpenWorkSession,
+  onOpenWorkList,
+  onOpenSettings,
+  onOpenSearch,
+  onDmLeftReceipt,
+  onOpenMemberAdd,
+}: ConversationScreenProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
@@ -567,6 +580,8 @@ export default function ConversationScreen({
     null,
   );
   const timeline = useTimeline(rail, workspaceId, channelId, member.id, historyFloor,);
+  const door = useRoomDoor();
+  const {noteNewest} = door;
   /**
    * 타임라인이 **이 방의** 첫 페이지를 들고 있다 (#2569).
    *
@@ -578,6 +593,10 @@ export default function ConversationScreen({
   const timelineHoldsThisChannel =
     timeline.loadedChannelId !== null &&
     uuidEq(timeline.loadedChannelId, channelId);
+  const lastSeq = timeline.state.newestSeq;
+  useEffect(() => {
+    if (timelineHoldsThisChannel) noteNewest(channelId, lastSeq);
+  }, [timelineHoldsThisChannel, noteNewest, channelId, lastSeq]);
   // 누른 한 사람(#8126): 얼굴 카드 → 1:1 프로필 → 첫 글.
   const [person, setPerson] = useState<PersonView | null>(null);
   // 프로필 사진 크게 보기(#4319). 시트가 먼저 내려간 뒤 이 화면이 연다 — Modal 위에 Modal 을 쌓지 않는다(`phone-sheets.md` §1 규칙 2).
@@ -2368,6 +2387,17 @@ export default function ConversationScreen({
     },
     [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage, openThread],
   );
+  // 보내다가 「새 말을 받지 않는다」는 답을 받은 글은 줄로 남지 않고 쓰던 글로 돌아온다: 잠긴 칸 위에 「보내지 못한 글」로 선다(ADR-0241 D6).
+  // 이 화면에서 단 답글도 사람이 쓴 칸은 여기라 여기로 온다. 스레드가 열려 있으면 그 답글은 스레드의 것이다(`ThreadPanel`).
+  const {pending: unsentRows, failures: sendFailures} = timeline;
+  const threadOpen = thread !== null;
+  useEffect(() => {
+    if (!door.locked || composerFilled) return;
+    const refused = unsentRows.find(row => sendFailures.get(row.clientMsgId)?.rejected === true && !(threadOpen && row.rootId !== undefined));
+    if (refused === undefined) return;
+    if (refused.rootId === undefined) onPencil(refused.clientMsgId);
+    else if (seedDraft(channelDraftKey(channelId), refused.body, Date.now(), channelId)) discard(refused.clientMsgId);
+  }, [door.locked, composerFilled, unsentRows, sendFailures, threadOpen, onPencil, channelId, discard]);
   const closeThread = useCallback(() => {
     setThread(null);
     setThreadLanding(null);
@@ -3260,7 +3290,11 @@ export default function ConversationScreen({
                 nudgeRunProgress(channelId);
               }}
             />
+            {door.locked ? (
+              <LockedDock surface="composer" directory={directory} draftKey={channelDraftKey(channelId)} blockedPeerId={door.blockedPeerId} releasing={door.releasing} />
+            ) : (
             <Composer
+              hold={door.waiting}
               channel={channel}
               channelLabel={calledName}
               // 조사를 정하는 사실 (#1384): DM 의 title 은 방 이름이 아니라 상대
@@ -3314,6 +3348,7 @@ export default function ConversationScreen({
                   : undefined
               }
             />
+            )}
             </View>
           </>
         }

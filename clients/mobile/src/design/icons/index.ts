@@ -163,6 +163,8 @@ export const CONV_ICONS = {
   person: require('./user20.png') as ImageSourcePropType,
   // 메시지 메뉴 · 얼굴 카드의 「신고하기」(ADR-0241). 굽는 법은 `moderationIcons.ts`.
   flag: require('./flag20.png') as ImageSourcePropType,
+  // 「차단하기」(ADR-0241 D11). 굽는 법은 `moderationIcons.ts`.
+  block: require('./ban20.png') as ImageSourcePropType,
   // 처리함의 「내보내기」. Lucide `user-minus`.
   removePerson: require('./user-minus20.png') as ImageSourcePropType,
   // 프로필 고치기(확정 시안 3 A). 얼굴의 카메라와 메뉴의 `camera` · `images`(20pt), 저장 못 함의 `circle-alert`(16pt). Lucide, 위와 같은 출처 · 같은 레시피.
@@ -227,6 +229,7 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   mention: 20,
   person: 20,
   flag: 20,
+  block: 20,
   removePerson: 20,
   camera: 20,
   photos: 20,
