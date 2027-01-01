@@ -665,7 +665,9 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     for (const box of options.contentBoxes(scroller)) {
       if (box && !watched.has(box)) {
         watched.add(box);
-        observer.observe(box);
+        // 안쪽 여백까지 본다: 가상 목록은 아직 재지 않은 줄의 몫을 줄 목록의 여백으로 두고, 다 재면 여백만 걷는다. 안쪽 크기만 보면 그 변화가 오지 않아,
+        // 글이 한 화면에 들어온 짧은 대화가 「위를 읽는 중」으로 남고 몰려온 새 글을 따라가지 못했다.
+        observer.observe(box, { box: "border-box" });
       }
     }
   };

@@ -126,7 +126,7 @@ describe("typingLeadCells — 이름마다 한 칸, 조사는 자기 이름 칸 
 });
 
 describe("카드 아래 안내", () => {
-  it("오프라인 동안만 원문을 한 번 알리고 연결되면 빈 칸도 걷는다", () => {
+  it("오프라인 동안만 원문을 한 번 알리고, 연결되면 말만 걷고 칸은 남는다", () => {
     const line = "오프라인이라 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.";
     const view = render(
       createElement(LocaleProvider, {
@@ -160,6 +160,9 @@ describe("카드 아래 안내", () => {
       )
     );
     expect(view.queryByTestId("composer-offline")).toBeNull();
-    expect(view.queryByTestId("typing-line")).toBeNull();
+    // 칸까지 걷으면 연결이 흔들릴 때마다 대화의 바닥이 그만큼 움직인다(#5575 H1).
+    expect(view.getByTestId("typing-line")).toBe(box);
+    expect(box.dataset.state).toBe("off");
+    expect(box.childElementCount).toBe(0);
   });
 });

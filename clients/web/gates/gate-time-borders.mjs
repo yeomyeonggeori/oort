@@ -22,9 +22,10 @@
 //                     넓다(H-7).
 //   6. 꼬리가 칩 위    「수정됨」은 본문에 대한 서술이므로 본문 바로 밑이고, 칩은
 //                     남들의 반응이라 한 겹 바깥이다. 1차는 순서가 뒤집혀 있었다(H-6).
-//   7. 판정은 코어에   라벨이 서는 쪽이 마크업에 `data-label-side`로 드러난다. 폰이
-//                     같은 상수를 소비하므로, 이 값이 화면에서 사라지면 두 클라가
-//                     다시 각자 정렬을 고르기 시작한 것이다(M-2).
+//   7. 날짜는 글자만   날짜는 가운데 선 글자 하나다(owner 2026-12-30 A, #8126): 선도 테두리도
+//                     바탕도 없고, 글의 칸 한가운데에 선다. 앞 판은 라벨이 왼쪽, 선이
+//                     오른쪽이었고 방향을 코어 값(`data-label-side`)으로 맞췄다(M-2). 선이 있는
+//                     구분선(안 읽음 · 복구)의 방향은 gate-composer가 잰다.
 //
 // 이름 붙은 red proof (버릴 워크트리에서만 돌린다):
 //   BORDERS_GATE_PROVE_RED_TAIL=1 npm run gate:borders
@@ -60,7 +61,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { assertLayout, openLayout } from "./message-layout.mjs";
@@ -94,6 +95,8 @@ const ROW_SPACE = coreRowSpace();
 
 const port = Number(process.env.BORDERS_GATE_PORT || 5196);
 const origin = `http://127.0.0.1:${port}`;
+/** 두 엔진에서 돈다(#8448): 맥 앱은 WebKit, 브라우저는 대개 Chromium이다. */
+const engines = (process.env.BORDERS_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
 const memberId = "00000000-0000-7000-8000-000000000101";
@@ -526,7 +529,20 @@ function dividerTexts(page) {
       (node) => ({
         text: (node.textContent ?? "").trim(),
         label: node.getAttribute("aria-label") ?? "",
-        side: node.getAttribute("data-label-side") ?? "",
+        plain: (() => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const ink = range.getBoundingClientRect();
+          const list = node.closest('[data-testid="timeline-virtuoso"]').getBoundingClientRect();
+          // 줄의 상자와 그 안의 모든 조각: 어느 하나라도 칠하거나 두르면 「글자만」이 아니다.
+          const painted = [node, ...node.querySelectorAll("*")].filter((part) => {
+            const style = getComputedStyle(part);
+            const clear = /^rgba\(.*,\s*0\)$|^transparent$/.test(style.backgroundColor) && style.backgroundImage === "none";
+            const edged = ["Top", "Right", "Bottom", "Left"].some((side) => Number.parseFloat(style[`border${side}Width`]) > 0);
+            return !clear || edged || style.boxShadow !== "none" || part.hasAttribute("data-divider-rule");
+          }).length;
+          return { painted, width: ink.width, offCentre: Math.round((ink.left + ink.width / 2 - (list.left + list.width / 2)) * 10) / 10 };
+        })(),
       })
     )
   );
@@ -619,13 +635,14 @@ async function exercise(browser, layout) {
       );
     }
   }
-  // ---- 7. 라벨이 서는 쪽은 코어가 정한다 (M-2) -------------------------------
-  for (const divider of dividers) {
-    if (divider.side !== "leading") {
-      throw new Error(
-        `구분선 라벨의 방향이 코어 값이 아니다 ("${divider.side}"): 이 값이 화면에서 ` +
-          "사라지면 웹과 폰이 다시 각자 정렬을 고르기 시작한 것이다 (진단 M-2)"
-      );
+  // ---- 7. 날짜는 가운데 선 글자뿐이다 (owner 2026-12-30 A, #8126) --------------
+  for (const { text, plain } of dividers) {
+    if (plain.width <= 0) throw new Error(`날짜 "${text}"가 그려지지 않았다`);
+    if (plain.painted > 0) {
+      throw new Error(`날짜 "${text}"에 선 · 테두리 · 바탕이 ${plain.painted}곳 섰다: 날짜는 글자만이다 (#8126 A)`);
+    }
+    if (Math.abs(plain.offCentre) > 1) {
+      throw new Error(`날짜 "${text}"가 글의 칸 한가운데에서 ${plain.offCentre}px 비켜 섰다 (#8126 A)`);
     }
   }
 
@@ -1055,16 +1072,19 @@ async function main() {
     portEnvVar: "BORDERS_GATE_PORT",
   });
   try {
-    const browser = await chromium.launch();
-    try {
-      // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
-      await exercise(browser, "row");
-      await exerciseTouch(browser, "row");
-      await exercise(browser, "bubble");
-      await exerciseTouch(browser, "bubble");
-      if (process.env.BORDERS_GATE_SHOTS === "1") await captureShots(browser);
-    } finally {
-      await browser.close();
+    for (const engine of engines) {
+      console.log(`[engine] ${engine}`);
+      const browser = await playwright[engine].launch();
+      try {
+        // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
+        await exercise(browser, "row");
+        await exerciseTouch(browser, "row");
+        await exercise(browser, "bubble");
+        await exerciseTouch(browser, "bubble");
+        if (process.env.BORDERS_GATE_SHOTS === "1" && engine === engines[0]) await captureShots(browser);
+      } finally {
+        await browser.close();
+      }
     }
   } finally {
     await server.stop();
@@ -1073,7 +1093,7 @@ async function main() {
   console.log("           자릿폭 고정은 숫자에만 걸렸고, 연속 행은 hover에 자기");
   console.log("           시각을 내놓았고(터치에서는 서지 않고 머리가 시각을 말했고),");
   console.log("           묶음 안이 8px보다 넓어졌고, 꼬리가 칩 위로 돌아왔고,");
-  console.log("           라벨의 방향은 코어 값이었다.");
+  console.log("           날짜는 선도 바탕도 없이 한가운데 선 글자였다.");
 }
 
 await main();

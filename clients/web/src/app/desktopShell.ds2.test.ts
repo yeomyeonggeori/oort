@@ -250,7 +250,7 @@ describe("본문 머리와 컴포저 (시안 `.a-mhd` · `.a-dcomp`)", () => {
     expect(CHAT_SHELL).not.toMatch(/\bshadow-head\b/);
   });
 
-  it("컴포저는 반경 26의 맑은 유리 카드이고 좌우 24에 뜨며, 카드 아래는 막힘 안내만 둔다", () => {
+  it("컴포저는 반경 26의 맑은 유리 카드이고 좌우 24에 뜨며, 카드 아래 24는 막힘 안내의 칸이 진다", () => {
     const card = utility("composer-card");
     expect(card).toMatch(/@media \(width >= 600px\) \{[\s\S]*@apply glass-clear;\s*border-radius: 26px;/);
     expect(card).toMatch(/background-color: var\(--glass-clear-field\);[\s\S]*backdrop-filter: blur\(18px\) saturate\(1\.5\);/);
@@ -258,6 +258,9 @@ describe("본문 머리와 컴포저 (시안 `.a-mhd` · `.a-dcomp`)", () => {
     // 배포 빌드의 압축기는 `@media not ((…) or (…))`의 바깥 괄호를 지워 규칙을 버린다. 그 꼴로 쓰면 개발 서버에서만 이 재질이 선다.
     expect(TOKENS.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/@media not \(\s*\(/);
     expect(COMPOSER).toContain("<TypingLine blocked={offline ? blockedLine : null} />");
+    // 판 바닥과의 틈은 좌우와 같은 24다(#8126 B). 폼 여백이 아니라 늘 서 있는 칸이 진다.
+    expect(utility("composer-dock")).toMatch(/padding: var\(--spacing-2\) var\(--spacing-6\) 0;/);
+    expect(utility("typing-line")).toMatch(/@media \(width >= 600px\) \{\s*block-size: var\(--spacing-6\);/);
     expect(utility("typing-line")).toContain("block-size: calc(var(--text-meta--line-height) + 2 * var(--spacing-1))");
     expect(TOKENS).toMatch(/--text-meta--line-height: calc\(var\(--type-rem\) \* 1\.125\);/);
     expect(COMPOSER_CARD).toMatch(/"composer-card\b/);
