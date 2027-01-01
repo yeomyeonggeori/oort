@@ -14,6 +14,7 @@ import { catalog as commonCatalog } from "./es-419/common";
 import { catalog as connectCatalog } from "./es-419/connect";
 import { catalog as connectionCatalog } from "./es-419/connection";
 import { catalog as desktopCatalog } from "./es-419/desktop";
+import { catalog as dictationCatalog } from "./es-419/dictation";
 import { catalog as directoryCatalog } from "./es-419/directory";
 import { catalog as downloadsCatalog } from "./es-419/downloads";
 import { catalog as draftsCatalog } from "./es-419/drafts";
@@ -69,6 +70,7 @@ export const catalog: MessageCatalog = {
   ...connectCatalog,
   ...connectionCatalog,
   ...desktopCatalog,
+  ...dictationCatalog,
   ...directoryCatalog,
   ...downloadsCatalog,
   ...draftsCatalog,

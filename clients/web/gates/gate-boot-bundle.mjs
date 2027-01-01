@@ -63,6 +63,7 @@ const LAZY_MARKERS = [
   ["초대 카드 미리보기", "invite-card-preview"],
   ["앱 받기 창", "get-app-window"],
   // 채널 안에서 처음 누를 때 받는 판과 창(`app/pressedParts.ts`).
+  ["말로 쓰기의 듣는 줄(#8098)", "data-voice-open"],
   ["스레드 판", "thread-landing-missing"],
   ["에이전트 작업 판", "agent-work-panel-ledger-error"],
   ["채널 터미널 도크", "terminal-dock-console"],

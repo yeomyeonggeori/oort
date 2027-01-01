@@ -7,6 +7,7 @@ import {
 import { desktopDeviceKey, isDesktop } from "@/lib/tauri";
 import { SettingsSection } from "./shell/SettingsSection";
 import { ThisMacHostBlock } from "./ThisMacHostBlock";
+import { VoiceWritingRow } from "./VoiceWritingRow";
 import { useWorkHosts } from "./workHostsQuery";
 import { MyTierPolicySection } from "./workTierPolicy";
 import { DeviceLinkCard } from "./DeviceLinkCard";
@@ -102,6 +103,7 @@ export function DevicesSection({
           offline={offline}
         />
       )}
+      <VoiceWritingRow />
       <LinkedDevicesList offline={offline} beforeUnlink={beforeUnlink} />
       <SettingsSection
         title={formatMessage("settings.devices.linkTitle")}

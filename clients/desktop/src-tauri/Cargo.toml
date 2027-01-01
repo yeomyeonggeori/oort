@@ -127,6 +127,12 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 unicode-normalization = "0.1"
 
+# Dictation on this Mac (#8098, ADR-0232 증보 2). `tinyasr` is vendored with no dependency of its own
+# (crates/tinyasr/ORIGIN.md). flate2 unpacks the downloaded model; it was already in this graph through
+# tauri-plugin-updater, so this is one dependency edge and no crate (and a NOTICE row). MIT OR Apache-2.0.
+tinyasr = { path = "crates/tinyasr" }
+flate2 = "1"
+
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 
@@ -153,6 +159,17 @@ optional = true
 # click must reach a page listener registered for any target, which `emit_to("main")` does not).
 # `test` is an empty feature: no crate is added, and it applies to test builds only.
 tauri = { version = "2", features = ["test"] }
+
+# Speech has to be recognised faster than it is spoken, so the engine is always built for speed: the app's own
+# release profile is for size, and a debug app would fall behind the microphone. sha2 checks a 42 MB model per start.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.release.package.tinyasr]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1

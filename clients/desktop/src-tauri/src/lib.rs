@@ -20,6 +20,7 @@
 //   device key    Secure Enclave P-256 signing key, the R2 root (#3025)
 //   app icon      the icon worn while the app runs, chosen on this Mac -> commands (#8158)
 //   app runs      how often the app is used and goes down, counts of a day -> commands (#8174)
+//   dictation     speech into text on this Mac; the page gets text only -> commands + a channel (#8098)
 //   oort CLI      the tool the app carries; a menu item links it into ~/.local/bin (#8080, no command)
 //   repo attach   a repository to a project: four fixed commands, on a press only -> commands (#8080)
 //
@@ -54,6 +55,13 @@ mod bundled_oort;
 mod deeplink;
 #[cfg(desktop)]
 mod detect;
+// Writing by voice (#8098, ADR-0232 증보 2): the app hears and recognises, the page gets text. Reachable only through
+// the four `dictation_*` commands, which only `capabilities/dictation.json` grants.
+#[cfg(target_os = "macos")]
+mod dictation;
+#[cfg(all(desktop, not(target_os = "macos")))]
+#[path = "dictation_unsupported.rs"]
+mod dictation;
 mod discovery;
 // Eight fixed, read-only git commands in a pane's folder (ADR-0190 D3-c,
 // #2855). Parsed here; only fields reach the webview.
@@ -261,6 +269,7 @@ pub fn run() {
         .manage(session_refresh::SessionShell::default())
         .manage(repo_attach::RepoAttach::default())
         .manage(app_runs::AppRuns::default())
+        .manage(dictation::Dictation::default())
         .on_window_event(main_window::on_window_event)
         .on_window_event(app_runs::on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -294,6 +303,10 @@ pub fn run() {
             app_runs::app_runs_unsent,
             app_runs::app_runs_seal,
             app_runs::app_runs_keep_pending,
+            dictation::dictation_start,
+            dictation::dictation_finish,
+            dictation::dictation_cancel,
+            dictation::dictation_status,
             keychain::keychain_available,
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,
@@ -393,6 +406,10 @@ pub fn run() {
             // A connection value the previous page handed over does not outlive it (#8080, ADR-0190 D3-n).
             if let Some(desk) = webview.try_state::<repo_attach::RepoAttach>() {
                 desk.forget();
+            }
+            // The page that was hearing its person is gone: the microphone closes (#8098).
+            if let Some(dictation) = webview.try_state::<dictation::Dictation>() {
+                dictation.hush();
             }
         }
     });
@@ -501,6 +518,9 @@ pub fn run() {
                     if let Some(path) = state.0.hook_socket() {
                         pane_signal::remove(path);
                     }
+                }
+                if let Some(dictation) = _app.try_state::<dictation::Dictation>() {
+                    dictation.hush();
                 }
                 // The work host is the app's child in this stage (ADR-0188
                 // D2): it stops with the app.

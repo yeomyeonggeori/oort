@@ -1,0 +1,2 @@
+/* The sentence macOS shows when it asks about the microphone (ADR-0232 증보 2, #8098). Info.plist carries the Korean one. */
+"NSMicrophoneUsageDescription" = "仅在群语音中说话以及把语音转成文字时使用麦克风。转换成文字只在这台 Mac 上进行。";

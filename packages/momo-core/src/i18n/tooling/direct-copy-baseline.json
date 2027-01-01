@@ -1141,6 +1141,8 @@
     {"file": "clients/web/src/app/QuickSwitcherPalette.tsx", "issue": 8125, "ko": 2, "reason": "⌘K 칸의 속을 따로 받게 나누며 QuickSwitcher.tsx의 옛 문구 14개가 그대로 옮겨 왔다. 새로 쓴 문구는 없고 합은 같다"},
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 8091, "ko": 2, "reason": "터미널 열기 · 터미널 설정의 기본 이름 둘: 메신저 지도 추출기가 STATIC_COMMANDS의 고정 title 문자열을 직접 읽으므로 사전 키(titleKey)와 함께 두며 P1 추출기 사전 키 지원을 기다린다"},
     {"file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts", "issue": 8097, "ko": 346, "reason": "에이전트가 읽는 안내라 화면에 서지 않는다. 한국어와 영어 두 벌만 두고 서버에 묶는 자료이고, 단추 이름은 사전 키로 읽어 넣는다"},
-    {"file": "packages/momo-core/src/features/messengerMap/help/newsAliases.ts", "issue": 8097, "ko": 20, "reason": "에이전트가 읽는 안내라 화면에 서지 않는다. 한국어와 영어 두 벌만 두고 서버에 묶는 자료이고, 단추 이름은 사전 키로 읽어 넣는다"}
+    {"file": "packages/momo-core/src/features/messengerMap/help/newsAliases.ts", "issue": 8097, "ko": 20, "reason": "에이전트가 읽는 안내라 화면에 서지 않는다. 한국어와 영어 두 벌만 두고 서버에 묶는 자료이고, 단추 이름은 사전 키로 읽어 넣는다"},
+    {"file": "packages/momo-core/src/features/dictation/names.ts", "issue": 8098, "ko": 56, "reason": "이름의 소리를 견주는 한글 자모와 조사 표라 화면에 그리지 않는다. 언어마다 따로 옮길 글이 아니다"},
+    {"file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts", "issue": 8098, "ko": 1, "reason": "에이전트가 읽는 안내라 화면에 서지 않는다. 맥 앱의 마이크 자리 한 줄이 늘었고, 단추 이름은 사전 키로 읽어 넣는다"}
   ]
 }

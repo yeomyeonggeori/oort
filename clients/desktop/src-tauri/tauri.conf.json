@@ -57,7 +57,15 @@
       "entitlements": "Entitlements.plist",
       "files": {
         "Helpers/momo-workd.app": "binaries/momo-workd.app",
-        "Helpers/oort-cli.app": "binaries/oort-cli.app"
+        "Helpers/oort-cli.app": "binaries/oort-cli.app",
+        "Resources/THIRD_PARTY_DICTATION.txt": "notices/dictation.txt",
+        "Resources/en.lproj/InfoPlist.strings": "lproj/en.lproj/InfoPlist.strings",
+        "Resources/es-419.lproj/InfoPlist.strings": "lproj/es-419.lproj/InfoPlist.strings",
+        "Resources/fr.lproj/InfoPlist.strings": "lproj/fr.lproj/InfoPlist.strings",
+        "Resources/ja.lproj/InfoPlist.strings": "lproj/ja.lproj/InfoPlist.strings",
+        "Resources/ko.lproj/InfoPlist.strings": "lproj/ko.lproj/InfoPlist.strings",
+        "Resources/zh-Hans.lproj/InfoPlist.strings": "lproj/zh-Hans.lproj/InfoPlist.strings",
+        "Resources/zh-Hant.lproj/InfoPlist.strings": "lproj/zh-Hant.lproj/InfoPlist.strings"
       },
       "dmg": {
         "background": "dmg/background.tiff",

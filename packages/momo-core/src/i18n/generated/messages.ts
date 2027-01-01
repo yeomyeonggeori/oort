@@ -13,6 +13,7 @@ import { argumentSpecs as commonArgumentSpecs, messageKeys as commonMessageKeys,
 import { argumentSpecs as connectArgumentSpecs, messageKeys as connectMessageKeys, type MessageArgs as ConnectMessageArgs } from "./messages/connect";
 import { argumentSpecs as connectionArgumentSpecs, messageKeys as connectionMessageKeys, type MessageArgs as ConnectionMessageArgs } from "./messages/connection";
 import { argumentSpecs as desktopArgumentSpecs, messageKeys as desktopMessageKeys, type MessageArgs as DesktopMessageArgs } from "./messages/desktop";
+import { argumentSpecs as dictationArgumentSpecs, messageKeys as dictationMessageKeys, type MessageArgs as DictationMessageArgs } from "./messages/dictation";
 import { argumentSpecs as directoryArgumentSpecs, messageKeys as directoryMessageKeys, type MessageArgs as DirectoryMessageArgs } from "./messages/directory";
 import { argumentSpecs as downloadsArgumentSpecs, messageKeys as downloadsMessageKeys, type MessageArgs as DownloadsMessageArgs } from "./messages/downloads";
 import { argumentSpecs as draftsArgumentSpecs, messageKeys as draftsMessageKeys, type MessageArgs as DraftsMessageArgs } from "./messages/drafts";
@@ -68,6 +69,7 @@ export interface MessageArgs
     ConnectMessageArgs,
     ConnectionMessageArgs,
     DesktopMessageArgs,
+    DictationMessageArgs,
     DirectoryMessageArgs,
     DownloadsMessageArgs,
     DraftsMessageArgs,
@@ -126,6 +128,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...connectMessageKeys,
   ...connectionMessageKeys,
   ...desktopMessageKeys,
+  ...dictationMessageKeys,
   ...directoryMessageKeys,
   ...downloadsMessageKeys,
   ...draftsMessageKeys,
@@ -182,6 +185,7 @@ export const argumentSpecs = {
   ...connectArgumentSpecs,
   ...connectionArgumentSpecs,
   ...desktopArgumentSpecs,
+  ...dictationArgumentSpecs,
   ...directoryArgumentSpecs,
   ...downloadsArgumentSpecs,
   ...draftsArgumentSpecs,

@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dictation",
+  "description": "Writing by voice on this Mac (ADR-0232 증보 2, #8098): start listening, finish, cancel, and how much is kept. The app itself opens the microphone and recognises the speech; the page gets text, seconds and a ten-step loudness, never sound, and names nothing but a language code and a press number. For the main window's own webview (label `main`) on the bundled (local) origin only, macOS only. Scoped by webview like fonts.json so a child webview does not inherit it. No `remote` entry: a page from the network must never open the microphone.",
+  "webviews": [
+    "main"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "permissions": [
+    "allow-dictation-start",
+    "allow-dictation-finish",
+    "allow-dictation-cancel",
+    "allow-dictation-status"
+  ]
+}

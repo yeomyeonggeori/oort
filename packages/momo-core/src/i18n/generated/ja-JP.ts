@@ -14,6 +14,7 @@ import { catalog as commonCatalog } from "./ja-JP/common";
 import { catalog as connectCatalog } from "./ja-JP/connect";
 import { catalog as connectionCatalog } from "./ja-JP/connection";
 import { catalog as desktopCatalog } from "./ja-JP/desktop";
+import { catalog as dictationCatalog } from "./ja-JP/dictation";
 import { catalog as directoryCatalog } from "./ja-JP/directory";
 import { catalog as downloadsCatalog } from "./ja-JP/downloads";
 import { catalog as draftsCatalog } from "./ja-JP/drafts";
@@ -69,6 +70,7 @@ export const catalog: MessageCatalog = {
   ...connectCatalog,
   ...connectionCatalog,
   ...desktopCatalog,
+  ...dictationCatalog,
   ...directoryCatalog,
   ...downloadsCatalog,
   ...draftsCatalog,

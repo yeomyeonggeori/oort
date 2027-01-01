@@ -135,6 +135,9 @@ import {
   composerFormatHasPendingLink,
 } from "@/features/chat/composerFormat";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
+import { useDictation } from "@/features/dictation/useDictation";
+import { VoiceMicButton } from "@/features/dictation/VoiceMicButton";
+import { VoiceParts } from "@/features/dictation/LazyVoiceParts";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { canOpenChannelAgentInvite } from "@momo/core/features/hostedAgents/quickAdd";
 import { AddChannelMemberOpenContext } from "@/features/channels/useAddChannelMember";
@@ -559,6 +562,25 @@ export function Composer({
   // 그것을 부르지 않기 때문이고, 그 차이만큼 글이 사라진다.
   const textRef = useRef(text);
   textRef.current = text;
+  // 말로 쓰기(#8098). 바로 아래 효과보다 먼저 선다: 대화를 옮길 때 듣던 글을 `textRef`에 남긴 뒤에 아래 정리가 저장한다.
+  const voice = useDictation({
+    scope: `${accountSlot}:${workspaceId}:${channelId}`,
+    inputRef,
+    text,
+    readText: () => textRef.current,
+    replace: autocomplete.replaceValue,
+    keep: (value) => {
+      textRef.current = value;
+    },
+    onStart: () => {
+      autocomplete.close();
+      format.dismiss();
+    },
+    names: () => [
+      ...directory.members.map((member) => ({ id: member.id, name: member.displayName, member })),
+      ...channels.flatMap(({ id, name }) => (name ? [{ id, name }] : [])),
+    ],
+  });
   useEffect(() => {
     const restored = readDraft(workspaceId, channelId, Date.now(), accountSlot);
     setText(restored);
@@ -631,6 +653,7 @@ export function Composer({
   });
   const canSend =
     !consent.blocked &&
+    !voice.holding &&
     !offline &&
     attachBlock === null &&
     !expressionGone &&
@@ -914,7 +937,7 @@ export function Composer({
     >
       {/* 이모티콘 추천 줄(#5476)은 **독의 첫 자식**이다(#5489 H1): 줄의 기준 상자(높이 0)가 독 맨 위에 서야 줄이 아래의 레일·예약 배너·상태 줄·링크 카드·미리 보기를
           덮지 않고 대화 목록 위에만 뜬다. 입력 폼 안에 두면 폼 앞의 그 줄들 위로 떨어진다. 절대 위치라 줄이 서고 져도 독·입력창은 움직이지 않는다. */}
-      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} />
+      {!voice.live && <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} />}
       {/* 인용 칩(ADR-0148)은 카드 안 맥락 띠로 옮겼다(#4317). 읽는 순서는 그대로 맥락 -> 처리 -> 입력이다.
           첨부 줄(ADR-0151 D2)도 이제 입력 카드 **안**, 글 칸 바로 위에 선다(#5200). */}
       {agentNotice !== null && (
@@ -1058,9 +1081,11 @@ export function Composer({
           testIdPrefix="composer"
           inputRef={inputRef}
           warn={secretBlocked}
+          listening={voice.live ? <VoiceParts voice={voice} place="row" text={text} testIdPrefix="composer" /> : null}
           tools={
             <ComposerTools
               testIdPrefix="composer"
+              mic={voice.on}
               onPickFiles={onFiles}
               attachDisabled={offline}
               onInsertMention={autocomplete.insertTrigger}
@@ -1128,9 +1153,11 @@ export function Composer({
               }
               showsSchedule={showsSchedule}
               schedule={schedule.menuProps}
+              mic={<VoiceMicButton voice={voice} testId="composer-mic" />}
             />
           }
         >
+          {voice.notice !== null && <VoiceParts voice={voice} place="above" text={text} testIdPrefix="composer" />}
           {bandShows && (
             <ComposerContextBand>
               {quote && (
@@ -1168,8 +1195,10 @@ export function Composer({
           <label className="sr-only" htmlFor="composer-input">
             {composerFieldLabel(formatMessage, channelLabel, recipient)}
           </label>
+          {voice.live && <VoiceParts voice={voice} place="text" text={text} testIdPrefix="composer" />}
           <ComposerTextArea
             id="composer-input"
+            hidden={voice.live}
             ref={inputRef}
             value={text}
             // `rows`는 최소 높이만 정한다. 실제 높이는 `useAutoGrow`가 내용에서 재고,
@@ -1250,6 +1279,7 @@ export function Composer({
             // 포커스 표시는 한 컨트롤인 바깥 그릇이 진다(글 칸의 옷은 스레드 입력창과 한 벌이다).
             className={COMPOSER_TEXTAREA_CLASS}
           />
+          {voice.near !== null && <VoiceParts voice={voice} place="near" text={text} testIdPrefix="composer" />}
         </ComposerCard>
         <TypingLine blocked={offline ? blockedLine : null} />
       </form>

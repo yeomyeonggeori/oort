@@ -70,6 +70,9 @@ import {
 } from "@/features/chat/ComposerCard";
 import { ComposerLinkPreview } from "@/features/chat/ComposerLinkPreview";
 import { useComposerLinkPreview } from "@/features/chat/useComposerLinkPreview";
+import { useDictation } from "@/features/dictation/useDictation";
+import { VoiceMicButton } from "@/features/dictation/VoiceMicButton";
+import { VoiceParts } from "@/features/dictation/LazyVoiceParts";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import {
   sendBlockKey,
@@ -311,6 +314,27 @@ export function ThreadComposer({
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
+  // 말로 쓰기(#8098): 채널 입력창과 같은 훅이다. 스레드를 옮기면 확정된 글까지 친 글과 똑같이 초안에 남는다.
+  const voice = useDictation({
+    scope: `${accountSlot}:${scope}`,
+    inputRef: ref,
+    text: draft,
+    readText: () => draftRef.current,
+    replace: autocomplete.replaceValue,
+    keep: (value) => {
+      draftRef.current = value;
+      setDraft(value);
+    },
+    onStart: () => {
+      autocomplete.close();
+      format.dismiss();
+    },
+    names: () => [
+      ...directory.members.map((member) => ({ id: member.id, name: member.displayName, member })),
+      ...channels.flatMap(({ id, name }) => (name ? [{ id, name }] : [])),
+    ],
+    blocked: sending,
+  });
   // 앱이 업데이트로 스스로 다시 실행하기 직전, 쓰던 답글을 저장소로 내린다(#3904).
   // 스레드 입력창은 입력마다 저장하지 않으므로 이 한 번이 유일한 보호다.
   useEffect(() => {
@@ -384,6 +408,7 @@ export function ThreadComposer({
   });
   const canSend =
     !consent.blocked &&
+    !voice.holding &&
     !sending &&
     !offline &&
     attachBlock === null &&
@@ -637,7 +662,7 @@ export function ThreadComposer({
       data-testid="thread-composer"
     >
       {/* 이모티콘 추천 줄(#8109): 채널 입력창과 같은 부품이 같은 자리(독의 첫 자식)에 선다. */}
-      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} testId="thread-composer-expression-suggest" />
+      {!voice.live && <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} testId="thread-composer-expression-suggest" />}
       {/* 보내기 전 링크 미리보기(#5016): 입력 그릇 위, 그릇 밖의 한 줄이다. 줄은 그릇 밖이라
           ✕가 답글을 보내지 않고, 그릇을 눌러 캐럿을 돌려주는 규칙에 카드 링크가 섞이지 않는다. 채널 입력창과 한
           화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. 첨부 줄(#5200)은 이 줄이 아니라 그릇 **안**이다. */}
@@ -724,9 +749,11 @@ export function ThreadComposer({
             inputRef={ref}
             warn={secretBlocked}
             sending={sending}
+            listening={voice.live ? <VoiceParts voice={voice} place="row" text={draft} testIdPrefix="thread-composer" /> : null}
             tools={
               <ComposerTools
                 testIdPrefix="thread-composer"
+                mic={voice.on}
                 onPickFiles={onFiles}
                 attachDisabled={sending}
                 toolsDisabled={sending}
@@ -759,9 +786,11 @@ export function ThreadComposer({
                 title={offline ? blockedLine : (attachBlockCopy ?? formatMessage("timeline.thread.sendReply"))}
                 showsSchedule={showsSchedule}
                 schedule={schedule.menuProps}
+                mic={<VoiceMicButton voice={voice} disabled={sending} settledWhenDisabled={sending} testId="thread-composer-mic" />}
               />
             }
           >
+            {voice.notice !== null && <VoiceParts voice={voice} place="above" text={draft} testIdPrefix="thread-composer" />}
             {/* 첨부 줄(ADR-0151 D2, #5200): 채널 입력창과 같은 컴포넌트가 그릇 **안**, 글 칸 위에 선다. 카드를 뺀 뒤
                 초점은 옆 카드나 이 글 칸으로 간다. */}
             <AttachmentTray
@@ -774,8 +803,10 @@ export function ThreadComposer({
               onAcknowledgeNotices={() => acknowledgeNotices(trayKey)}
               returnFocus={() => ref.current?.focus()}
             />
+            {voice.live && <VoiceParts voice={voice} place="text" text={draft} testIdPrefix="thread-composer" />}
             <textarea
               ref={ref}
+              hidden={voice.live}
               value={draft}
               disabled={sending}
               // 공유 문구는 아직 「답글 쓰기」만 말한다. C-1 코어 파도와 충돌하지
@@ -882,6 +913,7 @@ export function ThreadComposer({
               // 포커스 표시는 한 컨트롤인 바깥 그릇이 진다(글 칸의 옷은 채널 입력창과 한 벌이다).
               className={COMPOSER_TEXTAREA_CLASS}
             />
+            {voice.near !== null && <VoiceParts voice={voice} place="near" text={draft} testIdPrefix="thread-composer" />}
           </ComposerCard>
         </div>
         {followHint !== undefined && (

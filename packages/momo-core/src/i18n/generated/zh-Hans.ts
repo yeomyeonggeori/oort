@@ -14,6 +14,7 @@ import { catalog as commonCatalog } from "./zh-Hans/common";
 import { catalog as connectCatalog } from "./zh-Hans/connect";
 import { catalog as connectionCatalog } from "./zh-Hans/connection";
 import { catalog as desktopCatalog } from "./zh-Hans/desktop";
+import { catalog as dictationCatalog } from "./zh-Hans/dictation";
 import { catalog as directoryCatalog } from "./zh-Hans/directory";
 import { catalog as downloadsCatalog } from "./zh-Hans/downloads";
 import { catalog as draftsCatalog } from "./zh-Hans/drafts";
@@ -69,6 +70,7 @@ export const catalog: MessageCatalog = {
   ...connectCatalog,
   ...connectionCatalog,
   ...desktopCatalog,
+  ...dictationCatalog,
   ...directoryCatalog,
   ...downloadsCatalog,
   ...draftsCatalog,

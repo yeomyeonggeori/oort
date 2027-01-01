@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "25f7014889fe8f20824745d64b8e76bd6197bcbe74a99d3aa161339046b2f7a7",
+  "revision": "c0d410aae304b1ba4d2e5ea66ae02bf7097cd3d11cebc24579cc3a3fad61f40b",
   "categories": [
     "commands",
     "settings",
@@ -84,7 +84,7 @@
     }
   ],
   "toc": {
-    "revision": "25f7014889fe8f20824745d64b8e76bd6197bcbe74a99d3aa161339046b2f7a7",
+    "revision": "c0d410aae304b1ba4d2e5ea66ae02bf7097cd3d11cebc24579cc3a3fad61f40b",
     "categories": [
       {
         "category": "commands",
@@ -114,7 +114,7 @@
     ]
   },
   "index": {
-    "revision": "25f7014889fe8f20824745d64b8e76bd6197bcbe74a99d3aa161339046b2f7a7",
+    "revision": "c0d410aae304b1ba4d2e5ea66ae02bf7097cd3d11cebc24579cc3a3fad61f40b",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1465,7 +1465,7 @@
         "path": "help/voice-ask",
         "category": "help",
         "title": "말로 시키기",
-        "summary": "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+        "summary": "폰이나 맥 앱에서 말하면 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -5685,7 +5685,7 @@
       "category": "help",
       "id": "voice-ask",
       "title": "말로 시키기",
-      "summary": "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+      "summary": "폰이나 맥 앱에서 말하면 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -5698,14 +5698,14 @@
         "origin": "help_topic",
         "ko": {
           "title": "말로 시키기",
-          "what": "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
-          "desktop": null,
+          "what": "폰이나 맥 앱에서 말하면 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+          "desktop": "맥 앱의 입력칸에서 마이크(「말로 쓰기」)를 눌러요. 지금은 한국어만 돼요.",
           "phone": "아래쪽 가운데 코메토를 누르고 마이크(「말로 시키기」)를 눌러요."
         },
         "en": {
           "title": "Ask by voice",
-          "what": "Speak on the phone and it turns into text on the device. You read it and send it yourself. No audio is kept, and it does not send audio to a conversation.",
-          "desktop": null,
+          "what": "Speak on the phone or in the Mac app and it turns into text. You read it and send it yourself. No audio is kept, and it does not send audio to a conversation.",
+          "desktop": "In the Mac app, press the microphone (“Write by voice”) in the message box. Only Korean works for now.",
           "phone": "Tap Cometto at the bottom center, then the microphone (“Ask by voice”)."
         },
         "aliases": [
@@ -5727,6 +5727,7 @@
           "microphone"
         ],
         "evidence": [
+          "clients/web/src/features/dictation/VoiceMicButton.tsx",
           "clients/mobile/src/features/quickAsk/QuickAskLayer.tsx"
         ],
         "related": [],

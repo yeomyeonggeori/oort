@@ -61,6 +61,7 @@ export function ComposerCard({
   tools,
   meta,
   send,
+  listening = null,
   children,
 }: {
   testIdPrefix: "composer" | "thread-composer";
@@ -76,6 +77,8 @@ export function ComposerCard({
   meta?: ReactNode;
   /** 도구 줄의 오른쪽 알약(`ComposerSend`). */
   send: ReactNode;
+  /** 말로 쓰는 동안 도구 줄 자리에 대신 서는 듣는 줄(#8098). 그동안 도구도 보내기도 없다. */
+  listening?: ReactNode;
   /** 글 칸 위의 것들(맥락 띠·첨부 줄)과 글 칸. */
   children: ReactNode;
 }) {
@@ -95,14 +98,16 @@ export function ComposerCard({
       onClick={(event) => focusInputUnlessControl(event, inputRef)}
     >
       {children}
-      <div
-        className="flex items-center justify-between gap-2 pb-2 pl-1 pr-2"
-        data-testid={`${testIdPrefix}-actions`}
-      >
-        {tools}
-        {meta}
-        {send}
-      </div>
+      {listening ?? (
+        <div
+          className="flex items-center justify-between gap-2 pb-2 pl-1 pr-2"
+          data-testid={`${testIdPrefix}-actions`}
+        >
+          {tools}
+          {meta}
+          {send}
+        </div>
+      )}
     </div>
   );
 }
@@ -119,6 +124,7 @@ export function ComposerTools({
   settledWhenDisabled = false,
   onInsertMention,
   onOpenEmoji,
+  mic = false,
   format,
 }: {
   testIdPrefix: "composer" | "thread-composer";
@@ -132,6 +138,8 @@ export function ComposerTools({
   onInsertMention: () => void;
   /** 눌린 이모지 단추(`event.currentTarget`)를 피커의 열림 자리로 넘긴다. */
   onOpenEmoji: (opener: HTMLButtonElement) => void;
+  /** 오른쪽에 마이크가 선다(맥 앱). 가장 좁은 카드에서는 이모지 단추가 그 자리를 내준다: 글 칸에 :를 쳐도 같은 것을 찾는다. */
+  mic?: boolean;
   /** `useComposerFormat` 에서 온 값. `hasText` 가 거짓이면 단추는 흐리고 눌러도 아무 일이 없다. */
   format: { available: boolean; open: boolean; hasText: boolean; onPress: () => void };
 }) {
@@ -159,21 +167,23 @@ export function ComposerTools({
           </Button>
         </Tooltip>
       </span>
-      <Tooltip label={formatMessage("chat.composer.insertEmoticon")} side="top">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={cn("tap-target shrink-0", settled)}
-          disabled={toolsDisabled}
-          aria-label={formatMessage("chat.composer.insertEmoticon")}
-          data-testid={`${testIdPrefix}-emoji-trigger`}
-          onClick={(event) => onOpenEmoji(event.currentTarget)}
-          {...WARM_PICKER}
-        >
-          <Smile aria-hidden="true" />
-        </Button>
-      </Tooltip>
+      <span className={mic ? "composer-yields-to-mic" : "contents"}>
+        <Tooltip label={formatMessage("chat.composer.insertEmoticon")} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("tap-target shrink-0", settled)}
+            disabled={toolsDisabled}
+            aria-label={formatMessage("chat.composer.insertEmoticon")}
+            data-testid={`${testIdPrefix}-emoji-trigger`}
+            onClick={(event) => onOpenEmoji(event.currentTarget)}
+            {...WARM_PICKER}
+          >
+            <Smile aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </span>
       {/* 카드가 xs(320px)보다 좁으면(접히지 않은 사이드바 옆 600폭, 스레드 패널) 서식 단추부터 접는다: 단추를 더 얹으면 ▾가 카드 밖으로
           나간다. 서식은 ⌘B·⌘I 로도 닿는다. */}
       <span className="contents @max-xs:hidden">
@@ -206,6 +216,7 @@ export function ComposerSend({
   title,
   showsSchedule,
   schedule,
+  mic,
 }: {
   testIdPrefix: "composer" | "thread-composer";
   type: "submit" | "button";
@@ -220,10 +231,13 @@ export function ComposerSend({
   title: string;
   showsSchedule: boolean;
   schedule: ScheduleSendMenuProps;
+  /** 시계 왼쪽의 마이크(`VoiceMicButton`). 맥 앱에서만 그려진다. */
+  mic?: ReactNode;
 }) {
   const scheduleMenuRef = useRef<ScheduleSendMenuHandle | null>(null);
   return (
     <div className="flex shrink-0 items-center gap-1">
+      {mic}
       <ScheduleSendMenu {...schedule} handleRef={scheduleMenuRef} />
       <span
         className="inline-flex"
