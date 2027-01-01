@@ -4566,3 +4566,74 @@ async fn a_work_whose_message_was_deleted_earlier_loses_its_name_too() {
         assert_eq!(s.names(going).await, [req.label; 3]);
     }
 }
+
+#[path = "common/ai_consent.rs"]
+mod ai_consent;
+
+/// ADR-0251 5절: 내 기기에 맡기기 직전에 다시 확인해요. 거절하면 인계도 서명 번호도 남지 않아요.
+/// Falsified by: `device_in_tx` taken out of `spawn_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_task_for_my_mac_waits_for_consent() {
+    let _lock = test_lock().await;
+    let mut s = stage(true).await;
+    let pool = momo_app_pool().await;
+    let state = AppState::new(
+        pool.clone(),
+        TEST_JWT_SECRET.to_string(),
+        RealtimeAdvert::SameOrigin,
+    )
+    .with_device_keys(settings(true))
+    .with_ai_consent(ai_consent::switched_on(&pool).await);
+    s.base = serve_state(state).await;
+    s.host_online(s.host, true).await;
+    let agent = s.agent(s.person, Some("claude_code")).await;
+    sqlx::query("INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING")
+        .bind(s.workspace)
+        .bind(agent)
+        .execute(&s.su)
+        .await
+        .expect("the alias is in the workspace");
+
+    // 별칭이 있으면 그 연결에, 없으면 기기에 따로 물어요.
+    let named = format!("connection:{agent}");
+    let device = Uuid::new_v5(&s.workspace, s.host.as_bytes());
+    let device = format!("connection:{device}");
+    let mine = format!(
+        "{}/v1/workspaces/{}/members/me/ai-consents",
+        s.base, s.workspace
+    );
+    for (agent, key) in [(Some(agent), named), (None, device)] {
+        let mut req = s.req();
+        req.agent = agent;
+        let before = (
+            s.spawn_controls().await,
+            s.spent_nonces().await,
+            s.message_path().await,
+        );
+        let (nonce, issued) = (Uuid::new_v4(), now_ms());
+        let signature = s.sign_for(
+            &s.phone_signer(),
+            s.host,
+            &req,
+            nonce,
+            issued,
+            issued + 5 * 60_000,
+        );
+        let body = Stage::body(&req, signature);
+        let refused = s.post(&s.spawns_path(), &s.access, body.clone()).await;
+        assert_eq!(refused, (409, ai_consent::refusal(&[&key])));
+        let after = (
+            s.spawn_controls().await,
+            s.spent_nonces().await,
+            s.message_path().await,
+        );
+        assert_eq!(after, before);
+
+        // 받은 열쇠에 그대로 답할 수 있고, 같은 서명으로 다시 보내면 돼요.
+        ai_consent::answer_all("맡기기", &mine, &s.access, &refused).await;
+        let (status, spawned) = s.post(&s.spawns_path(), &s.access, body).await;
+        assert_eq!(status, 201, "{spawned}");
+        assert_eq!(s.spawn_controls().await, before.0 + 1);
+    }
+}

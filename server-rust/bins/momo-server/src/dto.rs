@@ -4698,6 +4698,8 @@ pub struct HostedSeatApprovalDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RosterMemberDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_consent_targets: Option<Vec<AiConsentTarget>>,
     pub id: String,
     pub workspace_id: String,
     pub kind: String,
@@ -6386,6 +6388,26 @@ pub struct InviteStatusResponse {
 // public join (B4.3 — Swift `JoinRoutes` + `DTOs.swift:781-836`)
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Serialize)]
+pub struct AiConsentTarget {
+    pub key: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JoinConsents {
+    pub locale: String,
+    pub choices: Vec<JoinChoice>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JoinChoice {
+    pub key: String,
+    pub notice_version: i32,
+    pub allowed: bool,
+}
+
 /// `POST /v1/join` request (Swift `JoinRequest`, `DTOs.swift:785-818`).
 ///
 /// Swift hand-writes this decoder to accept two spellings of `displayName` and
@@ -6400,6 +6422,7 @@ pub struct InviteStatusResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinRequest {
+    pub ai_consents: Option<JoinConsents>,
     pub code: String,
     pub email: String,
     /// Absent decodes to `""`, which the validator answers 400 for — the same

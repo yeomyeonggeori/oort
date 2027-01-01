@@ -1,6 +1,7 @@
 # ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for agent mentions and worker A2A mentions.
 # Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
 # Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+call	-	bins/momo-server/src/routes/agent_mentions.rs::scheduled_consent_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_mentions.rs::route_to_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_granted_mention_job_in_tx	internal:job after an approval
 call	-	bins/momo-server/src/routes/agent_mentions.rs::reprove_dm_admission_in_tx	internal:approval re-proof
