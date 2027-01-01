@@ -216,7 +216,8 @@ describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
           await page.setViewportSize({ width: 1100, height });
           const at = `${engine} ${height}`;
           expect(await scrollersInColumn(page), at).toHaveLength(1);
-          expect(await lastIsReachable(page, "a"), `${at}: 끝 줄`).toBe(true);
+          // 목록의 뼈대가 걷히는 동안에는 끝 줄이 아직 제자리가 아니다. 잴 때마다 다시 끝까지 민다.
+          await expect.poll(() => lastIsReachable(page, "a"), { message: `${at}: 끝 줄`, timeout: 5_000 }).toBe(true);
           await expect.poll(() => roomForEdge(page, '[data-testid="channel-list"] a'), { message: `${at}: 고른 줄의 테가 설 자리`, timeout: 5_000 }).toBe("ok");
         }
       } finally {
