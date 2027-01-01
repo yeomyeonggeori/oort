@@ -173,8 +173,10 @@ export interface MailboxEntry {
   /** 답글 항목: 내가 쓴 글(인용된 글)의 본문 한 줄. */
   quotedPreview?: string;
   quotedDeleted?: boolean;
-  /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
+  /** 가린 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
   hidden?: true;
+  /** 얼굴 자리에 금지 표시가 선다: 내가 차단한 사람 쪽의 글이다. 없으면 깃발이다. */
+  hiddenMark?: "blocked";
   /**
    * 에이전트가 든 대화 하나를 말하는 줄이다(`foldAgentTalks`, #8126). 읽음은 항목(`itemId`)이 아니라 그 대화의 읽음 위치다: 위치를 `seq`까지 올리면
    * 접힌 글이 모두 함께 읽힌다(ADR-0199 D3의 위치 → 항목).

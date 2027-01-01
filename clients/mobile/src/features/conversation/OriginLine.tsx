@@ -8,7 +8,7 @@ import {HEAD_MAX_SCALE} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {font, line, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {useHiddenVerdict} from '../moderation/hiddenContext';
+import {useHiddenVerdict, type Said} from '../moderation/hiddenContext';
 import {
   getRosterServerSnapshot,
   getWorkspaceAuthSnapshot,
@@ -52,11 +52,14 @@ export function originLineCopy(ref: ResolvedMessageRef, ctx: {
   return {visual: fm('timeline.origin.lineReady', {who, where}), spoken: [who, where].join(', '), muted: false};
 }
 
+/** 출처 줄이 가리키는 글을 쓴 사람과 부탁한 사람. */
+export const saidOfOrigin = (ref: ResolvedMessageRef | null | undefined): Said => ({authorMemberId: ref?.authorMemberId, requesterMemberId: ref?.onBehalfOfMemberId});
+
 export function OriginLine({originRef, directory, channels, myMemberId, end = false}: {
   originRef: ResolvedMessageRef | undefined; directory: Directory; channels?: readonly Channel[]; myMemberId?: string; end?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles), formatMessage = useFormatMessage();
-  const hidden = useHiddenVerdict()(originRef?.messageId) !== null;
+  const hidden = useHiddenVerdict()(originRef?.messageId, saidOfOrigin(originRef)) !== null;
   if (originRef === undefined) return (<View style={[styles.row, end && styles.rowEnd]} testID="origin-line-pending"><Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={[styles.text, styles.hold]} testID="origin-line-hold">{'\u00A0'}</Text></View>);
   const copy = originLineCopy(originRef, {directory, channels, myMemberId, formatMessage, hidden});
   return (<View accessible accessibilityLabel={copy.spoken} style={[styles.row, end && styles.rowEnd]} testID="origin-line"><Text ellipsizeMode="tail" maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={[styles.text, copy.muted && styles.muted]} testID="origin-line-text">{copy.visual}</Text></View>);

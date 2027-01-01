@@ -46,7 +46,7 @@ export interface Room {
   closed?: boolean;
   /** 글이 하나도 없는 방. */
   blank?: boolean;
-  said?: {who: string; text?: string; ago: number; seq?: number; type?: string; attachments?: {images: number; videos: number; files: number}};
+  said?: {who: string; text?: string; ago: number; seq?: number; type?: string; attachments?: {images: number; videos: number; files: number}; refs?: Wire[]};
 }
 export interface HomeWorld {
   rooms: Room[];
@@ -115,7 +115,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
       channelId: id,
       lastMessage: {
         id: `m-${id}`, seq: last.seq ?? HEAD, authorMemberId: last.who, createdAtMs: Date.now() - last.ago * MINUTE,
-        type: last.type ?? 'text', ...(last.text === undefined ? {} : {text: last.text}), ...(last.attachments === undefined ? {} : {attachments: last.attachments}), edited: false,
+        type: last.type ?? 'text', ...(last.text === undefined ? {} : {text: last.text}), ...(last.attachments === undefined ? {} : {attachments: last.attachments}), ...(last.refs === undefined ? {} : {refs: last.refs}), edited: false,
       },
     }]))});
   }

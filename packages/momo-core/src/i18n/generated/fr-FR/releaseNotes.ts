@@ -1863,6 +1863,138 @@ export const catalog: MessageCatalog = {
       "value": "Si vous dirigez un projet, ouvrez « Paramètres du projet » sur Mac et choisissez un « Canal des actualités »."
     }
   ],
+  "releaseNotes.v0157.agentsLine1": [
+    {
+      "type": 0,
+      "value": "« Nouvelle conversation » indique aussi quels assistants sont indisponibles et pourquoi."
+    }
+  ],
+  "releaseNotes.v0157.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Sur le téléphone, les cartes d’approbation défilent avec la liste, même en gros caractères."
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleChanged": [
+    {
+      "type": 0,
+      "value": "Touchez un message masqué pour le lire. Dans votre conversation à deux, personne ne peut envoyer de nouveau message."
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTitle": [
+    {
+      "type": 0,
+      "value": "Masquez les messages et les alertes des personnes bloquées"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTryIt": [
+    {
+      "type": 0,
+      "value": "Choisissez « Bloquer » sur le profil ou dans le menu d’un message. Pour revenir en arrière, ouvrez « Personnes bloquées » dans les réglages et choisissez « Débloquer »."
+    }
+  ],
+  "releaseNotes.v0157.channelCardChanged": [
+    {
+      "type": 0,
+      "value": "Une petite fiche montre un agent au travail ou le dernier message si vous ne l’avez pas encore lu."
+    }
+  ],
+  "releaseNotes.v0157.channelCardTitle": [
+    {
+      "type": 0,
+      "value": "Découvrez l’activité d’un canal"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTryIt": [
+    {
+      "type": 0,
+      "value": "Dans la liste de gauche, survolez le nom d’un canal qui contient de nouveaux messages."
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Sur un écran étroit, Safari affiche le dernier message dès l’ouverture de la conversation."
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Sur l’accueil du téléphone, touchez la ligne de l’assistant appelé dans une réponse pour ouvrir le fil."
+    }
+  ],
+  "releaseNotes.v0157.editProfileChanged": [
+    {
+      "type": 0,
+      "value": "Sur le téléphone, modifiez votre photo de profil et votre nom sur le même écran. La photo est envoyée au moment de l’enregistrement."
+    }
+  ],
+  "releaseNotes.v0157.editProfileTitle": [
+    {
+      "type": 0,
+      "value": "Modifiez votre photo et votre nom en même temps"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTryIt": [
+    {
+      "type": 0,
+      "value": "Touchez votre photo en haut des réglages, modifiez le champ « Nom affiché » et enregistrez."
+    }
+  ],
+  "releaseNotes.v0157.muteDurationChanged": [
+    {
+      "type": 0,
+      "value": "Coupez les notifications pendant une heure, jusqu’à demain matin ou jusqu’à ce que vous les réactiviez. Le menu indique l’heure de reprise."
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTitle": [
+    {
+      "type": 0,
+      "value": "Choisissez quand réactiver les notifications"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTryIt": [
+    {
+      "type": 0,
+      "value": "Dans le menu de la conversation, choisissez « Désactiver les notifications », puis « Une heure ». Vous pouvez aussitôt choisir « Annuler »."
+    }
+  ],
+  "releaseNotes.v0157.settingsLine1": [
+    {
+      "type": 0,
+      "value": "Si « Envoyer un test » figure dans les réglages, vérifiez ainsi que les notifications arrivent sur votre téléphone."
+    }
+  ],
+  "releaseNotes.v0157.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Le téléphone retire le lieu et les données de prise de vue avant d’envoyer votre photo de profil."
+    }
+  ],
+  "releaseNotes.v0157.suggestionsChanged": [
+    {
+      "type": 0,
+      "value": "En coréen et en anglais, les suggestions reconnaissent 154 sens au lieu de 30. Les émoticônes et les GIF qui correspondent s’affichent ensemble."
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTitle": [
+    {
+      "type": 0,
+      "value": "Plus de suggestions pendant la saisie"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTryIt": [
+    {
+      "type": 0,
+      "value": "Si votre équipe a des émoticônes, recopiez l’une de leurs étiquettes dans un message et regardez au-dessus de la zone de saisie."
+    }
+  ],
+  "releaseNotes.v0157.summary": [
+    {
+      "type": 0,
+      "value": "Bloquez une personne pour masquer ses messages et ses alertes, et choisissez combien de temps couper les notifications de chaque conversation."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

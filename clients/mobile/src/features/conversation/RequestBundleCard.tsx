@@ -41,6 +41,7 @@ import {ApprovalsCheckingContext, DecisionFlightContext, RaisedBubbleContext} fr
 import {copyText} from './copy';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
+import {isBlocked, useHidden} from '../moderation/hiddenContext';
 import {spawnHostGate} from '@momo/core/features/timeline/spawnHostChoice';
 
 export function RequestBundleCard({
@@ -116,7 +117,9 @@ export function RequestBundleCard({
     setRawKey(undefined);
     if (expanded) setOpened(undefined);
   };
-  const requester = memberFor(directory, gate?.onBehalfOf);
+  // 차단한 사람이 부탁했어도 승인은 그대로다. 이름만 뺀다(ADR-0241 D6).
+  const {blocks} = useHidden();
+  const requester = isBlocked(blocks, gate?.onBehalfOf) ? null : memberFor(directory, gate?.onBehalfOf);
   const request =
     requester &&
     (uuidEq(requester.id, viewerMemberId)

@@ -8,7 +8,7 @@ import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {Dimensions, FlatList} from 'react-native';
+import {Dimensions, FlatList, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -20,6 +20,7 @@ import {AppRunsCard} from '../src/features/appRuns/AppRunsCard';
 import {AppUpdateBanner} from '../src/features/appUpdate/AppUpdateBanner';
 import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
+import {PRESS_MENU} from '../src/features/conversation/pressMenuLayout';
 import {homeColumns, homeRowHeight, listenOrder} from '../src/features/home/latest/homeColumns';
 import {homeRows, initialOf, type HomeRow} from '../src/features/home/latest/homeRows';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
@@ -34,7 +35,7 @@ import {
   approval, choose, COMETTO, DOYUN, flatOf, HARIN, HIDDEN, hold, JIAN, landedOn, launch, LONG, ME, openHome, relaunch, ROUTE, rowIds, run, said, scrollTo, SELF, sent, SEOU, serve, TAEGYEONG, toPane, world, type HomeWorld, type Room,
 } from './fixtures/homeServer';
 import {menuRow, menuRowKeys, pressMenuBackdrop} from './fixtures/moreMenu';
-import {drainRender, installAppClock, jsonResponse, makeQueryClient, member, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
+import {createDeferred, drainRender, installAppClock, jsonResponse, makeQueryClient, member, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
 
 // 폰 홈의 목록 (#8126, 확정 시안 phone-home-3 · ADR-0239). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 재는 것은 틀리면 조용히 새거나 잃는 것들이다: 옛 서버의
 // 예전 목록 · 두 모습이 번갈아 서지 않는 것 · 줄의 높이 · 미리 보기 글이 남지 않는 것 · 늦은 답이 새 글을 덮지 않는 것 · 읽지 못한 고정을 덮어쓰지 않는 것.
@@ -365,6 +366,28 @@ describe('한 줄', () => {
     expect(byOther?.lead).toBeNull();
     expect(byMine?.words).toBe('코메토를 불렀어요');
     expect(byMine?.lead).toBeNull();
+  });
+
+  it('차단한 사람이 부탁한 글도 「가린 글」이다. 누가 부탁했는지 답이 오기 전에는 말이 서지 않는다 (ADR-0241 D5)', async () => {
+    const ref = {id: 'ref-1', role: 'origin', kind: 'message', ordinal: 0};
+    const asked = createDeferred<Response>();
+    const rooms: Room[] = [{id: 'dm-route', kind: 'dm', others: [ROUTE], said: {who: ROUTE, text: '부탁받은 말이에요', ago: 1, refs: [ref]}}];
+    const home = (...people: string[]) => openHome(world({
+      rooms,
+      answer: ({path}) => {
+        if (path.endsWith('/members/me/blocks')) return jsonResponse(200, {blocks: people.map(memberId => ({memberId, blockedAtMs: 1}))});
+        return path.endsWith('/message-refs/resolve') ? asked.promise : undefined;
+      },
+    }));
+    const shown = async () => screen.findByTestId('home-row-dm-route');
+    await home();
+    expect(await shown()).toHaveTextContent(/부탁받은 말이에요/);
+    await drainRender();
+    await home(JIAN);
+    expect(await shown()).not.toHaveTextContent(/부탁받은 말이에요|가린 글/);
+    await act(async () => asked.resolve(jsonResponse(200, {refs: {'m-dm-route': [{...ref, state: 'ready', onBehalfOfMemberId: JIAN}]}})));
+    await waitFor(async () => expect(await shown()).toHaveTextContent(/가린 글/));
+    expect(await shown()).not.toHaveTextContent(/부탁받은 말이에요/);
   });
 
   // 고치기 전에는 목록에 에이전트가 있어도 개인 에이전트만 세어 맥 앱 연결 안내 카드가 서서 빨개진다.
@@ -717,7 +740,21 @@ describe('꾹 누른 메뉴와 되돌리기 줄', () => {
     await openHome(state);
     await answered();
     const puts = () => sent(state, 'PUT', '/channels/dm-jian/notification-pref').map(call => call.body);
-    await choose('dm-jian', 'mute-toggle', 'quiet-morning');
+    // 때가 서는 메뉴만 넓다: 「내일 아침까지」와 「오전 9:00」가 한 줄에 선다(확정 시안 1-01 A).
+    const wide = (): number | undefined => {
+      for (let node = screen.getByTestId('press-menu').parent; node !== null; node = node.parent) {
+        const width = StyleSheet.flatten(node.props.style as never)?.['width' as never] as unknown;
+        if (typeof width === 'number') return width;
+      }
+      return undefined;
+    };
+    hold('dm-jian');
+    await screen.findByTestId('channel-sheet-mute-toggle');
+    const narrow = wide() as number;
+    fireEvent.press(screen.getByTestId('channel-sheet-mute-toggle'));
+    await screen.findByTestId('channel-sheet-quiet-morning');
+    expect(wide()).toBeCloseTo((narrow * PRESS_MENU.timedWidth) / PRESS_MENU.width);
+    fireEvent.press(screen.getByTestId('channel-sheet-quiet-morning'));
     await waitFor(() => expect(puts()).toHaveLength(1));
     const until = puts()[0]?.mutedUntilMs as number;
     expect(puts()).toEqual([{muted: true, mutedUntilMs: until}]);

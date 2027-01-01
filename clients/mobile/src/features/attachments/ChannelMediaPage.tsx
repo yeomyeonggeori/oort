@@ -156,7 +156,7 @@ function ChannelMediaBody({
     online: isOnline,
   });
 
-  const {hides, shown, shownTotal} = useShownMedia(feed);
+  const {veilOf, shown, shownTotal} = useShownMedia(feed);
 
   // 404 · 405 · 501로 표면 열쇠가 접히면 페이지를 닫아 두 문이 함께 사라진 상태와 맞춘다.
   useEffect(() => {
@@ -320,7 +320,7 @@ function ChannelMediaBody({
           : initialVisibleKeys.has(row.key);
       return (
         <View style={styles.gridRow} testID={`channel-media-row-${row.dayKey}-${row.rowIndex}`}>
-          {row.items.map(entry => hides(entry) ? <HiddenMediaTile key={entry.attachment.id} size={cellSize} /> : (
+          {row.items.map(entry => veilOf(entry) !== null ? <HiddenMediaTile key={entry.attachment.id} size={cellSize} mark={veilOf(entry)} /> : (
             <MediaGridTile
               key={entry.attachment.id}
               workspaceId={workspaceId}
@@ -344,7 +344,7 @@ function ChannelMediaBody({
       workspaceId,
       channelId,
       cellSize,
-      selection, batch.phase, handleTilePress, register, hides,
+      selection, batch.phase, handleTilePress, register, veilOf,
     ],
   );
 

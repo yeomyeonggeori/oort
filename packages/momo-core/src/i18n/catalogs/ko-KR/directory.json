@@ -11,6 +11,7 @@
   "directory.profile.emptyAction": "목록 다시 불러오기",
   "directory.profile.kindAgent": "에이전트",
   "directory.profile.message": "메시지 보내기",
+  "directory.profile.openBlocked": "대화 보기",
   "directory.profile.messageBusy": "대화 여는 중",
   "directory.profile.copyMention": "멘션 복사",
   "directory.profile.copied": "복사됨",

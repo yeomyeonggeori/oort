@@ -2,8 +2,7 @@ import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
 import type {AgentLiveness, AgentRunProgress, Message} from '@momo/core/lib/api';
 import {isOpenRunPhase, queuedAhead} from '@momo/core/features/agents/runPhase';
 import {isUncollected, UNCOLLECTED_AFTER_MS} from '@momo/core/features/agents/runWaiting';
-import {getAgentDmDelivery} from '@momo/core/features/hostedAgents/api';
-import {dmDeliveryAnswers, parseAgentDmDelivery, type AgentDmDelivery} from '@momo/core/features/hostedAgents/dmApproval';
+import {dmDeliveryAnswers, type AgentDmDelivery} from '@momo/core/features/hostedAgents/dmApproval';
 import {bubbleLayout, type BubbleLayoutRow} from '@momo/core/features/timeline/bubbleLayout';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
 import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
@@ -23,6 +22,7 @@ import {nudgeRunProgress, useChannelRuns} from '../agents/agentRunProgressStore'
 import {useEndedRuns} from '../agents/endedRuns';
 import {useAgentLiveness} from '../agents/useAgentLiveness';
 import {agentTurnsInChannel, useAgentWorkingSignals} from '../agents/workingSignal';
+import {dmDeliveryKey, readDmDelivery} from '../conversation/dmDeliveryKey';
 import type {PhoneShape} from '../conversation/groupEnds';
 import {usePendingApprovals} from '../conversation/usePendingApprovals';
 import {useTimeline, type UseTimelineResult} from '../conversation/useTimeline';
@@ -151,8 +151,8 @@ const wordsOf = (body: string) => body.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 /** 이 1:1 에서 말하면 그 에이전트에게 가는가. 대화 화면의 안내(`useDmDeliveryHint`)와 같은 답을 나눠 쓴다. */
 function useDelivery(workspaceId: string, channelId: string | null, asks: number, enabled: boolean): AgentDmDelivery | null {
   const {data, refetch} = useGuardedCachedQuery({
-    queryKey: ['agent-dm-delivery', workspaceId, channelId ?? ''],
-    queryFn: async () => parseAgentDmDelivery(await getAgentDmDelivery(workspaceId, channelId ?? '')),
+    queryKey: dmDeliveryKey(workspaceId, channelId ?? ''),
+    queryFn: () => readDmDelivery(workspaceId, channelId ?? ''),
     enabled: enabled && channelId !== null,
     staleTime: 30_000,
     retry: false,
@@ -209,7 +209,7 @@ export function useAskTurns({session, book, directory, nowMs, radius, shown, see
       drafts.push({key: sendId === undefined ? message.id : saidKey(sendId), kind: 'said', text: message.body ?? '', atMs: message.createdAtMs});
     } else if (message.type === 'system') {
       // 신고한 글의 말은 여기서도 비추지 않는다(ADR-0241 D5). 답은 대화와 같은 줄이라 그 줄이 가린다.
-      drafts.push({key: message.id, kind: 'notice', text: wordsOf(hiddenText(message.id, message.body ?? '')), atMs: message.createdAtMs});
+      drafts.push({key: message.id, kind: 'notice', text: wordsOf(hiddenText(message.id, message.body ?? '', message)), atMs: message.createdAtMs});
     } else drafts.push({key: message.id, kind: 'answer', message, atMs: message.createdAtMs});
   }
   for (const row of pending) {

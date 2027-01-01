@@ -259,6 +259,7 @@ describe("프로필", () => {
     await screen.findByTestId("block-stage");
     await confirm();
     await waitFor(() => expect(by("member-profile-blocked").textContent).toBe("차단했어요"));
+    expect(by("member-profile-dm").textContent).toBe("대화 보기");
     expect(by("member-profile-hero").querySelector(".block-face svg.lucide-ban")).not.toBeNull();
     expect(by("member-profile-unblock").textContent).toBe("차단 풀기");
     expect(document.activeElement).toBe(by("member-profile-unblock"));

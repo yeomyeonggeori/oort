@@ -1108,6 +1108,12 @@ export const catalog: MessageCatalog = {
       "value": "연결 끊김, 이 멤버의 마지막 프로필을 찾지 못했어요."
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "대화 보기"
+    }
+  ],
   "directory.profile.openSettings": [
     {
       "type": 0,

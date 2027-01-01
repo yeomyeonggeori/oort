@@ -1205,6 +1205,8 @@ function ReadyProfile({
                   {availability.kind === "ready" && (
                     <Button
                       type="button"
+                      // 차단한 사람에게는 보낼 수 없다. 지난 대화를 보는 단추로 바뀐다(#8175, 확정 시안).
+                      variant={blocked ? "secondary" : "default"}
                       autoFocus
                       disabled={offline}
                       aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
@@ -1213,7 +1215,7 @@ function ReadyProfile({
                       onClick={() => void startDm()}
                     >
                       <MessageSquare aria-hidden="true" />
-                      {opening ? t("directory.profile.messageBusy") : t("directory.profile.message")}
+                      {opening ? t("directory.profile.messageBusy") : blocked ? t("directory.profile.openBlocked") : t("directory.profile.message")}
                     </Button>
                   )}
                   <Button

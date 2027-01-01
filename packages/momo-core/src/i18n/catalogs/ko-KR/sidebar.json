@@ -203,6 +203,7 @@
   "sidebar.latest.videos": "{count, plural, =1 {(동영상)} other {(동영상 #개)}}",
   "sidebar.latest.files": "{count, plural, =1 {(파일)} other {(파일 #개)}}",
   "sidebar.latest.expression": "(이모티콘)",
+  "sidebar.latest.link": "(링크)",
   "sidebar.latest.approval": "(승인 요청)",
   "sidebar.latest.inviteLink": "(초대 링크)",
   "sidebar.latest.card": "(카드)",

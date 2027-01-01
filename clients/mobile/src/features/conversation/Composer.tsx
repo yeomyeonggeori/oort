@@ -1193,6 +1193,7 @@ export function Composer({
   onSlashCommand,
   onKeyBlockedChange,
   expressionBundle = false,
+  hold = false,
   onRequestChannelAddition,
   onOpenAgentInvite,
 }: {
@@ -1322,6 +1323,8 @@ export function Composer({
    * 답글 머리말(밀어서 답장)이 걸려 있어도 같다 - 미리 보기와 머리말이 함께 서고, 호스트가 두 메시지를 같은 스레드에 단다. 켜지 않으면(하네스·시험) 고른 이모티콘은 `:이름:` 글로 입력칸에 들어간다.
    */
   expressionBundle?: boolean;
+  /** 처음 연 1:1에서 보낼 수 있는지 답을 기다리는 동안(길어도 1초) 자리만 지킨다(ADR-0241 D6). 보이지도 눌리지도 읽히지도 않는다. */
+  hold?: boolean;
   /** E-5a3: 「이 채널에 없는 내 에이전트」 줄의 「채널에 추가 요청」. 넘기지 않으면 단추 없이 덧말만 선다(처리는 #7152). */
   onRequestChannelAddition?: (agent: RosterMember) => void;
   /** 시안 I1-b: 멘션 시트 맨 아래 「에이전트 추가」 한 줄 입구. 비게스트 채널에서만 넘긴다. */
@@ -2693,7 +2696,12 @@ export function Composer({
     // `box-none`: 위 빈 여백(`composerTopAir` 8pt)의 탭만 바로 위 레일(`RAIL_HIT_SLOP.bottom`)로 흘려 보내고,
     // 알약과 모든 컴포저 자식은 그대로 터치를 받는다(#6149).
     <LiftedArea>
-    <View pointerEvents="box-none" style={styles.root} testID="composer-root">
+    <View
+      pointerEvents={hold ? 'none' : 'box-none'}
+      style={[styles.root, hold && styles.held]}
+      accessibilityElementsHidden={hold}
+      importantForAccessibility={hold ? 'no-hide-descendants' : 'auto'}
+      testID="composer-root">
       {showSlash ? (
         <View style={styles.mentions} testID="slash-list">
           <Text style={styles.slashHead} accessibilityRole="header">
@@ -3404,6 +3412,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    * 알약 안 위아래 여백은 `PILL_CHROME`이며 도구 줄과 함께 `DOCK_CHROME`에 든다.
    */
   root: {paddingTop: CONV.composerTopAir},
+  held: {opacity: 0},
   /**
    * 반경은 원 반경 + 사방 여백(`CONV.composerRadius`)이라 두 원과 동심이다 (#4179). 좌우로
    * 뜬 거리는 폭과 글자 배수가 정하므로 **여기 없다** — 컴포넌트가 `composerFloat` 로 계산해
