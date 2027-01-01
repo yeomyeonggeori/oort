@@ -2,7 +2,7 @@
 use super::*;
 use momo_agent::teammate_call::server::{self, Entry};
 use momo_agent::{create_agent_run_in_tx, A2aLimits, NewAgentRun, RunTrigger};
-use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aSend};
+use momo_agent_worker::a2a::{route_a2a_mentions_with_shared_runner_in_tx, A2aSend};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_server::config::{AgentGatewayMode, AgentGatewaySettings};
 
@@ -24,6 +24,10 @@ struct Rig {
 
 impl Rig {
     async fn new() -> Self {
+        Self::with(|state| state).await
+    }
+
+    async fn with(shape: impl FnOnce(AppState) -> AppState) -> Self {
         ensure_schema_and_roles();
         let su = superuser_pool().await;
         let app = role_pool("momo_app", &momo_app_password()).await;
@@ -66,7 +70,7 @@ impl Rig {
             secret: GATEWAY.to_owned(),
             allow_legacy_secret: true,
         });
-        let base = common::serve_state_with_connect_info(state).await;
+        let base = common::serve_state_with_connect_info(shape(state)).await;
         let http = reqwest::Client::new();
         let jwt = login(&http, &base, ws, &email).await;
         let api = format!("{base}/v1/workspaces/{ws}");
@@ -639,7 +643,7 @@ impl Rig {
                 let reply =
                     send_message_in_tx(conn, ws, NewMessage::text(ch, source, mention.clone()))
                         .await?;
-                let routing = route_a2a_mentions_in_tx(
+                let routing = route_a2a_mentions_with_shared_runner_in_tx(
                     conn,
                     A2aSend {
                         workspace_id: ws,
@@ -655,6 +659,7 @@ impl Rig {
                         context_max_messages: 20,
                         limits: A2aLimits::default(),
                     },
+                    &["model".to_string()],
                 )
                 .await?;
                 Ok(routing.delegated.len())
@@ -1013,4 +1018,392 @@ async fn personal_key_personal_dm_preadmission_and_mention_open_when_enabled() {
     assert_eq!(r.agent_seats(dm_pair, r.agent).await, 1);
     assert_eq!(r.jobs().await, 1);
     assert_eq!(r.claim().await.len(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0241 D6 (#8175) — the owner keeps away from whoever calls
+// ---------------------------------------------------------------------------
+
+/// The agent runs on the owner's own key, or on the shared runner.
+#[derive(Clone, Copy, Debug)]
+enum Runs {
+    OwnKey,
+    SharedRunner,
+}
+
+/// The text without what is another one each time: ids, numbers and times.
+fn plain(text: &str) -> String {
+    let mut plain = String::new();
+    for word in text.split_inclusive(|c: char| !(c.is_ascii_alphanumeric() || c == '-')) {
+        let bare = word.trim_end_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
+        if bare.contains(|c: char| c.is_ascii_digit()) {
+            plain.push('#');
+            plain.push_str(&word[bare.len()..]);
+        } else {
+            plain.push_str(word);
+        }
+    }
+    plain
+}
+
+impl Rig {
+    async fn on(runs: Runs) -> Self {
+        let mut r = Rig::with(|state| {
+            state
+                .with_shared_runner_profiles_enabled(true)
+                .with_shared_runner_allowed_models(vec!["model".to_string()])
+        })
+        .await;
+        if let Runs::SharedRunner = runs {
+            (r.agent, r.handle) = r.team_key_personal().await;
+            join_channel(&r.su, r.ws, r.ch, r.agent, "member").await;
+            sqlx::raw_sql(&format!(
+                "INSERT INTO shared_runner_profile (workspace_id, owner_member_id, agent_member_id, created_by_member_id) \
+                   VALUES ('{ws}', '{owner}', '{agent}', '{owner}'); \
+                 UPDATE agent SET max_concurrent_runs = 40, thread_reply_wake = true, \
+                        base_url = 'https://shared-runner.invalid/v1', config = '{{\"execution_mode\": \"shared_runner\"}}' \
+                  WHERE member_id = '{agent}'; \
+                 UPDATE workspace SET settings = settings || '{{\"allowed_agent_models\": [\"model\"]}}'::jsonb WHERE id = '{ws}'",
+                ws = r.ws, owner = r.owner, agent = r.agent
+            ))
+            .execute(&r.su)
+            .await
+            .unwrap();
+        }
+        let set = r.setting(r.agent, &r.jwt, Some(true)).await;
+        assert_eq!((set.0, &set.1["enabled"]), (200, &json!(true)), "{runs:?}");
+        r
+    }
+
+    async fn block(&self, who: Uuid) {
+        let done = self
+            .http
+            .put(format!("{}/members/me/blocks/{who}", self.api))
+            .bearer_auth(&self.jwt)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(done.status().as_u16(), 200);
+    }
+
+    /// The jobs, cards, seats asked for and frames of this agent, and the lines of the rooms that are not somebody's own.
+    async fn made(&self) -> Vec<i64> {
+        sqlx::query_scalar(
+            "SELECT ARRAY[(SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2), \
+                          (SELECT count(*) FROM outbox WHERE workspace_id=$1 AND partition_key=$2), \
+                          (SELECT count(*) FROM approval WHERE workspace_id=$1), \
+                          (SELECT count(*) FROM dm_agent_admission WHERE workspace_id=$1), \
+                          (SELECT count(*) FROM inbox_item WHERE workspace_id=$1 AND member_id=$2), \
+                          (SELECT count(*) FROM message m JOIN member w ON w.id=m.author_member_id \
+                            WHERE m.workspace_id=$1 AND (m.type='system' OR w.kind='agent'))]",
+        )
+        .bind(self.ws)
+        .bind(self.agent)
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
+    }
+
+    /// Everything a call leaves: what the caller is answered, and the audit. Not the sentence that a closed call leaves in the
+    /// room now and then: a call that a block closed leaves none (ADR-0241 D6), and the others only one in a while.
+    async fn trace(&self, entry: Entry, jwt: &str, who: Uuid, source: Uuid) -> String {
+        let since: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id=$1")
+            .bind(self.ws)
+            .fetch_one(&self.su)
+            .await
+            .unwrap();
+        let mention = format!("@{} 정리", self.handle);
+        let post = |path: String, body: Value| {
+            let request = self.http.post(format!("{}/{path}", self.api));
+            let request = request.bearer_auth(jwt).json(&body);
+            async move {
+                let answer = request.send().await.unwrap();
+                format!("{} {}", answer.status(), answer.text().await.unwrap())
+            }
+        };
+        let line = |body: &str, root: Option<Uuid>| json!({"clientMsgId":Uuid::new_v4(),"body":body,"rootId":root});
+        let answer = match entry {
+            Entry::Mention => {
+                post(
+                    format!("channels/{}/messages", self.ch),
+                    line(&mention, None),
+                )
+                .await
+            }
+            Entry::ThreadReply => {
+                let root = self.thread_root().await;
+                post(
+                    format!("channels/{}/messages", self.ch),
+                    line("계속", Some(root)),
+                )
+                .await
+            }
+            Entry::Work => {
+                let work = json!({"agent_member_id":self.agent,"client_run_id":Uuid::new_v4(),
+                    "input":{"type":"work","title":"정리","brief":"내용 정리"}});
+                post(format!("channels/{}/agent-runs", self.ch), work).await
+            }
+            Entry::Delegation => self.delegate(source, who, mention).await.to_string(),
+            Entry::DirectMessage => unreachable!("the 1:1 of the two takes nothing new"),
+        };
+        let audit: Vec<String> = sqlx::query_scalar(
+            "SELECT concat_ws(' ', action, target_type, detail) FROM (SELECT * FROM audit_log WHERE workspace_id=$1 ORDER BY id OFFSET $2) AS new \
+              WHERE action NOT LIKE 'agent.subscription.notice_%' ORDER BY id",
+        )
+        .bind(self.ws)
+        .bind(since)
+        .fetch_all(&self.su)
+        .await
+        .unwrap();
+        plain(&format!("{answer}\n{}", audit.join("\n")))
+    }
+}
+
+const DOORS: [Entry; 4] = [
+    Entry::Mention,
+    Entry::ThreadReply,
+    Entry::Work,
+    Entry::Delegation,
+];
+
+/// Whoever the owner blocked gets in by no door, and it is like a call that is closed. Everybody else calls as before.
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn whoever_the_owner_blocked_starts_nothing() {
+    for runs in [Runs::OwnKey, Runs::SharedRunner] {
+        let r = Rig::on(runs).await;
+        let source = r.other_agent(Some("team"), false).await;
+        let (them, theirs) = r.human("member").await;
+        let (other, others) = r.human("member").await;
+        let them_dm = r.dm(&theirs).await;
+        let caller = (them, theirs.as_str(), them_dm);
+        let another = (other, others.as_str(), r.dm(&others).await);
+        let owner = (r.owner, r.jwt.as_str(), r.dm(&r.jwt).await);
+        for entry in Entry::ALL {
+            r.attempt(entry, source, caller, true, &[]).await;
+        }
+        r.block(them).await;
+        for entry in DOORS {
+            // The thread the agent opens, the question and the answer of the other agent are lines of this test.
+            let own = match entry {
+                Entry::ThreadReply | Entry::Delegation => 1,
+                _ => 0,
+            };
+            let mut before = r.made().await;
+            r.attempt(entry, source, caller, false, &[]).await;
+            before[5] += own;
+            assert_eq!(r.made().await, before, "{runs:?} {entry:?}");
+        }
+        for entry in Entry::ALL {
+            r.attempt(entry, source, another, true, &[]).await;
+            r.attempt(entry, source, owner, true, &[]).await;
+        }
+        let told: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND detail::text ILIKE '%block%'",
+        )
+        .bind(r.ws)
+        .fetch_one(&r.su)
+        .await
+        .unwrap();
+        assert_eq!(told, 0);
+    }
+}
+
+impl Rig {
+    /// What the newest job of this agent carries.
+    async fn carried(&self) -> String {
+        sqlx::query_scalar(
+            "SELECT payload::text FROM outbox WHERE workspace_id=$1 AND partition_key=$2 AND kind='agent_job' ORDER BY id DESC LIMIT 1",
+        )
+        .bind(self.ws)
+        .bind(self.agent)
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
+    }
+
+    /// A conversation of the two in which this agent sits and has just answered whoever called it.
+    async fn answered_between(&self, theirs: &str, (peer, peers): (Uuid, &str)) -> Uuid {
+        let room = self.open_dm_with(theirs, peer).await;
+        self.send(theirs, room, &format!("@{} 들어와", self.handle), None)
+            .await;
+        let card = self.admission_card(room, self.agent, peer).await;
+        let (status, body) = self.decide(peers, card, true).await;
+        assert_eq!(status, 200, "{body}");
+        sqlx::raw_sql(&format!(
+            "WITH run AS (SELECT id, trigger_message_id FROM agent_run WHERE channel_id = '{room}' AND status = 'queued'), \
+                  s AS (UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = '{room}' RETURNING last_seq) \
+             INSERT INTO message (workspace_id, channel_id, author_member_id, body, seq, hlc_ts, run_id, reply_to_id) \
+               SELECT '{ws}', '{room}', '{agent}', '여기 있어요', s.last_seq, 0, run.id, run.trigger_message_id FROM s, run; \
+             UPDATE agent_run SET status = 'running', started_at = now() WHERE channel_id = '{room}' AND status = 'queued'; \
+             UPDATE agent_run SET status = 'succeeded', finished_at = now() WHERE channel_id = '{room}' AND status = 'running'; \
+             UPDATE outbox SET status = 'done' WHERE workspace_id = '{ws}' AND kind = 'agent_job'",
+            ws = self.ws,
+            agent = self.agent
+        ))
+        .execute(&self.su)
+        .await
+        .unwrap();
+        room
+    }
+}
+
+/// A turn that waits takes the next line of whoever asked, and it does so when the agent's model is not to be had any more.
+/// Once the owner blocked them it takes nothing, and what it carries is as it was.
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn a_turn_that_waits_takes_nothing_of_whoever_the_owner_blocked() {
+    for (what, models) in [
+        ("a thread", "model"),
+        ("a thread", "another"),
+        ("a conversation of two", "model"),
+        ("a conversation of two", "another"),
+    ] {
+        let r = Rig::on(Runs::SharedRunner).await;
+        let (them, theirs) = r.human("member").await;
+        let (peer, peers) = r.human("member").await;
+        let (room, root) = if what == "a thread" {
+            (r.ch, Some(r.thread_root().await))
+        } else {
+            (r.answered_between(&theirs, (peer, &peers)).await, None)
+        };
+        let before = r.jobs().await;
+        r.send(&theirs, room, "첫째 줄이에요", root).await;
+        assert_eq!(r.jobs().await, before + 1, "{what}: a turn waits");
+        sqlx::query("UPDATE workspace SET settings = settings || jsonb_build_object('allowed_agent_models', jsonb_build_array($2::text)) WHERE id=$1")
+            .bind(r.ws)
+            .bind(models)
+            .execute(&r.su)
+            .await
+            .unwrap();
+        r.send(&theirs, room, "둘째 줄이에요", root).await;
+        let carried = r.carried().await;
+        assert!(carried.contains("둘째"), "{what}, {models}: {carried}");
+        r.block(them).await;
+        r.send(&theirs, room, "셋째 줄이에요", root).await;
+        assert_eq!(r.carried().await, carried, "{what}, {models}");
+        assert_eq!(r.jobs().await, before + 1, "{what}, {models}");
+    }
+}
+
+/// What the caller is answered and what is written about it are those of a call that is closed anyway, letter by letter.
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn a_block_answers_like_a_call_that_is_closed() {
+    let r = Rig::on(Runs::OwnKey).await;
+    let source = r.other_agent(Some("team"), false).await;
+    let (them, theirs) = r.human("member").await;
+    let (guest, guests) = r.human("member").await;
+    let traces = |who: Uuid, jwt: String| {
+        let r = &r;
+        async move {
+            let mut all = Vec::new();
+            for entry in DOORS {
+                all.push((entry, r.trace(entry, &jwt, who, source).await));
+            }
+            all
+        }
+    };
+    let sql = |sql: String| {
+        let su = r.su.clone();
+        async move { sqlx::raw_sql(&sql).execute(&su).await.unwrap() }
+    };
+    let open = traces(them, theirs.clone()).await;
+    r.set(false).await;
+    let closed = traces(them, theirs.clone()).await;
+    for ((entry, open), (_, closed)) in open.iter().zip(&closed) {
+        assert_ne!(open, closed, "{entry:?}: the two can be told apart");
+    }
+    sql(format!(
+        "UPDATE member SET status='suspended' WHERE id='{}'",
+        r.owner
+    ))
+    .await;
+    let away = traces(them, theirs.clone()).await;
+    sql(format!(
+        "UPDATE workspace_membership SET role='guest' WHERE member_id='{guest}'"
+    ))
+    .await;
+    let by_a_guest_away = traces(guest, guests.clone()).await;
+    sql(format!(
+        "UPDATE member SET status='active' WHERE id='{}'",
+        r.owner
+    ))
+    .await;
+    r.set(true).await;
+    let by_a_guest = traces(guest, guests.clone()).await;
+
+    r.block(them).await;
+    r.block(guest).await;
+    assert_eq!(
+        traces(them, theirs.clone()).await,
+        closed,
+        "open to teammates"
+    );
+    assert_eq!(traces(guest, guests.clone()).await, by_a_guest);
+    r.set(false).await;
+    assert_eq!(traces(them, theirs.clone()).await, closed, "closed to them");
+    sql(format!(
+        "UPDATE member SET status='suspended' WHERE id='{}'",
+        r.owner
+    ))
+    .await;
+    assert_eq!(traces(them, theirs).await, away, "the owner is away");
+    assert_eq!(traces(guest, guests).await, by_a_guest_away);
+}
+
+/// What was asked before goes on to its end: a job that waits, a card that stands, and the first run after it. Nothing new is
+/// asked for.
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn what_was_asked_before_the_block_goes_on() {
+    let r = Rig::on(Runs::OwnKey).await;
+    let (them, theirs) = r.human("member").await;
+    let (peer, peers) = r.human("member").await;
+    let pair = r.open_dm_with(&theirs, peer).await;
+    let call = format!("@{} 들어와", r.handle);
+
+    r.send(&theirs, r.ch, &call, None).await;
+    r.send(&theirs, pair, &call, None).await;
+    let (status, group) = r
+        .create_group(&theirs, &[peer, r.agent], "8175-before")
+        .await;
+    assert_eq!(status, 201, "{group}");
+    let group: Uuid = group["channel"]["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(r.jobs().await, 1);
+    r.block(them).await;
+
+    assert_eq!(r.claim().await.len(), 1, "the job that waited");
+    for room in [pair, group] {
+        let card = r.admission_card(room, r.agent, peer).await;
+        let (status, body) = r.decide(&peers, card, true).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(r.agent_seats(room, r.agent).await, 1);
+    }
+    assert_eq!(r.jobs().await, 2, "the first run of the one they called in");
+    assert_eq!(r.claim().await.len(), 1);
+    let ended: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 AND (status='cancelled' OR error IS NOT NULL)",
+    )
+    .bind(r.ws)
+    .bind(r.agent)
+    .fetch_one(&r.su)
+    .await
+    .unwrap();
+    assert_eq!(ended, 0);
+
+    // Anew: no card, no seat, and the answers of an agent that cannot be called.
+    let another = r.open_dm_with(&theirs, r.human("member").await.0).await;
+    let before = r.made().await;
+    r.send(&theirs, another, &call, None).await;
+    let refused = r
+        .create_group(&theirs, &[peer, r.agent], "8175-after")
+        .await;
+    assert_eq!(r.made().await, before);
+    r.set(false).await;
+    let closed = r
+        .create_group(&theirs, &[peer, r.agent], "8175-closed")
+        .await;
+    assert_eq!(refused, closed);
+    assert_eq!(refused.0, 400);
 }

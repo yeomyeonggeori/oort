@@ -533,6 +533,7 @@ impl World {
     async fn judge_push_recipients(&self, ws: Uuid, message_id: Uuid) -> BTreeSet<Uuid> {
         let notifier = momo_notifier_pool().await;
         let mut nconn = notifier.acquire().await.expect("notifier conn");
+        momo_test_support::bind_workspace(&mut nconn, ws).await;
         let targets = judge_targets(&mut nconn, ws, message_id)
             .await
             .expect("judge_targets");

@@ -5,6 +5,8 @@ use momo_messaging::{SearchFilters, SearchScope};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::MessageRefStubDto;
+
 /// `GET …/search/messages` query string. Parsed leniently like
 /// [`HistoryQuery`](super::HistoryQuery): a garbage `limit` falls back to the default rather than
 /// 400-ing, matching Swift's `Int($0) ?? 20`. `q`, `cursor`, `channel`, `author`, `from` and `to`
@@ -126,6 +128,9 @@ pub struct WorkspaceMessageSearchHitDto {
     pub snippet: String,
     /// Zero-based offset of the match inside `snippet`.
     pub match_offset: i32,
+    /// 이 글에 붙은 표시예요(ADR-0241 D5 · ADR-0226 D5). 앱이 표시를 풀어 부탁한 사람을 알고 가릴지를 정해요. 없으면 칸이 없어요.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
 }
 
 /// Swift `WorkspaceMessageSearchResponse` (:278-281).

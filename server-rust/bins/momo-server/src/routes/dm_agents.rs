@@ -251,6 +251,54 @@ pub(crate) fn has_somebody_to_ask(people: &[Uuid], author: Uuid) -> bool {
     people.len() >= 2 && people.contains(&author)
 }
 
+/// Would a message that calls `agent` here now be held back ([`HeldBack`])? A schedule asks it before its line is sent, without
+/// the room's lock (ADR-0251 5절). `people` are the humans who sit there, in the order of their ids. Sending ends what nobody can
+/// grant any more first ([`clear_dead_requests_in_tx`]), so that holds nothing back.
+pub(crate) async fn would_hold_back_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    author: Uuid,
+    people: &[Uuid],
+) -> Result<bool, DbError> {
+    let mut waiting = waiting_request_in_tx(conn, ws, channel, agent).await?;
+    if let Some(request) = waiting {
+        if can_never_be_granted_in_tx(conn, ws, request, people).await? {
+            waiting = None;
+        }
+    }
+    let place = place_for_a_request_in_tx(conn, ws, channel, agent, author, waiting).await?;
+    Ok(place.is_err())
+}
+
+/// Whether a message of `author` may raise a request while `waiting` is asked about. `Ok(Some)` is a request without a message
+/// that gives way to it, and the run that holds it. A read.
+async fn place_for_a_request_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    author: Uuid,
+    waiting: Option<Uuid>,
+) -> Result<Result<Option<(Uuid, Uuid)>, HeldBack>, DbError> {
+    let gives_way = match waiting {
+        None => None,
+        Some(request) => match wordless_call_in_tx(conn, ws, author, request).await? {
+            Some(held_run) => Some((request, held_run)),
+            None => return Ok(Err(HeldBack::AwaitingConsent)),
+        },
+    };
+    if asked_enough_today_in_tx(conn, ws, channel, agent, author).await? {
+        // One that waits is left to wait: nothing would take its place.
+        return Ok(Err(match gives_way {
+            Some(_) => HeldBack::AwaitingConsent,
+            None => HeldBack::RequestLimit,
+        }));
+    }
+    Ok(Ok(gives_way))
+}
+
 pub(crate) async fn propose_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
@@ -271,27 +319,23 @@ pub(crate) async fn propose_in_tx(
     }
     let waiting =
         waiting_request_in_tx(conn, send.workspace_id, send.channel_id, agent.member_id).await?;
-    let gives_way = match waiting {
-        None => None,
-        Some(request) => match wordless_call_in_tx(conn, send, request).await? {
-            Some(held_run) => Some((request, held_run)),
-            None => return Ok(Proposed::HeldBack(HeldBack::AwaitingConsent)),
-        },
-    };
-    let made = requests_today_in_tx(
+    let gives_way = match place_for_a_request_in_tx(
         conn,
         send.workspace_id,
         send.channel_id,
         agent.member_id,
         send.author_member_id,
+        waiting,
     )
-    .await?;
-    if made >= REQUESTS_PER_DAY {
-        // One that waits is left to wait: nothing would take its place.
-        return Ok(Proposed::HeldBack(match gives_way {
-            Some(_) => HeldBack::AwaitingConsent,
-            None => HeldBack::RequestLimit,
-        }));
+    .await?
+    {
+        Ok(gives_way) => gives_way,
+        Err(why) => return Ok(Proposed::HeldBack(why)),
+    };
+    // 앉히기를 청하는 문이에요(ADR-0241 D6). 기다리는 부름과 하루의 한도는 차단과 상관없이 같은 답이라 먼저 보고, 새로 묻기 바로 앞에서만 물어요.
+    // 주인이 차단했으면 부를 수 없는 에이전트일 때의 길로 내려가요.
+    if super::agent_mentions::owner_keeps_away_in_tx(conn, send, agent).await? {
+        return Ok(Proposed::No);
     }
     let required: Vec<Uuid> = people
         .into_iter()
@@ -334,7 +378,8 @@ pub(crate) async fn propose_in_tx(
 /// new group is not one of these: it was made with the group and ends as that says (ADR-0221 D6).
 async fn wordless_call_in_tx(
     conn: &mut PgConnection,
-    send: &MentionSend<'_>,
+    ws: Uuid,
+    author: Uuid,
     request: Uuid,
 ) -> Result<Option<Uuid>, DbError> {
     Ok(sqlx::query_scalar(
@@ -345,9 +390,9 @@ async fn wordless_call_in_tx(
             AND r.input->>'admission_only' = 'true' AND a.payload->>$4 = $5 \
           LIMIT 1",
     )
-    .bind(send.workspace_id)
+    .bind(ws)
     .bind(request)
-    .bind(send.author_member_id)
+    .bind(author)
     .bind(momo_messaging::DM_ADMISSION_RAISED_IN_KEY)
     .bind(momo_messaging::DM_ADMISSION_RAISED_IN_CONVERSATION)
     .fetch_optional(&mut *conn)

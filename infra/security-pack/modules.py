@@ -19,6 +19,7 @@ SECONDS = {
     "momo-db/conformance_pg": 74,
     "momo-server/member_blocks_pg": 73,
     "momo-server/dm_unavailable_quiet_pg": 72,
+    "momo-server/member_block_notices_pg": 30,
     "momo-server/invite_rules_pg": 71,
     "momo-notifier/push_conformance_pg": 64,
     "momo-agent-worker/team_ai_conversation_pg": 63,

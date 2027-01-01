@@ -3468,6 +3468,7 @@ export default function ConversationScreen({
               : undefined
           }
           onEnlargeAvatar={setAvatarViewer}
+          editor={{workspaceId, memberId: member.id}}
           // 프로필의 빠른 동작과 줄(#8126). 고정 목록 · 검색은 이 페이지 **밑**의 층이라 페이지를 걷고 연다.
           huddle={{channelId, selfMemberId: member.id}}
           onOpenSearch={() => {

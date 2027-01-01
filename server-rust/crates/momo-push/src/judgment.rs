@@ -296,7 +296,7 @@
 //! same function on the whole payload): the category test in `push_conformance_pg`
 //! asserts it for each card of its table.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use momo_agent::actions::{decision_mode, DecisionMode};
 use momo_agent::PROP_ANSWERS_MESSAGE_ID;
@@ -443,6 +443,37 @@ pub(crate) fn decode_arm(label: &str) -> Option<(PushReason, Option<Notification
         "threadReply" => (PushReason::ThreadReply, Some(NotificationKind::ThreadReply)),
         _ => return None,
     })
+}
+
+/// 차단으로 빠지는 갈래예요(ADR-0241 D6): 부르기 · 답글 · 따라가는 스레드 · 허들 시작 · 1:1과 그룹의 글. 승인 · 업무 · 이어받기의 갈래는
+/// 여기 없어요. 새 갈래를 만들면 어느 쪽인지 아래의 시험이 물어요.
+pub(crate) const ARMS_A_BLOCK_SILENCES: [&str; 6] = [
+    "huddleStart",
+    "mentionHuman",
+    "mentionAgent",
+    "agentAnswer",
+    "dm",
+    "threadReply",
+];
+
+/// 받을 사람 가운데 이 글의 쪽을 차단한 사람이에요. 차단으로 빠질 수 있는 갈래에 선 사람만 한 번에 물어요.
+async fn silenced_by_a_block_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    rows: &[sqlx::postgres::PgRow],
+) -> Result<HashSet<Uuid>, DbError> {
+    let mut asked: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| ARMS_A_BLOCK_SILENCES.contains(&row.get::<&str, _>("arm")))
+        .map(|row| row.get("member_id"))
+        .collect();
+    asked.dedup();
+    if asked.is_empty() {
+        return Ok(HashSet::new());
+    }
+    momo_db::member_block::who_keeps_away_from_message_in_tx(conn, workspace_id, &asked, message_id)
+        .await
 }
 
 async fn judge_targets_for_source(
@@ -908,6 +939,13 @@ async fn judge_targets_for_source(
     .fetch_all(&mut *conn)
     .await?;
 
+    // 차단한 사람은 이 한 곳에서만 빼요. 승인이 끝난 알림은 부탁한 본인에게 가는 승인의 사유라 묻지 않아요.
+    let silenced = if approval_settled {
+        HashSet::new()
+    } else {
+        silenced_by_a_block_in_tx(&mut *conn, workspace_id, message_id, &rows).await?
+    };
+
     let mut targets = Vec::with_capacity(rows.len());
     // One answer per person per card: a member with three devices is asked once. And
     // one resolution per card: the gate it puts on its decider and the owner of the
@@ -930,6 +968,9 @@ async fn judge_targets_for_source(
         let message_type: String = row.get("message_type");
         let props_kind: Option<String> = row.get("props_kind");
         let member_id: Uuid = row.get("member_id");
+        if silenced.contains(&member_id) && ARMS_A_BLOCK_SILENCES.contains(&arm_label.as_str()) {
+            continue;
+        }
         let work_permission = arm_label == WORK_PERMISSION_ARM;
         // A work-session permission request is named by the host-issued id of its
         // `approval.requested` event (the one the decision route and the owner's preview take).
@@ -1186,6 +1227,22 @@ mod tests {
             .filter(|label| decode_arm(label).unwrap().1 == Some(NotificationKind::WorkDone))
             .collect();
         assert_eq!(work.len(), 2);
+    }
+
+    /// ADR-0241 D6: 승인 · 업무 · 이어받기의 갈래는 차단으로 빠지지 않고, 나머지는 모두 빠져요. 새 갈래는 둘 가운데 하나에 적혀야 해요.
+    #[test]
+    fn a_block_silences_every_arm_but_approvals_and_work() {
+        const KEPT: [&str; 6] = [
+            "resume_offer",
+            "work_notice",
+            "work_session_idle",
+            "work_run_done",
+            "approval",
+            "work_permission",
+        ];
+        let written: BTreeSet<&str> = KEPT.into_iter().chain(ARMS_A_BLOCK_SILENCES).collect();
+        assert_eq!(written, ARM_LABELS.into_iter().collect::<BTreeSet<_>>());
+        assert_eq!(written.len(), KEPT.len() + ARMS_A_BLOCK_SILENCES.len());
     }
 
     /// The switch rule the SQL spells (`kinds->'<kind>'->'phone' IS DISTINCT FROM 'false'::jsonb`) is

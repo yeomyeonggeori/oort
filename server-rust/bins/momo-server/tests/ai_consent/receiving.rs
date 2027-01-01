@@ -650,6 +650,103 @@ async fn only_what_the_called_agents_use_is_read() {
     );
 }
 
+/// 들어와도 되는지 이미 묻고 있거나 오늘 더 물을 수 없으면 글을 건네지 않아요. 예약할 때도 그 허락은 묻지 않아요. 이제 아무도
+/// 허락할 수 없는 요청은 게시가 먼저 닫으니 기다리는 것으로 치지 않아요.
+/// Falsified by: 예약의 사전 확인에서 held_back_in_tx를 빼거나, 끝난 요청도 기다리는 것으로 세요.
+#[tokio::test]
+#[ignore = "격리한 PostgreSQL에서 확인해요."]
+async fn a_schedule_asks_nothing_for_a_call_that_is_held_back() {
+    let s = Scene::new().await;
+    let (ws, me) = (s.w.ws, s.w.me);
+    let call = || json!({"body": format!("@{} 요약해 줘", s.handle)});
+    let team = refusal(&[KEY, OTHER]);
+    for why in ["awaiting_consent", "request_limit", "nobody can say yes"] {
+        let room = s.people().await;
+        for key in [KEY, OTHER] {
+            answer(&s.w.db, ws, me, key, true).await;
+        }
+        let times = if why == "request_limit" { 5 } else { 1 };
+        for time in 1..=times {
+            let (status, sent) = s.say_as(&s.w.jwt, room, call()).await;
+            assert_eq!(status, 201, "{why} {time} {sent}");
+            if why == "request_limit" {
+                s.ran_out(room).await;
+            }
+        }
+        if why.starts_with("nobody") {
+            s.sql(&format!(
+                "UPDATE dm_agent_admission SET required_human_ids=ARRAY[gen_random_uuid()] WHERE channel_id='{room}'"
+            ))
+            .await;
+        }
+        s.forget().await;
+        let planned = s.plan(&s.w.jwt, room, call()).await;
+        let posted = s.say_as(&s.w.jwt, room, call()).await;
+        if why.starts_with("nobody") {
+            assert_eq!(posted, (409, team.clone()), "{why}");
+            assert_eq!(planned, posted, "{why}");
+        } else {
+            assert_eq!(posted.0, 201, "{why} {}", posted.1);
+            assert_eq!(posted.1["notDeliveredTo"][0]["reason"], why, "{}", posted.1);
+            assert_eq!(planned.0, 201, "{why} {}", planned.1);
+        }
+    }
+}
+
+/// 이 채널에서 쓰기 전인 에이전트는 승인 카드가 부름을 받을 때만 글을 건네받아요. 카드를 더 띄울 수 없으면 예약할 때도 묻지 않아요.
+/// Falsified by: 예약의 사전 확인에서 card_takes_a_call_in_tx를 빼요.
+#[tokio::test]
+#[ignore = "격리한 PostgreSQL에서 확인해요."]
+async fn a_schedule_asks_nothing_where_no_card_can_be_raised() {
+    let s = Scene::new().await;
+    let (ws, me, jwt) = (s.w.ws, s.w.owner, &s.w.admin);
+    let outside = seed_hosted_agent(&s.w.db, ws, me, "outside", &[], true, false).await;
+    join_channel(&s.w.db, ws, s.room, outside.id).await;
+    let key = s.connection(outside.id).await;
+    let call = || json!({"body": format!("@{} 요약해 줘", outside.handle)});
+    // 카드를 새로 띄울 수 있을 때, 이미 기다리는 카드에 얹힐 때, 초대로 온 에이전트의 카드에 기다리는 부름이 찼을 때, 한도에 찼을 때예요.
+    for (what, asks) in [
+        ("new", true),
+        ("waits", true),
+        ("crowded", false),
+        ("full", false),
+    ] {
+        if what == "crowded" {
+            s.sql(&format!(
+                "SET session_replication_role = replica;
+                 UPDATE hosted_agent_connection SET entry_path='invite' WHERE agent_member_id='{}';
+                 SET session_replication_role = DEFAULT;
+                 UPDATE approval SET payload=jsonb_set(payload,'{{waiting_calls}}',
+                        (SELECT jsonb_agg(jsonb_build_object('message_id',gen_random_uuid())) FROM generate_series(1,50)))
+                  WHERE workspace_id='{ws}' AND status='pending'",
+                outside.id
+            ))
+            .await;
+        }
+        if what == "full" {
+            s.sql(&format!(
+                "UPDATE approval SET status='cancelled' WHERE workspace_id='{ws}' AND status='pending';
+                 UPDATE hosted_agent_connection SET approved_channel_ids=ARRAY(SELECT gen_random_uuid() FROM generate_series(1,50))
+                  WHERE agent_member_id='{}'",
+                outside.id
+            ))
+            .await;
+        }
+        s.forget().await;
+        let planned = s.plan(jwt, s.room, call()).await;
+        let posted = s.say_as(jwt, s.room, call()).await;
+        if asks {
+            assert_eq!(posted, (409, refusal(&[&key])), "{what}");
+            assert_eq!(planned, posted, "{what}");
+        } else {
+            assert_eq!((planned.0, posted.0), (201, 201), "{what} {}", planned.1);
+        }
+        answer(&s.w.db, ws, me, &key, true).await;
+        let (status, sent) = s.say_as(jwt, s.room, call()).await;
+        assert_eq!(status, 201, "{what} {sent}");
+    }
+}
+
 /// 예약할 때 묻는 곳은 그 글을 게시할 때 묻는 곳과 같아요. 두 규칙이 갈라지면 빨개져요.
 /// Falsified by: scheduled_consent_in_tx의 규칙 하나를 게시와 다르게 바꿔요.
 #[tokio::test]

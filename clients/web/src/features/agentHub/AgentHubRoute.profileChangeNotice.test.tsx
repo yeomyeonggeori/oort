@@ -83,9 +83,9 @@ describe("팀 프로필 변경 주인 알림 한 줄 표시 (#7902)", () => {
     expect(document.querySelectorAll("[data-testid='agent-profile-change-notice']")).toHaveLength(0);
     expect(vi.mocked(api.listAgentOwnerNotifications)).toHaveBeenCalledTimes(0);
     expect(vi.mocked(grantsApi.getAgentTeamMemoryGrant)).toHaveBeenCalledTimes(0);
-    if (q("agent-identity-edit")) {
-      act(() => { fireEvent.click(q("agent-identity-edit")!); });
-      act(() => { fireEvent.change(q("agent-identity-name-input")!, { target: { value: "거절이름" } }); fireEvent.click(q("agent-identity-save")!); });
+    if (q("agent-identity-name-input")) {
+      act(() => { fireEvent.change(q("agent-identity-name-input")!, { target: { value: "거절이름" } }); });
+      act(() => { fireEvent.click(q("agent-identity-save")!); });
       await waitFor(() => expect(q("agent-identity-error")).not.toBeNull());
       expect(document.querySelectorAll("[data-testid='agent-profile-change-notice']")).toHaveLength(0);
     }
