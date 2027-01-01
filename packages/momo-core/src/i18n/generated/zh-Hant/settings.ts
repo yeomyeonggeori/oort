@@ -1817,6 +1817,30 @@ export const catalog: MessageCatalog = {
       "value": "想要什麼樣的圖示？"
     }
   ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "更換個人資料照片"
+    }
+  ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "選擇照片"
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "移除照片"
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "拍照"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -5579,12 +5603,6 @@ export const catalog: MessageCatalog = {
       "value": "個人資料照片（已變暗）"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "個人資料照片"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -5671,6 +5689,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "顯示"
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "顯示名稱"
+    }
+  ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "編輯個人資料"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "儲存個人資料"
+    }
+  ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "已儲存"
+    }
+  ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能儲存"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "一句話介紹"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "個人資料"
     }
   ],
   "settings.quota.description": [

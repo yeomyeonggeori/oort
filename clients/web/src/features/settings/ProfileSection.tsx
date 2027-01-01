@@ -14,6 +14,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { InlineBanner } from "@/features/common/States";
 import { HandleField } from "@/features/profile/shared/HandleField";
+import { SaveFailedLine } from "@/features/profile/shared/SaveFailedLine";
 import {
   isField400,
   isHandleTaken,
@@ -55,12 +56,13 @@ export function ProfileSection({ offline }: { offline: boolean }) {
   const [displayError, setDisplayError] = useState<string | null>(null);
   const [handleError, setHandleError] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [saved, setSaved] = useState(false);
   const saveStarted = useRef(false);
   // 서버가 거절한 핸들(정규화 값). 값이 그대로인 동안 blur의 로컬 검사가 서버 오류를 덮지 않는다.
   const serverRejectedHandle = useRef<string | null>(null);
   const displayInputRef = useRef<HTMLInputElement>(null);
   const handleInputRef = useRef<HTMLInputElement>(null);
-  const bannerRef = useRef<HTMLDivElement>(null);
+  const failedRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setDraft(savedName);
@@ -72,7 +74,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
 
   useEffect(() => {
     if (!saveFailed) return;
-    bannerRef.current?.focus({ preventScroll: true });
+    failedRef.current?.focus({ preventScroll: true });
   }, [saveFailed]);
 
   const displayDirty = draft !== savedName;
@@ -118,6 +120,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
     setDisplayError(nextDisplayError);
     setHandleError(nextHandleError);
     setSaveFailed(false);
+    setSaved(false);
     if (nextDisplayError || nextHandleError) {
       focusFirstInvalid(nextDisplayError, nextHandleError);
       return;
@@ -133,7 +136,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
       replaceSessionMember(member);
       setDraft(member.displayName);
       setHandleDraft(member.handle);
-      setSaveFailed(false);
+      setSaved(true);
       recordOwnerOnboardingSettingsSave("profile");
     } catch (failure) {
       if (
@@ -160,6 +163,12 @@ export function ProfileSection({ offline }: { offline: boolean }) {
     }
   }
 
+  /** 「다시」는 누르면 사라진다. 초점이 문서로 떨어지지 않게 고친 칸으로 먼저 옮긴다. */
+  const retry = () => {
+    (displayDirty ? displayInputRef : handleInputRef).current?.focus({ preventScroll: true });
+    void save();
+  };
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     void save();
@@ -181,19 +190,6 @@ export function ProfileSection({ offline }: { offline: boolean }) {
           messageId="profile-offline-reason"
           testId="profile-offline-banner"
         />
-      ) : null}
-      {saveFailed ? (
-        <div
-          ref={bannerRef}
-          tabIndex={-1}
-          className="focus-visible:focus-ring"
-        >
-          <InlineBanner
-            tone="error"
-            message={formatMessage("settings.profile.saveFailed")}
-            testId="profile-save-error"
-          />
-        </div>
       ) : null}
       <SettingsSection
         title={formatMessage("settings.profile.title")}
@@ -257,7 +253,21 @@ export function ProfileSection({ offline }: { offline: boolean }) {
               label={<span className="text-meta text-ink-muted">{formatMessage("settings.profile.handleLabel")}</span>}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 px-4 py-3">
+            <div className="min-w-0">
+              {saveFailed ? (
+                <div ref={failedRef} tabIndex={-1} className="rounded-sm focus-visible:focus-ring">
+                  <SaveFailedLine
+                    message={formatMessage("settings.profile.saveFailed")}
+                    onRetry={canSave ? retry : undefined}
+                    testId="profile-save-error"
+                  />
+                </div>
+              ) : null}
+              <p role="status" className="text-meta text-ink-muted" data-testid="profile-saved">
+                {saved && !dirty ? formatMessage("settings.profile.saved") : null}
+              </p>
+            </div>
             <SaveButton
               label={formatMessage("settings.profile.save")}
               busyLabel={formatMessage("common.state.saving")}

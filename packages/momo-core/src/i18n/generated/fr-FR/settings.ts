@@ -1821,6 +1821,30 @@ export const catalog: MessageCatalog = {
       "value": "À quoi doit-elle ressembler ?"
     }
   ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "Changer la photo de profil"
+    }
+  ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "Choisir une photo"
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "Supprimer la photo"
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "Prendre une photo"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -5719,12 +5743,6 @@ export const catalog: MessageCatalog = {
       "value": "Photo de profil (estompée)"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "Photo de profil"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -5811,6 +5829,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Affichage"
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "Nom affiché"
+    }
+  ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "Modifier le profil"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "Enregistrer le profil"
+    }
+  ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "Enregistré"
+    }
+  ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "Échec de l'enregistrement"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "Présentation"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "Profil"
     }
   ],
   "settings.quota.description": [

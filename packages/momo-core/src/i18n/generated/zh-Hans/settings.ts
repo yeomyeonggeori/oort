@@ -1817,6 +1817,30 @@ export const catalog: MessageCatalog = {
       "value": "想要什么样的图标？"
     }
   ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "更换个人资料照片"
+    }
+  ],
+  "settings.avatar.pick": [
+    {
+      "type": 0,
+      "value": "选择照片"
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "移除照片"
+    }
+  ],
+  "settings.avatar.shoot": [
+    {
+      "type": 0,
+      "value": "拍照"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -5579,12 +5603,6 @@ export const catalog: MessageCatalog = {
       "value": "个人资料照片（已变暗）"
     }
   ],
-  "settings.phonePage.avatarTitle": [
-    {
-      "type": 0,
-      "value": "个人资料照片"
-    }
-  ],
   "settings.phonePage.close": [
     {
       "type": 0,
@@ -5671,6 +5689,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "显示"
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "显示名称"
+    }
+  ],
+  "settings.profile.edit": [
+    {
+      "type": 0,
+      "value": "编辑个人资料"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "保存个人资料"
+    }
+  ],
+  "settings.profile.saveAgain": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "settings.profile.saved": [
+    {
+      "type": 0,
+      "value": "已保存"
+    }
+  ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能保存"
+    }
+  ],
+  "settings.profile.taglineLabel": [
+    {
+      "type": 0,
+      "value": "一句话介绍"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "个人资料"
     }
   ],
   "settings.quota.description": [

@@ -5,6 +5,7 @@ import type {
 } from '@momo/core/features/channels/actionModel';
 import type {ChannelMediaItem} from '@momo/core/features/attachments/channelMedia';
 import {agentOwnerBadge, isPersonalClassifiedAgent} from '@momo/core/features/agents/agentOwner';
+import {canEditAgentIdentity} from '@momo/core/features/agents/hubModel';
 import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
 import {roleLabel, type RoleLabels} from '@momo/core/features/directory/model';
 import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
@@ -56,10 +57,12 @@ import {
 } from '../directory/profileHero';
 import {PROFILE_ICONS} from '../directory/profileIcons';
 import {QuickAction, QuickActions} from '../../design/QuickActions';
+import {SavedToast, useHomeToast} from '../home/HomeToast';
 import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
 import {useOnline} from '../inbox/useOnline';
 import {useHidden} from '../moderation/hiddenContext';
 import {useShownMedia} from '../moderation/useShownMedia';
+import {ProfileEditPage} from '../profile/ProfileEditPage';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
 import type {HeaderAgents} from './ConversationHeader';
@@ -77,7 +80,7 @@ import {MoreMenu, useActionRows, type MenuOrigin} from './MoreMenu';
 //
 //   얼굴 · 이름 · 상태(DM) 또는 `#` 얼굴 · 부제 · 주제(채널)
 //   빠른 동작    [다른 대화에서 열었으면 메시지] · 허들 · 검색 · 알림 · 더 보기 — 되는 것만 선다(#8126, owner 12-23)
-//   줄           [에이전트: 관리하는 사람 · 에이전트 정보 ›] · 이메일(사람) · 고정한 메시지 › · 에이전트 추가 ›(DM) · 멤버 추가 ›(채널)
+//   줄           [에이전트: 관리하는 사람 · 프로필 고치기 ›(이름을 바꿀 수 있는 사람만) · 에이전트 정보 ›] · 이메일(사람) · 고정한 메시지 › · 에이전트 추가 ›(DM) · 멤버 추가 ›(채널)
 //   사진 · 동영상  세 칸 격자. 제목은 내려 읽는 동안 위에 붙고, 사진은 누른 칸에서 자라며 열리고 그 칸으로 닫힌다
 //
 // 사람 · 에이전트(코메토) · 채널이 같은 페이지 · 같은 부품이다. 파일 · 링크는 서버에 목록이 없어 자리도 세우지 않는다.
@@ -166,6 +169,8 @@ export interface ConversationInfoPageProps {
   huddle?: {channelId: string; selfMemberId: string};
   /** DM 의 「에이전트 추가」. 부를 것도 기다리는 것도 없으면 줄이 서지 않는다. */
   dmAgentAdd?: DmAgentAdd;
+  /** 보고 있는 나. 내가 이름을 바꿀 수 있는 에이전트면 「프로필 고치기」 줄이 선다(확정 시안 3 A). */
+  editor?: {workspaceId: string; memberId: string};
   /** 이 페이지 위에 다른 안쪽 장(「사진 · 동영상」)이 쌓여 덮였는가. 덮인 동안은 모달 경계와 낭독 초점을 윗장에 넘긴다. */
   covered?: boolean;
 }
@@ -188,25 +193,54 @@ type InfoRow =
   | {kind: 'media-state'; key: string; state: MediaState}
   | {kind: 'media-row'; key: string; items: ChannelMediaItem[]; startIndex: number};
 
+/** 내가 고칠 수 있는 에이전트인가. 기본 신원(코메토)의 이름은 부르는 이름과 함께 설정의 제 장에서 바꾼다. */
+function editableAgent(peer: RosterMember | null | undefined, viewer: RosterMember | null): boolean {
+  return peer?.kind === 'agent' && !isDefaultIdentity(peer) && viewer !== null && canEditAgentIdentity(viewer, peer);
+}
+
 export function ConversationInfoPage({
   onClose,
-  covered = false,
+  covered: coveredFromHost = false,
   ...rest
 }: ConversationInfoPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const [editing, setEditing] = useState(false);
+  const {toast, say} = useHomeToast(true);
+  const {editor, peer, directory, group} = rest;
+  const editable =
+    editor !== undefined && !group && rest.kind === 'dm' && editableAgent(peer, memberFor(directory, editor.memberId));
+  const covered = coveredFromHost || (editing && editable);
   return (
-    // 스레드 패널·고정 목록과 같은 층·같은 제스처. 대화의 엣지 스와이프 래퍼와 부모-자식으로 겹치고 안쪽이 이긴다는 판정은 `EdgeSwipeBack` 이 스스로 한다.
-    <EdgeSwipeBack
-      accessibilityViewIsModal={!covered}
-      style={styles.overlay}
-      onBack={onClose}
-      // 1:1 나가기 요청이 가는 동안은 가장자리 밀기로 물러나지 않는다(요청은 이미 나갔다). 꺼도 겹침 계산에는 남아 바깥 대화의 밀기가 대신 받지 않는다.
-      enabled={!covered && rest.dmLeave?.pending !== true && !(rest.group && rest.leave.pending)}
-      // 스택의 push 처럼 오른쪽에서 밀려 들어오고, ‹ 는 오른쪽으로 물러난다(동작 줄이기면 즉시).
-      enter="push"
-      testID="conversation-info-pane">
-      <InfoBody onClose={onClose} covered={covered} {...rest} />
-    </EdgeSwipeBack>
+    <>
+      {/* 스레드 패널·고정 목록과 같은 층·같은 제스처. 대화의 엣지 스와이프 래퍼와 부모-자식으로 겹치고 안쪽이 이긴다는 판정은 `EdgeSwipeBack` 이 스스로 한다. */}
+      <EdgeSwipeBack
+        accessibilityViewIsModal={!covered}
+        style={styles.overlay}
+        onBack={onClose}
+        // 1:1 나가기 요청이 가는 동안은 가장자리 밀기로 물러나지 않는다(요청은 이미 나갔다). 꺼도 겹침 계산에는 남아 바깥 대화의 밀기가 대신 받지 않는다.
+        enabled={!covered && rest.dmLeave?.pending !== true && !(rest.group && rest.leave.pending)}
+        // 스택의 push 처럼 오른쪽에서 밀려 들어오고, ‹ 는 오른쪽으로 물러난다(동작 줄이기면 즉시).
+        enter="push"
+        testID="conversation-info-pane">
+        <InfoBody onClose={onClose} covered={covered} {...rest} onEdit={editable ? () => setEditing(true) : undefined} />
+        <SavedToast toast={toast} />
+      </EdgeSwipeBack>
+      {editing && editable && editor !== undefined && peer ? (
+        <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} onBack={() => setEditing(false)} enter="push" testID="conversation-info-edit-pane">
+          <ProfileEditPage
+            workspaceId={editor.workspaceId}
+            memberId={peer.id}
+            mine={false}
+            name={peer.displayName}
+            directory={directory}
+            backLabel={formatMessage('chat.header.back')}
+            onBack={() => setEditing(false)}
+            onSaved={() => say(formatMessage('settings.profile.saved'))}
+          />
+        </EdgeSwipeBack>
+      ) : null}
+    </>
   );
 }
 
@@ -250,7 +284,8 @@ function InfoBody({
   huddle,
   dmAgentAdd,
   covered = false,
-}: ConversationInfoPageProps): React.JSX.Element {
+  onEdit,
+}: Omit<ConversationInfoPageProps, 'editor'> & {onEdit?: () => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const insets = useSafeAreaInsets();
@@ -415,13 +450,14 @@ function InfoBody({
       nameTestID="conversation-info-name"
       meta={
         peer ? (
-          <HeroMeta numberOfLines={2}>
-            <Text testID="conversation-info-handle">{`@${peer.handle}`}</Text>
-            {kindWord ? (
-              <>
-                <Text>{' · '}</Text>
-                <Text testID="conversation-info-role">{kindWord}</Text>
-              </>
+          <>
+            <HeroMeta numberOfLines={2}>
+              <Text testID="conversation-info-handle">{`@${peer.handle}`}</Text>
+              {kindWord ? (
+                <>
+                  <Text>{' · '}</Text>
+                  <Text testID="conversation-info-role">{kindWord}</Text>
+                </>
             ) : null}
             {personalBadge !== null ? (
               <>
@@ -430,6 +466,12 @@ function InfoBody({
               </>
             ) : null}
           </HeroMeta>
+          {isAgent && peer.tagline?.trim() ? (
+            <Sentence style={styles.tagline} testID="conversation-info-tagline">
+              {peer.tagline.trim()}
+            </Sentence>
+          ) : null}
+          </>
         ) : null
       }
       chips={
@@ -564,7 +606,7 @@ function InfoBody({
           {error}
         </Sentence>
       ) : null}
-      {ownable || (isAgent && onOpenAgent !== undefined) || email !== undefined || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
+      {ownable || onEdit !== undefined || (isAgent && onOpenAgent !== undefined) || email !== undefined || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
         <GroupCard inset="icon" testID="conversation-info-doors">
           {ownable ? (
             <ListRow
@@ -579,6 +621,15 @@ function InfoBody({
                       : formatMessage('chat.info.ownerUnknown')
               }
               testID="conversation-info-owner"
+            />
+          ) : null}
+          {onEdit !== undefined ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.pencil} />}
+              title={formatMessage('settings.profile.edit')}
+              accessory="chevron"
+              onPress={onEdit}
+              testID="conversation-info-edit"
             />
           ) : null}
           {isAgent && onOpenAgent !== undefined ? (
@@ -996,6 +1047,7 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       textAlign: 'center',
     },
+    tagline: {marginTop: space.xs, fontSize: font.body, lineHeight: line.body, color: color.text, textAlign: 'center'},
     channelFace: {
       alignItems: 'center',
       justifyContent: 'center',
