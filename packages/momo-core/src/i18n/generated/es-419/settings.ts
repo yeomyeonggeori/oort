@@ -5399,6 +5399,12 @@ export const catalog: MessageCatalog = {
       "value": "Apariencia"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "Personas bloqueadas"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,

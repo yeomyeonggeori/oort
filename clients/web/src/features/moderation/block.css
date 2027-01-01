@@ -1,0 +1,109 @@
+/* 차단 (ADR-0241 D6 · D11, 시안 「신고와 차단」 물음 3 · 5) -------------------------------------------------------------------------------------
+ *
+ * 단위 px: 확인의 금지 표시 52(아이콘 28) · 세 줄 사이 6 · 잠긴 칸과 「차단했어요」 칸 높이 52 · 반경 18 · 「보내지 못한 글」 여백 10 × 10 × 16. */
+.block-stage [data-dialog-header] {
+  justify-content: center;
+  text-align: center;
+}
+.block-stop {
+  display: grid;
+  place-items: center;
+  inline-size: 52px;
+  block-size: 52px;
+  margin-inline: auto;
+  border-radius: 999px;
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+.block-stop > svg {
+  inline-size: 28px;
+  block-size: 28px;
+}
+.block-lines {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-label);
+  line-height: calc(var(--type-rem) * 1.25);
+  text-align: start;
+  text-wrap: pretty;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.block-lines > li {
+  display: flex;
+  gap: 9px;
+}
+.block-lines svg {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block-start: 2px;
+  color: var(--icon);
+}
+/* 차단한 사람의 얼굴: 흐려지고 오른쪽 아래에 금지 표시가 붙는다. */
+.block-face {
+  position: relative;
+  display: inline-grid;
+}
+.block-face > :first-child {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.block-face > i {
+  position: absolute;
+  inset-inline-end: -2px;
+  inset-block-end: -2px;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 999px;
+  background-color: var(--danger-fill);
+  color: var(--on-danger-fill);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.door-body {
+  padding: 12px;
+}
+.door-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 52px;
+  padding: 9px 20px;
+  border-radius: 18px;
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+.door-bar[data-locked] {
+  justify-content: center;
+  background-color: light-dark(var(--surface-pressed), var(--surface-muted));
+  color: var(--ink-muted);
+  text-align: center;
+}
+.door-bar:not([data-locked]) {
+  padding-inline-end: 10px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), var(--elevation-rest);
+}
+.door-kept {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block-end: 8px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 18px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), var(--elevation-rest);
+}
+@media (width >= 600px) {
+  .door-body[data-wide] {
+    padding: var(--spacing-2) var(--spacing-6);
+  }
+}
+@media (width < 600px) {
+  .door-bar button,
+  .door-kept button {
+    min-block-size: var(--tap-target);
+  }
+}

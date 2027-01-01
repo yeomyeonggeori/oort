@@ -8,6 +8,7 @@ import type { PlainMessageKey } from "../../i18n/keys";
 import { copyWithoutInvites } from "../../lib/inviteMask";
 import { approvalRowControl, awaitedApprovalId } from "../approvals/canDecide";
 import type { InboxWireKind, ServerInboxItem } from "./serverInbox";
+import type { MessageRefStub } from "../timeline/originRef";
 import {
   mailboxSource,
   sourceSaysKind,
@@ -152,6 +153,8 @@ export interface MailboxEntry {
   messageId?: string;
   /** 이름과 말이 온 글. `messageId`(앵커)와 다를 때만 있다: 내 글에 달린 답글의 줄은 자리가 내 글이고 말은 마지막 답글이다. */
   saidInMessageId?: string;
+  /** 말이 온 글의 참조 자리표. 가릴지 정할 때만 읽는다(ADR-0241 D5). */
+  refs?: readonly MessageRefStub[];
   /** 스레드 항목의 루트 메시지 id. 답장은 이 루트로 보낸다. */
   rootId?: string;
   /** 스레드 항목: 내 글(루트)의 본문 한 줄. 패널이 맥락 맨 위에 둔다. */
@@ -251,6 +254,7 @@ export function dmEntry(input: {
     source: mailboxSource("dm", input.place, false),
     actor: mine ? formatMessage("inbox.mailbox.actorMe") : actorToken(actor),
     actorMemberId: latest.authorMemberId,
+    ...(latest.refs === undefined ? {} : { refs: latest.refs }),
     actorIsAgent: !mine && actor.isAgent,
     preview: mine
       ? formatMessage("inbox.mailbox.previewMine", {
@@ -286,6 +290,7 @@ export function mentionEntry(
     source: mailboxSource("mention", place, message.rootId !== undefined),
     actor: actorToken(actor),
     actorMemberId: message.authorMemberId,
+    ...(message.refs === undefined ? {} : { refs: message.refs }),
     actorIsAgent: actor.isAgent,
     preview: bodyLine(formatMessage, message),
     atMs: message.createdAtMs,
@@ -335,7 +340,7 @@ export function threadEntry(input: {
     typeLabel: formatMessage("inbox.mailboxType.thread", { channel: input.channelLabel }),
     source: mailboxSource("thread", input.place, true),
     actor,
-    ...(reply ? { actorMemberId: reply.authorMemberId, saidInMessageId: reply.id } : {}),
+    ...(reply ? { actorMemberId: reply.authorMemberId, saidInMessageId: reply.id, ...(reply.refs === undefined ? {} : { refs: reply.refs }) } : {}),
     actorIsAgent: replyAuthor?.isAgent ?? false,
     preview: reply
       ? bodyLine(formatMessage, reply)
@@ -478,6 +483,7 @@ export function serverEntry(
     ),
     actor: actorToken(input.actor),
     actorMemberId: item.actorMemberId,
+    ...(item.refs === undefined ? {} : { refs: item.refs }),
     actorIsAgent: input.actor.isAgent,
     preview: previewLine(formatMessage, item.message.preview, item.message.deleted),
     atMs: item.createdAtMs,

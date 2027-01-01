@@ -1,4 +1,5 @@
 import {
+  Ban,
   BellRing,
   Clock,
   Copy,
@@ -148,6 +149,8 @@ export interface MessageActionCallbacks {
   onDelete: () => void;
   /** ADR-0241 — open the report card under this message. */
   onReport?: () => void;
+  /** ADR-0241 — ask, on the same card, whether to block the author. */
+  onBlock?: () => void;
 }
 
 /**
@@ -163,6 +166,7 @@ export interface MessageActionCallbacks {
  *   copy / copy-link  Copy / Link  (Buzz와 같다)
  *   edit / delete     Pencil / Trash2
  *   report       Flag  신고한 글의 얼굴 자리에 서는 표시와 같은 깃발이다.
+ *   block        Ban   차단한 사람의 글에 서는 금지 표시와 같다.
  * 크기는 16(`size-4`)이 앱 단일 기본이다(README §2.8).
  */
 function actionIcon(item: MessageActionItem, pinned: boolean) {
@@ -196,6 +200,8 @@ function actionIcon(item: MessageActionItem, pinned: boolean) {
       return <Trash2 className="size-4" aria-hidden="true" />;
     case "report":
       return <Flag className="size-4" aria-hidden="true" />;
+    case "block":
+      return <Ban className="size-4" aria-hidden="true" />;
   }
 }
 
@@ -244,6 +250,9 @@ function invokeAction(
       return;
     case "report":
       callbacks.onReport?.();
+      return;
+    case "block":
+      callbacks.onBlock?.();
   }
 }
 

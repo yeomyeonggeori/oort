@@ -86,7 +86,7 @@ export function SentPlacesCards({
                 </span>
                 {clock !== null && <span className="shrink-0 text-meta font-normal text-ink-muted">{clock}</span>}
               </div>
-              <p className="mt-px truncate text-meta text-ink-muted">{verdictOf(place.messageId) === null ? excerptOf(place, formatMessage) : formatMessage("moderation.hidden.text")}</p>
+              <p className="mt-px truncate text-meta text-ink-muted">{verdictOf(place.messageId, { authorMemberId: place.authorMemberId }) === null ? excerptOf(place, formatMessage) : formatMessage("moderation.hidden.text")}</p>
             </div>
             {href !== null && (
               <a href={`#${href}`} className="press inline-flex h-control-sm shrink-0 items-center rounded-sm border border-line bg-surface px-2 text-meta font-medium text-ink hover:bg-surface-hover focus-visible:focus-ring" data-testid="sent-place-open">

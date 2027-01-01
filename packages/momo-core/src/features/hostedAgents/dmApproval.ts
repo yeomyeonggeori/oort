@@ -205,6 +205,8 @@ export interface AgentDmDelivery {
   ownerMemberId: string | null;
   /** `null`: 에이전트 1:1 DM이 아니다. */
   state: AgentDmDeliveryState | null;
+  /** 지금 내가 이 DM에 새 말을 할 수 있는가(ADR-0241 D6). 까닭은 없다. 옛 서버는 싣지 않는다: 없으면 지금처럼 열려 있다. */
+  canSend?: boolean;
 }
 
 /** 모르는 상태 단어는 `null`로 읽는다. 모르는 것을 「답합니다」로 약속하지 않는다. */
@@ -215,6 +217,7 @@ export function parseAgentDmDelivery(value: unknown): AgentDmDelivery | null {
     agentMemberId: str(value.agentMemberId),
     ownerMemberId: str(value.ownerMemberId),
     state,
+    ...(typeof value.canSend === "boolean" ? { canSend: value.canSend } : {}),
   };
 }
 

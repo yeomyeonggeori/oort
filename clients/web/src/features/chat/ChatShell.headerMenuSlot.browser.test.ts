@@ -405,6 +405,7 @@ async function setupContext(
       return json(route, { pins: makePins(chId, state.pinCount) });
     }
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     return json(route, {});
   });
 
