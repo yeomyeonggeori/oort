@@ -22,13 +22,13 @@ export function FittedExpression({
   return (
     // 둘레의 이름이 그림의 이름을 대신한다 - 그림 부품의 낭독 이름이 한 번 더 읽히지 않게 숨긴다.
     <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden pointerEvents="none" style={{width: side, height: side}}>
-      <View style={[styles.fitted, {left: offset, top: offset, width: points, height: points, transform: [{scale: side / points}]}]}>
+      <View style={[layout.fitted, {left: offset, top: offset, width: points, height: points, transform: [{scale: side / points}]}]}>
         <ExpressionImage expression={item} size={size} visible onReady={onReady} />
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const layout = StyleSheet.create({
   fitted: {position: WORD.absolute, alignItems: WORD.center, justifyContent: WORD.center},
 });

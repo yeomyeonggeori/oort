@@ -19,15 +19,15 @@ it.skipIf(ENGINES.length === 0)("겹친 글과 입력칸의 글이 똑같은 자
       for (const width of [402, 1280]) for (const [name, text] of [["한 줄", "고마워"], ["여러 줄", LONG]] as const) {
         const page = await browser.newPage({ viewport: { width, height: 400 } });
         const field = renderToStaticMarkup(createElement(ComposerTextArea, { className: COMPOSER_TEXTAREA_CLASS, value: text, readOnly: true, rows: 6, mark: [text.length - 3, text.length] }));
-        await page.setContent(`<!doctype html><html lang="ko"><head><style>${css}\nhtml, body { margin: 0; background: #fff; }\n#slot { width: 340px; }</style></head><body><div id="slot">${field}</div></body></html>`);
+        await page.setContent(`<!doctype html><html lang="ko"><head><style>${css}\nhtml, body { margin: 0; background: Canvas; }\n#slot { width: 340px; }</style></head><body><div id="slot">${field}</div></body></html>`);
         const only = async (style: string) => {
           const tag = await page.addStyleTag({ content: style });
           const shot = await page.screenshot();
           await tag.evaluate((node) => (node as Element).remove());
           return shot;
         };
-        const over = await only("[data-composer-mark], [data-composer-mark] * { color: #000 !important; }");
-        const under = await only("[data-composer-mark] { visibility: hidden !important; } textarea { -webkit-text-fill-color: #000 !important; }");
+        const over = await only("[data-composer-mark], [data-composer-mark] * { color: CanvasText !important; }");
+        const under = await only("[data-composer-mark] { visibility: hidden !important; } textarea { -webkit-text-fill-color: CanvasText !important; }");
         const none = await only("[data-composer-mark] { visibility: hidden !important; }");
         expect(none.equals(under), "글이 실제로 찍혔다").toBe(false);
         if (!over.equals(under)) shifted.push(`${engine} ${width} ${name}`);

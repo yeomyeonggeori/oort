@@ -32,7 +32,7 @@ export function InputTint({
         keyboardAppearance={keyboardAppearance}
         lineBreakStrategyIOS="hangul-word"
         textAlignVertical="top"
-        style={[style, styles.clear]}
+        style={[style, UNPAINTED]}
         testID={testID}>
         <Text>{text.slice(0, start)}</Text>
         <Text style={{color}}>{text.slice(start, end)}</Text>
@@ -42,4 +42,5 @@ export function InputTint({
   );
 }
 
-const styles = StyleSheet.create({clear: {color: 'transparent'}});
+/** 겹친 글의 나머지는 비친다. 색이 아니라 「칠하지 않음」이라 팔레트가 없다. */
+const UNPAINTED: TextStyle = {color: 'transparent'};

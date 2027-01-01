@@ -141,7 +141,7 @@ describe("고른 이모티콘의 판은 시안의 크기다 (#8110)", () => {
                 };
                 // 어떤 색 표기든 화면의 값으로 바꾼다.
                 const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-                const rgba = (color: string) => {
+                const channels = (color: string) => {
                   canvas.clearRect(0, 0, 1, 1);
                   canvas.fillStyle = color;
                   canvas.fillRect(0, 0, 1, 1);
@@ -151,13 +151,13 @@ describe("고른 이모티콘의 판은 시안의 크기다 (#8110)", () => {
                 const plate = document.querySelector('[data-testid="composer-expression-preview"]')!;
                 return {
                   plate: rect(plate),
-                  surface: rgba(getComputedStyle(plate).backgroundColor),
-                  page: rgba(getComputedStyle(document.body).backgroundColor),
+                  surface: channels(getComputedStyle(plate).backgroundColor),
+                  page: channels(getComputedStyle(document.body).backgroundColor),
                   picture: rect(plate.querySelector("img")!),
                   buttons: [...plate.querySelectorAll("button")].map((button) => {
                     const box = rect(button);
                     const at = (dx: number) => document.elementFromPoint(box.x + box.w / 2 + dx, box.y + box.h / 2)?.closest("button") === button;
-                    return { box, at: ["top", "bottom", "left", "right"].filter((side) => button.parentElement!.classList.contains(`${side}-corner`)).join("-"), hit: at(21) && at(-21), ink: rgba(getComputedStyle(button).color), fill: rgba(getComputedStyle(button).backgroundColor) };
+                    return { box, at: ["top", "bottom", "left", "right"].filter((side) => button.parentElement!.classList.contains(`${side}-corner`)).join("-"), hit: at(21) && at(-21), ink: channels(getComputedStyle(button).color), fill: channels(getComputedStyle(button).backgroundColor) };
                   }),
                 };
               });

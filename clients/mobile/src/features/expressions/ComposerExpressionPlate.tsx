@@ -79,21 +79,21 @@ export function ComposerExpressionPlate({
     <View
       accessibilityLabel={formatMessage('expressions.preview.group')}
       onAccessibilityEscape={onDrop}
-      style={[styles.plate, {height}]}
+      style={[layout.plate, {height}]}
       testID="composer-expression-preview">
       {/* 판은 어느 테마에서든 어두워야 해서 뒤의 밝기를 따라가는 리퀴드 유리를 쓰지 않는다. */}
       <LiquidGlassAllowed.Provider value={false}>
         <GlassSurface radius={radius.card} tone={expressionPlate[scheme]} style={StyleSheet.absoluteFill} />
       </LiquidGlassAllowed.Provider>
       {unavailable ? (
-        <Text accessibilityRole="alert" style={styles.alert} testID="composer-expression-unavailable">
+        <Text accessibilityRole="alert" style={[layout.alert, {color: expressionPlate.ink}]} testID="composer-expression-unavailable">
           {formatMessage('expressions.sheet.unavailable')}
         </Text>
       ) : (
         <Animated.View
           pointerEvents="none"
           style={[
-            styles.picture,
+            layout.picture,
             {left: (WIDTH - picture) / 2, transform: [{translateX: between(growth.x, 0)}, {translateY: between(growth.y, 0)}, {scale: between(growth.side / picture, 1)}]},
           ]}>
           <FittedExpression key={expression.id} item={expression} size="large" side={picture} />
@@ -106,7 +106,7 @@ export function ComposerExpressionPlate({
           label={formatMessage(favorite ? 'expressions.picker.favoriteRemove' : 'expressions.picker.favoriteAdd')}
           selected={favorite}
           onPress={() => void toggle(expression.id)}
-          at={styles.topLeft}
+          at={layout.topLeft}
           testID="composer-expression-preview-favorite"
         />
       )}
@@ -114,11 +114,11 @@ export function ComposerExpressionPlate({
         icon="cross"
         label={formatMessage('expressions.preview.cancel', {name: expressionAltText(expression)})}
         onPress={onDrop}
-        at={styles.topRight}
+        at={layout.topRight}
         testID="composer-expression-preview-clear"
       />
       {unavailable || onSimilar === undefined ? null : (
-        <PlateButton icon="search" label={formatMessage('expressions.suggest.similar')} onPress={onSimilar} at={styles.bottomLeft} testID="composer-expression-preview-similar" />
+        <PlateButton icon="search" label={formatMessage('expressions.suggest.similar')} onPress={onSimilar} at={layout.bottomLeft} testID="composer-expression-preview-similar" />
       )}
     </View>
   );
@@ -149,7 +149,7 @@ function PlateButton({
       accessibilityState={selected === undefined ? undefined : {selected}}
       hitSlop={slopTo(BUTTON)}
       onPress={onPress}
-      style={({pressed}) => [styles.button, at, pressed && styles.pressed]}
+      style={({pressed}) => [layout.button, {backgroundColor: expressionPlate.button}, at, pressed && layout.pressed]}
       testID={testID}>
       <Image source={CONV_ICONS[icon]} style={{width: side, height: side, tintColor: tint}} importantForAccessibility="no" />
     </LiftedPressable>
@@ -158,7 +158,7 @@ function PlateButton({
 const GLYPH = 16;
 
 // 판은 어느 테마에서든 어두운 면이라 색이 팔레트가 아니라 `expressionPlate` 에서 온다.
-const styles = StyleSheet.create({
+const layout = StyleSheet.create({
   plate: {width: WIDTH, borderRadius: radius.card, alignSelf: WORD.center},
   picture: {position: WORD.absolute, bottom: 0},
   button: {
@@ -168,7 +168,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: WORD.center,
     justifyContent: WORD.center,
-    backgroundColor: expressionPlate.button,
   },
   topLeft: {top: space.sm, left: space.sm},
   topRight: {top: space.sm, right: space.sm},
@@ -180,7 +179,6 @@ const styles = StyleSheet.create({
     marginHorizontal: space.lg,
     fontSize: font.meta,
     lineHeight: line.meta,
-    color: expressionPlate.ink,
     textAlign: WORD.center,
   },
 });

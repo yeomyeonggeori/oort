@@ -25,6 +25,7 @@ export const ComposerTextArea = forwardRef<HTMLTextAreaElement, ComponentPropsWi
     const field = useRef<HTMLDivElement>(null);
     const tinted = useRef<HTMLDivElement>(null);
     const text = String(props.value ?? "");
+    const [markStart, markEnd] = mark ?? [0, 0];
     const follow = () => {
       const input = field.current?.querySelector("textarea");
       if (input && tinted.current) tinted.current.scrollTop = input.scrollTop;
@@ -45,9 +46,9 @@ export const ComposerTextArea = forwardRef<HTMLTextAreaElement, ComponentPropsWi
         {mark !== null && (
           // 입력 칸 글자의 바닥(폰 폭 16px)까지 같이 받아야 글자와 줄바꿈이 어긋나지 않는다.
           <div ref={tinted} aria-hidden="true" data-composer-mark="" data-field-adornment="" className={cn(className, "composer-mark text-ink")}>
-            {text.slice(0, mark[0])}
-            <span className="text-signal-text">{text.slice(mark[0], mark[1])}</span>
-            {text.slice(mark[1])}
+            {text.slice(0, markStart)}
+            <span className="text-signal-text">{text.slice(markStart, markEnd)}</span>
+            {text.slice(markEnd)}
             {/* 줄바꿈으로 끝난 글의 빈 마지막 줄도 키를 갖는다. */}
             {"\u200b"}
           </div>
