@@ -2890,6 +2890,302 @@ export const catalog: MessageCatalog = {
       "value": "團隊工作"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "全選"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 已經移動過了。"
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 的負責人不在此專案中。請先變更負責人。"
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "正在移動"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "剛剛有內容發生變化。請重新閱讀後再移動。"
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 已關閉。"
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 0,
+      "value": "已移動 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工作項"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "無法移動。請再試一次。"
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "你沒有權限移動此工作項。"
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "一次最多移動 50 個"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 的負責人已離開工作區。請先指定負責人。"
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 剛剛有更動。請重新閱讀後再移動。"
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 的標題"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 頻道中也顯示"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "正在載入"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 0,
+      "value": "工作項 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 剛剛被移到別處。"
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 0,
+      "value": "新增可檢視成員 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人："
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "此專案還沒有階段。"
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "取消全選"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "移動後無法復原"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "找不到工作項或專案。"
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "移動"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "與所選工作項不在同一頻道"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "無法載入要移動的內容。"
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "專案成員將可以看到私人頻道的工作項"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "目標專案"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 0,
+      "value": "移動 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 0,
+      "value": "移動 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工作項"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "請輸入標題"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "移動到專案"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "無法確認是否已移動。請再按一次。"
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "新增可檢視成員有變化。請重新閱讀後再移動。"
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,

@@ -3428,6 +3428,274 @@ export const catalog: MessageCatalog = {
       "value": "팀 작업"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "모두 고르기"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "번은 이미 옮긴 업무예요."
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "번의 담당이 이 프로젝트에 없어요. 먼저 담당을 바꿔 주세요."
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "옮기는 중"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "그 사이 달라진 것이 있어요. 다시 읽고 옮겨 주세요."
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "번은 이미 닫힌 업무예요."
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 0,
+      "value": "업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 옮겼어요"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "옮기지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "이 업무를 옮길 권한이 없어요."
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "한 번에 50개까지 옮길 수 있어요"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "번은 담당자가 공간을 떠났어요. 먼저 담당을 정해 주세요."
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "그 사이 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "번이 바뀌었어요. 다시 읽고 옮겨 주세요."
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "업무 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 제목"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 채널에서도 보기"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "불러오는 중이에요"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "번은 그 사이 다른 곳으로 옮겨졌어요."
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 0,
+      "value": "새로 보게 되는 사람 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "이 프로젝트에는 아직 단계가 없어요."
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "모두 풀기"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "옮기면 되돌릴 수 없어요"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "업무나 프로젝트를 찾을 수 없어요."
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "옮기기"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "고른 업무와 채널이 달라요"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "옮길 내용을 불러오지 못했어요."
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "비공개 채널의 업무를 프로젝트 사람들이 볼 수 있어요"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "옮길 프로젝트"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 옮기기"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 0,
+      "value": "업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 옮기기"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "제목을 적어 주세요"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "프로젝트로 옮기기"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "옮겨졌는지 확인하지 못했어요. 다시 눌러 주세요."
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "새로 보게 되는 사람이 달라졌어요. 다시 읽고 옮겨 주세요."
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,

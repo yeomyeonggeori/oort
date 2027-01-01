@@ -2072,13 +2072,14 @@ export async function authedRequest(
 }
 
 /**
- * Single-shot `authedRequest`: keeps the same session/account binding, server
+ * Single-shot `authedResponse`: keeps the same session/account binding, server
  * origin pin, and manual-redirect refusal, but never rotates or replays on 401.
  * Only declares `markAuthExpired()` on 401 when the session has no refresh token
  * to present; when a refresh token exists, skipping rotation leaves session
- * liveness undecided.
+ * liveness undecided. Answers the response whatever its status, for a write a
+ * person must press again and whose non-2xx body is the contract (#8080).
  */
-export async function authedRequestOnce(
+export async function authedResponseOnce(
   path: string,
   init: RequestInit = {}
 ): Promise<HttpResponse> {
@@ -2090,7 +2091,15 @@ export async function authedRequestOnce(
       sentAs.account.markAuthExpired();
     }
   }
-  return requireSuccessfulResponse(res);
+  return res;
+}
+
+/** `authedResponseOnce` that throws the server's error for any non-2xx answer. */
+export async function authedRequestOnce(
+  path: string,
+  init: RequestInit = {}
+): Promise<HttpResponse> {
+  return requireSuccessfulResponse(await authedResponseOnce(path, init));
 }
 
 function requireSuccessfulResponse(res: HttpResponse): HttpResponse {

@@ -3525,6 +3525,390 @@ export const catalog: MessageCatalog = {
       "value": "Team work"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "Select all"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 0,
+      "value": "Work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " was already moved."
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 0,
+      "value": "The assignee of work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " isn't in this project. Change the assignee first."
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "Moving"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "Something changed in the meantime. Read it again before moving."
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 0,
+      "value": "Work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " is already closed."
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Moved "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Moved "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't move. Try again."
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to move this work."
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "You can move up to 50 at a time"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 0,
+      "value": "The assignee of work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " left the workspace. Choose a new assignee first."
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "Work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " changed in the meantime. Read it again before moving."
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "Title of work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 0,
+      "value": "Also show in "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "Loading"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 0,
+      "value": "Work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " was moved somewhere else in the meantime."
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person will newly see this: "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people will newly see this: "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "This project has no stages yet."
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "Clear selection"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "Moving can't be undone"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "Work item or project not found."
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "Move"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "It's in a different channel from the ones you selected"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load what will be moved."
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "People in the project will be able to see work from a private channel"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "Project to move to"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Move "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Move "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Move "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Move "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "Enter a title"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "Move to project"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "Couldn't confirm whether the move went through. Select the button again."
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "The people who will newly see this changed. Read it again before moving."
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,

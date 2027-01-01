@@ -44,6 +44,8 @@ import {
 //   자리에 위험 확정 단추가 서면, 더블클릭이나 떨리는 손의 둘째 누름(250~400ms 뒤)이 그대로 확정을 누른다. 그동안의 누름·
 //   Enter·Space 는 아무 일도 하지 않고, 모양은 그대로다(깜빡임·흐림 없음 — 사람이 읽고 누르는 데는 500ms 보다 오래 걸린다).
 //   취소는 처음부터 받는다. 줄인 움직임 설정과 무관하게 같은 시간이다(움직임이 아니라 입력의 문제다).
+// - **누르고 있는 Enter 의 되풀이로는 확정되지 않는다**(#8080): 거절된 뒤 내용이 새로 서면 떼지 않은 키가 읽지 않은 것을 확정한다.
+//   내용이 창 안에서 바뀌는 확인은 `armKey` 로 바뀐 것을 알린다. 그때부터 `CONFIRM_ARM_MS` 를 다시 센다.
 // - 문구는 이 파일에 없다. 부르는 쪽이 사전 키로 넘긴다(직접 문구 장부).
 // =============================================================================
 
@@ -81,6 +83,8 @@ export interface ConfirmBodyProps {
   footnote?: React.ReactNode;
   /** 발 첫 줄 뒷말 아이콘(12px). */
   footnoteIcon?: React.ReactNode;
+  /** 확인받는 내용. 바뀌면 확정이 눌림을 받기까지의 시간을 다시 센다. */
+  armKey?: unknown;
   onConfirm: () => void;
   onCancel: () => void;
   /** `data-testid` 접두사: `<id>`·`<id>-confirm`·`<id>-cancel`·`<id>-error`·`<id>-warning`. */
@@ -113,6 +117,7 @@ function ConfirmBody({
   lockedReasonSrOnly = false,
   footnote,
   footnoteIcon,
+  armKey,
   onConfirm,
   onCancel,
   testId,
@@ -137,14 +142,16 @@ function ConfirmBody({
   const generatedLockedId = React.useId();
   const resolvedLockedId = lockedReasonId ?? generatedLockedId;
   const locked = busy || lockedReason !== undefined;
-  // 선 순간부터 `CONFIRM_ARM_MS` 동안 확정은 눌림을 받지 않는다(머리말). 다시 그려져도 시계는 다시 걸리지 않는다(서는 순간 한 번).
-  const [armed, setArmed] = React.useState(false);
+  // 선 순간부터 `CONFIRM_ARM_MS` 동안 확정은 눌림을 받지 않는다(머리말). 다시 그려져도 시계는 다시 걸리지 않는다(서는 순간 한 번, 그리고 `armKey` 가 바뀔 때).
+  const [armedFor, setArmedFor] = React.useState<{ key: unknown } | null>(null);
+  const armed = armedFor !== null && Object.is(armedFor.key, armKey);
   React.useEffect(() => {
-    const timer = window.setTimeout(() => setArmed(true), CONFIRM_ARM_MS);
+    const timer = window.setTimeout(() => setArmedFor({ key: armKey }), CONFIRM_ARM_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [armKey]);
   const holdKey = (event: React.KeyboardEvent) => {
-    if (!armed && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+    // 되풀이를 막는 것은 Enter 뿐이다. Space 는 뗄 때 한 번 누른다.
+    if ((!armed && (event.key === "Enter" || event.key === " ")) || (event.repeat && event.key === "Enter")) event.preventDefault();
   };
   const id = (suffix: string) => (testId ? `${testId}-${suffix}` : undefined);
   const hasChildren = children !== undefined && children !== null && children !== false;

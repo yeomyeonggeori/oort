@@ -3050,6 +3050,438 @@ export const catalog: MessageCatalog = {
       "value": "Travail de l'équipe"
     }
   ],
+  "workItems.transfer.all": [
+    {
+      "type": 0,
+      "value": "Tout sélectionner"
+    }
+  ],
+  "workItems.transfer.alreadyMoved": [
+    {
+      "type": 0,
+      "value": "Le travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " a déjà été déplacé."
+    }
+  ],
+  "workItems.transfer.assigneeMissing": [
+    {
+      "type": 0,
+      "value": "Le responsable du travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " n'est pas dans ce projet. Changez d'abord le responsable."
+    }
+  ],
+  "workItems.transfer.busy": [
+    {
+      "type": 0,
+      "value": "Déplacement"
+    }
+  ],
+  "workItems.transfer.changed": [
+    {
+      "type": 0,
+      "value": "Quelque chose a changé entre-temps. Relisez avant de déplacer."
+    }
+  ],
+  "workItems.transfer.closed": [
+    {
+      "type": 0,
+      "value": "Le travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " est déjà fermé."
+    }
+  ],
+  "workItems.transfer.done": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travail déplacé"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux déplacés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux déplacés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de déplacer. Réessayez."
+    }
+  ],
+  "workItems.transfer.forbidden": [
+    {
+      "type": 0,
+      "value": "Vous n'avez pas l'autorisation de déplacer ce travail."
+    }
+  ],
+  "workItems.transfer.full": [
+    {
+      "type": 0,
+      "value": "Vous pouvez en déplacer 50 à la fois"
+    }
+  ],
+  "workItems.transfer.handoffPending": [
+    {
+      "type": 0,
+      "value": "Le responsable du travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " a quitté l'espace de travail. Choisissez d'abord un responsable."
+    }
+  ],
+  "workItems.transfer.itemChanged": [
+    {
+      "type": 0,
+      "value": "Le travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " a changé entre-temps. Relisez-le avant de déplacer."
+    }
+  ],
+  "workItems.transfer.itemTitle": [
+    {
+      "type": 0,
+      "value": "Titre du travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.transfer.keep": [
+    {
+      "type": 0,
+      "value": "Afficher aussi dans "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.transfer.loading": [
+    {
+      "type": 0,
+      "value": "Chargement"
+    }
+  ],
+  "workItems.transfer.movedElsewhere": [
+    {
+      "type": 0,
+      "value": "Le travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " a été déplacé ailleurs entre-temps."
+    }
+  ],
+  "workItems.transfer.newViewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouvelle personne pourra le voir : "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouvelles personnes pourront le voir : "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouvelles personnes pourront le voir : "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.noFirstStage": [
+    {
+      "type": 0,
+      "value": "Ce projet n'a pas encore d'étapes."
+    }
+  ],
+  "workItems.transfer.none": [
+    {
+      "type": 0,
+      "value": "Tout désélectionner"
+    }
+  ],
+  "workItems.transfer.noReturn": [
+    {
+      "type": 0,
+      "value": "Le déplacement est irréversible"
+    }
+  ],
+  "workItems.transfer.notFound": [
+    {
+      "type": 0,
+      "value": "Travail ou projet introuvable."
+    }
+  ],
+  "workItems.transfer.open": [
+    {
+      "type": 0,
+      "value": "Déplacer"
+    }
+  ],
+  "workItems.transfer.otherChannel": [
+    {
+      "type": 0,
+      "value": "Il est dans un autre canal que ceux sélectionnés"
+    }
+  ],
+  "workItems.transfer.previewFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger ce qui sera déplacé."
+    }
+  ],
+  "workItems.transfer.private": [
+    {
+      "type": 0,
+      "value": "Les membres du projet pourront voir le travail d'un canal privé"
+    }
+  ],
+  "workItems.transfer.project": [
+    {
+      "type": 0,
+      "value": "Projet de destination"
+    }
+  ],
+  "workItems.transfer.submit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Déplacer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travail"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Déplacer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Déplacer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.title": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Déplacer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travail"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Déplacer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Déplacer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.transfer.titleNeeded": [
+    {
+      "type": 0,
+      "value": "Saisissez un titre"
+    }
+  ],
+  "workItems.transfer.toProject": [
+    {
+      "type": 0,
+      "value": "Déplacer vers un projet"
+    }
+  ],
+  "workItems.transfer.unsure": [
+    {
+      "type": 0,
+      "value": "Impossible de confirmer le déplacement. Appuyez de nouveau sur le bouton."
+    }
+  ],
+  "workItems.transfer.viewersChanged": [
+    {
+      "type": 0,
+      "value": "Les personnes qui pourront le voir ont changé. Relisez avant de déplacer."
+    }
+  ],
   "workItems.viewBar.byTime": [
     {
       "type": 0,

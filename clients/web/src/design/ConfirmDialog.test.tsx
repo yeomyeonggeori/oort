@@ -436,6 +436,25 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     expect(onConfirm).toHaveBeenCalledTimes(3);
   });
 
+  it("누르고 있는 Enter는 한 번만 확정하고, 내용(armKey)이 바뀌면 반 초를 다시 센다 (#8080)", () => {
+    vi.useFakeTimers();
+    const onConfirm = vi.fn();
+    const stage = (armKey: string) => <ConfirmStage {...COPY} armKey={armKey} onConfirm={onConfirm} onCancel={() => {}} />;
+    const { rerender } = render(stage("가"));
+    act(() => { vi.advanceTimersByTime(CONFIRM_ARM_MS); });
+    const confirm = screen.getByTestId("c-confirm");
+    // 브라우저는 막지 않은 Enter마다 단추를 누른다. user-event는 되풀이에 `repeat`를 달지 않아 손으로 보낸다.
+    for (const repeat of [false, true, true]) if (fireEvent.keyDown(confirm, { key: "Enter", repeat })) fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    rerender(stage("나"));
+    act(() => { vi.advanceTimersByTime(CONFIRM_ARM_MS - 1); });
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(1); });
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
   it("취소는 처음부터 받는다", () => {
     vi.useFakeTimers();
     const onCancel = vi.fn();
