@@ -211,7 +211,7 @@ describe("#6849 워크스페이스 추가 창 · 폭 400 가로 넘침 0", () =>
         }
       }
       console.info("6849 overflow", JSON.stringify(measured));
-      expect(measured.length).toBe(ENGINES.length * 2 * 5);
+      expect(measured.length).toBe(ENGINES.length * 2 * 6);
       for (const row of measured) {
         expect(row.docScroll, `${row.engine} ${row.theme} ${row.step} 문서`).toBeLessThanOrEqual(row.docClient);
         expect(row.dialogScroll, `${row.engine} ${row.theme} ${row.step} 창`).toBeLessThanOrEqual(row.dialogClient);
