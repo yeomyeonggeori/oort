@@ -256,11 +256,21 @@ describe("차단한 쪽", () => {
     await open();
     await waitFor(() => by("door-unblock"));
     expect(screen.queryByTestId("dm-agents-plus")).toBeNull();
+    const menu = async () => {
+      fireEvent.keyDown(by("channel-title-menu"), { key: "Enter" });
+      await waitFor(() => by("channel-title-menu-content"));
+      const has = screen.queryByTestId("open-add-agent") !== null;
+      fireEvent.keyDown(by("channel-title-menu-content"), { key: "Escape" });
+      await waitFor(() => expect(screen.queryByTestId("channel-title-menu-content")).toBeNull());
+      return has;
+    };
+    expect(await menu()).toBe(false);
     server.door = () => delivery(true);
     server.blocks = () => ok({ blocks: [] });
     fireEvent.click(by("door-unblock"));
     await waitFor(() => expect(input()).not.toBeNull());
     await waitFor(() => by("dm-agents-plus"));
+    expect(await menu()).toBe(true);
     expect(calls).toContain(`DELETE /members/me/blocks/${LOUD}`);
   });
 

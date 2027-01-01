@@ -1647,7 +1647,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           selfRole={memberFor(directory, session.member.id)?.role}
           triggerRef={headerMenuTriggerRef}
           onAgentSettings={openAgentSettings}
-          onAddAgent={canAddAgent ? (opener) => agentsDoorRef.current?.openPick(opener) : undefined}
+          onAddAgent={canAddAgent && !door.locked ? (opener) => agentsDoorRef.current?.openPick(opener) : undefined}
           onLeaveDm={
             leaveOffered
               ? (opener) =>
