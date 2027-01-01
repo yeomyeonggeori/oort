@@ -1878,3 +1878,214 @@ async fn the_default_row_is_guarded() {
     );
     tx.rollback().await.expect("rollback");
 }
+
+/// MG-A7. Real memory-role reads, including a run whose answer is outside
+/// the source channel. Count returned content, ignoring empty gate rows.
+async fn served_content(wp: &PgPool, ws: Uuid, run: &Run) -> (i64, i64, i64) {
+    let mut tx = wp.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    exec(&mut tx, "SET LOCAL ROLE momo_memory").await;
+    let counts = sqlx::query_as(
+        "SELECT (SELECT count(digest_id) FROM mem_serve_candidates($1,NULL,20,3000,true)),
+                (SELECT count(item_id) FROM mem_serve_items($1,20,3000,true)),
+                (SELECT count(topic_id) FROM mem_serve_topics($1,10,false,true))",
+    )
+    .bind(run.id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.rollback().await.unwrap();
+    counts
+}
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn confidential_channel_closes_default_in_source_and_dm_until_cleared() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let app = momo_app_pool_with_max(3).await;
+    let wp = momo_worker_pool_with_max(2).await;
+    let p = place(&su).await;
+    let (ws, ch) = (p.ws, p.ch);
+    let mut c = su.acquire().await.unwrap();
+    let agent = seed_agent(
+        &mut c,
+        ws,
+        p.owner,
+        "Hermes",
+        Shape {
+            base_url: COHOSTED_URL,
+            ..TEAM
+        },
+    )
+    .await;
+    join(&mut c, ws, ch, agent).await;
+    let dm = seed_channel(&mut c, ws, &[p.owner, agent]).await;
+    exec(&mut c, &format!(
+        "UPDATE channel SET kind='dm', dm_key='{agent}:{owner}', name=NULL WHERE id='{dm}';
+         WITH topic AS (
+           INSERT INTO mem_topic(workspace_id,channel_id,label,label_key,created_by_item_id)
+             SELECT workspace_id,channel_id,'일정','schedule',id FROM mem_item WHERE channel_id='{ch}'
+             RETURNING id,created_by_item_id)
+         UPDATE mem_item i SET topic_id=t.id, body='기억 확인 ' || i.body FROM topic t WHERE i.id=t.created_by_item_id;",
+        owner=p.owner,
+    )).await;
+    let source = seed_run(&mut c, ws, agent, ch, p.owner).await;
+    let direct = seed_run(&mut c, ws, agent, dm, p.owner).await;
+    set_default(&app, ws, p.admin, true).await;
+    let server = state(&app, true);
+    for (confidential, granted, reason) in [
+        (false, false, "workspace_default"),
+        (true, false, "confidential_channel"),
+        (false, false, "workspace_default"),
+        (true, true, "direct_grant"),
+    ] {
+        sqlx::query("INSERT INTO channel_file_policy
+            (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode)
+            VALUES ($1,$2,$3,'channel_only','none','off')
+            ON CONFLICT (workspace_id,channel_id) DO UPDATE SET is_confidential=$3")
+            .bind(ws).bind(ch).bind(confidential).execute(&mut *c).await.unwrap();
+        if granted {
+            assert!(
+                act(&server, ws, p.admin, agent, Act::Grant)
+                    .await
+                    .unwrap()
+                    .changed
+            );
+        }
+        let reads = !confidential || granted;
+        let expected = if reads { (1, 1, 1) } else { (0, 0, 0) };
+        let both = (
+            served_content(&wp, ws, &source).await,
+            served_content(&wp, ws, &direct).await,
+        );
+        assert_eq!(
+            both,
+            (expected, expected),
+            "{reason}: (digest,item,topic) in source and DM"
+        );
+        assert_eq!(
+            serve(&wp, ws, &source, ch, agent, true).await.1 > 0,
+            reads,
+            "tools"
+        );
+        let screen = list_grants(
+            State(server.clone()),
+            Extension(person(ws, p.admin)),
+            Some(Extension(FullPersonSession)),
+            Path(ws.to_string()),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(screen.agent_default.default_on, Some(true));
+        assert_eq!(
+            screen.agent_default.eligible_count,
+            i64::from(!confidential)
+        );
+        let row = &screen.agents[0];
+        assert_eq!(row.reason, reason);
+        assert_eq!(row.default_eligible, !confidential);
+        assert_eq!(row.can_read_team_memory, reads);
+        let preview = with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                momo_agent::can_agent_read_team_memory_in_tx(conn, ws, agent, true).await
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(preview, reads);
+        let notice = momo_server::routes::memory::get_notice(
+            State(server.clone()),
+            Extension(person(ws, p.owner)),
+            Path(ws.to_string()),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(notice.agent_default_on, Some(!confidential));
+    }
+}
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn dedicated_cometto_precedes_even_stored_grants_and_rejects_new_ones() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let app = momo_app_pool_with_max(3).await;
+    let p = place(&su).await;
+    let ws = p.ws;
+    let mut c = su.acquire().await.unwrap();
+    let agent = Uuid::new_v4();
+    let mut tx = su.begin().await.unwrap();
+    exec(&mut tx,&format!(
+        "UPDATE cometto_operation SET enabled=true;
+         SET LOCAL app.workspace_id='{ws}';
+         SET LOCAL app.requester_member_id='{admin}';
+         SET LOCAL ROLE momo_app;
+         SELECT momo_cometto_private.register('{ws}','{agent}',gen_random_uuid(),
+           digest('fixture','sha256'),1,'전용 도우미','specialist','역할','helper','소개','#123456');",
+        admin=p.admin)).await;
+    exec(
+        &mut tx,
+        "RESET ROLE; UPDATE cometto_operation SET enabled=false",
+    )
+    .await;
+    tx.commit().await.unwrap();
+    set_default(&app, ws, p.admin, true).await;
+    let server = state(&app, true);
+    assert_eq!(
+        act(&server, ws, p.admin, agent, Act::Grant).await.err(),
+        Some(StatusCode::CONFLICT)
+    );
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM agent_team_memory_grant WHERE agent_member_id=$1")
+            .bind(agent)
+            .fetch_one(&mut *c)
+            .await
+            .unwrap();
+    assert_eq!(count, 0);
+    // Model a grant left by a pre-352 server, independently of the HTTP refusal.
+    let mut tx = su.begin().await.unwrap();
+    exec(
+        &mut tx,
+        "ALTER TABLE agent_team_memory_grant DISABLE TRIGGER cometto_memory_grant",
+    )
+    .await;
+    write_grant(&mut tx, ws, agent, p.admin).await;
+    exec(
+        &mut tx,
+        "ALTER TABLE agent_team_memory_grant ENABLE TRIGGER cometto_memory_grant",
+    )
+    .await;
+    tx.commit().await.unwrap();
+    join(&mut c, ws, p.ch, agent).await;
+    let run = seed_run(&mut c, ws, agent, p.ch, p.owner).await;
+    let wp = momo_worker_pool_with_max(2).await;
+    assert_eq!(serve(&wp, ws, &run, p.ch, agent, true).await, (0, 0));
+    // The team-default model lookup requires the human context bound by auth middleware.
+    let screen = momo_db::tenant::REQUEST_HUMAN_MEMBER
+        .scope(
+            p.admin,
+            list_grants(
+                State(server),
+                Extension(person(ws, p.admin)),
+                Some(Extension(FullPersonSession)),
+                Path(ws.to_string()),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(screen.agent_default.eligible_count, 0);
+    let row = &screen.agents[0];
+    assert_eq!(row.reason, "dedicated_cometto");
+    assert_eq!(row.grant_state, "not_granted");
+    assert!(!row.can_read_team_memory && !row.default_eligible && !row.admin_granted);
+}

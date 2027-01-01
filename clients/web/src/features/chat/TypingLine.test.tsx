@@ -7,46 +7,11 @@ import {
   loadMessageCatalog,
   type LocaleService,
 } from "@momo/core/i18n";
-import type { RosterMember } from "@momo/core/lib/api";
-import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { TypingLine } from "./TypingLine";
 import { typingLeadCells, typingLineParts } from "./typingLineParts";
-
-// =============================================================================
-// 「작성 중」 줄 (#5567): 카드 아래 늘 잡아 둔 한 줄, 문구는 ko/en 사전, 잘리는 것은 이름(조사째)이고 서술어는 안 잘린다.
-// 낱말은 폰·코어·ADR-0149와 같은 「작성 중」(design-review H-1), 둘이면 두 이름 다(M-2), 셋부터 「외 N명」이다.
-// =============================================================================
-
-const WS = "00000000-0000-7000-8000-000000000001";
-const A = "00000000-0000-7000-8000-000000000102";
-const B = "00000000-0000-7000-8000-000000000103";
-const C = "00000000-0000-7000-8000-000000000104";
-
-function human(id: string, displayName: string, handle: string): RosterMember {
-  return {
-    id,
-    workspaceId: WS,
-    kind: "human",
-    status: "active",
-    role: "member",
-    displayName,
-    handle,
-    channelCount: 1,
-    channelIds: [],
-    capabilities: [],
-    createdAtMs: 0,
-    updatedAtMs: 0,
-  } as RosterMember;
-}
-
-const directory = makeDirectory([
-  human(A, "한지후", "jihu"),
-  human(B, "오민재", "minjae"),
-  human(C, "서하윤", "hayun"),
-]);
 
 let ko: LocaleService["formatMessage"];
 let en: LocaleService["formatMessage"];
@@ -160,77 +125,16 @@ describe("typingLeadCells — 이름마다 한 칸, 조사는 자기 이름 칸 
   });
 });
 
-describe("<TypingLine> — 늘 잡아 둔 한 줄", () => {
-  function mount(memberIds: string[]) {
-    return render(
-      createElement(LocaleProvider, { locale: korean, children: createElement(TypingLine, { memberIds, directory }) })
-    );
-  }
-
-  it("아무도 치지 않아도 줄 상자는 서 있고 안은 비어 있다(나타날 때 아무것도 밀지 않는다)", () => {
-    const view = mount([]);
-    const box = view.getByTestId("typing-line");
-    expect(box.className).toBe("typing-line");
-    expect(box.dataset.state).toBe("off");
-    expect(box.textContent).toBe("");
-    expect(view.queryByTestId("composer-typing")).toBeNull();
-  });
-
-  it("한 사람이 치면 같은 상자 안에 문장이 선다: 굵은 이름 · 사람 색 점 · sr-only 문장 · aria-hidden 조각", () => {
-    const view = mount([]);
-    const box = view.getByTestId("typing-line");
-    act(() =>
-      view.rerender(
-        createElement(LocaleProvider, { locale: korean, children: createElement(TypingLine, { memberIds: [A], directory }) })
-      )
-    );
-    expect(view.getByTestId("typing-line")).toBe(box);
-    expect(box.dataset.state).toBe("on");
-    const line = view.getByTestId("composer-typing");
-    expect(line.dataset.count).toBe("1");
-    const lead = view.getByTestId("composer-typing-lead");
-    const tail = view.getByTestId("composer-typing-tail");
-    expect(`${lead.textContent}${tail.textContent}`).toBe("한지후님이 작성 중…");
-    expect(lead.getAttribute("aria-hidden")).toBe("true");
-    expect(tail.getAttribute("aria-hidden")).toBe("true");
-    expect(lead.querySelector(".font-bold.text-ink")?.textContent).toBe("한지후");
-    expect(view.getByTestId("composer-typing-label").textContent).toBe("한지후님이 작성 중");
-    expect(line.closest("[aria-live]")).toBeNull();
-    const dots = view.getByTestId("responding-dots");
-    expect(dots.dataset.human).toBe("");
-    expect(dots.querySelectorAll(".bg-ink-muted")).toHaveLength(3);
-    expect(dots.querySelectorAll(".bg-agent")).toHaveLength(0);
-  });
-
-  it("둘이 치면 두 이름이 다 굵게 서고, 보조기술도 두 이름을 다 읽는다 (M-2)", () => {
-    const view = mount([A, B]);
-    const lead = view.getByTestId("composer-typing-lead");
-    expect(Array.from(lead.querySelectorAll(".font-bold.text-ink")).map((node) => node.textContent)).toEqual([
-      "한지후",
-      "오민재",
-    ]);
-    expect(`${lead.textContent}${view.getByTestId("composer-typing-tail").textContent}`).toBe(
-      "한지후님, 오민재님이 작성 중…"
-    );
-    expect(view.getByTestId("composer-typing-label").textContent).toBe("한지후님, 오민재님이 작성 중");
-    expect(view.getByTestId("composer-typing").dataset.count).toBe("2");
-  });
-
-  it("명부에 없는 사람은 그리지 않는다(이름 없는 「누군가」는 정보가 0이다)", () => {
-    const view = mount(["00000000-0000-7000-8000-0000000009ff"]);
-    expect(view.getByTestId("typing-line").dataset.state).toBe("off");
-  });
-
-  it("보내기가 막히면 같은 칸이 이유를 말한다: 같은 상자 · 상태 알림 · 원문 그대로 · 문장마다 한 덩어리, 「작성 중」은 서지 않는다 (#5575 H1)", () => {
+describe("카드 아래 안내", () => {
+  it("오프라인 동안만 원문을 한 번 알리고, 연결되면 말만 걷고 칸은 남는다", () => {
     const line = "오프라인이라 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.";
     const view = render(
       createElement(LocaleProvider, {
         locale: korean,
-        children: createElement(TypingLine, { memberIds: [A], directory, blocked: line }),
+        children: createElement(TypingLine, { blocked: line }),
       })
     );
     const box = view.getByTestId("typing-line");
-    // 상자는 「작성 중」 칸 그대로다(늘 잡아 둔 높이): 막힘이 서도 목록 상자가 바뀌지 않는 이유.
     expect(box.className).toBe("typing-line");
     expect(box.dataset.state).toBe("blocked");
     const blocked = view.getByTestId("composer-offline");
@@ -247,16 +151,18 @@ describe("<TypingLine> — 늘 잡아 둔 한 줄", () => {
     expect(blocked.className).toContain("overflow-hidden");
     expect(view.queryByTestId("composer-typing")).toBeNull();
 
-    // 풀리면 같은 칸이 다시 「작성 중」을 말한다.
     act(() =>
       view.rerender(
         createElement(LocaleProvider, {
           locale: korean,
-          children: createElement(TypingLine, { memberIds: [A], directory, blocked: null }),
+          children: createElement(TypingLine, { blocked: null }),
         })
       )
     );
     expect(view.queryByTestId("composer-offline")).toBeNull();
-    expect(view.getByTestId("typing-line").dataset.state).toBe("on");
+    // 칸까지 걷으면 연결이 흔들릴 때마다 대화의 바닥이 그만큼 움직인다(#5575 H1).
+    expect(view.getByTestId("typing-line")).toBe(box);
+    expect(box.dataset.state).toBe("off");
+    expect(box.childElementCount).toBe(0);
   });
 });

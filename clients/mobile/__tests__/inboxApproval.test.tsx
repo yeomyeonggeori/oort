@@ -358,6 +358,11 @@ async function openPendingRow(approvalId = PENDING) {
   await waitForSettled(() =>
     expect(screen.getByTestId(`feed-row-approval:${approvalId}`)).toBeTruthy(),
   );
+  const review = screen.queryByTestId(`feed-row-approval:${approvalId}-review`);
+  if (review) {
+    expect(screen.queryByTestId(`inbox-approval-${approvalId}-approve`)).toBeNull();
+    fireEvent.press(review);
+  }
   return screen.getByTestId(`feed-row-approval:${approvalId}`);
 }
 
@@ -367,10 +372,11 @@ function elapse(ms: number): void {
   nowMs += ms;
 }
 
-/** 확인 1회 뒤 결정이 나간다 (#7512 AC5). */
 function armAndCommit(approvalId: string, direction: 'approve' | 'reject'): void {
+  const review = screen.queryByTestId(`feed-row-approval:${approvalId}-review`);
+  if (review) fireEvent.press(review);
+  elapse(1000);
   fireEvent.press(screen.getByTestId(`inbox-approval-${approvalId}-${direction}`));
-  fireEvent.press(screen.getByTestId(`inbox-approval-${approvalId}-confirm-commit`));
 }
 
 beforeEach(() => {
@@ -413,7 +419,7 @@ describe('결정 대기 목록의 네 가지 상태', () => {
 
     release!();
     await waitForSettled(() =>
-      expect(screen.getByTestId(`inbox-approval-${PENDING}-approve`)).toBeTruthy(),
+      expect(screen.getByTestId(`feed-row-approval:${PENDING}-review`)).toBeTruthy(),
     );
   });
 
@@ -488,7 +494,7 @@ describe('결정의 세 갈래', () => {
     armAndCommit(PENDING, 'approve');
 
     await waitForSettled(() =>
-      expect(screen.getByTestId('inbox-decision-note')).toHaveTextContent(
+      expect(screen.getByTestId(`decision-receipt-approval:${PENDING}`)).toHaveTextContent(
         /승인을 기록했어요\./,
       ),
     );
@@ -649,7 +655,7 @@ describe('RED PROOF ④: 내부 식별자가 사람 문장에 새지 않는다',
     // `payload.tool_call.name`에 있다.
     installFetch();
     const row = await openPendingRow();
-    expect(row).toHaveTextContent(/작업 세션 종료 승인을 요청했어요/);
+    expect(row).toHaveTextContent(/작업 세션 종료, 승인할까요/);
     expect(row).not.toHaveTextContent(/tool_call/);
     // 화면 어디에도 없어야 한다 — 행 밖으로 새는 경로(접근성 라벨 포함)까지.
     expect(screen.queryByText(/tool_call/)).toBeNull();
@@ -688,7 +694,7 @@ describe('RED PROOF ④: 내부 식별자가 사람 문장에 새지 않는다',
         }),
     });
     const row = await openPendingRow();
-    expect(row).toHaveTextContent(/에이전트 도구 실행 승인을 요청했어요/);
+    expect(row).toHaveTextContent(/에이전트 도구 실행, 승인할까요/);
     expect(row).not.toHaveTextContent(/tool_call/);
   });
 });
@@ -706,49 +712,34 @@ describe('두 서버의 표기를 모두 읽는다', () => {
         }),
     });
     const row = await openPendingRow();
-    expect(row).toHaveTextContent(/작업 세션 종료 승인을 요청했어요/);
+    expect(row).toHaveTextContent(/작업 세션 종료, 승인할까요/);
     expect(within(row).getByLabelText('승인')).toBeTruthy();
   });
 });
 
-// ---- #7512 AC5: 확인 1회 뒤 요청 1회, 취소 시 0회 ---------------------------
-
-describe('확인 1회 뒤 결정이 나간다 (#7512 AC5)', () => {
-  it('승인은 확인 1회 뒤 요청 1회, 취소 시 0회다', async () => {
+describe('열어서 결정과 도착 직후 누름', () => {
+  it.each(['approve', 'reject'] as const)('%s · 새로 선 자리와 옮겨 온 자리에서 1초를 잰다', async direction => {
     const fixture = installFetch();
-    const row = await openPendingRow();
-
-    fireEvent.press(within(row).getByTestId(`inbox-approval-${PENDING}-approve`));
-    expect(screen.getByTestId(`inbox-approval-${PENDING}-confirm`)).toBeTruthy();
+    await openPendingRow();
+    const button = screen.getByTestId(`inbox-approval-${PENDING}-${direction}`);
+    const bar = screen.getByTestId(`inbox-approval-${PENDING}-actions`);
+    const move = (y: number) => fireEvent(bar, 'layout', {nativeEvent: {layout: {x: 0, y, width: 220, height: 44}}});
+    move(10);
+    elapse(999);
+    fireEvent.press(button);
     expect(fixture.decisions()).toHaveLength(0);
-
-    fireEvent.press(screen.getByTestId(`inbox-approval-${PENDING}-confirm-cancel`));
-    expect(screen.queryByTestId(`inbox-approval-${PENDING}-confirm`)).toBeNull();
+    move(55);
+    elapse(999);
+    fireEvent(bar, 'touchStart');
+    elapse(2);
+    fireEvent.press(button);
     expect(fixture.decisions()).toHaveLength(0);
-
-    armAndCommit(PENDING, 'approve');
+    fireEvent.press(button);
     await waitForSettled(() => expect(fixture.decisions()).toHaveLength(1));
-    expect(fixture.decisions()[0]).toMatchObject({approvalId: PENDING, approve: true});
+    expect(fixture.decisions()[0]).toMatchObject({approvalId: PENDING, approve: direction === 'approve'});
   });
 
-  it('거부도 확인 1회 뒤 요청 1회, 취소 시 0회다', async () => {
-    const fixture = installFetch();
-    const row = await openPendingRow();
-
-    fireEvent.press(within(row).getByTestId(`inbox-approval-${PENDING}-reject`));
-    expect(screen.getByTestId(`inbox-approval-${PENDING}-confirm`)).toBeTruthy();
-    expect(fixture.decisions()).toHaveLength(0);
-
-    fireEvent.press(screen.getByTestId(`inbox-approval-${PENDING}-confirm-cancel`));
-    expect(screen.queryByTestId(`inbox-approval-${PENDING}-confirm`)).toBeNull();
-    expect(fixture.decisions()).toHaveLength(0);
-
-    armAndCommit(PENDING, 'reject');
-    await waitForSettled(() => expect(fixture.decisions()).toHaveLength(1));
-    expect(fixture.decisions()[0]).toMatchObject({approvalId: PENDING, approve: false});
-  });
-
-  it('보내는 중에는 두 번째 요청이 나가지 않는다 — 확인·취소 버튼 모두', async () => {
+  it('보내는 중에는 두 번째 요청이 나가지 않는다 — 승인·거부 버튼 모두', async () => {
     let release: (() => void) | null = null;
     const fixture = installFetch({
       decision: approvalId =>
@@ -761,12 +752,12 @@ describe('확인 1회 뒤 결정이 나간다 (#7512 AC5)', () => {
     armAndCommit(PENDING, 'approve');
     // 답이 아직 붙잡혀 있는 동안: 확인 버튼은 "보내는 중"이고, 다시 눌러도 조용하다.
     await waitForTransient(() =>
-      expect(screen.getByTestId(`inbox-approval-${PENDING}-confirm-commit`)).toHaveTextContent(
+      expect(screen.getByTestId(`inbox-approval-${PENDING}-approve`)).toHaveTextContent(
         '보내는 중',
       ),
     );
-    fireEvent.press(screen.getByTestId(`inbox-approval-${PENDING}-confirm-commit`));
-    fireEvent.press(screen.getByTestId(`inbox-approval-${PENDING}-confirm-cancel`));
+    fireEvent.press(screen.getByTestId(`inbox-approval-${PENDING}-approve`));
+    fireEvent.press(screen.getByTestId(`inbox-approval-${PENDING}-reject`));
     expect(fixture.decisions()).toHaveLength(1);
 
     release!();
@@ -886,6 +877,16 @@ describe('기한이 지난 요청 (2R M4)', () => {
 });
 
 describe('영수증 (2R H3/M6)', () => {
+  it('상태 없는 응답을 끝난 일로 추측하지 않는다', async () => {
+    installFetch({decision: approvalId => jsonResponse(200, {approvalId})});
+    await openPendingRow();
+    armAndCommit(PENDING, 'approve');
+    await waitForSettled(() =>
+      expect(within(screen.getByTestId(`feed-row-approval:${PENDING}`)).getByText(/결정을 보냈어요/)).toBeTruthy(),
+    );
+    expect(screen.queryByTestId(`decision-receipt-approval:${PENDING}`)).toBeNull();
+  });
+
   it('이미 취소된 승인의 200 영수증은 취소를 말한다 (ADR-0217)', async () => {
     installFetch({
       decision: approvalId => jsonResponse(200, receipt(approvalId, 'cancelled')),
@@ -894,12 +895,28 @@ describe('영수증 (2R H3/M6)', () => {
     armAndCommit(PENDING, 'approve');
     await waitForSettled(() =>
       expect(screen.getByTestId(`decision-receipt-approval:${PENDING}`)).toHaveTextContent(
-        '이 요청은 취소되어 있었어요.',
+        /^이 요청은 취소되어 있었어요[.] · .+/,
       ),
     );
     expect(screen.getByTestId(`decision-receipt-approval:${PENDING}`)).not.toHaveTextContent(
       '결정을 보냈어요.',
     );
+  });
+
+  it('첫째만 카드로 서고 다른 줄을 누르면 그 줄만 열린다', async () => {
+    const second = 'dddddddd-1111-4111-8111-dddddddddddd';
+    const fixture = installFetch({approvals: status => jsonResponse(200, {approvals: status === 'pending'
+      ? [wireApproval({decisionMode: 'inline'}), wireApproval({id: second, decisionMode: 'inline'})] : []})});
+    await openInbox();
+    const approve = (id: string) => screen.queryByTestId(`inbox-approval-${id}-approve`);
+    await waitForSettled(() => expect(approve(PENDING)).toBeTruthy());
+    expect(approve(second)).toBeNull();
+    fireEvent.press(within(screen.getByTestId(`feed-row-approval:${second}`)).getByRole('button'));
+    expect(approve(PENDING)).toBeNull();
+    expect(approve(second)).toBeTruthy();
+    elapse(999);
+    fireEvent.press(approve(second)!);
+    expect(fixture.decisions()).toHaveLength(0);
   });
 
   it('두 번째 결정이 첫 번째 답을 덮어쓰지 않는다', async () => {
@@ -923,6 +940,7 @@ describe('영수증 (2R H3/M6)', () => {
         screen.getByTestId(`decision-receipt-approval:${PENDING}`),
       ).toHaveTextContent(/승인을 기록했어요\./),
     );
+    expect(screen.getByTestId(`feed-row-approval:${SECOND}-review`)).toBeTruthy();
     armAndCommit(SECOND, 'reject');
     await waitForSettled(() =>
       expect(
@@ -935,7 +953,7 @@ describe('영수증 (2R H3/M6)', () => {
     ).toHaveTextContent(/승인을 기록했어요\./);
   });
 
-  it('행이 목록에서 빠지면 그 답을 위쪽 알림으로 올린다', async () => {
+  it('행이 목록에서 빠져도 답이 자리를 지키고 돌아오면 끝난 일로 옮긴다', async () => {
     // 위와 같은 이유로 「결정되기 전까지 대기 중」이다 (#1020): 탭을 열 때 원장을
     // 다시 읽으므로, 「첫 조회에만 있다」는 서버가 하지 않을 답이 된다.
     let decided = false;
@@ -958,10 +976,13 @@ describe('영수증 (2R H3/M6)', () => {
       expect(screen.queryByTestId(`feed-row-approval:${PENDING}`)).toBeNull(),
     );
     // 사라진 것과 답을 못 본 것은 다르다.
-    expect(screen.getByTestId('inbox-decision-note')).toHaveTextContent(
+    expect(screen.getByTestId(`decision-receipt-approval:${PENDING}`)).toHaveTextContent(
       /승인을 기록했어요\./,
     );
-    fireEvent.press(screen.getByTestId('inbox-decision-note-dismiss'));
+    expect(within(screen.getByTestId('inbox-active-todo-well')).getByTestId(`decision-receipt-approval:${PENDING}`)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('inbox-tab-agents'));
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitForSettled(() => expect(within(screen.getByTestId('inbox-done-todo-well')).getByTestId(`decision-receipt-approval:${PENDING}`)).toBeTruthy());
     expect(screen.queryByTestId('inbox-decision-note')).toBeNull();
   });
 

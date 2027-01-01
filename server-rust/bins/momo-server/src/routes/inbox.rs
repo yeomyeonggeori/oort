@@ -1466,7 +1466,7 @@ pub async fn list(
                     .saturating_add(seat_requests_count)
                     .saturating_add(confirmations_count)
                     .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
-                let team_memory_notices = if with_approvals {
+                let team_memory_notices = if first_page && is_full_person_session {
                     list_team_memory_admin_notices_in_tx(
                         conn,
                         workspace_id,
@@ -1501,16 +1501,17 @@ pub async fn list(
                 } else {
                     None
                 };
-                let unread_notices = if is_person_session {
-                    unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
-                        .await?
-                        .saturating_add(
-                            unread_event_subscription_notices_in_tx(conn, workspace_id, member_id)
-                                .await?,
-                        )
+                let mut unread_notices = if is_person_session {
+                    unread_event_subscription_notices_in_tx(conn, workspace_id, member_id).await?
                 } else {
                     0
                 };
+                if is_full_person_session {
+                    unread_notices = unread_notices.saturating_add(
+                        unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
+                            .await?,
+                    );
+                }
                 Ok(Ok(InboxListLoaded {
                     page,
                     approvals_pending,

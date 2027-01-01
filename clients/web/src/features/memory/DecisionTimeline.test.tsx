@@ -105,7 +105,11 @@ const EVENTS: Record<string, MemoryItemEvent[]> = {
   [DECAYED]: [DECAY],
 };
 
+// 재료의 날짜가 2026년이라 「올해」에 서서 본다. 해가 바뀌면 글에 연도가 붙는 것이 맞다.
+const THIS_YEAR = new Date("2026-10-01T09:00:00+09:00");
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: THIS_YEAR });
   listMemoryItems.mockReset().mockResolvedValue({
     items: [NEW_ITEM, DECAYED_ITEM, MERGED_ITEM, OLD_ITEM],
   });
@@ -136,6 +140,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   unmount();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.innerHTML = "";

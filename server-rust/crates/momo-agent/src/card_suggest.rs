@@ -1942,7 +1942,9 @@ mod tests {
         // `releaseNotes` (업데이트 소식 — a read-only page the app opens by
         // itself after an update; an agent has no reason to open it), and since
         // #8175 `myReports` (내가 한 신고 — what a person reported is theirs
-        // alone, so no card points at it). A new nav row still turns this red
+        // alone, so no card points at it), and since #8177 `aiConsent` (AI 허락 —
+        // an agent never points a person at the switch that lets it read more).
+        // A new nav row still turns this red
         // until it is either openable or listed here.
         let left_out: Vec<&str> = nav_ids
             .iter()
@@ -1951,9 +1953,15 @@ mod tests {
             .collect();
         assert!(!left_out.is_empty(), "the AI hub link row is a nav id");
         assert!(
-            left_out
-                .iter()
-                .all(|id| ["ai", "aiHub", "devTools", "releaseNotes", "myReports"].contains(id)),
+            left_out.iter().all(|id| [
+                "ai",
+                "aiHub",
+                "devTools",
+                "releaseNotes",
+                "myReports",
+                "aiConsent"
+            ]
+            .contains(id)),
             "unexpected nav ids outside settings.open: {left_out:?}"
         );
         // Everything else is a nav id, except the apps alias, which core owns.

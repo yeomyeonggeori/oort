@@ -57,6 +57,7 @@ import {CONV} from '../conversation/convDesign';
  */
 export function AttachmentTray({
   drafts,
+  deferred,
   pickerIssue,
   rejected = 0,
   reading = 0,
@@ -67,6 +68,7 @@ export function AttachmentTray({
   inset = CONV.composerDockInset,
 }: {
   drafts: AttachmentDraft[];
+  deferred?: boolean;
   pickerIssue: UploadIssue | null;
   rejected?: number;
   /** 붙였지만 아직 파일로 쓰이고 있는 그림 수(#6589). 그만큼 자리가 먼저 선다. */
@@ -80,10 +82,11 @@ export function AttachmentTray({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const blocking = deferred ? drafts.filter(file => file.status !== 'ready') : drafts;
   const blockedKey =
-    sendBlockKey(drafts) ?? (reading > 0 ? ATTACH_COPY.sendBlocked : null);
+    sendBlockKey(blocking) ?? (reading > 0 ? ATTACH_COPY.sendBlocked : null);
   const blocked = blockedKey === null ? null : formatMessage(blockedKey);
-  const blockReason = sendBlockReason(drafts);
+  const blockReason = sendBlockReason(blocking);
   // 파일·실패 칩은 가로 줄 안에서도 **줄 폭 하나**를 쓴다(이름·상태 문장이 좁은 칸에서 네 줄로 접히지 않게). 줄 폭 = 창 − 알약의 바깥 여백(도크 가장자리) − 안쪽 좌우 `inset`. 다음 칩은 오른쪽에서 비쳐 민다.
   const {width: windowWidth} = useWindowDimensions();
   const fileWidth = Math.max(

@@ -40,7 +40,10 @@ export interface HomeRow {
   working: boolean;
   /** 그 에이전트. 채널 줄은 작은 얼굴과 이름을 적는다. */
   worker: {id: string; name: string} | null;
-  /** 사람이 부른 일을 오래 아무도 가져가지 않았다. 줄을 누르면 부른 글로 가고, 꾹 누른 메뉴에서 바로 거둘 수 있다. */
+  /**
+   * 사람이 부른 일을 오래 아무도 가져가지 않았다. 꾹 누른 메뉴에서 바로 거둘 수 있다(`runId`). `messageId`는 줄을 누르면 갈 그 글이고, 줄이 그 일을 말할 때만
+   * 있다: 안 읽은 새 글이 있으면 줄은 새 글을 말하고 누르면 다른 줄처럼 새 글 구분선으로 간다(#8092).
+   */
   untaken: {runId?: string; messageId?: string} | null;
   time: string;
   /** 줄의 얼굴. 채널은 마지막에 말한 사람. */
@@ -119,8 +122,11 @@ export function homeRows({sections, lines, working, directory, expressions, self
     const kind = kindOf(row);
     const line = row.kind === 'agent' ? null : lines[id] ?? null;
     const told = row.kind === 'agent' ? null : runToTell(working[id], nowMs);
-    const worker = told === null ? null : memberFor(directory, told.run.agentId);
-    const untaken = worker !== null && told?.untaken === true ? {runId: told.run.runId, messageId: told.run.messageId} : null;
+    const agent = told === null ? null : memberFor(directory, told.run.agentId);
+    // 어제의 안 가져간 부름이 오늘의 새 글을 가리지 않는다. 거두는 길(`runId`)만 남기고 줄은 마지막 글을 말한다.
+    const hushed = told?.untaken === true && unread(row);
+    const worker = hushed ? null : agent;
+    const untaken = agent !== null && told?.untaken === true ? {runId: told.run.runId, ...(hushed ? {} : {messageId: told.run.messageId})} : null;
     const veiled = line !== null && (book === null || hiddenVerdict(book, {messageId: line.id}) !== null);
     const agentId = row.kind === 'agent' ? row.targetId : row.avatarMemberId;
     const unspoken = kind === 'agent' && agentId !== null && listed?.(agentId) === true && (row.kind === 'agent' || (line === null && worker === null && blank?.(id) === true));
@@ -175,7 +181,8 @@ export function homeRows({sections, lines, working, directory, expressions, self
     .map(entry => entry.row);
 }
 
-export const isUnread = (row: HomeRow): boolean => row.row.unreadCount > 0 || row.row.mentionCount > 0;
+const unread = (row: SidebarRow): boolean => row.unreadCount > 0 || row.mentionCount > 0;
+export const isUnread = (row: HomeRow): boolean => unread(row.row);
 
 /** 「안 읽음」으로 세고 거르는 대화. 알림을 끈 대화는 나를 부른 글이 있을 때만이다 — 줄에는 흐린 수가 그대로 선다. */
 export const calls = (row: HomeRow): boolean => row.row.mentionCount > 0 || (row.row.unreadCount > 0 && !row.row.muted);

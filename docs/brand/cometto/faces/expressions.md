@@ -15,7 +15,8 @@
 | 그림이 들어오는 하나뿐인 문 | `clients/web/src/design/brand/comettoArt.ts` (`comettoCut`이 크기 규칙) |
 | 멈춘 그림 부품 | `ComettoPicture` · `ComettoMark` · `DefaultIdentityFace` |
 | 움직이는 부품 | `ComettoFace`(`features/onboarding/guide`), 박자는 `useComettoMotion`, 층은 `design/styles/cometto.css` |
-| 기다리는 그림(별 굴리기)을 떠내는 스크립트 | `docs/brand/cometto/render-wait.py` — 웹 `assets/brand/cometto/motion/`, 폰 `cometto-motion/`과 켜는 화면(`ComettoLaunch`) |
+| 기다리는 그림(별 굴리기)을 떠내는 스크립트 | `docs/brand/cometto/render-wait.py` — 웹 `assets/brand/cometto/motion/`, 폰 `cometto-motion/` |
+| 켜는 화면의 밤하늘과 별을 떠내는 스크립트 | `docs/brand/cometto/render-launch.py` — 폰 `LaunchScreen.storyboard`, `LaunchSky`, `LaunchStar` |
 | 일하는 그림(48 · 96)을 묶는 스크립트 | `docs/brand/cometto/render-work.py` — 웹 `motion/work/`, 폰 `cometto-motion/small/` |
 | 일하는 부품 | 웹 `ComettoSpot` · `ComettoAtWork`(`features/agents/`), 폰 `ComettoSpot`(`features/agents/`). 재생기는 `design/brand/ComettoSprite` |
 | 기다리는 부품 | 웹 `ComettoLoader` · `ComettoMini`, 폰 `ComettoLoader` · `ComettoPull` · `ComettoMini` (모두 `design/brand/`) |

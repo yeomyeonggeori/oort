@@ -112,7 +112,9 @@ export function buildChannelIntro(input: {
         ? named
         : input.peer?.displayName?.trim() || formatMessage("timeline.channelIntro.dmTitle");
     const invites = input.empty && input.peerSilent !== true;
-    const body = invites
+    const body = !copy.detail
+      ? invites ? copy.headline : formatMessage("timeline.channelIntro.dmStarted")
+      : invites
       ? `${copy.headline}\n\n${copy.detail}`
       : formatMessage("timeline.channelIntro.dmStartedWithDetail", { detail: copy.detail });
     return {

@@ -1727,7 +1727,7 @@ async fn b54_12_the_helper_reads_its_request_when_the_new_login_is_there() {
             .execute(&su)
             .await
             .expect(seat);
-        tenant.agent_id = with_tenant_tx(&worker_pool, ws, move |conn| {
+        tenant.agent_id = with_tenant_tx(&su, ws, move |conn| {
             Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
         })
         .await

@@ -210,6 +210,18 @@ pub(crate) fn is_allowed_signed_path(method: &Method, path: &str) -> bool {
     {
         return true;
     }
+    // ADR-0250 D11. No generic pane suffix or host-signed human stop.
+    if segments[3] == "work-hosts"
+        && matches!(
+            (method, &segments[4..]),
+            (
+                &Method::POST,
+                [_, "panes"] | [_, "panes", _, "state"] | [_, "pane-stops", _, "ack"]
+            ) | (&Method::GET, [_, "pending-pane-stops"])
+        )
+    {
+        return true;
+    }
     // `GET …/work-hosts/{host}/pending-controls` — how a daemon learns what a
     // person approved (#1114).
     if method == Method::GET
@@ -580,6 +592,40 @@ mod tests {
                 Method::DELETE,
             ] {
                 assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
+
+    #[test]
+    fn work_host_signs_only_the_four_pane_operations() {
+        let host = Uuid::new_v4();
+        let prefix = format!("/v1/workspaces/{}/work-hosts/{host}", Uuid::new_v4());
+        for (method, path) in [
+            (Method::POST, "panes"),
+            (Method::POST, "panes/1/state"),
+            (Method::GET, "pending-pane-stops"),
+            (Method::POST, "pane-stops/1/ack"),
+        ] {
+            let url = format!("{prefix}/{path}");
+            assert_eq!(scoped_host_id_from_path(&url), Some(Ok(host)));
+            for candidate in [Method::POST, Method::GET, Method::PATCH, Method::DELETE] {
+                assert_eq!(
+                    is_allowed_signed_path(&candidate, &url),
+                    candidate == method
+                );
+            }
+        }
+        for path in [
+            "panes/1/stop",
+            "panes/1/live",
+            "panes/1/lines",
+            "panes/1/prompts",
+        ] {
+            for method in [Method::POST, Method::GET] {
+                assert!(!is_allowed_signed_path(
+                    &method,
+                    &format!("{prefix}/{path}")
+                ));
             }
         }
     }

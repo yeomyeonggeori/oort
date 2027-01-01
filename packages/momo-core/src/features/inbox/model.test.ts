@@ -244,7 +244,7 @@ describe("approval rows", () => {
     // 없음은 "모른다"이지 "되돌릴 수 있다"가 아니다(goal M-AP1 2R B1). 그렇다고 「되돌릴 수 없음」이라고 말하지도 않는다: 서버가 이 값을 보내지
     // 않아서 모든 줄에 같은 말이 섰고, 아무것도 가려 주지 않았다(agent-request-loop.md §7).
     const item = approvalItem(ko, approval(), agent, "엔진", NOW);
-    expect(item.reversible).toBe(false);
+    expect(item.reversible).toBeUndefined();
     expect(item.note).toBeUndefined();
   });
 

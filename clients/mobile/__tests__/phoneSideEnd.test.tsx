@@ -112,7 +112,7 @@ const grows = (style: Record<string, any>) => style.flex !== undefined && style.
 describe('「일의 상태」 줄 — end', () => {
   beforeEach(() => {
     mockFetchEvents.mockResolvedValue(
-      jest.requireActual('@momo/core/lib/api').agentRunLedgerFromWire({runId: RUN, events: [], activityTally: [], toolTally: []}),
+      jest.requireActual('@momo/core/lib/api').agentRunLedgerFromWire({runId: RUN, events: [], activityTally: [{kind: 'read', completed: 1, failed: 0}], toolTally: []}),
     );
   });
   const slot = () => flat(screen.getByTestId('request-thinking-slot').props.style);

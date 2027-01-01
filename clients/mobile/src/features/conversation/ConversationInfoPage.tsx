@@ -26,7 +26,8 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {AVATAR_INITIAL_MAX_SCALE, EmptyState, ErrorState, HEAD_MAX_SCALE, Screen, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICON_SIZE, HOME_ICONS, MENU_ICONS} from '../../design/icons';
-import {BackCircle} from '../../design/SheetChrome';
+import {BackCircle, PageHeader} from '../../design/SheetChrome';
+import {GroupHero, GroupRoster, type GroupInfo} from './GroupDmInfo';
 import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {DM_AGENTS, font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
@@ -101,6 +102,7 @@ import {MoreMenu, useActionRows, type MenuOrigin} from './MoreMenu';
 const PRIVATE_FACE_KEY = 'chat.info.privateChannel' as const;
 
 export interface ConversationInfoPageProps {
+  group?: GroupInfo;
   dmAgents?: RosterMember[];
   onRemoveDmAgent?: (id: string) => Promise<void>;
   kind: Channel['kind'];
@@ -199,7 +201,7 @@ export function ConversationInfoPage({
       style={styles.overlay}
       onBack={onClose}
       // 1:1 나가기 요청이 가는 동안은 가장자리 밀기로 물러나지 않는다(요청은 이미 나갔다). 꺼도 겹침 계산에는 남아 바깥 대화의 밀기가 대신 받지 않는다.
-      enabled={!covered && rest.dmLeave?.pending !== true}
+      enabled={!covered && rest.dmLeave?.pending !== true && !(rest.group && rest.leave.pending)}
       // 스택의 push 처럼 오른쪽에서 밀려 들어오고, ‹ 는 오른쪽으로 물러난다(동작 줄이기면 즉시).
       enter="push"
       testID="conversation-info-pane">
@@ -209,6 +211,7 @@ export function ConversationInfoPage({
 }
 
 function InfoBody({
+  group,
   dmAgents = [],
   onRemoveDmAgent,
   kind,
@@ -255,9 +258,10 @@ function InfoBody({
   const online = useOnline();
   // ‹ · VoiceOver escape 는 같은 길로 한 겹만 벗긴다: 들어온 길의 반대로 물러난 뒤 `onClose`(층 밖에서는 곧바로 `onClose`).
   const closeLayer = useLayerClose();
-  const leaveGoing = dmLeave?.pending === true;
+  const leaveGoing = dmLeave?.pending === true || (!!group && leave.pending);
   // 「대화 나가기」 요청이 가는 동안 ‹ · escape 는 아무 일도 하지 않는다(요청은 이미 나갔다, 끝나면 영수증이 선다).
   const goBack = leaveGoing ? noop : closeLayer ?? onClose;
+  const [groupEdit, setGroupEdit] = useState<string | null>(null);
   const [addingAgent, setAddingAgent] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreOrigin, setMoreOrigin] = useState<MenuOrigin | null>(null);
@@ -284,7 +288,7 @@ function InfoBody({
   };
 
   // 나가기의 확인도 「더 보기」 메뉴 안이다(#8126). 훅이 확인 단계를 세우면(누른 뒤 예약을 세는 동안 메뉴를 닫았어도) 메뉴가 그것을 말한다.
-  const menuOpen = moreOpen || confirmingLeave || dmLeave !== null;
+  const menuOpen = moreOpen || (!group && confirmingLeave) || dmLeave !== null;
   const actions = useActionRows(isPending, onRun, 'conversation-info');
 
   // ---- 사진 · 동영상 -----------------------------------------------------------------
@@ -384,7 +388,7 @@ function InfoBody({
   const mute = items.find(item => item.key === 'mute');
   const muted = mute?.icon === 'bell-off';
   const rest = items.filter(item => item.key !== 'mute');
-  const canAddAgent = isDm && dmAgentAdd !== undefined && canAddDmAgent(dmAgentAdd.calls.picks);
+  const canAddAgent = !group && isDm && dmAgentAdd !== undefined && canAddDmAgent(dmAgentAdd.calls.picks);
   const agentTag = agents === undefined ? null : <DmAgentTag agents={agents.agents} directory={directory} />;
   const mediaCount = formatChannelMediaShortCount(formatMessage, feed.total, feed.totalCapped);
 
@@ -484,8 +488,20 @@ function InfoBody({
       testID="conversation-info-more"
     />
   );
-  const quickActions = (
+  const quickActions = group && confirmingLeave ? (
+    <ConfirmStep
+      headline={formatMessage('memberList.groupDm.leave')} detail="" focusCancel
+      cancelLabel={formatMessage('common.action.cancel')} confirmLabel={formatMessage('channels.dmLeave.confirm')}
+      pendingLabel={formatMessage('channels.dmLeave.busy')} pending={leave.pending} cancelDisabled={leave.pending}
+      confirmDisabled={!online} error={leave.error} onCancel={onCancelLeave} onConfirm={onConfirmLeave}
+      testID="group-leave-step" cancelTestID="group-leave-cancel" confirmTestID="group-leave-confirm"
+    />
+  ) : (
     <QuickActions>
+      {group?.onAdd && (
+        <QuickAction icon={PROFILE_ICONS.userPlus} iconSize={CONV_ICON_SIZE.search}
+          label={formatMessage('memberList.groupDm.add')} onPress={group.onAdd} testID="group-add" />
+      )}
       {onMessage !== undefined ? (
         <QuickAction
           icon={CONV_ICONS.message}
@@ -499,7 +515,7 @@ function InfoBody({
           testID="conversation-info-message"
         />
       ) : null}
-      {huddle !== undefined ? (
+      {!group && huddle !== undefined ? (
         <HuddleQuickAction
           channelId={huddle.channelId}
           selfMemberId={huddle.selfMemberId}
@@ -530,7 +546,11 @@ function InfoBody({
           testID={`conversation-info-${mute.testKey}`}
         />
       ) : null}
-      {rest.length > 0 || reportable ? (
+      {group ? (
+        <QuickAction icon={CONV_ICONS.leave} iconSize={CONV_ICON_SIZE.leave} danger
+          label={formatMessage('channels.dmLeave.confirm')} accessibilityLabel={formatMessage('channels.dmLeave.action')}
+          disabled={isPending('mute')} onPress={() => onRun('leave')} testID="group-leave" />
+      ) : rest.length > 0 || reportable ? (
         moreAction
       ) : null}
     </QuickActions>
@@ -610,7 +630,7 @@ function InfoBody({
           ) : null}
         </GroupCard>
       ) : null}
-      {dmAgents.length > 0 && onRemoveDmAgent ? (
+      {!group && dmAgents.length > 0 && onRemoveDmAgent ? (
         <GroupCard inset="icon" label={formatMessage('chat.info.dmAgents')} testID="conversation-info-dm-agents">
           {evicting !== undefined ? (
             <ConfirmStep
@@ -705,37 +725,44 @@ function InfoBody({
       onAccessibilityEscape={goBack}
       testID="conversation-info-page">
       <Screen>
-        <View style={styles.bar} testID="conversation-info-header">
-          {/* 이 페이지는 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이다(`phone-sheets.md` §3). 이름은 어디로 가는지 말한다. */}
-          <BackCircle
-            label={formatMessage('chat.info.back')}
-            onPress={goBack}
-            // 1:1 나가기 요청이 가는 동안은 돌아가지 않는다(요청은 이미 나갔다) — 흐리고 잠김으로 읽힌다(#5903).
-            disabled={leaveGoing}
-            testID="conversation-info-back"
-          />
-          {/* 큰 이름이 머리 뒤로 지나가면 작은 얼굴과 이름이 선다. 제목은 큰 이름이 이미 읽히므로 낭독에서는 뺀다. */}
-          <Animated.View
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            pointerEvents="none"
-            style={[styles.barWho, {opacity: barNameOpacity}]}
-            testID="conversation-info-bar-name">
-            {peer ? (
-              <Avatar directory={directory} memberId={peer.id} size={BAR_FACE} squareRadius={isAgent ? faceSquareRadius(BAR_FACE) : undefined} />
-            ) : (
-              <ChannelFace kind={kind} size={BAR_FACE} />
-            )}
-            <Text maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={styles.barName}>
-              {title}
-            </Text>
-            {agents && <DmAgentTag agents={agents.agents} directory={directory} style={styles.barTag} />}
-          </Animated.View>
-          <View style={styles.barEnd} />
-        </View>
+        {group ? (
+          <PageHeader title={formatMessage('chat.menu.infoConversation')} testID="conversation-info-header"
+            back={{label: formatMessage('chat.info.back'), onPress: goBack, disabled: leaveGoing, testID: 'conversation-info-back'}} />
+        ) : (
+          <View style={styles.bar} testID="conversation-info-header">
+            {/* 이 페이지는 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이다(`phone-sheets.md` §3). 이름은 어디로 가는지 말한다. */}
+            <BackCircle
+              label={formatMessage('chat.info.back')}
+              onPress={goBack}
+              // 1:1 나가기 요청이 가는 동안은 돌아가지 않는다(요청은 이미 나갔다) — 흐리고 잠김으로 읽힌다(#5903).
+              disabled={leaveGoing}
+              testID="conversation-info-back"
+            />
+            {/* 큰 이름이 머리 뒤로 지나가면 작은 얼굴과 이름이 선다. 제목은 큰 이름이 이미 읽히므로 낭독에서는 뺀다. */}
+            <Animated.View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none"
+              style={[styles.barWho, {opacity: barNameOpacity}]}
+              testID="conversation-info-bar-name">
+              {peer ? (
+                <Avatar directory={directory} memberId={peer.id} size={BAR_FACE} squareRadius={isAgent ? faceSquareRadius(BAR_FACE) : undefined} />
+              ) : (
+                <ChannelFace kind={kind} size={BAR_FACE} />
+              )}
+              <Text maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={styles.barName}>
+                {title}
+              </Text>
+              {agents && <DmAgentTag agents={agents.agents} directory={directory} style={styles.barTag} />}
+            </Animated.View>
+            <View style={styles.barEnd} />
+          </View>
+        )}
         <View ref={windowRef} collapsable={false} style={styles.root}>
           <Animated.FlatList<InfoRow>
             data={rows}
+            automaticallyAdjustKeyboardInsets={group ? true : undefined}
+            keyboardShouldPersistTaps={group ? 'handled' : undefined}
             extraData={viewableKeys}
             keyExtractor={rowKey}
             renderItem={renderRow}
@@ -750,8 +777,10 @@ function InfoBody({
             contentContainerStyle={{paddingBottom: Math.max(insets.bottom, space.lg) + space.lg}}
             ListHeaderComponent={
               <View style={styles.content}>
-                {hero}
-                {quickActions}
+                {group ? <GroupHero group={group} directory={directory} size={INFO_FACE} online={online}
+                  confirming={confirmingLeave} edit={groupEdit} setEdit={setGroupEdit} /> : hero}
+                {groupEdit === null && quickActions}
+                {group && <GroupRoster group={group} directory={directory} />}
                 {sections}
               </View>
             }

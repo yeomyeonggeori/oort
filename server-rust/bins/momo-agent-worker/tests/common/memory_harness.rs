@@ -211,7 +211,7 @@ type ReplyFn = Arc<dyn Fn(usize, &str) -> String + Send + Sync>;
 
 /// The mock model: records every request, optionally waits, fails or runs a hook first.
 struct Recorder {
-    calls: Mutex<Vec<(String, String)>>,
+    calls: Mutex<Vec<(String, String, String)>>,
     delay: Mutex<Duration>,
     fail: AtomicBool,
     hook: Mutex<Option<Hook>>,
@@ -238,6 +238,9 @@ impl Recorder {
     fn prompt(&self, index: usize) -> String {
         self.calls.lock().unwrap()[index].1.clone()
     }
+    fn base_url(&self, index: usize) -> String {
+        self.calls.lock().unwrap()[index].2.clone()
+    }
     fn model(&self, index: usize) -> String {
         self.calls.lock().unwrap()[index].0.clone()
     }
@@ -247,7 +250,7 @@ impl Recorder {
 impl ChatProvider for Recorder {
     async fn complete(
         &self,
-        _endpoint: &ProviderEndpoint,
+        endpoint: &ProviderEndpoint,
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
         let user = request
@@ -259,7 +262,11 @@ impl ChatProvider for Recorder {
             .join("\n");
         let n = {
             let mut calls = self.calls.lock().unwrap();
-            calls.push((request.model.clone(), user.clone()));
+            calls.push((
+                request.model.clone(),
+                user.clone(),
+                endpoint.base_url.clone(),
+            ));
             calls.len()
         };
         let hook = self.hook.lock().unwrap().clone();
@@ -363,4 +370,3 @@ fn sorted(mut ids: Vec<Uuid>) -> Vec<Uuid> {
     ids.sort();
     ids
 }
-

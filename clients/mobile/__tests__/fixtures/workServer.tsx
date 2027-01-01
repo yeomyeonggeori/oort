@@ -1,3 +1,4 @@
+import {aiConsentOff} from '@momo/core/testkit';
 import type {Member} from '@momo/core/lib/api';
 import NetInfo from '@react-native-community/netinfo';
 import {onlineManager, QueryClientProvider} from '@tanstack/react-query';
@@ -157,7 +158,7 @@ function settleWrite(state: WorkWorld, write: Write): Response {
   return jsonResponse(200, {workItem: next});
 }
 
-function read(state: WorkWorld, url: URL): Response {
+function read(state: WorkWorld, url: URL, method: string): Response {
   const {pathname, searchParams} = url;
   const broken = Object.entries(state.broken).find(([end]) => pathname.endsWith(end));
   if (broken) return refuse(broken[1], 'x');
@@ -186,6 +187,8 @@ function read(state: WorkWorld, url: URL): Response {
   if (pathname.includes('/approvals')) return jsonResponse(200, {approvals: []});
   if (pathname.includes('/read-state')) return jsonResponse(200, {read_states: []});
   if (pathname.includes('/work-sessions/shared')) return jsonResponse(200, {sessions: [], nextCursor: null});
+  const consent = aiConsentOff(pathname, method);
+  if (consent) return jsonResponse(200, consent);
   if (pathname.includes('/roster')) {
     const seat = (id: string, displayName: string, kind: string, role?: string) =>
       ({id, workspaceId: WS_ID, kind, displayName, handle: id.slice(0, 8), role, status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0});
@@ -206,7 +209,7 @@ export function serve(state: WorkWorld): jest.Mock {
       state.reads.push(url.pathname + url.search);
       if (url.pathname.endsWith('/inbox')) await state.slowInbox;
       if (state.hold !== undefined && url.pathname.endsWith(state.hold)) await gate;
-      return read(state, url);
+      return read(state, url, method);
     }
     const write: Write = {method, path: url.pathname, body: init?.body ? (JSON.parse(String(init.body)) as Wire) : null};
     state.writes.push(write);

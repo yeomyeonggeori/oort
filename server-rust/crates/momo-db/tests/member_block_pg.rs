@@ -18,6 +18,8 @@
 //! | each_role_holds_exactly_what_is_written_down | a revoke or a grant of member-block-lockdown changes |
 //! | the_file_that_closes_it_again_says_what_the_role_files_say | the block changes in the role files and not in close_member_block_grants.sql, or that file does more than the block |
 //! | a_role_file_that_does_not_know_the_table_opens_it_and_that_file_closes_it | the file leaves a role with more, or less, than the role files give it |
+//! | the_file_for_0_1_56_says_what_the_role_files_say | a block of a table or function made by migrations 351 to 357 changes and close_0_1_56_grants.sql does not |
+//! | an_older_role_file_opens_the_tables_of_0_1_56_and_that_file_closes_them | that file leaves a table or a function with other rights than the role files |
 
 use momo_db::member_block::{block_in_tx, my_blocks_in_tx, unblock_in_tx, BlockOutcome};
 use momo_db::tenant::REQUEST_HUMAN_MEMBER;
@@ -613,10 +615,25 @@ fn role_sql(name: &str) -> String {
 
 /// `text` cut at the marked block: what is before it, the block, what is after it.
 fn around_the_block(text: &str) -> (&str, &str, &str) {
-    const END: &str = "-- END member-block-lockdown";
-    let start = text.find("-- BEGIN member-block-lockdown").expect("begins");
-    let end = start + text[start..].find(END).expect("ends") + END.len();
+    around(text, "member-block")
+}
+
+fn around<'a>(text: &'a str, name: &str) -> (&'a str, &'a str, &'a str) {
+    let (begin, end) = (
+        format!("-- BEGIN {name}-lockdown"),
+        format!("-- END {name}-lockdown"),
+    );
+    let start = text.find(&begin).expect("begins");
+    let end = start + text[start..].find(&end).expect("ends") + end.len();
     (&text[..start], &text[start..end], &text[end..])
+}
+
+/// The lines of `text` that run.
+fn run(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| !line.is_empty() && !line.starts_with("--"))
+        .map(str::to_string)
+        .collect()
 }
 
 /// The role files are held to the latest migration that has the block (`prod_role_conformance_pg`), and this file to them.
@@ -625,12 +642,6 @@ fn the_file_that_closes_it_again_says_what_the_role_files_say() {
     let (closing, roles) = (role_sql(CLOSING), role_sql("bootstrap_runtime_roles.sql"));
     let (before, block, after) = around_the_block(&closing);
     assert_eq!(block, around_the_block(&roles).1);
-    let run = |text: &str| -> Vec<String> {
-        text.lines()
-            .filter(|line| !line.is_empty() && !line.starts_with("--"))
-            .map(str::to_string)
-            .collect()
-    };
     assert_eq!(
         (run(before), run(after)),
         (vec!["BEGIN;".to_string()], vec!["COMMIT;".to_string()])
@@ -664,4 +675,79 @@ async fn a_role_file_that_does_not_know_the_table_opens_it_and_that_file_closes_
         &bootstrap_roles_path().with_file_name(CLOSING),
     );
     assert_eq!(held(&w.su).await, written_down());
+}
+
+/// The same after a release that does not know what migrations 351 to 357 made.
+const CLOSING_0_1_56: &str = "close_0_1_56_grants.sql";
+const MADE_IN_0_1_56: [&str; 5] = [
+    "project-news",
+    "dedicated-cometto",
+    "agent-memory-eligibility",
+    "ai-consent",
+    "project-pane",
+];
+
+#[test]
+fn the_file_for_0_1_56_says_what_the_role_files_say() {
+    let closing = role_sql(CLOSING_0_1_56);
+    let mut left = closing.clone();
+    for roles in ["bootstrap_runtime_roles.sql", "bootstrap_roles.sql"].map(role_sql) {
+        for name in MADE_IN_0_1_56 {
+            assert_eq!(around(&closing, name).1, around(&roles, name).1, "{name}");
+        }
+    }
+    for name in MADE_IN_0_1_56 {
+        left = left.replace(around(&closing, name).1, "");
+    }
+    assert_eq!(run(&left), ["BEGIN;", "COMMIT;"]);
+}
+
+/// Every right anybody holds on a table, a column, a function or a schema.
+async fn all_rights(su: &PgPool) -> std::collections::BTreeSet<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT concat_ws(' ', what, coalesce(pg_get_userbyid(nullif(a.grantee, 0)), 'PUBLIC'), a.privilege_type)            FROM (SELECT oid::regclass::text AS what, relacl AS acl FROM pg_class                   WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'                  UNION ALL                  SELECT attrelid::regclass::text || '.' || attname, attacl FROM pg_attribute WHERE attacl IS NOT NULL                  UNION ALL                  SELECT oid::regprocedure::text, coalesce(proacl, acldefault('f', proowner)) FROM pg_proc                   WHERE pronamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema')                  UNION ALL                  SELECT 'schema ' || nspname, nspacl FROM pg_namespace WHERE nspname LIKE 'momo%') AS held,                 LATERAL aclexplode(held.acl) AS a",
+    )
+    .fetch_all(su)
+    .await
+    .expect("rights")
+    .into_iter()
+    .collect()
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn an_older_role_file_opens_the_tables_of_0_1_56_and_that_file_closes_them() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let written = all_rights(&w.su).await;
+
+    // The role file of a release from before them: today's, without the five blocks.
+    let mut older = role_sql("bootstrap_roles.sql");
+    for name in MADE_IN_0_1_56 {
+        let (before, _, after) = around(&older, name);
+        older = format!("{before}{after}");
+    }
+    let file = std::env::temp_dir().join(format!("roles-{}.sql", Uuid::new_v4().simple()));
+    std::fs::write(&file, older).expect("write");
+    apply_sql_file_at(&database_url(), &file);
+    std::fs::remove_file(&file).expect("remove");
+    let opened = all_rights(&w.su).await;
+    for table in [
+        "ai_consent",
+        "cometto_operation",
+        "dedicated_cometto",
+        "project_news",
+        "project_pane",
+    ] {
+        assert!(
+            opened.contains(&format!("{table} momo_relay SELECT")),
+            "{table} was not opened, so nothing below is about closing it"
+        );
+    }
+
+    apply_sql_file_at(
+        &database_url(),
+        &bootstrap_roles_path().with_file_name(CLOSING_0_1_56),
+    );
+    assert_eq!(all_rights(&w.su).await, written);
 }

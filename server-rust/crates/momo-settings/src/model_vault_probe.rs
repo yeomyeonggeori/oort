@@ -159,7 +159,19 @@ pub struct ProbeDoorRateLimit {
     pub tokens_remaining: Option<u64>,
 }
 
-/// OpenRouter `GET /key` credit numbers.
+/// Older APIs reject unknown JSON fields. Only opt in to extra response fields
+/// via a header, since older workers also reject unknown request fields.
+pub const KEY_TIMING_HEADER: &str = "x-momo-probe-key-timing";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyLimitReset {
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+/// OpenRouter `GET /key` credit and timing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProbeDoorKeyCredit {
@@ -173,6 +185,10 @@ pub struct ProbeDoorKeyCredit {
     pub usage_monthly: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_free_tier: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_reset: Option<KeyLimitReset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<i64>,
 }
 
 /// OpenRouter `GET /credits` account credit numbers.

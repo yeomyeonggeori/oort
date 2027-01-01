@@ -63,6 +63,7 @@ fn workspace_dto(
     subscription_agents_enabled: bool,
     agent_invites_enabled: bool,
     app_runs_enabled: bool,
+    group_dm_enabled: bool,
     operator_contact_url: Option<String>,
 ) -> WorkspaceDto {
     WorkspaceDto {
@@ -91,6 +92,7 @@ fn workspace_dto(
             .then_some(super::agent_invites::CLASSIFICATIONS),
         hosted_agent_products: super::agent_invites::PRODUCTS,
         app_runs_enabled,
+        group_dm_enabled,
         operator_contact_url,
         default_appearance: workspace.default_appearance.clone(),
     }
@@ -126,6 +128,7 @@ pub async fn get(
             state.agent_port.config.subscription_agents_enabled,
             state.agent_invites_open(),
             state.app_runs_enabled,
+            state.group_dm_enabled,
             state.operator_contact_url.clone(),
         ),
     }))
@@ -216,6 +219,7 @@ pub async fn rename(
             state.agent_port.config.subscription_agents_enabled,
             state.agent_invites_open(),
             state.app_runs_enabled,
+            state.group_dm_enabled,
             state.operator_contact_url.clone(),
         ),
     }))
@@ -306,6 +310,8 @@ pub async fn create(
                         ),
                 )
                 .await?;
+                momo_agent::team_memory_grant::initialize_default_in_tx(conn, created.workspace_id)
+                    .await?;
                 // #6772: seat the default identity in the new tenant (the GUC is already rebound),
                 // then queue the new owner's first welcome — this path had no trigger for it. Off
                 // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before. A
@@ -580,6 +586,7 @@ mod tests {
                 false,
                 false,
                 false,
+                false,
                 None,
             ),
         })
@@ -613,6 +620,8 @@ mod tests {
         assert_eq!(json["workspace"]["subscriptionAgentsEnabled"], false);
         // ADR-0238 증보 1 (#8174): off is said out loud too.
         assert_eq!(json["workspace"]["appRunsEnabled"], false);
+        // ADR-0221 (#5394): an app opens the new-conversation screen only when this is `true`.
+        assert_eq!(json["workspace"]["groupDmEnabled"], false);
         // ADR-0241 D2 (#8175): a server without an address says nothing, and the app says that there is none.
         assert!(
             json["workspace"].get("operatorContactUrl").is_none(),
@@ -623,7 +632,7 @@ mod tests {
     /// ADR-0238 증보 1 (#8174): an app may meet a server that is older than the field. The contract
     /// must not promise the field, and must say how its absence is read.
     #[test]
-    fn the_contract_reads_a_missing_app_runs_switch_as_off() {
+    fn the_contract_reads_a_missing_switch_as_off() {
         let spec = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../docs/api/openapi.yaml"
@@ -639,15 +648,23 @@ mod tests {
             .lines()
             .find(|line| line.trim_start().starts_with("required:"))
             .expect("required fields");
-        assert!(!required.contains("appRunsEnabled"), "{required}");
-        let (_, field) = schema
-            .split_once("\n        appRunsEnabled:\n")
-            .expect("the field is documented");
-        let said = field.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(
-            said.contains("Absent on older servers, and absent means the same as false."),
-            "{said}"
-        );
+        for switch in ["appRunsEnabled", "groupDmEnabled"] {
+            assert!(!required.contains(switch), "{required}");
+            let (_, field) = schema
+                .split_once(&format!("\n        {switch}:\n"))
+                .expect("the field is documented");
+            // The next property starts at the same indent: read this one only.
+            let field: String = field
+                .lines()
+                .take_while(|line| line.starts_with("          "))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let said = field.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(
+                said.contains("Absent on older servers, and absent means the same as false."),
+                "{switch}: {said}"
+            );
+        }
     }
 
     /// A set avatar surfaces as a versioned content path — the `?v={media}` is
@@ -673,6 +690,7 @@ mod tests {
             true,
             false,
             true,
+            true,
             Some("mailto:operator@example.com".into()),
         );
         let url = dto.avatar_url.as_deref().expect("avatar url present");
@@ -690,6 +708,7 @@ mod tests {
             })
         );
         assert_eq!(serialized["appRunsEnabled"], true);
+        assert_eq!(serialized["groupDmEnabled"], true);
         assert_eq!(
             serialized["operatorContactUrl"],
             "mailto:operator@example.com"

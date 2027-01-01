@@ -1,23 +1,28 @@
 import type {Member} from '@momo/core/lib/api';
-import {LEAP} from '@momo/core/features/waiting/roller';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, render, renderHook, screen} from '@testing-library/react-native';
+import {act, cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {LAUNCH_LEAVE_LIMIT_MS, resetLaunchForTest, useLaunchHold, useLaunchLeaving} from '../src/boot/launch';
+import {resetLaunchForTest} from '../src/boot/launch';
 import {LaunchLayer} from '../src/boot/LaunchLayer';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
+import {resetSky, told, turn} from './fixtures/launchSky';
 import {pinReduceMotion} from './fixtures/reduceMotion';
-import {decoded, driveInJs, flat, HIDDEN, pass} from './fixtures/waitWorld';
+import {driveInJs, flat, HIDDEN, pass} from './fixtures/waitWorld';
+
+jest.mock('expo-modules-core', () => ({
+  requireOptionalNativeModule: (name: string) => (name === 'MomoLaunchNative' ? require('./fixtures/launchSky').skyNative : null),
+  requireNativeViewManager: () => require('react-native').View,
+}));
 
 // =============================================================================
-// 느린 망에서 켤 때 큰 코메토가 물러난 뒤에 홈의 목록이 선다 (#8126). 켜는 층과 셸은 제품의 것이고 서버와 시계만 가짜다.
+// 느린 망에서 켤 때 홈의 목록은 서버의 답이 온 그 장에 서고, 하늘은 그 순간 열린다 (#8097). 켜는 층과 셸은 제품의 것이고 서버와 시계와 하늘만 가짜다.
 // =============================================================================
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -33,6 +38,7 @@ async function launchSlowly(reduceMotion: boolean): Promise<void> {
   driveInJs();
   release = await pinReduceMotion(reduceMotion);
   resetLaunchForTest();
+  resetSky();
   __resetServerBaseCache();
   setServerBase('https://api.example.com');
   sessionPort.applyLogin({accessToken: 'test-access', refreshToken: 'test-refresh', member: SELF, realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket'});
@@ -50,7 +56,6 @@ async function launchSlowly(reduceMotion: boolean): Promise<void> {
   }) as unknown as typeof fetch;
   client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
   render(<QueryClientProvider client={client}><LaunchLayer><AppShell member={SELF} /></LaunchLayer></QueryClientProvider>);
-  decoded('launch-cometto-roll');
   await pass(2_000);
 }
 afterEach(() => {
@@ -65,46 +70,17 @@ afterEach(() => {
 });
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 
-const cometto = () => screen.queryByTestId('launch-cometto', HIDDEN) !== null;
-const list = () => screen.queryByTestId('sidebar-list', HIDDEN) !== null;
-/** 목록이 보이고 눌리고 읽히는가. */
-const shown = () => {
-  const {style, pointerEvents, accessibilityElementsHidden} = screen.getByTestId('home-body', HIDDEN).props;
-  return [flat(style).opacity !== 0, pointerEvents !== 'none', accessibilityElementsHidden !== true];
-};
-
-it.each([['동작 줄이기', true], ['보통', false]])('%s: 목록은 다 그려진 채 코메토가 물러날 때까지 가려져 있고, 물러난 그 장에 선다', async (_name, reduceMotion) => {
+it.each([['동작 줄이기', true], ['보통', false]])('%s: 목록은 온 그 장에 보이고 눌리고 읽히며, 그때 하늘이 열린다', async (_name, reduceMotion) => {
   await launchSlowly(reduceMotion);
-  expect([cometto(), list()]).toEqual([true, false]);
+  expect(screen.queryByTestId('sidebar-list', HIDDEN)).toBeNull();
+  expect(told('open')).toEqual([]);
   await act(async () => arrive());
-  await pass(60);
-  expect([cometto(), list(), shown()]).toEqual([true, true, [false, false, false]]);
-  for (let gone = 0; gone < LEAP.delayMs + LEAP.ms + 200; gone += 20) {
-    await pass(20);
-    // 어느 장에서도 둘이 함께 보이지 않고, 둘 다 없는 장도 없다.
-    expect(shown()).toEqual(Array(3).fill(!cometto()));
-  }
-  expect(cometto()).toBe(false);
-});
-
-it('물러났다는 소식이 오지 않아도 목록을 더 가리지 않는다', async () => {
-  installAppClock();
-  resetLaunchForTest();
-  // 층이 없으므로 물러났다고 말해 줄 이가 없다.
-  const {result, rerender} = renderHook(({on}: {on: boolean}) => {
-    useLaunchHold(on);
-    return useLaunchLeaving();
-  }, {initialProps: {on: true}});
-  expect(result.current).toBe(false);
-  rerender({on: false});
-  await pass(LEAP.delayMs + LEAP.ms);
-  expect(result.current).toBe(true);
-  await pass(LAUNCH_LEAVE_LIMIT_MS);
-  expect(result.current).toBe(false);
-  // 다시 켜면 한도도 처음부터다.
-  rerender({on: true});
   await pass(20);
-  rerender({on: false});
-  await pass(20);
-  expect(result.current).toBe(true);
+  expect(told('open')).toHaveLength(1);
+  const {style, pointerEvents, accessibilityElementsHidden} = screen.getByTestId('home-body', HIDDEN).props;
+  expect([flat(style).opacity ?? 1, pointerEvents ?? 'auto', accessibilityElementsHidden ?? false]).toEqual([1, 'auto', false]);
+  // 숨은 것을 빼고 찾아도 있다: 하늘이 걷히기를 기다리지 않는다.
+  expect(screen.getByTestId('sidebar-list').props.nativeID).toBe('launch-rows');
+  await turn('end');
+  expect(screen.getByTestId('sidebar-list')).toBeTruthy();
 });

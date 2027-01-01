@@ -1,4 +1,8 @@
 {
+  "memory.missed.behind": "最新の会話はまだ要約されていません。",
+  "memory.missed.dismiss": "要約を閉じる",
+  "memory.missed.open": "この会話に移動",
+  "memory.missed.summary": "要約",
   "memory.topics.channelExcludedHeadline": "このチャンネルは記憶の対象外です。",
   "memory.topics.channelPausedHeadline": "このチャンネルの記憶は一時停止しています。",
   "memory.topics.denied": "このチャンネルのトピックは表示できません。",

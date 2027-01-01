@@ -1,3 +1,5 @@
+import {aiConsentOff} from '@momo/core/testkit';
+
 /**
  * 가짜 `fetch`. 시험이 가짜로 두는 것은 네트워크 하나뿐이고, 그 위의 훅·화면은 진짜다.
  *
@@ -33,7 +35,9 @@ function urlOf(input: string | URL | Request): string {
  * 셸이 화면과 상관없이 늘 묻는 것의 기본 답. 시험의 `route` 가 먼저다. 신고(ADR-0241)는 「신고가 없는 옛 서버」(404)라서 아무것도 가리지 않고 처리함도
  * 없다: 답하지 않으면 앱이 1초를 기다렸다 글을 그린다.
  */
-function standing(url: string): Response | undefined {
+function standing(url: string, method?: string): Response | undefined {
+  const consent = aiConsentOff(url, method);
+  if (consent) return jsonResponse(200, consent);
   return url.includes('/moderation/') ? jsonResponse(404, {}) : undefined;
 }
 
@@ -44,7 +48,8 @@ function standing(url: string): Response | undefined {
 export function installFetch(route: FetchRoute): jest.Mock {
   const mock = jest.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = urlOf(input);
-    const answer = (await route(url, init)) ?? standing(url);
+    const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : undefined);
+    const answer = (await route(url, init)) ?? standing(url, method);
     if (answer === undefined) {
       throw new Error(`unrouted request: ${url}`);
     }

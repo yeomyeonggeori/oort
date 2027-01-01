@@ -446,7 +446,7 @@ describe('sendArrival (#4455)', () => {
   });
 
   describe('실패한 메아리 — 예전 그대로', () => {
-    it('옅은 채움 + 「전송 실패」 + 「다시 보내기」', () => {
+    it('옅은 채움 + 「보내지 못했어요」 + 「다시 보내기」', () => {
       const onResend = jest.fn();
       render(
         <FixedScheme scheme="dark">
@@ -459,7 +459,7 @@ describe('sendArrival (#4455)', () => {
         </FixedScheme>,
       );
       for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
-      expect(screen.getByText('전송 실패')).toBeTruthy();
+      expect(screen.getByText('보내지 못했어요')).toBeTruthy();
       // 옅기는 채움의 몫이다(#5294): 말풍선 전체의 불투명도 막이 아니라 옅힌 채움이라 글자가 바탕으로 녹지 않는다(대비는 messageBubble.test.tsx).
       const bubble = flat(screen.getByTestId('message-bubble').props.style);
       expect(bubble.opacity).toBeUndefined();
@@ -499,7 +499,7 @@ describe('sendArrival (#4455)', () => {
       expect(screen.queryByLabelText('전송이 오래 걸리고 있어요')).toBeNull();
     });
 
-    it('실패한 행의 낭독은 기존 그대로다 — 「전송 실패」·「다시 보내기」, 「전송 중」은 없다', () => {
+    it('실패한 행의 낭독은 기존 그대로다 — 「보내지 못했어요」·「다시 보내기」, 「전송 중」은 없다', () => {
       render(
         <FixedScheme scheme="dark">
           <PendingRow
@@ -512,7 +512,7 @@ describe('sendArrival (#4455)', () => {
       );
       expect(screen.queryByLabelText('전송 중')).toBeNull();
       for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
-      expect(screen.getByText('전송 실패')).toBeTruthy();
+      expect(screen.getByText('보내지 못했어요')).toBeTruthy();
       expect(screen.getByTestId('pending-resend')).toBeTruthy();
     });
 
@@ -553,7 +553,7 @@ describe('sendArrival (#4455)', () => {
       );
       expect(screen.queryByTestId('pending-slow')).toBeNull();
       for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
-      expect(screen.getByText('전송 실패')).toBeTruthy();
+      expect(screen.getByText('보내지 못했어요')).toBeTruthy();
     });
 
     it('다시 보내기는 새 시도라 그때부터 다시 센다 (보낸 시각을 그대로 두는 재시도가 곧바로 시계를 띄우지 않는다)', () => {
@@ -1790,7 +1790,7 @@ describe('sendArrivalStandby (#4455)', () => {
       }
     });
 
-    it('이미 실패한 사진 메아리는 서버 사본이 와도 남기지 않는다 — 「전송 실패」 줄이 150ms 더 서 있지 않는다', async () => {
+    it('이미 실패한 사진 메아리는 서버 사본이 와도 남기지 않는다 — 「보내지 못했어요」 줄이 150ms 더 서 있지 않는다', async () => {
       spyTiming();
       const view = render(tl(history, [echo({status: 'failed'})]));
       view.rerender(tl([...history, mine(3)], []));

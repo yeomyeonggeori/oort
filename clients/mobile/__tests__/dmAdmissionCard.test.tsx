@@ -7,7 +7,7 @@ import {MessageRow} from '../src/features/conversation/MessageRow';
 import type {ApprovalGate} from '../src/features/conversation/approvalGate';
 import {APPROVAL_OFFLINE_KEY} from '../src/features/inbox/useOnline';
 import {SessionProvider} from '../src/session/useSession';
-import {cleanup, render} from './fixtures/darkWorld';
+import {cleanup, fireEvent, render} from './fixtures/darkWorld';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 
@@ -21,10 +21,8 @@ const APPROVAL_OFFLINE_COPY = createMessageService({messageLocale: 'ko-KR', cata
 // 묶음 카드의 대체 문장 「관리자의 승인을 기다려요」와 현행 카드의 「이 카드에 표시된 참여자의 허락을
 // 기다려요.」가 모두 사실이 아니었다.
 //
-// 폰 카드는 두 갈래다. 서버가 묶음 필드를 안 싣는 오늘은 현행 카드가 `note` 한 줄을 그리고, 묶음 필드
-// (`intent`·`can_decide`·`decision_mode`·행의 `after` 중 하나)가 실리면 묶음 카드가 `model.waitingFor`
-// 한 줄을 그린다. 둘 다 같은 문장 한 곳을 읽어야 해서 둘 다 잰다. 문장은 손으로 적었다: 문장을 짓는
-// 함수와 시험이 틀을 나누면 둘이 함께 틀려도 초록이다.
+// 되돌릴 수 없는 카드는 묶음 필드가 없어도 열어서 정한다. 두 서버 모양에서 모두 결정자 한 사람만
+// 단추를 받는지, 나머지 사람은 그 결정자의 이름만 읽는지 확인한다.
 // =============================================================================
 
 const WS = 'ws-1';
@@ -152,8 +150,16 @@ afterEach(cleanup);
 const waiting = (view: ReturnType<typeof renderAs>) =>
   view.queryAllByText(/허락을 기다려요/u);
 const noControls = (view: ReturnType<typeof renderAs>) => {
+  expect(view.queryByText('열어서 결정')).toBeNull();
   expect(view.queryByTestId('card-approval-ap-1-approve')).toBeNull();
   expect(view.queryByTestId('card-approval-ap-1-reject')).toBeNull();
+};
+const reviewAsTarget = (view: ReturnType<typeof renderAs>) => {
+  expect(view.queryByTestId('card-approval-ap-1-approve')).toBeNull();
+  expect(view.queryByTestId('card-approval-ap-1-reject')).toBeNull();
+  fireEvent.press(view.getByText('열어서 결정'));
+  expect(view.getByTestId('card-approval-ap-1-approve')).toBeTruthy();
+  expect(view.getByTestId('card-approval-ap-1-reject')).toBeTruthy();
 };
 // 「결정 권한」 행의 서버 계약 문구(「카드에 표시된 대화 참여자」)는 이 이슈의 범위 밖이라 그대로 있다. 시험이
 // 막는 것은 대기 문장 자리의 옛 표현 「이 카드에 표시된 참여자의 허락」이다.
@@ -168,8 +174,8 @@ describe('현행 카드(서버가 묶음 필드를 안 싣는 오늘): 결정할
     ['세 사람 이상 대화의 다른 참여자', PEER],
   ])('%s는 한 문장만 읽고 결정 단추를 받지 않아요', (_who, viewer) => {
     const view = renderAs(viewer, consentCard(TARGET));
-    expect(view.queryByTestId('request-bundle-card')).toBeNull();
-    expect(view.getByTestId('card-approval-participant')).toHaveTextContent(
+    expect(view.getByTestId('request-bundle-card')).toBeTruthy();
+    expect(view.getByTestId('request-bundle-waiting')).toHaveTextContent(
       new RegExp(`^${TARGET_LINE}$`, 'u'),
     );
     expect(waiting(view)).toHaveLength(1);
@@ -179,10 +185,9 @@ describe('현행 카드(서버가 묶음 필드를 안 싣는 오늘): 결정할
 
   it('결정할 사람 본인은 단추를 받고 기다리는 문장은 없어요', () => {
     const view = renderAs(TARGET, consentCard(TARGET));
-    expect(view.getByTestId('card-approval-ap-1-approve')).toBeTruthy();
-    expect(view.getByTestId('card-approval-ap-1-reject')).toBeTruthy();
+    reviewAsTarget(view);
     expect(waiting(view)).toHaveLength(0);
-    expect(view.queryByTestId('card-approval-participant')).toBeNull();
+    expect(view.queryByTestId('request-bundle-waiting')).toBeNull();
     expect(view.queryByText(/관리자/u)).toBeNull();
   });
 
@@ -192,12 +197,12 @@ describe('현행 카드(서버가 묶음 필드를 안 싣는 오늘): 결정할
       ['ap-2', gate('ap-2')],
     ]);
     const first = renderAs(REQUESTER, consentCard(TARGET, 'ap-1'), {gates});
-    expect(first.getByTestId('card-approval-participant')).toHaveTextContent(
+    expect(first.getByTestId('request-bundle-waiting')).toHaveTextContent(
       new RegExp(`^${TARGET_LINE}$`, 'u'),
     );
     first.unmount();
     const second = renderAs(REQUESTER, consentCard(PEER, 'ap-2'), {gates});
-    expect(second.getByTestId('card-approval-participant')).toHaveTextContent(
+    expect(second.getByTestId('request-bundle-waiting')).toHaveTextContent(
       new RegExp(`^${PEER_LINE}$`, 'u'),
     );
   });
@@ -206,7 +211,7 @@ describe('현행 카드(서버가 묶음 필드를 안 싣는 오늘): 결정할
     const view = renderAs(REQUESTER, consentCard(TARGET), {
       directory: WITHOUT_TARGET,
     });
-    expect(view.getByTestId('card-approval-participant')).toHaveTextContent(
+    expect(view.getByTestId('request-bundle-waiting')).toHaveTextContent(
       new RegExp(`^${UNNAMED_LINE}$`, 'u'),
     );
     noAdminNoPointer(view);
@@ -214,14 +219,15 @@ describe('현행 카드(서버가 묶음 필드를 안 싣는 오늘): 결정할
 
   it('끊긴 연결에서도 결정할 수 없는 사람에게는 연결이 돌아오면 결정하라고 말하지 않아요', () => {
     const view = renderAs(REQUESTER, consentCard(TARGET), {offline: true});
-    expect(view.getByTestId('card-approval-participant')).toHaveTextContent(
+    expect(view.getByTestId('request-bundle-waiting')).toHaveTextContent(
       new RegExp(`^${TARGET_LINE}$`, 'u'),
     );
     expect(view.queryByText(APPROVAL_OFFLINE_COPY)).toBeNull();
+    expect(view.queryByText(REJOIN_LINE)).toBeNull();
     view.unmount();
     // 결정자 본인에게는 연결 문장이 서요.
     const decider = renderAs(TARGET, consentCard(TARGET), {offline: true});
-    expect(decider.getByText(APPROVAL_OFFLINE_COPY)).toBeTruthy();
+    expect(decider.getByText(REJOIN_LINE)).toBeTruthy();
     expect(waiting(decider)).toHaveLength(0);
   });
 });
@@ -244,7 +250,7 @@ describe('묶음 카드(서버가 가산 필드를 실을 때): 같은 문장을
 
   it('결정할 사람 본인은 단추를 받고 기다리는 문장은 없어요', () => {
     const view = renderAs(TARGET, bundled(TARGET));
-    expect(view.getByTestId('card-approval-ap-1-approve')).toBeTruthy();
+    reviewAsTarget(view);
     expect(view.queryByTestId('request-bundle-waiting')).toBeNull();
     expect(waiting(view)).toHaveLength(0);
     expect(view.queryByText(/관리자/u)).toBeNull();
@@ -280,8 +286,8 @@ describe('묶음 카드(서버가 가산 필드를 실을 때): 같은 문장을
   });
 });
 
-describe('다른 승인 카드의 대기 문장은 그대로예요', () => {
-  it('결정할 수 없다고 한 일반 행동 카드는 관리자 문장을 한 번 말해요', () => {
+describe('다른 승인 카드는 해당 행동의 결정 권한을 말해요', () => {
+  it('에이전트 편집은 소유자와 관리자를 한 문장으로 말해요', () => {
     const message = consentCard(TARGET, 'ap-1', {
       intent: '자기 소개를 바꾸려고 해요',
       can_decide: false,
@@ -295,8 +301,9 @@ describe('다른 승인 카드의 대기 문장은 그대로예요', () => {
     });
     const view = renderAs(PEER, message);
     expect(view.getByTestId('request-bundle-waiting')).toHaveTextContent(
-      /^관리자의 승인을 기다려요$/u,
+      /^대상 에이전트의 소유자 또는 관리자만 승인할 수 있어요\.$/u,
     );
+    expect(view.getAllByText(/관리자/u)).toHaveLength(1);
     expect(waiting(view)).toHaveLength(0);
     noControls(view);
   });

@@ -1415,6 +1415,72 @@ export const catalog: MessageCatalog = {
       "value": "工作項"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "此頻道的成員可以看到工作項標題和結果"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "動態頻道"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "中斷連線"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "沒有可選的頻道"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "請檢查頻道後再試一次"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "有新的工作項動態"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "已連線的頻道"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "空間中的任何人都可以加入並查看"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "請檢查頻道狀態和連線者的權限"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "重新連線"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "動態已暫停"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,
@@ -1449,6 +1515,199 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "以 GitHub 為準"
+    }
+  ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "建立專案或群組"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "所有裝置"
+    }
+  ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "正在確認終端機是否已停止"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 已離線"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "編輯群組"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "開啟這個終端機的電腦會停止目前的工作。"
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "還沒有專案。"
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "群組名稱"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "從清單中隱藏"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "無法載入清單。"
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "需要回覆"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "新增群組"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "沒有開啟的終端機。"
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "離線"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "開啟的終端機"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "要停止這個終端機嗎？"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "重新連線"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "執行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "在清單中顯示"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "無法停止終端機。請再次確認狀態。"
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "正在停止"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "終端機"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "已在 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 上開啟。"
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "工作中"
     }
   ],
   "workItems.participants.addTitle": [

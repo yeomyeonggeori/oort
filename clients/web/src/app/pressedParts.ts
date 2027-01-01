@@ -5,7 +5,9 @@
 
 import { AgentWorkPanel } from "@/features/agents/LazyAgentWorkPanel";
 import { ImageLightbox } from "@/features/attachments/LazyImageLightbox";
-import { ChannelMemberDialog } from "@/features/channels/LazyChannelDialogs";
+import { imageSanitizer } from "@/features/attachments/lazyImageSanitize";
+import { AgentCard, ArtifactCard, AttachmentList, UnfurlCards } from "@/features/timeline/lazyRowCards";
+import { ChannelBrowseDialog, ChannelMemberDialog, CreateChannelDialog, NewDmDialog } from "@/features/channels/LazyChannelDialogs";
 import { AiConnectCard, CommandSuggestion } from "@/features/chat/lazyCards";
 import { DecisionStage } from "@/features/decisionStage/LazyDecisionStage";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
@@ -19,12 +21,15 @@ import { ThreadPanel } from "@/features/timeline/LazyThreadPanel";
 import { AddWorkspaceDialog } from "@/features/workspace/LazyAddWorkspaceDialog";
 
 /** 대화를 읽고 쓰다가 바로 닿는 것. */
-export const TALK_PARTS = [ThreadPanel, CommandSuggestion, EmojiPickerDialog, ImageLightbox];
+export const TALK_PARTS = [ThreadPanel, CommandSuggestion, EmojiPickerDialog, ImageLightbox, AttachmentList, UnfurlCards, AgentCard, ArtifactCard, imageSanitizer];
 
 /** 가끔 여는 판과 창. */
 export const RARE_PARTS = [
   AgentWorkPanel,
   ChannelMemberDialog,
+  ChannelBrowseDialog,
+  CreateChannelDialog,
+  NewDmDialog,
   DecisionStage,
   RemindDialog,
   ScheduleDialog,

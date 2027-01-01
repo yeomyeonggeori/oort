@@ -24,12 +24,15 @@ pub mod agent_port_tools;
 /// #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion proposals and two-role decisions.
 pub mod agent_promotion;
 pub mod agent_provider_pin;
+pub mod agent_recall;
 pub mod agent_runs;
 /// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
 pub mod agent_team_memory_grants;
 pub mod agent_uploads;
 pub mod agent_wake;
 pub mod agents;
+/// ADR-0251에 따라 받는 곳별로 내 답을 보거나 바꿔요.
+pub mod ai_consent;
 pub mod app_notice;
 /// ADR-0238 (#8174) — how often the app was used and went down: the send and the operator's read of one week.
 pub mod app_runs;
@@ -160,6 +163,8 @@ pub mod posted_keys;
 pub mod presence;
 pub mod presence_activity;
 /// #8123 (ADR-0236 WV-2a) — projects: people, agents, stages and milestones (app session only).
+pub mod project_news;
+pub mod project_panes;
 pub mod projects;
 pub mod provider_default_ai;
 pub mod provider_limits;

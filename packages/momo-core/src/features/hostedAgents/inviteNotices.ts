@@ -48,6 +48,53 @@ export function agentArrivalNotices(rows: readonly AgentOwnerNotification[], now
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
+/** 아직 안 읽은 「초대를 받고 들어왔어요」의 id. 인박스 배지 수와 「모두 읽음」이 같은 함수를 쓴다. */
+export function unreadAgentArrivalIds(arrivals: readonly AgentInviteNotice[]): string[] {
+  return arrivals.flatMap((notice) => (notice.read ? [] : [notice.id]));
+}
+
+/**
+ * 지금 탭에 보일 「초대를 받고 들어왔어요」 줄. 종류를 가르지 않는 「전체」·「안 읽음」에만 선다.
+ * 아직 다 읽지 않은 목록의 끝보다 오래된 읽은 줄은 다음 쪽이 그 자리를 채울 때 선다.
+ */
+export function visibleAgentArrivals(
+  arrivals: readonly AgentInviteNotice[],
+  options: { filter: string; hasMore: boolean; oldestEntryAtMs?: number }
+): AgentInviteNotice[] {
+  if (options.filter !== "all" && options.filter !== "unread") return [];
+  const oldest = options.hasMore ? (options.oldestEntryAtMs ?? 0) : 0;
+  return arrivals.filter(
+    (notice) => !notice.read || (options.filter === "all" && notice.createdAtMs >= oldest)
+  );
+}
+
+/** 처리할 일 아래에서 시간 차례로 끼운다. 목록 줄의 차례는 그대로 둔다. */
+export function mergeWithAgentArrivals<
+  E extends { kind: string; atMs: number },
+  A extends { atMs: number },
+>(entries: readonly E[], arrivals: readonly A[]): (E | A)[] {
+  const waiting = [...arrivals].sort((a, b) => b.atMs - a.atMs);
+  const rows: (E | A)[] = [];
+  for (const entry of entries) {
+    while (entry.kind !== "task" && waiting.length > 0 && waiting[0]!.atMs >= entry.atMs) {
+      rows.push(waiting.shift()!);
+    }
+    rows.push(entry);
+  }
+  return [...rows, ...waiting];
+}
+
+/** 읽음을 화면 캐시에 먼저 적는다. 이미 읽은 줄은 그대로 둔다. */
+export function markInviteNoticeRowsRead(
+  rows: readonly AgentOwnerNotification[] | undefined,
+  ids: readonly string[],
+  readAtMs: number
+): AgentOwnerNotification[] | undefined {
+  return rows?.map((row) =>
+    ids.includes(row.id) && row.readAtMs === undefined ? { ...row, readAtMs } : row
+  );
+}
+
 /** 아직 답하지 않은 「두 번 쓰였어요」, 오래된 것부터. 띠는 맨 앞 하나만 세운다: 새것이 와도 보던 띠가 바뀌지 않는다. */
 export function openReuseNotices(rows: readonly AgentOwnerNotification[]): AgentInviteNotice[] {
   return noticesOf(rows, "invite_reused")
@@ -81,6 +128,8 @@ const ARRIVAL_PAGE = 200;
 const ARRIVAL_PAGES = 5;
 /** 도착 줄과 알림은 한 트랜잭션에서 적힌다. 이보다 앞선 글까지 갔으면 그 채널에 도착 줄이 없다. */
 const ARRIVAL_SLACK_MS = 60_000;
+/** 도착 줄을 찾는 동안 누른 사람을 세워 두는 가장 긴 때. 넘으면 채널만 연다. */
+export const AGENT_ARRIVAL_LOOKUP_MS = 1_500;
 
 /** 그 초대의 도착 줄. 알림에는 글의 번호가 없어서 채널을 새 글부터 거슬러 찾는다. 못 찾으면 `null`이고 채널만 연다. */
 export async function findAgentArrivalLine(
@@ -103,4 +152,33 @@ export async function findAgentArrivalLine(
     before = nextBefore;
   }
   return null;
+}
+
+/** `findAgentArrivalLine`을 정해진 시간까지만 기다린다. 실패하거나 넘기면 `null`을 돌려줘 채널을 바로 열게 한다. */
+export function findAgentArrivalLineBounded(
+  workspaceId: string,
+  notice: Pick<AgentInviteNotice, "channelId" | "inviteId" | "createdAtMs">,
+  timeoutMs = AGENT_ARRIVAL_LOOKUP_MS
+): Promise<Pick<Message, "id" | "seq"> | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, timeoutMs);
+    void findAgentArrivalLine(workspaceId, notice)
+      .then((line) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(line);
+      })
+      .catch(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      });
+  });
 }

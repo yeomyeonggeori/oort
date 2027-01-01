@@ -70,6 +70,7 @@ export interface ParsedImageBinaryInfo {
 }
 
 export interface EvaluateSanitizeOptions {
+  readonly structuralOnly?: boolean;
   /**
    * 축소(리사이즈)가 적용된 경우 기대하는 최종 화소 가로세로.
    * 생략하면 정리 전 이미지의 표시 크기(`beforeDisplay`)와 같아야 통과한다.
@@ -97,6 +98,7 @@ export interface SanitizeEvaluationResult {
   readonly beforeFrameCount: number;
   readonly afterFrameCount: number;
   readonly orientationBaked: boolean;
+  readonly orientationPreserved: boolean;
   readonly beforeOrientation: number | null;
   readonly afterOrientation: number | null;
   readonly dimensionsMatch: boolean;
@@ -166,7 +168,8 @@ function indexOfBytes(haystack: Uint8Array, needle: Uint8Array, fromIndex = 0): 
   const limit = haystack.length - needle.length;
   const first = needle[0]!;
   for (let i = Math.max(0, fromIndex); i <= limit; i++) {
-    if (haystack[i] !== first) continue;
+    i = haystack.indexOf(first, i);
+    if (i < 0 || i > limit) return -1;
     let matched = true;
     for (let j = 1; j < needle.length; j++) {
       if (haystack[i + j] !== needle[j]) {
@@ -188,9 +191,15 @@ function containsAscii(haystack: Uint8Array, text: string): boolean {
 // -----------------------------------------------------------------------------
 
 interface TiffExifSummary {
+  orientationOnly?: boolean;
   orientation: number | null;
   hasGps: boolean;
   deviceNames: string[];
+}
+
+/** Only this exact, pointer-free IFD is safe. Never copy the original directory or its padding. */
+export function orientationTiff(value: number): Uint8Array {
+  return new Uint8Array([73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, value, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 function parseTiffExif(tiff: Uint8Array): TiffExifSummary {
@@ -253,10 +262,13 @@ function parseTiffExif(tiff: Uint8Array): TiffExifSummary {
     }
   }
 
+  if (result.orientation && result.orientation > 1 && tiff.length === 26) {
+    result.orientationOnly = orientationTiff(result.orientation).every((v, i) => v === tiff[i]);
+  }
   return result;
 }
 
-function parseExifPayload(payload: Uint8Array): TiffExifSummary {
+export function parseExifPayload(payload: Uint8Array): TiffExifSummary {
   if (payload.length >= 6 && asciiAt(payload, 0, 6) === "Exif\0\0") {
     return parseTiffExif(payload.subarray(6));
   }
@@ -295,6 +307,7 @@ function addUniqueHit(hits: ImageMarkerHit[], kind: ImageMarkerKind, detail: str
  * GPS·기기 이름이 있으면 그 표지로 세고, 둘 다 없으면 `exif-metadata`로 센다.
  */
 function recordExifHits(hits: ImageMarkerHit[], exif: TiffExifSummary, where: string): void {
+  if (exif.orientationOnly) return;
   if (exif.hasGps) {
     addUniqueHit(hits, "exif-gps", `${where}:exif-gps`);
   }
@@ -422,19 +435,12 @@ function parseJpeg(bytes: Uint8Array): InternalParseResult {
     if (marker === 0xda) {
       // SOS: scan entropy-coded data until next non-stuffed, non-RST marker
       while (pos < bytes.length - 1) {
-        if (bytes[pos] === 0xff) {
-          const next = bytes[pos + 1]!;
-          if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
-            pos += 2;
-            continue;
-          }
-          if (next === 0xff) {
-            pos++;
-            continue;
-          }
-          break;
-        }
-        pos++;
+        pos = bytes.indexOf(0xff, pos);
+        if (pos < 0 || pos + 1 >= bytes.length) return invalidParseResult("jpeg");
+        const next = bytes[pos + 1]!;
+        if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) pos += 2;
+        else if (next === 0xff) pos++;
+        else break;
       }
     }
   }
@@ -807,7 +813,7 @@ function parseGif(bytes: Uint8Array): InternalParseResult {
   };
 }
 
-const HEIC_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "mif1", "msf1"]);
+const HEIC_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "mif1", "msf1", "avif", "avis", "heim", "heis"]);
 
 function isHeicFtyp(bytes: Uint8Array): boolean {
   if (bytes.length < 16) return false;
@@ -910,7 +916,9 @@ function parseHeic(bytes: Uint8Array): InternalParseResult {
       (tiffSlice[0] === 0x49 && tiffSlice[1] === 0x49 && tiffSlice[2] === 0x2a && tiffSlice[3] === 0x00) ||
       (tiffSlice[0] === 0x4d && tiffSlice[1] === 0x4d && tiffSlice[2] === 0x00 && tiffSlice[3] === 0x2a);
     if (isTiff) {
-      const exif = parseTiffExif(tiffSlice);
+      // HEIF items retain their extent size. A canonical IFD has no out-of-line values.
+      const minimal = parseTiffExif(tiffSlice.subarray(0, 26));
+      const exif = minimal.orientationOnly ? minimal : parseTiffExif(tiffSlice);
       if (exif.orientation !== null && orientation === null) {
         orientation = exif.orientation;
       }
@@ -1021,7 +1029,7 @@ function parseInternal(bytes: Uint8Array, structuralOnly = false): InternalParse
  * 바이트에서 이미지 형식·원본/표시 가로세로·EXIF 방향·프레임 수를 읽는다.
  */
 export function parseImageBinaryInfo(bytes: Uint8Array): ParsedImageBinaryInfo {
-  return parseInternal(bytes).info;
+  return parseInternal(bytes, true).info;
 }
 
 /**
@@ -1031,7 +1039,7 @@ export function inspectImageMarkers(
   bytes: Uint8Array,
   options: { readonly structuralOnly?: boolean } = {},
 ): ImageMarkerReport {
-  // structuralOnly: 시험 전용. 자료에 심은 고정 문자열 대체 검색을 끄고 구조 파서만 쓴다.
+  // 구조 검사만 할 때는 시험 자료에 심은 고정 문자열의 추가 검색을 건너뛴다.
   const parsed = parseInternal(bytes, options.structuralOnly === true);
   return {
     format: parsed.info.format,
@@ -1046,7 +1054,7 @@ export function inspectImageMarkers(
  * 정리 전(`beforeBytes`)과 정리 후(`afterBytes`) 바이트를 받아
  * 1) 표지 0건(`markersCleared`)
  * 2) 프레임 수 같음(`frameCountPreserved`)
- * 3) 방향 화소 반영(`orientationBaked`: 정리 후 EXIF 방향 표지가 없고 표시 방향이 화소에 반영됨)
+ * 3) 방향만 남기거나 기존 카메라 경로에서 화소에 방향 반영
  * 4) 가로세로 일치(`dimensionsMatch`: 기대 크기 또는 정리 전 표시 크기와 일치)
  * 를 한꺼번에 판정한다.
  */
@@ -1055,8 +1063,8 @@ export function evaluateSanitizeResult(
   afterBytes: Uint8Array,
   options: EvaluateSanitizeOptions = {},
 ): SanitizeEvaluationResult {
-  const before = parseInternal(beforeBytes);
-  const after = parseInternal(afterBytes);
+  const before = parseInternal(beforeBytes, true);
+  const after = parseInternal(afterBytes, options.structuralOnly);
 
   const tolerance = options.dimensionTolerancePx ?? 0;
   const expected: ImageDimensions = options.expectedDimensions ?? {
@@ -1070,10 +1078,14 @@ export function evaluateSanitizeResult(
     after.info.valid &&
     before.info.frameCount === after.info.frameCount;
 
+  const orientationPreserved =
+    before.info.exifOrientation !== null &&
+    before.info.exifOrientation === after.info.exifOrientation &&
+    before.info.rawWidth === after.info.rawWidth && before.info.rawHeight === after.info.rawHeight;
   const dimensionsMatch =
     after.info.valid &&
-    Math.abs(after.info.rawWidth - expected.width) <= tolerance &&
-    Math.abs(after.info.rawHeight - expected.height) <= tolerance;
+    Math.abs(after.info.displayWidth - expected.width) <= tolerance &&
+    Math.abs(after.info.displayHeight - expected.height) <= tolerance;
 
   // 방향 반영: 정리 후 EXIF 방향 표지가 없어야 하고(또는 1),
   // 정리 전 표시 종횡비 방향(가로>=세로 vs 세로>가로)이 정리 후 원본 화소 크기에 반영되어야 한다.
@@ -1100,7 +1112,7 @@ export function evaluateSanitizeResult(
   if (!after.info.valid) reasons.push("invalid-after-image");
   if (!markersCleared) reasons.push("markers-remaining");
   if (!frameCountPreserved) reasons.push("frame-count-mismatch");
-  if (!orientationBaked) reasons.push("orientation-not-baked");
+  if (!orientationBaked && !orientationPreserved) reasons.push("orientation-not-baked");
   if (!dimensionsMatch) reasons.push("dimensions-mismatch");
 
   return {
@@ -1113,6 +1125,7 @@ export function evaluateSanitizeResult(
     beforeFrameCount: before.info.frameCount,
     afterFrameCount: after.info.frameCount,
     orientationBaked,
+    orientationPreserved,
     beforeOrientation: before.info.exifOrientation,
     afterOrientation: after.info.exifOrientation,
     dimensionsMatch,

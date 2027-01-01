@@ -266,7 +266,7 @@ describe("이유 한 문장 「연결이 꺼져 있을 수 있어요」", () => 
 });
 
 describe("queuedWaitCopy — 낱말·근거 줄·이유", () => {
-  it("5분 전까지는 서버가 말한 「앞에 n건」 그대로, 넘으면 「아직 받지 않았어요」", () => {
+  it("5분 전까지는 서버가 말한 「앞에 n건」 그대로, 넘으면 「아직 못 봤어요」", () => {
     const young = queuedWaitCopy(ko, {
       facts: facts({ queuePosition: 2, aheadTotal: 1, queuedAtMs: NOW - 4 * MIN }),
       nowMs: NOW,
@@ -281,7 +281,7 @@ describe("queuedWaitCopy — 낱말·근거 줄·이유", () => {
     });
     expect(old?.uncollected).toBe(true);
     expect(old?.word).toBe(UNCOLLECTED_WORD);
-    expect(old?.word).toBe("아직 받지 않았어요");
+    expect(old?.word).toBe("아직 못 봤어요");
   });
 
   it("생존 문구가 없으면 근거 줄은 전과 같다 (낱말 대신 앞선 건수를 말한다)", () => {
@@ -426,7 +426,7 @@ describe("서버가 만드는 네 트리거의 와이어 모양 (#4285 planner �
   ];
 
   for (const shape of SHAPES) {
-    it(`${shape.name}: ${shape.human ? "사람이 부른 run — 카드에 서고 5분이 지나면 「아직 받지 않았어요」" : "시스템 작업 — 카드에 서지 않는다"}`, () => {
+    it(`${shape.name}: ${shape.human ? "사람이 부른 run — 카드에 서고 5분이 지나면 「아직 못 봤어요」" : "시스템 작업 — 카드에 서지 않는다"}`, () => {
       const run = agentRunProgressFromWire({ ...base, ...shape.wire });
       const server = serverFactsOf(run);
       expect(isSystemRun(server)).toBe(!shape.human);
@@ -465,10 +465,10 @@ describe("대화 아래 활동 줄", () => {
   const lineOf = (signal: AgentWorkingSignal, l?: AgentLiveness | null) =>
     activityLines([signal], nameFor, 3, l === undefined ? undefined : () => l).lines[0]!;
 
-  it("5분을 넘은 사람 요청은 꼬리가 「아직 받지 않았어요」, 근거 줄은 생존 문구가 앞이다", () => {
+  it("5분을 넘은 사람 요청은 꼬리가 「아직 못 봤어요」, 근거 줄은 생존 문구가 앞이다", () => {
     const line = lineOf(turn({ queuedAtMs: NOW - 17 * 60 * MIN }), liveness("woken_not_collected"));
-    expect(activitySuffix(line, NOW)).toBe(": 아직 받지 않았어요");
-    expect(activityText(line, NOW)).toBe("달무리봇: 아직 받지 않았어요");
+    expect(activitySuffix(line, NOW)).toBe(": 아직 못 봤어요");
+    expect(activityText(line, NOW)).toBe("달무리봇: 아직 못 봤어요");
     expect(activityDetail(ko, line, NOW)).toBe(
       "깨웠지만 아직 안 가져감 · 17시간째 기다려요 · 연결이 꺼져 있을 수 있어요"
     );
@@ -488,7 +488,7 @@ describe("대화 아래 활동 줄", () => {
 
   it("생존 판정을 읽지 못했으면(undefined) 근거 줄에 문구도 이유도 지어내지 않는다", () => {
     const line = lineOf(turn({ queuedAtMs: NOW - 17 * 60 * MIN }));
-    expect(activitySuffix(line, NOW)).toBe(": 아직 받지 않았어요");
+    expect(activitySuffix(line, NOW)).toBe(": 아직 못 봤어요");
     expect(activityDetail(ko, line, NOW)).toBe("17시간째 기다려요");
   });
 
@@ -501,7 +501,7 @@ describe("대화 아래 활동 줄", () => {
       turn({ phase: "claimed", leaseState: "stale", claimedAtMs: NOW - 34 * MIN, queuedAtMs: NOW - 40 * MIN }),
       liveness("woken_not_collected")
     );
-    expect(activitySuffix(claimed, NOW)).not.toContain("아직 받지 않았어요");
+    expect(activitySuffix(claimed, NOW)).not.toContain("아직 못 봤어요");
     expect(activityDetail(ko, claimed, NOW)).toBe("가져간 뒤 34분째 소식이 없어요");
   });
 });
@@ -693,7 +693,7 @@ describe("작업 패널의 상태 칩도 같은 낱말이다 (#4285)", () => {
   // 「취소」가 서는 패널이 카드·활동 줄과 다른 말(「대기 중」)을 하면 사람은 다른 일로 읽는다.
   const log = openWorkLog({ runId: "0199aa11-2222-7000-8000-0000000000b1", memberId: AGENT, channelId: CH }, NOW);
 
-  it("5분을 넘은 사람 요청은 「아직 받지 않았어요」, 5분 안은 서버의 「앞에 n건」 그대로다", () => {
+  it("5분을 넘은 사람 요청은 「아직 못 봤어요」, 5분 안은 서버의 「앞에 n건」 그대로다", () => {
     const old = facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN });
     expect(workLogStateLabel(log, "live", old, NOW)).toBe(UNCOLLECTED_WORD);
     const young = facts({ queuePosition: 1, queuedAtMs: NOW - 2 * MIN });
@@ -716,8 +716,8 @@ describe("작업 패널의 상태 칩도 같은 낱말이다 (#4285)", () => {
 
 describe("한 run의 상태 낱말은 한 함수가 고른다 (#4285 design-review r1 H5)", () => {
   // 카드 오른쪽 낱말·작업 패널 머리 칩·run 목록 칩·폰 기록 시트의 칩이 모두 `runStateWord`를 부른다.
-  // 같은 run을 한 화면에서 두 낱말(「아직 받지 않았어요」 / 「대기 중」)로 말하지 않는다.
-  it("가져가는 이 없이 5분을 넘은 사람 요청은 「아직 받지 않았어요」, 5분 안은 서버의 낱말이다", () => {
+  // 같은 run을 한 화면에서 두 낱말(「아직 못 봤어요」 / 「대기 중」)로 말하지 않는다.
+  it("가져가는 이 없이 5분을 넘은 사람 요청은 「아직 못 봤어요」, 5분 안은 서버의 낱말이다", () => {
     expect(runStateWord(facts({ queuePosition: 2, queuedAtMs: NOW - 17 * 60 * MIN }), NOW)).toBe(UNCOLLECTED_WORD);
     expect(runStateWord(facts({ queuePosition: 2, queuedAtMs: NOW - 2 * MIN }), NOW)).toBe("앞에 1건");
     // 경계는 5분 정각부터(카드·패널 머리 칩과 같다).
@@ -751,7 +751,7 @@ describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·
   const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
   it("uncollectedWord · waitingLead · uncollectedReason · queuedWaitCopy 가 영어 사전에서 나온다", () => {
-    expect(uncollectedWord(en)).toBe("Not picked up yet");
+    expect(uncollectedWord(en)).toBe("Not seen yet");
     expect(uncollectedWord(en)).not.toMatch(/[가-힣]/);
     expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en)).toBe("Woken, no pickup");
     expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "text", en)).toBe(
@@ -768,7 +768,7 @@ describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·
       liveness: liveness("woken_not_collected", 3 * 60),
       form: "short",
     });
-    expect(copy?.word).toBe("Not picked up yet");
+    expect(copy?.word).toBe("Not seen yet");
     expect(copy?.word).not.toMatch(/[가-힣]/);
     expect(copy?.detail).toContain("Woken, no pickup");
     expect(copy?.word).not.toBe(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en));

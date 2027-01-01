@@ -5,7 +5,7 @@
   "sidebar.destinations.members": "メンバー",
   "sidebar.destinations.agents": "エージェント",
   "sidebar.destinations.workAsk": "回答が必要なものがあります",
-  "sidebar.now.uncollected": "まだ受け取られていません",
+  "sidebar.now.uncollected": "まだ見ていません",
   "sidebar.now.connectionMaybeOff": "接続がオフになっている可能性があります",
   "sidebar.now.queuedAhead": "前に{count, number}件",
   "sidebar.now.queued": "待機中",

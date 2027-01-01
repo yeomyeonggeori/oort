@@ -182,7 +182,7 @@ async fn join(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid) {
 
 /// Owner + plain member + the helper (provisioned by the shipped function), all
 /// in one public channel.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let workspace_id = Uuid::new_v4();
     let (owner_id, member_id) = (Uuid::new_v4(), Uuid::new_v4());
     sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
@@ -193,7 +193,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .expect("workspace");
     insert_member(su, workspace_id, owner_id, "human", "멤버 A", "owner").await;
     insert_member(su, workspace_id, member_id, "human", "민수", "member").await;
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
     })
     .await
@@ -473,7 +473,7 @@ async fn an_admitted_helper_reads_only_its_current_dm_seat_through_every_message
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (dm, dm_name) = channel(&su, t.workspace_id, "dm", &[t.owner_id, t.member_id]).await;
     let old = post(&pool, t.workspace_id, dm, t.owner_id, "preseatneedle").await;
@@ -568,7 +568,7 @@ async fn a5_a_general_question_is_answered_with_a_model_label() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let script = Script::new(vec![text("REST는 자원을 주소로 다루는 방식이에요.")]);
     let w = worker_with(script.clone(), |_| {}).await;
@@ -613,7 +613,7 @@ async fn a5_no_key_says_so_and_calls_no_model() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     // No link at all, and no env bearer: there is nothing to answer on.
     let script = Script::new(vec![]);
     let w = worker_with(script.clone(), |_| {}).await;
@@ -635,7 +635,7 @@ async fn a6_a_requester_without_access_gets_nothing() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     // X: private, the owner and the helper are in it, the member is not.
     let (x, x_name) = channel(&su, t.workspace_id, "private", &[t.owner_id, t.agent_id]).await;
@@ -718,8 +718,8 @@ async fn a6870_the_helper_search_reads_channel_seq_only_behind_the_requesters_ch
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
-    let theirs = seed(&su, &pool).await;
+    let t = seed(&su).await;
+    let theirs = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     // The requester (t.member_id) is in t.channel_id; it is in neither of these two.
     let (outside, outside_name) =
@@ -803,8 +803,8 @@ async fn a7_the_read_role_is_rls_bound() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let mine = seed(&su, &pool).await;
-    let theirs = seed(&su, &pool).await;
+    let mine = seed(&su).await;
+    let theirs = seed(&su).await;
     post(
         &pool,
         mine.workspace_id,
@@ -900,7 +900,7 @@ async fn a8_the_reply_room_decides_what_may_be_said() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (y, y_name) = channel(&su, t.workspace_id, "private", &[t.owner_id]).await;
     post(
@@ -978,7 +978,7 @@ async fn a10_text_inside_a_read_is_never_an_instruction() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     post(
         &pool,
@@ -1081,7 +1081,7 @@ async fn a11_web_search_rides_only_a_wire_that_has_it() {
 
     // chat/completions
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let script = Script::new(vec![text("못 해요.")]);
     let w = worker_with(script.clone(), |_| {}).await;
@@ -1103,7 +1103,7 @@ async fn a11_web_search_rides_only_a_wire_that_has_it() {
 
     // Anthropic
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
     let script = Script::new(vec![text("찾아봤어요.")]);
     let w = worker_with(script.clone(), |_| {}).await;
@@ -1159,7 +1159,7 @@ async fn a12_no_search_after_a_workspace_read() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
     let script = Script::new(vec![
         tools(&[("list_members", json!({}))]),
@@ -1233,7 +1233,7 @@ async fn an_answer_after_a_read_or_search_triggers_no_link_fetch() {
 
     // 1. read → answer carrying the URL the read text asked for.
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     post(
         &pool,
@@ -1308,7 +1308,7 @@ async fn a17_a18_no_secret_keys_and_no_bodies_in_audit() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     sqlx::query(
         "UPDATE workspace SET settings = settings || \
@@ -1408,7 +1408,7 @@ async fn a5873_the_audit_row_names_the_channels_a_turn_read() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (y, y_name) = channel(&su, t.workspace_id, "private", &[t.owner_id]).await;
     post(
@@ -1529,7 +1529,7 @@ async fn a5873_every_channel_reading_tool_leaves_its_channel_on_the_row() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (lobby, lobby_name) =
         channel(&su, t.workspace_id, "public", &[t.owner_id, t.member_id]).await;
@@ -1600,7 +1600,7 @@ async fn a5873_a_search_names_only_the_channels_of_the_hits_it_kept() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (y, y_name) = channel(&su, t.workspace_id, "private", &[t.owner_id]).await;
     let (lobby, _) = channel(&su, t.workspace_id, "public", &[t.owner_id, t.member_id]).await;
@@ -1659,7 +1659,7 @@ async fn a5873_a_turn_that_ends_badly_still_names_the_channels_it_read() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (lobby, lobby_name) =
         channel(&su, t.workspace_id, "public", &[t.owner_id, t.member_id]).await;
@@ -1705,7 +1705,7 @@ async fn a5873_a_turn_that_ends_in_a_card_still_names_the_channels_it_read() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (lobby, lobby_name) =
         channel(&su, t.workspace_id, "public", &[t.owner_id, t.member_id]).await;
@@ -1761,7 +1761,7 @@ async fn a19_the_daily_search_cap_withholds_the_tool() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
     let mut searched = text("두 번 찾아봤어요.");
     searched.web_search_requests = 2;
@@ -1802,7 +1802,7 @@ async fn b9_the_search_allowance_is_the_teams_to_set() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
     sqlx::query(
         "INSERT INTO usage_ledger (workspace_id, agent_member_id, channel_id, model, web_search_requests) \
@@ -1883,7 +1883,7 @@ async fn the_tool_loop_is_bounded() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let replies = (0..10)
         .map(|_| tools(&[("list_members", json!({}))]))
@@ -1926,7 +1926,7 @@ async fn every_read_tool_runs_under_the_role() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     // A second open channel: with one only, the room's audience is the room itself and
     // `list_members` never reaches the workspace's names (#8022).
     channel(&su, t.workspace_id, "public", &[t.owner_id]).await;
@@ -2020,7 +2020,7 @@ async fn a8022_the_member_list_answers_in_a_dm_and_in_a_room_without_guests() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     // In neither room: only the workspace's own list names this person.
     let elsewhere = Uuid::new_v4();
@@ -2089,7 +2089,7 @@ async fn a8022_the_member_list_is_the_requesters_own_roster() {
     let pool = momo_worker_pool().await;
     let app = momo_app_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     let ws = t.workspace_id;
     let handle_of = |id: Uuid| format!("h{}", &id.simple().to_string()[..8]);
 
@@ -2235,7 +2235,7 @@ async fn a_run_read_says_no_outcome_word_on_an_approval_row() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     let run = enqueue_in(&pool, &t, t.channel_id, t.owner_id, "@oort 안녕").await;
 
     // The ledger rows of a run that asked for an approval and was answered, asked for another that
@@ -2377,7 +2377,7 @@ async fn a_search_finds_what_the_person_who_asks_can_see_now() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (ws, room, owner, member) = (t.workspace_id, t.channel_id, t.owner_id, t.member_id);
     post(&pool, ws, room, member, "바늘-앞").await;
@@ -2400,7 +2400,7 @@ async fn a_channel_is_read_from_where_the_person_who_asks_reads_it() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (ws, room, owner, member) = (t.workspace_id, t.channel_id, t.owner_id, t.member_id);
     post(&pool, ws, room, member, "앞의-글").await;
@@ -2428,7 +2428,7 @@ async fn a_thread_is_read_when_the_person_who_asks_can_see_how_it_began() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let (ws, room, owner, member) = (t.workspace_id, t.channel_id, t.owner_id, t.member_id);
     let replies = |root: Uuid, text: &'static str| {
@@ -2469,7 +2469,7 @@ async fn the_tools_that_hand_back_no_message_answer_at_any_eye_level() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let before = enqueue_in(&pool, &t, t.channel_id, t.owner_id, "앞의-부름").await;
     let worker = worker_with(Script::new(vec![text("앞의-답")]), |_| {}).await;
@@ -2553,7 +2553,7 @@ async fn d6_a_hangul_channel_is_found_by_every_spelling_and_only_as_a_channel_58
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let everyone = [t.owner_id, t.member_id, t.agent_id];
     let design = named_channel(
@@ -2648,7 +2648,7 @@ async fn d6_a_channel_stored_with_capitals_is_found_by_its_folded_name_5830() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
     let everyone = [t.owner_id, t.member_id, t.agent_id];
     let legacy = named_channel(

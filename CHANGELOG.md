@@ -11,9 +11,78 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+## [0.1.56] - 2027-01-01
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.56>. Server, web, Mac app, phone app and download page. Eight database migrations (351 to 358).
+
+### Added
+- Web, desktop and phone: an assistant you call (Muse, Dots, Grok Bot, Pickle or Hermes) moves right above the message box while it works. Press it to see what it is doing or to stop it. After 3 minutes unseen, the line says whether you can call it again. Finished requests stay as one short line with the time, only when something was done (#8092, PR #8609).
+- Server, web, desktop and phone: whoever asked an outside assistant can call it again when nobody has picked the request up, also for assistants that check a wake address themselves. The server says when that is possible: once a minute and five times an hour per connection, shared with the existing wake button (#8092, PR #8614 and PR #8619; ADR-0162).
+- Server, web, desktop and phone: group conversations of up to ten people and agents, counting you, started from one "New conversation" screen. The conversation is created with the first message, can be renamed or left, and agents join once everyone approves. **Off by default** (`MOMO_GROUP_DM_ENABLED`); workspaces report it as `groupDmEnabled` (#5394, #5395 and #5396, PR #8593, PR #8594 and PR #8597; ADR-0221).
+- Server, web, desktop and phone: link one news channel to a project, and approving a step of a work item posts a card with its title and result there. Notifications and previews only say that there is news, and guests do not receive the title or result. Needs projects to be on. Migration 357 (#8080, PR #8607 and PR #8611; ADR-0236, ADR-0229).
+- Server, web, desktop and phone: admins choose which agents read team memory on one screen, for all agents at once or one by one. New workspaces start with it on; existing workspaces ask their admins once in Inbox, and the answer can be undone. Migrations 352 and 353 (#8120, PR #8574 and PR #8592; ADR-0196).
+- Server, web, desktop and phone: installation operators see one Inbox card for team AI keys that expire within seven days or have already expired. The server checks OpenRouter key dates once a day without calling a model. Migration 355 (#8591, PR #8595 and PR #8601; ADR-0147, ADR-0228, ADR-0239).
+- Server, web and desktop: after checking the connection, team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date (#8108, PR #8563 and PR #8566; ADR-0147).
+- Server: ask cometto to answer in a thread and it puts that one answer in the thread of your message, also in direct messages (#8097, PR #8584; ADR-0148).
+- Server: cometto answers with the workspace's web address, and where to get the Mac app, when asked how to get in from another device (#8097, PR #8602).
+- Server: cometto and agents can look up how to use oort, its settings and recent release notes in a guide bundled with the release. It contains no workspace messages. **Off by default** (`MESSENGER_MAP_ENABLED`) (#8097, PR #8573; ADR-0230).
+- Server: call an agent that is already in a channel or larger direct message by name, without a tag. Permissions, confirmations and limits are the same as for a tag. **Off by default** (`AGENT_NAME_CALLS_ENABLED`) (#8097, PR #8577; ADR-0239).
+- Server, web, desktop and phone: see the coding tools and terminals you left open for each project, group projects, and close a terminal from another device. Only the owner sees them, and terminal text, paths and computer names are not sent. **Off by default** (`PROJECT_PANES_ENABLED`). Migration 354 (#8091, PR #8583, PR #8585, PR #8586 and PR #8588; ADR-0250).
+- Server, web, desktop and phone: before your messages go to an AI company for the first time, a card above the message box says which company and what is sent, and Settings lists each company with a switch. **Off by default** (`MOMO_AI_CONSENT_ENABLED`); keep it off until the remaining server checks ship. While it is off the server says so and nobody is asked. Migration 356 (#8177, PR #8600, PR #8604, PR #8612, PR #8613 and PR #8623; ADR-0251).
+- Server: tables and permissions for a cometto dedicated to one job. There is no way to create one yet. Migration 351 (#8097, PR #8570; ADR-0249, ADR-0198).
+
+### Changed
+- Web, desktop and phone: an assistant's status uses the same words in lists, headers, the phone home screen and above the message box: calling, working, busy with an earlier request, not seen yet, or not connected. Idle assistants show no mark (#8092, PR #8609).
+- Phone: the summary of what you missed now sits in the new-messages pill. Tap "Summary" to open it in place without moving what you were reading (#8097, PR #8610).
+- Desktop: first launch finds Claude Code and Codex on your Mac and signs in to each one, in turn, in a terminal beside the setup card. Codex signs in separately for answering from this Mac, and "connected" shows only after the sign-in is confirmed (#8091, PR #8579, PR #8580, PR #8587 and PR #8589; ADR-0188, ADR-0190, ADR-0193).
+- Web, desktop and phone: in a one-to-one with an agent, its progress and anything waiting for approval stay visible, beside the conversation on web and desktop and under the agent's name on the phone (#8097, PR #8575 and PR #8578).
+- Web, desktop and phone: approval cards show who asks, what for, the values and the time left. When several wait, only the first opens, the result stays in place, and anything that cannot be undone or is not known to be reversible is decided after opening it (#8126, PR #8567 and PR #8572).
+- Web, desktop and phone: dates in conversations are plain text, and typing dots turn into the incoming message in place (#8126, PR #8565 and PR #8571).
+- Web, desktop and phone: mentions inside sent messages show the member's profile picture and current display name without `@` or a background fill, while unknown or inactive handles stay as typed (#8126, PR #8558 and PR #8562).
+- Web: the screen that lets an outside app into your workspace is one short card: who joins, the verified address, and one line for each thing it can do. Channels start empty and are optional, and the request survives switching accounts (#8092, PR #8569; ADR-0162).
+- Phone: opening the app shows a night sky that a comet splits to reveal your conversations before it lands on cometto's button in the bottom bar. The list does not wait for the animation, and with Reduce Motion the sky simply fades (#8097, PR #8568; ADR-0189, ADR-0179).
+- Web, desktop and phone: profile pictures no longer have a border (#8126, PR #8603 and PR #8609).
+- Web: more dialogs, cards and panels load when first needed, and ⌘K lists only commands you can run now (#8029, PR #8609).
+- Docs: rewrote the privacy policy and added terms of service, each in Korean and English (#8178, PR #8608).
+- Mac app update card: the release feed can carry a picture name for each line, taken from the release note (#8126).
+
+### Fixed
+- Web and desktop: the agent invite window no longer shakes as a scrollbar appears and disappears while waiting (#8092, PR #8599).
+- Web and desktop: paging down with the keyboard no longer pulls your place back when a message above changes height on the way, and the floating date lines up with the dates between messages (#8448, PR #8635).
+- Web, desktop and phone: a work news card that could not be read because the server was busy asks again within seconds instead of after 30 (#8080, PR #8618).
+- Phone: a conversation with new unread messages shows the last message on Home instead of an old request nobody picked up (#8092, PR #8619).
+- Database: a service role without rights on the project terminal tables can update members, memberships and work hosts again. Migration 358 (#8091, PR #8620; ADR-0250).
+- Web, desktop and phone: request errors and failed-to-send notices appear in the language you chose (#5243, PR #8598).
+- Phone: Inbox refreshes live while open, shows "Joined from your invite" rows, Home and Inbox text follows system text size changes right away, and agent message headers no longer show the `@handle` (#8126, PR #8564).
+
+### Security
+- Web, desktop and phone: photos have their location and capture details removed before upload, however they are added, while orientation, color and animation stay. A photo that cannot be cleaned is not sent (#8176 and #21, PR #8615).
+- Server and apps: a terminal opened on one device closes only after that device checks the owner, device, terminal and a one-time request, and it leaves the list only once it has really ended (#8091, PR #8583 and PR #8586; ADR-0250).
+- Desktop: the Codex sign-in terminal runs one fixed command, and neither the screen nor the environment can change its path, program or arguments (#8091, PR #8587 and PR #8589; ADR-0190).
+- Dependencies: updated `ws` to 6.2.9, 7.5.16 and 8.23.4, `js-yaml` to 3.15.3 and 4.3.3, and the phone build tooling's `glob` to 15.0.14 for published advisories (#4361, PR #8581 and PR #8582).
+
+### Upgrade notes
+- **Eight database migrations (351 to 358)**. Apply them before starting the new services, then re-apply the role SQL (`scripts/oort upgrade` and the Railway pre-deploy do this).
+  - Migrations 351 and 356 each create a role that cannot log in (`momo_cometto_definer` and `momo_consent_definer`), so the migration user must be allowed to create roles.
+  - Migration 353 builds a partial index on `audit_log`. Writes to that table wait while it scans, so a large audit log takes longer.
+  - Migration 354 adds a unique constraint on `work_host`, which reads that table once.
+  - Migration 357 briefly blocks writes to `message`, `workspace`, `project_channel`, `work_item` and `work_item_step`, and rolls back if a lock takes longer than 5 seconds; run it again at a quieter time. It also stops if a project has more than one active channel link. Check first: `SELECT workspace_id, project_id FROM project_channel WHERE unlinked_at IS NULL GROUP BY 1, 2 HAVING count(*) > 1;`
+- **New environment variables, all off or empty by default**:
+  - `MESSENGER_MAP_ENABLED` (off): give `api` and `agent-worker` the same value, and turn it on for `agent-worker` first. Anything other than `true`, `false` or empty stops both from starting.
+  - `MOMO_VERSION` (empty): the release this server runs, such as `0.1.56`. The guide then leaves out news of newer releases.
+  - `MESSENGER_MAP_AGENT_INVITES` (empty): set to `true` on `agent-worker` when `MOMO_AGENT_INVITES_ENABLED` is on, so the guide can mention invites. It opens nothing by itself.
+  - `AGENT_NAME_CALLS_ENABLED` (off): `api` only.
+  - `PROJECT_PANES_ENABLED` (off): `api` only; needs `MOMO_PROJECTS_ENABLED=true` and the new Mac app.
+  - `MOMO_AI_CONSENT_ENABLED` (off): `api` only. The first start with `true` is recorded in the database and stays in effect after the value is removed. Leave it off until the remaining server checks ship.
+  - `MOMO_AI_CONSENT_LOCAL_ORIGINS` (empty): comma-separated origins of AI servers you run yourself.
+- `agent-worker` now also receives `MOMO_PROJECTS_ENABLED` and `MOMO_SCHEDULER_ENABLED`, only so the guide leaves out features that are off.
+- **Group conversations** stay closed until `MOMO_GROUP_DM_ENABLED=true` reaches the `api` process. The compose file now passes it.
+- **Team memory**: workspaces created after this upgrade let team agents read team memory from the start. Existing workspaces keep their current setting until an admin answers. `MOMO_AGENT_MEMORY_DEFAULT=false` still stops the workspace default.
+- **Rolling back to 0.1.55**: leave the migrations in place. After the role SQL of 0.1.55 has run, run `infra/rust/sql/close_0_1_56_grants.sql` from this tag as a superuser, each time 0.1.55 is deployed. It closes the tables and functions 0.1.55 does not know (#8175, PR #8625; `docs/RELEASING.md` 1.5).
+
 ## [0.1.55] - 2026-12-30
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Tag target: `main=324af2ec4e01011b10984f3020d3997a829d4253`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
 
 ### Added
 - Phone: switch between up to nine workspaces on the same server without signing out from the top-left workspace sheet. Join by invite or sign in, and server operators can create a new workspace; drafts and failed messages stay separated per account (#4289, PR #8486 and PR #8503; ADR-0227).

@@ -23,6 +23,7 @@ export interface MonthCalendarProps {
   mark: (day: CalendarDay) => 'on' | 'between' | null;
   onPick: (day: CalendarDay) => void;
   /** 이 날 뒤는 흐리고 눌리지 않는다. 그 달 뒤로도 넘기지 않는다. */
+  firstDay?: CalendarDay;
   lastDay?: CalendarDay;
   /** 저장하는 동안과 오프라인. 달은 넘겨 볼 수 있다. */
   locked?: boolean;
@@ -34,7 +35,7 @@ export interface MonthCalendarProps {
 export const calendarDayKey = ({year, month, day}: CalendarDay): string =>
   [String(year), String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
 
-export function MonthCalendar({today, openAt, mark, onPick, lastDay, locked = false, labels, testIDs}: MonthCalendarProps): React.JSX.Element {
+export function MonthCalendar({today, openAt, mark, onPick, firstDay, lastDay, locked = false, labels, testIDs}: MonthCalendarProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const locale = useLocaleService();
   const [month, setMonth] = useState(() => ({year: openAt.year, month: openAt.month}));
@@ -52,7 +53,8 @@ export function MonthCalendar({today, openAt, mark, onPick, lastDay, locked = fa
       return {year: next.getFullYear(), month: next.getMonth() + 1};
     });
   const arrow = (by: 1 | -1) => {
-    const off = by === 1 && atEnd;
+    const off = by === 1 ? atEnd : firstDay !== undefined &&
+      compareCalendarDays({...month, day: 1}, {...firstDay, day: 1}) <= 0;
     return (
       <Pressable
         accessibilityRole="button"
@@ -88,7 +90,8 @@ export function MonthCalendar({today, openAt, mark, onPick, lastDay, locked = fa
           if (cell === null) return <View key={`empty-${i}`} style={styles.cell} />;
           const key = calendarDayKey(cell);
           const marked = mark(cell);
-          const late = lastDay !== undefined && compareCalendarDays(cell, lastDay) > 0;
+          const late = (lastDay !== undefined && compareCalendarDays(cell, lastDay) > 0) ||
+            (firstDay !== undefined && compareCalendarDays(cell, firstDay) < 0);
           const off = locked || late;
           return (
             <Pressable

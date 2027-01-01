@@ -2794,13 +2794,13 @@ function DialogComponentsGallery() {
                           </div>
                         </DialogNote>
                         <DialogNote kind="unknown">
-                          {t("memoryGrantsAdmin.confirm.outsideUnconfirmed")}
+                          {t("memoryGrants.kind.pending")}
                         </DialogNote>
                         <DialogNote kind="wait">
-                          {t("memoryGrantsAdmin.confirm.outsideOperatorOff")}
+                          {t("memoryGrantsAdmin.page.blocked")}
                         </DialogNote>
                         <DialogNote kind="scope">
-                          {t("memoryGrantsAdmin.confirm.outsideOwnerOnly")}
+                          {t("memoryGrants.callable.ownerOnly")}
                         </DialogNote>
                         <DialogNote kind="scope">
                           {t("common.dialogGallery.longBodyHint")}
@@ -2808,11 +2808,11 @@ function DialogComponentsGallery() {
                       </DialogGroup>
                     </DialogBody>
                     <DialogFooter
-                      footnote={t("memoryGrantsAdmin.confirm.offFooter")}
+                      footnote={t("memoryGrantsAdmin.page.lead")}
                       footnoteIcon={<Power aria-hidden="true" />}
                       cancelLabel={t("common.action.cancel")}
                       onCancel={() => undefined}
-                      primaryLabel={t("memoryGrantsAdmin.confirm.submit")}
+                      primaryLabel={t("memoryGrants.action.grant")}
                       onPrimary={() => undefined}
                     />
                   </DialogContent>

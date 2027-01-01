@@ -189,6 +189,7 @@ export function GlassSurface({
   style,
   children,
   testID,
+  nativeID,
   tone,
   clear = false,
   tuck,
@@ -198,6 +199,7 @@ export function GlassSurface({
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
   testID?: string;
+  nativeID?: string;
   /** 테마와 무관한 톤(위 `GlassTone`). 없으면 앱 테마를 따른다. */
   tone?: GlassTone;
   /**
@@ -264,7 +266,7 @@ export function GlassSurface({
   }
 
   return (
-    <View style={[styles.frame, style]} testID={testID}>
+    <View nativeID={nativeID} style={[styles.frame, style]} testID={testID}>
       <View style={[styles.clip, {borderRadius: radius}]} pointerEvents="none">
         {tuck !== undefined && (material === 'liquid' || material === 'blur') ? (
           <View style={[styles.tuck, {width: tuck + TUCK_FADE, experimental_backgroundImage: tuckInk(theme.palette, tuck)}]} testID={testID && `${testID}-tuck`} />

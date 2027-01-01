@@ -229,6 +229,76 @@ export const messageKeys = [
   "hostedAgents.oauthConnected.tryAction",
   "hostedAgents.oauthConnected.tryDetail",
   "hostedAgents.oauthConnected.tryTitle",
+  "hostedAgents.oauthConsent.addressesHeading",
+  "hostedAgents.oauthConsent.alreadyDecidedDetail",
+  "hostedAgents.oauthConsent.alreadyDecidedHeadline",
+  "hostedAgents.oauthConsent.approve",
+  "hostedAgents.oauthConsent.approveBusy",
+  "hostedAgents.oauthConsent.candidateAgo",
+  "hostedAgents.oauthConsent.candidateJustNow",
+  "hostedAgents.oauthConsent.candidatesLabel",
+  "hostedAgents.oauthConsent.capCallFull",
+  "hostedAgents.oauthConsent.capCallNone",
+  "hostedAgents.oauthConsent.capCallNoNotify",
+  "hostedAgents.oauthConsent.capCallNotifyOnly",
+  "hostedAgents.oauthConsent.capCallOwnOnly",
+  "hostedAgents.oauthConsent.capCallReadOnly",
+  "hostedAgents.oauthConsent.capMakeFull",
+  "hostedAgents.oauthConsent.capMakeInitOnly",
+  "hostedAgents.oauthConsent.capMakeNone",
+  "hostedAgents.oauthConsent.capMakeProposeInit",
+  "hostedAgents.oauthConsent.capMakeProposeOnly",
+  "hostedAgents.oauthConsent.capMakeWriteInit",
+  "hostedAgents.oauthConsent.capMakeWriteOnly",
+  "hostedAgents.oauthConsent.capMakeWritePropose",
+  "hostedAgents.oauthConsent.capPastOff",
+  "hostedAgents.oauthConsent.capPastOn",
+  "hostedAgents.oauthConsent.channelFallback",
+  "hostedAgents.oauthConsent.channelsHeading",
+  "hostedAgents.oauthConsent.channelsLess",
+  "hostedAgents.oauthConsent.channelsLoading",
+  "hostedAgents.oauthConsent.channelsMore",
+  "hostedAgents.oauthConsent.clientNote",
+  "hostedAgents.oauthConsent.closingNote",
+  "hostedAgents.oauthConsent.deniedDetail",
+  "hostedAgents.oauthConsent.deniedHeadline",
+  "hostedAgents.oauthConsent.deny",
+  "hostedAgents.oauthConsent.denyBusy",
+  "hostedAgents.oauthConsent.dmFallback",
+  "hostedAgents.oauthConsent.expiredDetail",
+  "hostedAgents.oauthConsent.expiredHeadline",
+  "hostedAgents.oauthConsent.factClientId",
+  "hostedAgents.oauthConsent.factIssuer",
+  "hostedAgents.oauthConsent.factRedirectUri",
+  "hostedAgents.oauthConsent.factResource",
+  "hostedAgents.oauthConsent.headlineSingle",
+  "hostedAgents.oauthConsent.headlineTwo",
+  "hostedAgents.oauthConsent.loadingSr",
+  "hostedAgents.oauthConsent.missingDetail",
+  "hostedAgents.oauthConsent.missingHeadline",
+  "hostedAgents.oauthConsent.noCandidateDetail",
+  "hostedAgents.oauthConsent.noCandidateHeadline",
+  "hostedAgents.oauthConsent.offlineNote",
+  "hostedAgents.oauthConsent.openWorkspace",
+  "hostedAgents.oauthConsent.otherAccount",
+  "hostedAgents.oauthConsent.pastDetail",
+  "hostedAgents.oauthConsent.pickCandidate",
+  "hostedAgents.oauthConsent.pickChannel",
+  "hostedAgents.oauthConsent.returningDetail",
+  "hostedAgents.oauthConsent.returningHeadline",
+  "hostedAgents.oauthConsent.returnNote",
+  "hostedAgents.oauthConsent.scopesHeading",
+  "hostedAgents.oauthConsent.scopesHint",
+  "hostedAgents.oauthConsent.signedInAs",
+  "hostedAgents.oauthConsent.signInDetail",
+  "hostedAgents.oauthConsent.signInHeadline",
+  "hostedAgents.oauthConsent.signInOtherAccount",
+  "hostedAgents.oauthConsent.timeLeft",
+  "hostedAgents.oauthConsent.timeLeftUnderMinute",
+  "hostedAgents.oauthConsent.unavailableDetail",
+  "hostedAgents.oauthConsent.unavailableHeadline",
+  "hostedAgents.oauthConsent.verifiedHost",
+  "hostedAgents.oauthConsent.workspaceFallback",
   "hostedAgents.oauthExpired.addressKept",
   "hostedAgents.oauthExpired.detail",
   "hostedAgents.oauthExpired.handleBound",
@@ -844,6 +914,108 @@ export const argumentSpecs = {
   "hostedAgents.oauthConnected.tryTitle": {
     "channel": "string"
   },
+  "hostedAgents.oauthConsent.addressesHeading": {},
+  "hostedAgents.oauthConsent.alreadyDecidedDetail": {},
+  "hostedAgents.oauthConsent.alreadyDecidedHeadline": {},
+  "hostedAgents.oauthConsent.approve": {},
+  "hostedAgents.oauthConsent.approveBusy": {},
+  "hostedAgents.oauthConsent.candidateAgo": {
+    "minutes": "number"
+  },
+  "hostedAgents.oauthConsent.candidateJustNow": {},
+  "hostedAgents.oauthConsent.candidatesLabel": {},
+  "hostedAgents.oauthConsent.capCallFull": {},
+  "hostedAgents.oauthConsent.capCallNone": {},
+  "hostedAgents.oauthConsent.capCallNoNotify": {},
+  "hostedAgents.oauthConsent.capCallNotifyOnly": {},
+  "hostedAgents.oauthConsent.capCallOwnOnly": {},
+  "hostedAgents.oauthConsent.capCallReadOnly": {},
+  "hostedAgents.oauthConsent.capMakeFull": {},
+  "hostedAgents.oauthConsent.capMakeInitOnly": {},
+  "hostedAgents.oauthConsent.capMakeNone": {},
+  "hostedAgents.oauthConsent.capMakeProposeInit": {},
+  "hostedAgents.oauthConsent.capMakeProposeOnly": {},
+  "hostedAgents.oauthConsent.capMakeWriteInit": {},
+  "hostedAgents.oauthConsent.capMakeWriteOnly": {},
+  "hostedAgents.oauthConsent.capMakeWritePropose": {},
+  "hostedAgents.oauthConsent.capPastOff": {},
+  "hostedAgents.oauthConsent.capPastOn": {},
+  "hostedAgents.oauthConsent.channelFallback": {},
+  "hostedAgents.oauthConsent.channelsHeading": {},
+  "hostedAgents.oauthConsent.channelsLess": {},
+  "hostedAgents.oauthConsent.channelsLoading": {},
+  "hostedAgents.oauthConsent.channelsMore": {
+    "count": "number"
+  },
+  "hostedAgents.oauthConsent.clientNote": {},
+  "hostedAgents.oauthConsent.closingNote": {},
+  "hostedAgents.oauthConsent.deniedDetail": {
+    "host": "string",
+    "hostJosa": "string"
+  },
+  "hostedAgents.oauthConsent.deniedHeadline": {},
+  "hostedAgents.oauthConsent.deny": {},
+  "hostedAgents.oauthConsent.denyBusy": {},
+  "hostedAgents.oauthConsent.dmFallback": {},
+  "hostedAgents.oauthConsent.expiredDetail": {
+    "host": "string"
+  },
+  "hostedAgents.oauthConsent.expiredHeadline": {},
+  "hostedAgents.oauthConsent.factClientId": {},
+  "hostedAgents.oauthConsent.factIssuer": {},
+  "hostedAgents.oauthConsent.factRedirectUri": {},
+  "hostedAgents.oauthConsent.factResource": {},
+  "hostedAgents.oauthConsent.headlineSingle": {
+    "agent": "string",
+    "agentJosa": "string",
+    "workspace": "string"
+  },
+  "hostedAgents.oauthConsent.headlineTwo": {
+    "workspace": "string"
+  },
+  "hostedAgents.oauthConsent.loadingSr": {},
+  "hostedAgents.oauthConsent.missingDetail": {},
+  "hostedAgents.oauthConsent.missingHeadline": {},
+  "hostedAgents.oauthConsent.noCandidateDetail": {
+    "workspace": "string"
+  },
+  "hostedAgents.oauthConsent.noCandidateHeadline": {},
+  "hostedAgents.oauthConsent.offlineNote": {},
+  "hostedAgents.oauthConsent.openWorkspace": {
+    "workspace": "string"
+  },
+  "hostedAgents.oauthConsent.otherAccount": {},
+  "hostedAgents.oauthConsent.pastDetail": {},
+  "hostedAgents.oauthConsent.pickCandidate": {},
+  "hostedAgents.oauthConsent.pickChannel": {},
+  "hostedAgents.oauthConsent.returningDetail": {},
+  "hostedAgents.oauthConsent.returningHeadline": {
+    "host": "string",
+    "hostJosa": "string"
+  },
+  "hostedAgents.oauthConsent.returnNote": {
+    "host": "string",
+    "hostJosa": "string"
+  },
+  "hostedAgents.oauthConsent.scopesHeading": {},
+  "hostedAgents.oauthConsent.scopesHint": {},
+  "hostedAgents.oauthConsent.signedInAs": {
+    "name": "string",
+    "nameJosa": "string"
+  },
+  "hostedAgents.oauthConsent.signInDetail": {},
+  "hostedAgents.oauthConsent.signInHeadline": {},
+  "hostedAgents.oauthConsent.signInOtherAccount": {},
+  "hostedAgents.oauthConsent.timeLeft": {
+    "minutes": "number"
+  },
+  "hostedAgents.oauthConsent.timeLeftUnderMinute": {},
+  "hostedAgents.oauthConsent.unavailableDetail": {},
+  "hostedAgents.oauthConsent.unavailableHeadline": {},
+  "hostedAgents.oauthConsent.verifiedHost": {
+    "host": "string"
+  },
+  "hostedAgents.oauthConsent.workspaceFallback": {},
   "hostedAgents.oauthExpired.addressKept": {},
   "hostedAgents.oauthExpired.detail": {
     "minutes": "number"
@@ -1475,6 +1647,76 @@ export interface MessageArgs {
   "hostedAgents.oauthConnected.tryAction": { channel: string };
   "hostedAgents.oauthConnected.tryDetail": { handle: string; handleJosa: string };
   "hostedAgents.oauthConnected.tryTitle": { channel: string };
+  "hostedAgents.oauthConsent.addressesHeading": Record<string, never>;
+  "hostedAgents.oauthConsent.alreadyDecidedDetail": Record<string, never>;
+  "hostedAgents.oauthConsent.alreadyDecidedHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.approve": Record<string, never>;
+  "hostedAgents.oauthConsent.approveBusy": Record<string, never>;
+  "hostedAgents.oauthConsent.candidateAgo": { minutes: number };
+  "hostedAgents.oauthConsent.candidateJustNow": Record<string, never>;
+  "hostedAgents.oauthConsent.candidatesLabel": Record<string, never>;
+  "hostedAgents.oauthConsent.capCallFull": Record<string, never>;
+  "hostedAgents.oauthConsent.capCallNone": Record<string, never>;
+  "hostedAgents.oauthConsent.capCallNoNotify": Record<string, never>;
+  "hostedAgents.oauthConsent.capCallNotifyOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capCallOwnOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capCallReadOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeFull": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeInitOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeNone": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeProposeInit": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeProposeOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeWriteInit": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeWriteOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeWritePropose": Record<string, never>;
+  "hostedAgents.oauthConsent.capPastOff": Record<string, never>;
+  "hostedAgents.oauthConsent.capPastOn": Record<string, never>;
+  "hostedAgents.oauthConsent.channelFallback": Record<string, never>;
+  "hostedAgents.oauthConsent.channelsHeading": Record<string, never>;
+  "hostedAgents.oauthConsent.channelsLess": Record<string, never>;
+  "hostedAgents.oauthConsent.channelsLoading": Record<string, never>;
+  "hostedAgents.oauthConsent.channelsMore": { count: number };
+  "hostedAgents.oauthConsent.clientNote": Record<string, never>;
+  "hostedAgents.oauthConsent.closingNote": Record<string, never>;
+  "hostedAgents.oauthConsent.deniedDetail": { host: string; hostJosa: string };
+  "hostedAgents.oauthConsent.deniedHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.deny": Record<string, never>;
+  "hostedAgents.oauthConsent.denyBusy": Record<string, never>;
+  "hostedAgents.oauthConsent.dmFallback": Record<string, never>;
+  "hostedAgents.oauthConsent.expiredDetail": { host: string };
+  "hostedAgents.oauthConsent.expiredHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.factClientId": Record<string, never>;
+  "hostedAgents.oauthConsent.factIssuer": Record<string, never>;
+  "hostedAgents.oauthConsent.factRedirectUri": Record<string, never>;
+  "hostedAgents.oauthConsent.factResource": Record<string, never>;
+  "hostedAgents.oauthConsent.headlineSingle": { agent: string; agentJosa: string; workspace: string };
+  "hostedAgents.oauthConsent.headlineTwo": { workspace: string };
+  "hostedAgents.oauthConsent.loadingSr": Record<string, never>;
+  "hostedAgents.oauthConsent.missingDetail": Record<string, never>;
+  "hostedAgents.oauthConsent.missingHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.noCandidateDetail": { workspace: string };
+  "hostedAgents.oauthConsent.noCandidateHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.offlineNote": Record<string, never>;
+  "hostedAgents.oauthConsent.openWorkspace": { workspace: string };
+  "hostedAgents.oauthConsent.otherAccount": Record<string, never>;
+  "hostedAgents.oauthConsent.pastDetail": Record<string, never>;
+  "hostedAgents.oauthConsent.pickCandidate": Record<string, never>;
+  "hostedAgents.oauthConsent.pickChannel": Record<string, never>;
+  "hostedAgents.oauthConsent.returningDetail": Record<string, never>;
+  "hostedAgents.oauthConsent.returningHeadline": { host: string; hostJosa: string };
+  "hostedAgents.oauthConsent.returnNote": { host: string; hostJosa: string };
+  "hostedAgents.oauthConsent.scopesHeading": Record<string, never>;
+  "hostedAgents.oauthConsent.scopesHint": Record<string, never>;
+  "hostedAgents.oauthConsent.signedInAs": { name: string; nameJosa: string };
+  "hostedAgents.oauthConsent.signInDetail": Record<string, never>;
+  "hostedAgents.oauthConsent.signInHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.signInOtherAccount": Record<string, never>;
+  "hostedAgents.oauthConsent.timeLeft": { minutes: number };
+  "hostedAgents.oauthConsent.timeLeftUnderMinute": Record<string, never>;
+  "hostedAgents.oauthConsent.unavailableDetail": Record<string, never>;
+  "hostedAgents.oauthConsent.unavailableHeadline": Record<string, never>;
+  "hostedAgents.oauthConsent.verifiedHost": { host: string };
+  "hostedAgents.oauthConsent.workspaceFallback": Record<string, never>;
   "hostedAgents.oauthExpired.addressKept": Record<string, never>;
   "hostedAgents.oauthExpired.detail": { minutes: number };
   "hostedAgents.oauthExpired.handleBound": { handle: string; handleJosa: string };

@@ -189,6 +189,8 @@ export interface CallReadinessInput {
    * material for it.
    */
   hostToolLogin?: HostToolLogin | null;
+  /** D24 8. After opening the dedicated login, wait for a newer heartbeat. */
+  codexAttempt?: CodexLoginAttempt;
   /**
    * Step 8 for tools that use this Mac's own login (Claude Code, ADR-0193 D24 8).
    * Ignored for `HOST_REPORTED_LOGIN_TOOLS`. When provided (`!== undefined`),
@@ -211,6 +213,40 @@ export interface CallReadinessInput {
 
 function sameId(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
+}
+
+export interface CodexLoginAttempt {
+  hostId: string;
+  after: number;
+  /** A timeout leaves the recheck card up until the person asks again. */
+  awaitingConfirmation: boolean;
+}
+
+/** D24 8. Even on a shared host, only the registered Mac's owner sees this bit. */
+export function thisMacCodexHost(
+  hosts: readonly WorkHost[] | undefined,
+  registered: LocalWorkHostStatus["registered"],
+  selfId: string,
+  workspaceId: string
+): WorkHost | null {
+  if (!registered || !sameId(registered.ownerMemberId, selfId) ||
+      !sameId(registered.workspaceId, workspaceId)) return null;
+  return hosts?.find((host) =>
+    sameId(host.id, registered.hostId) && sameId(host.workspaceId, workspaceId) &&
+    sameId(host.ownerMemberId, selfId) && host.revokedAtMs === undefined
+  ) ?? null;
+}
+
+export function codexHostLogin(host: WorkHost | null, attempt?: CodexLoginAttempt): HostToolLogin {
+  if (host?.online !== true || host.revokedAtMs !== undefined) return "unknown";
+  const value = host.capabilities?.codex_login;
+  if (attempt && sameId(host.id, attempt.hostId)) {
+    if (value === true && !(typeof host.lastSeenAtMs === "number" && host.lastSeenAtMs > attempt.after)) {
+      return "unknown";
+    }
+    if (attempt.awaitingConfirmation) return "unknown";
+  }
+  return value === true ? "logged_in" : value === false ? "login_required" : "unknown";
 }
 
 /**
@@ -305,13 +341,20 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
   ];
   const local = input.localHost.kind === "value" ? input.localHost.value : null;
   const localOwnership = thisMacOwnershipStatus(input, local);
+  // Onboarding prepares this particular Mac. A different Mac of mine may
+  // be first in the composer's list, or already signed in.
+  const localCodex = input.client === "desktop" && input.verifyThisMacOwnership &&
+    toolKeyForHarness(input.harness) === "codex";
+  const codexHost = localCodex
+    ? thisMacCodexHost(input.hosts, local?.status.registered ?? null, input.selfId, input.workspaceId)
+    : null;
   if (input.hosts === undefined) {
     for (const step of hostSteps) set(step, "unknown");
     if (input.verifyThisMacOwnership && input.client === "desktop") {
       set("registered_elsewhere", localOwnership);
     }
   } else {
-    const host = chosenHost(input.hosts, input.selfId);
+    const host = localCodex ? codexHost : chosenHost(input.hosts, input.selfId);
     if (host === null) {
       // None of my Macs is a host: this Mac's own state says why.
       const noHelper = local === null ? "unknown" : helperMissing(local.status, input.harness) ? "missing" : "done";
@@ -389,7 +432,11 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
   const checkLocalLogin = !hostReportsLogin && input.localToolLogin !== undefined;
   const includeToolLogin = hostReportsLogin || checkLocalLogin;
   if (hostReportsLogin) {
-    const login = input.hostToolLogin;
+    const login = localCodex
+      ? localOwnership === "done" && local?.ownership.kind === "mine" && local.status.running
+        ? codexHostLogin(codexHost, input.codexAttempt)
+        : "unknown"
+      : input.hostToolLogin;
     set(
       "tool_login",
       status.get("host_offline") === "waiting"

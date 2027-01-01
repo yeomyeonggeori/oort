@@ -384,10 +384,20 @@ describe('한 줄', () => {
     expect(flatOf(row('dm-jian').getByTestId('home-badge-unread')).backgroundColor).toBe(lightPalette.accent);
   });
 
+  it('쉬는 비서의 줄에는 점도 상태 말도 없다 (#8092)', async () => {
+    const state = world({outside: true});
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(sent(state, 'GET', `/agents/${ROUTE}/liveness`).length).toBeGreaterThan(0));
+    await settle(50);
+    expect(row('dm-route').queryByTestId('home-row-status-dot', HIDDEN)).toBeNull();
+    expect(String(screen.getByTestId('home-row-dm-route').props.accessibilityLabel)).not.toMatch(/연결|온라인|오프라인|쉬는/);
+  });
+
   it('얼굴 옆의 점이 말하는 접속 상태를 화면 읽기도 말한다. 점이 없는 줄은 말하지 않는다', async () => {
     await openHome(world({pins: ['dm-seou'], seats: {
-      [JIAN]: {online: true}, [DOYUN]: {online: true, presenceStatus: 'away'}, [SEOU]: {online: false}, [ROUTE]: {hostOnline: true},
-    }}));
+      [JIAN]: {online: true}, [DOYUN]: {online: true, presenceStatus: 'away'}, [SEOU]: {online: false},
+    }, answer: ({path}) => (path.endsWith(`/agents/${ROUTE}/liveness`) ? jsonResponse(200, {agentMemberId: ROUTE, state: 'inactive'}) : undefined)}));
     await answered();
     const label = (id: string) => String(screen.getByTestId(`home-row-${id}`).props.accessibilityLabel);
     const dotted = (id: string) => row(id).queryByTestId('home-row-status-dot', HIDDEN) !== null;
@@ -395,7 +405,7 @@ describe('한 줄', () => {
     expect(label('dm-jian')).toContain('온라인');
     expect(label('dm-doyun')).toContain('자리 비움');
     expect(label('dm-seou')).toMatch(/오프라인.*고정됨/);
-    expect(label('dm-route')).toContain('연결됨');
+    expect(label('dm-route')).toContain('연결 안 됨');
     expect(rowIds().filter(id => !dotted(id))).toEqual(['dm-group']);
     toPane('rooms');
     expect(rowIds().filter(dotted)).toEqual([]);
@@ -794,7 +804,7 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     const shown = await openHome(state);
     await answered();
     toPane('rooms');
-    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 받지 않았어요'));
+    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 못 봤어요'));
     return shown;
   }
 
@@ -813,9 +823,47 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     expect(JSON.stringify(client.getQueryData(['home-active-rooms', WS_ID]))).not.toContain('비밀');
     fireEvent.press(screen.getByTestId('home-row-ch-ship'));
     // 대화 안에도 같은 「취소」가 있다 — 새 홈에는 「작업 중」 카드가 없어서 이것이 그 자리를 잇는다.
-    expect(await screen.findByTestId('run-exception-stop-run-ch-ship-arm')).toBeTruthy();
+    // 입력창 위 한 줄이 「아직 못 봤어요」라 하고, 누르면 작은 창에 취소가 있다(#8092). 글 아래에서 되풀이하지 않는다.
+    const rail = await screen.findByTestId('assistant-open');
+    expect(rail).toHaveTextContent(/아직 못 봤어요/);
+    expect(screen.queryByTestId('run-exception-stop-run-ch-ship-arm')).toBeNull();
+    fireEvent.press(rail);
+    expect(await screen.findByTestId(`turn-stop-${ROUTE}-arm`)).toHaveTextContent('취소');
     expect(landedOn()).toBe('m-ch-ship');
     expect(screen.queryByTestId('jump-missed')).toBeNull();
+  });
+
+  // 어제 안 가져간 부름 하나가 그 뒤의 새 글 아홉을 모두 가리고, 누르면 어제 글로 가던 일이다(#8092).
+  it('그 뒤로 안 읽은 새 글이 있으면 줄은 마지막 글을 말하고, 누르면 새 글로 간다. 거두는 길은 남는다', async () => {
+    const state = world({outside: true, runs: [asked('m-long-ago')]});
+    state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, unread: 9, said: said(JIAN, '새 상자가 왔어요', 1)} : room));
+    await openHome(state);
+    await answered();
+    toPane('rooms');
+    hold('ch-ship');
+    // 메뉴의 「요청 취소」가 서면 안 가져간 일을 이미 읽은 것이다.
+    await screen.findByTestId('channel-sheet-cancel-request');
+    expect(words('ch-ship')).toBe('백지안: 새 상자가 왔어요');
+    expect(row('ch-ship').getByTestId('home-badge-unread')).toHaveTextContent('9');
+    expect(row('ch-ship').queryByTestId('responding-dots', HIDDEN)).toBeNull();
+    pressMenuBackdrop('channel-sheet');
+    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
+    await screen.findByTestId('assistant-open');
+    expect(landedOn()).toBeUndefined();
+  });
+
+  it.each([[0, '배송 길잡이: 아직 못 봤어요'], [2, '백지안: 새 상자가 왔어요']] as const)('승인을 기다리는 일은 안 읽은 글이 %s개여도 맨 위 카드가 먼저 묻고, 줄은 그 일을 말하지 않는다', async (count, expected) => {
+    const waits = run('ch-ship', {id: 'run-ap-1', status: 'awaiting_approval', phase: 'awaiting_approval', approvalId: 'ap-1'});
+    const state = world({outside: true, runs: [waits, asked('m-long-ago')], approvals: [approval('ap-1', {channelId: 'ch-ship'})]});
+    state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, unread: count, said: said(JIAN, '새 상자가 왔어요', 1)} : room));
+    await openHome(state);
+    await answered();
+    expect(await screen.findByTestId('home-waiting')).toBeTruthy();
+    toPane('rooms');
+    await waitFor(() => expect(sent(state, 'GET', '/agent-runs').length).toBeGreaterThan(0));
+    await settle(50);
+    expect(words('ch-ship')).toBe(expected);
+    expect(screen.getByTestId('home-waiting')).toBeTruthy();
   });
 
   it('그 줄을 꾹 누르면 요청을 거둘 수 있다 — 한 번 묻고, 실패하면 물음이 남는다', async () => {

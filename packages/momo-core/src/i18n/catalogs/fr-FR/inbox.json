@@ -58,5 +58,12 @@
   "inbox.approval.receiptExpired": "La demande a expiré avant toute décision et a été enregistrée comme expirée.",
   "inbox.approval.receiptCancelled": "Cette demande avait été annulée.",
   "inbox.approval.alreadyApproved": "Cette demande était déjà enregistrée comme approuvée.",
-  "inbox.approval.alreadyRejected": "Cette demande était déjà enregistrée comme refusée."
+  "inbox.approval.alreadyRejected": "Cette demande était déjà enregistrée comme refusée.",
+  "inbox.keyExpiry.team": "l’équipe",
+  "inbox.keyExpiry.soon": "La clé de {company} expire dans {days, plural, one {# jour} other {# jours}}",
+  "inbox.keyExpiry.today": "La clé de {company} expire aujourd’hui",
+  "inbox.keyExpiry.expired": "La clé de {company} a expiré",
+  "inbox.keyExpiry.many": "{count, number} clés API de l’équipe expirent bientôt",
+  "inbox.keyExpiry.manyExpired": "{count, number} clés API de l’équipe ont expiré",
+  "inbox.keyExpiry.mixed": "Clés API de l’équipe : {expired, plural, one {# expirée} other {# expirées}}, {soon, number} à renouveler bientôt"
 }

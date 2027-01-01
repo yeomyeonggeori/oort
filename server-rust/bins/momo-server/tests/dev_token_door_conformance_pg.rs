@@ -2634,6 +2634,12 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
 /// router mounts no such method for. Held exact in the same way.
 const CONTRACT_WITHOUT_MOUNT: Drift = &[
     (
+        "ADR-0251에 따라 허락 스위치를 켰을 때만 열어요.",
+        &[
+            ("PUT", "/v1/workspaces/{}/ai-consents/schedule"),
+        ],
+    ),
+    (
         "team-memory v1 operations in openapi.yaml (`…/memories…`, `memory-policy`, `memory-external-provider-consent`): the router mounts the redesigned `…/memory/*` surface instead",
         &[
             ("DELETE", "/v1/workspaces/{}/memories"),
@@ -2708,6 +2714,21 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
     (
         "ADR-0162 증보 22 wake address (#8092): mounted only while MOMO_AGENT_WAKE_ENABLED=true (default off)",
         &[("GET", "/v1/agent-wake")],
+    ),
+    (
+        "ADR-0250 tools kept running in a project (#8091): mounted only while PROJECT_PANES_ENABLED=true (default off) and projects are on",
+        &[
+            ("GET", "/v1/workspaces/{}/panes"),
+            ("GET", "/v1/workspaces/{}/project-groups"),
+            ("GET", "/v1/workspaces/{}/projects/{}/panes"),
+            ("GET", "/v1/workspaces/{}/work-hosts/{}/pending-pane-stops"),
+            ("PATCH", "/v1/workspaces/{}/project-groups/{}"),
+            ("POST", "/v1/workspaces/{}/panes/{}/stop"),
+            ("POST", "/v1/workspaces/{}/project-groups"),
+            ("POST", "/v1/workspaces/{}/work-hosts/{}/pane-stops/{}/ack"),
+            ("POST", "/v1/workspaces/{}/work-hosts/{}/panes"),
+            ("POST", "/v1/workspaces/{}/work-hosts/{}/panes/{}/state"),
+        ],
     ),
 ];
 

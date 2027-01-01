@@ -878,9 +878,11 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
         data-dialog-body=""
         data-scroll-top={effectiveEdges.top ? "true" : "false"}
         data-scroll-bottom={effectiveEdges.bottom ? "true" : "false"}
-        className={cn("dialog-scroll-edge flex min-h-0 flex-1 flex-col pt-4", className)}
+        className={cn("dialog-scroll-edge -mb-1 flex min-h-0 flex-1 flex-col pt-4", className)}
         {...props}
       >
+        {/* 아래 4px(pb-1)은 본문 마지막 줄에서 도는 그림의 모서리가 넘칠 자리다. 없으면 그림이 도는 동안 스크롤 막대가 생겼다 사라지며
+            창이 흔들린다(도는 네모의 모서리는 16px 그림에서 3.3px 나온다). 바깥의 -mb-1이 그만큼 되돌려 창의 크기와 발까지의 간격은 그대로다. */}
         <div
           ref={setScrollNode}
           data-dialog-scrollport=""
@@ -889,7 +891,7 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
           aria-label={isScrollableRegion ? scrollLabel : undefined}
           aria-labelledby={isScrollableRegion ? resolvedLabelledBy : undefined}
           className={cn(
-            "flex min-h-0 flex-1 flex-col overflow-y-auto rounded-sm px-6 pb-0 focus-visible:focus-ring",
+            "flex min-h-0 flex-1 flex-col overflow-y-auto rounded-sm px-6 pb-1 focus-visible:focus-ring",
             scrollClassName
           )}
         >

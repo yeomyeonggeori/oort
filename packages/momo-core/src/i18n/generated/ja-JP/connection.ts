@@ -15,10 +15,69 @@ export const catalog: MessageCatalog = {
       "value": "サーバーに接続できないため今は決定できません。再接続後、ここで承認または拒否できます。"
     }
   ],
+  "connection.load.reasonServer": [
+    {
+      "type": 0,
+      "value": "サーバーに接続できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
   "connection.load.reportsTitle": [
     {
       "type": 0,
       "value": "報告を読み込めませんでした"
+    }
+  ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "リクエストを完了できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "connection.send.failed": [
+    {
+      "type": 0,
+      "value": "送信できませんでした"
+    }
+  ],
+  "connection.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "オフラインのため送信できませんでした"
+    }
+  ],
+  "connection.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "サーバーが受け付けませんでした"
+    }
+  ],
+  "connection.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "サーバーに接続できないため送信できませんでした"
+    }
+  ],
+  "connection.send.resend": [
+    {
+      "type": 0,
+      "value": "再送信"
+    }
+  ],
+  "connection.send.resendAll": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件すべて再送信"
+    }
+  ],
+  "connection.session.expired": [
+    {
+      "type": 0,
+      "value": "セッションの有効期限が切れました。もう一度ログインしてください。"
     }
   ]
 };

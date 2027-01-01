@@ -183,19 +183,7 @@ export interface FeedItem {
   detail?: string;
   /** "→ {outcome}" label, or null while the ledger has decided nothing. 승인했는데 실행 소식이 없으면 「승인함」까지다. */
   outcome: string | null;
-  /**
-   * 이 행동을 되돌릴 수 있다고 **서버가 명시적으로 말했는가** (goal M-AP1 2R B1).
-   *
-   * 판정은 fail-closed다: `true`는 서버가 `isReversible: true`를 실었을 때만이고,
-   * 필드가 없거나 `false`면 `false`다. 예전 규칙은 `!== false`였고, 그래서 이
-   * 서버의 모든 승인이 "되돌릴 수 있음"으로 그려졌다 — 서버는 이 필드를 아예
-   * 보내지 않는데(`dto.rs:2210-2212`: absent = unknown, never reversible), v0의
-   * 유일한 툴 `work.session.end`는 **비가역인 것이 선정 사유**다
-   * (`crates/momo-agent/src/tools.rs:33-38`: T3 정산이 봉인되고 호스트 상태가
-   * 사라진다). 모르는 것을 안전한 쪽으로 읽는 규칙이 아니라 위험한 쪽으로 읽는
-   * 규칙이었던 셈이고, 그 방향의 오답은 사람이 되돌릴 수 없는 것을 되돌릴 수
-   * 있다고 믿고 누르는 것이다.
-   */
+  /** 서버가 확인한 가역 여부. 모름과 명시적인 비가역은 decisionMode가 inline일 때 다르다. */
   reversible?: boolean;
   outcomeTone: OutcomeTone;
   /** Extra safety note rendered beside the outcome (irreversible actions). */
@@ -227,6 +215,9 @@ export interface FeedItem {
   reason: string;
   /** Agent rows: the human accountable for the agent (ADR-0131). */
   managedBy?: string;
+  /** 공개 행동 이름과 실제 부탁한 사람. 기존 predicate를 쓰는 표면은 그대로 둔다. */
+  approvalAction?: string;
+  onBehalfOf?: string;
   /** 에이전트를 대화에 부르는 요청(`agentCallItem`, #8126): 어느 대화인지, 물음, 무엇을 보게 되는지. */
   agentCall?: { place: string; question: string; scope: string };
   /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
@@ -454,12 +445,11 @@ export function approvalItem(
     : approval.decidedAtMs === undefined
       ? ""
       : relativeLabel(formatMessage, approval.decidedAtMs, nowMs);
-  // fail-closed: 서버가 명시적으로 가역이라고 말한 것만 가역이다 (2R B1).
-  const reversible = approval.isReversible === true;
   const deadlinePassed =
     pending &&
     approval.expiresAtMs !== undefined &&
     approval.expiresAtMs <= nowMs;
+  const approvalAction = approvalActionLabel(formatMessage, approval.actionType, approval.toolName, approval.workspaceActionId);
   return {
     key: `approval:${approval.id}`,
     kind: "approval",
@@ -483,21 +473,16 @@ export function approvalItem(
     actor: actorToken(actor),
     actorMemberId: approval.requestedBy,
     actorIsAgent: actor.isAgent,
-    predicate: formatMessage("inbox.feedApproval.predicate", {
-      action: approvalActionLabel(
-        formatMessage,
-        approval.actionType,
-        approval.toolName,
-        approval.workspaceActionId
-      ),
-    }),
+    approvalAction,
+    ...(approval.onBehalfOf ? { onBehalfOf: approval.onBehalfOf } : {}),
+    predicate: formatMessage("inbox.feedApproval.predicate", { action: approvalAction }),
     detail: approval.decisionReason ?? undefined,
     outcome: !known || state === "approval" ? null : formatMessage(unheard ? "inbox.row.decisionApproved" : APPROVAL_OUTCOME_KEYS[state]),
     outcomeTone:
       !known || state === "approval" || face.tone === "working" ? "muted" : face.tone,
     // 서버가 되돌릴 수 없다고 말한 것만 그렇게 말한다(agent-request-loop.md §7). 모르는 것까지 붙이면 모든 줄에 서서 아무 뜻이 없다.
     note: approval.isReversible === false ? formatMessage("inbox.feedApproval.irreversible") : undefined,
-    reversible,
+    ...(approval.isReversible !== undefined ? { reversible: approval.isReversible } : {}),
     ...(deadlinePassed ? { deadlinePassed: true } : {}),
     channelId: approval.channelId,
     ...(approval.requestMessageId !== undefined

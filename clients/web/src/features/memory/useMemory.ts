@@ -33,12 +33,12 @@ import {
   agentTeamMemoryGrantQueryKey,
   agentTeamMemoryGrantsQueryKey,
   getAgentTeamMemoryGrant,
-  grantAgentTeamMemory,
   listAgentTeamMemoryGrants,
   putAgentTeamMemoryOwnerOptOut,
-  revokeAgentTeamMemory,
 } from "@momo/core/features/memory/agentGrantsApi";
-import type { AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
+import { replaceListedGrant, saveGrantChange, isGrantConflict, type GrantChange } from "@momo/core/features/memory/agentGrantPage";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
+import type { AgentGrantList, AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
 import { ApiError, fetchMessages, type Message } from "@momo/core/lib/api";
 import { evidenceSeqRange } from "@momo/core/features/memory/browser";
 import type {
@@ -469,7 +469,7 @@ export function useTimelineEvents(workspaceId: string, itemIds: readonly string[
  * never fire a request; older servers (404/405/501) and stale 403s do not retry.
  */
 export function useAgentTeamMemoryGrants(workspaceId: string, enabled: boolean) {
-  return useQuery<AgentTeamMemoryGrant[]>({
+  return useQuery<AgentGrantList>({
     queryKey: memoryKeys.agentGrants(workspaceId),
     queryFn: () => listAgentTeamMemoryGrants(workspaceId),
     enabled,
@@ -477,75 +477,28 @@ export function useAgentTeamMemoryGrants(workspaceId: string, enabled: boolean) 
   });
 }
 
-function replaceGrantInList(
-  previous: AgentTeamMemoryGrant[] | undefined,
-  updated: AgentTeamMemoryGrant
-): AgentTeamMemoryGrant[] | undefined {
-  if (!previous) return previous;
-  let replaced = false;
-  const next = previous.map((row) => {
-    if (row.agentId === updated.agentId) {
-      replaced = true;
-      return updated;
-    }
-    return row;
-  });
-  return replaced ? next : previous;
-}
-
-/**
- * Grant team-memory reading to one agent (R55). Never mutates optimistically:
- * updates the list from the server response and invalidates so the list always
- * reflects authoritative server state.
- */
-export function useGrantAgentTeamMemory(workspaceId: string) {
+export function useChangeAgentMemory(workspaceId: string) {
   const client = useQueryClient();
   const key = memoryKeys.agentGrants(workspaceId);
   return useMutation({
-    mutationFn: (agentId: string) => grantAgentTeamMemory(workspaceId, agentId),
-    onSuccess: (result) => {
-      client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
-        replaceGrantInList(prev, result.grant)
-      );
-      client.setQueryData<AgentTeamMemoryGrant>(
-        memoryKeys.agentGrant(workspaceId, result.grant.agentId),
-        result.grant
-      );
-      void client.invalidateQueries({ queryKey: key });
-      void client.invalidateQueries({
-        queryKey: memoryKeys.agentGrant(workspaceId, result.grant.agentId),
-      });
+    mutationFn: (change: GrantChange) => saveGrantChange(workspaceId, change),
+    retry: false,
+    networkMode: "always",
+    onSuccess: result => {
+      if ("grant" in result) {
+        client.setQueryData<AgentGrantList>(key, prev => replaceListedGrant(prev, result.grant));
+        client.setQueryData(memoryKeys.agentGrant(workspaceId, result.grant.agentId), result.grant);
+      } else {
+        client.setQueryData<AgentGrantList>(key, prev => prev && { ...prev, agentDefault: result });
+      }
     },
-    onError: () => {
-      void client.invalidateQueries({ queryKey: key });
-    },
-  });
-}
-
-/**
- * Revoke team-memory reading from one agent (R55). Confirmation-free one click;
- * updates from the server response and re-syncs the list on both success and failure.
- */
-export function useRevokeAgentTeamMemory(workspaceId: string) {
-  const client = useQueryClient();
-  const key = memoryKeys.agentGrants(workspaceId);
-  return useMutation({
-    mutationFn: (agentId: string) => revokeAgentTeamMemory(workspaceId, agentId),
-    onSuccess: (result) => {
-      client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
-        replaceGrantInList(prev, result.grant)
-      );
-      client.setQueryData<AgentTeamMemoryGrant>(
-        memoryKeys.agentGrant(workspaceId, result.grant.agentId),
-        result.grant
-      );
-      void client.invalidateQueries({ queryKey: key });
-      void client.invalidateQueries({
-        queryKey: memoryKeys.agentGrant(workspaceId, result.grant.agentId),
-      });
-    },
-    onError: () => {
-      void client.invalidateQueries({ queryKey: key });
+    onSettled: (_, error) => {
+      if (error && !isGrantConflict(error)) return;
+      void client.invalidateQueries({ queryKey: ["inbox", workspaceId] });
+      void client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) });
+      void client.invalidateQueries({ queryKey: ["memory", "agent-grant", workspaceId] });
+      void client.invalidateQueries({ queryKey: memoryKeys.notice(workspaceId) });
+      return client.invalidateQueries({ queryKey: key });
     },
   });
 }
@@ -582,8 +535,8 @@ export function useOwnerAgentTeamMemoryOptOut(workspaceId: string, agentId: stri
       putAgentTeamMemoryOwnerOptOut(workspaceId, agentId, optedOut),
     onSuccess: (result) => {
       client.setQueryData<AgentTeamMemoryGrant>(singleKey, result.grant);
-      client.setQueryData<AgentTeamMemoryGrant[]>(listKey, (prev) =>
-        replaceGrantInList(prev, result.grant)
+      client.setQueryData<AgentGrantList>(listKey, (prev) =>
+        replaceListedGrant(prev, result.grant)
       );
       void client.invalidateQueries({ queryKey: singleKey });
       void client.invalidateQueries({ queryKey: listKey });

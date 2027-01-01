@@ -7,6 +7,8 @@ import { ApiError } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
+import { Switch } from "@/design/ui/switch";
+import { useProjectPanes } from "./useProjectPanes";
 import { RadioTile } from "@/design/ui/radio-tile";
 import { useOffline } from "@/features/common/useOffline";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -39,6 +41,8 @@ function Form({ opener, onClose, onMade }: { opener: HTMLElement | null; onClose
   const offline = useOffline();
   const formId = useId();
   const ime = useImeEnter();
+  const available = useProjectPanes()?.available === true;
+  const [personal, setPersonal] = useState(false);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [template, setTemplate] = useState<ProjectTemplate>("development");
@@ -59,17 +63,17 @@ function Form({ opener, onClose, onMade }: { opener: HTMLElement | null; onClose
     const title = name.trim();
     if (before.current !== null) {
       const now = await listProjects(workspaceId);
-      const born = now.find((p) => !before.current!.has(p.id) && p.name === title && p.myRole === "lead");
+      const born = now.find((p) => !before.current!.has(p.id) && p.name === title && p.myRole === "lead" && Boolean(p.personalOwnerId) === personal);
       if (born) return born;
     } else {
       before.current = new Set((client.getQueryData<Project[]>(listKey) ?? []).map((p) => p.id));
     }
-    const detail = await createProject(workspaceId, { name: title, goal: goal.trim() || null, template });
+    const detail = await createProject(workspaceId, { name: title, goal: goal.trim() || null, template, personal });
     client.setQueryData(projectQueryKeys.one(workspaceId, detail.project.id), detail);
     return detail.project;
   };
   const submit = async () => {
-    if (sending.current || offline || name.trim() === "") return;
+    if (sending.current || offline || (personal && !available) || name.trim() === "") return;
     sending.current = true;
     setBusy(true);
     setFailed(false);
@@ -115,6 +119,12 @@ function Form({ opener, onClose, onMade }: { opener: HTMLElement | null; onClose
             <span>{formatMessage("workItems.project.goal")}</span>
             <Input maxLength={PROJECT_GOAL_MAX} placeholder={formatMessage("workItems.project.goalHint")} value={goal} onChange={(e) => setGoal(e.target.value)} {...field} />
           </label>
+          {available || personal ? (
+            <div className="flex items-center justify-between gap-2">
+              <span>{formatMessage("workItems.panes.personal")}</span>
+              <Switch aria-label={formatMessage("workItems.panes.personal")} checked={personal} onCheckedChange={setPersonal} />
+            </div>
+          ) : null}
           <fieldset className="project-tiles">
             <legend>{formatMessage("workItems.project.kind")}</legend>
             {TEMPLATES.map(({ id, label, stages }) => (
@@ -137,7 +147,7 @@ function Form({ opener, onClose, onMade }: { opener: HTMLElement | null; onClose
         primaryType="submit"
         primaryForm={formId}
         primaryBusy={busy}
-        primaryDisabled={offline || name.trim() === ""}
+        primaryDisabled={offline || (personal && !available) || name.trim() === ""}
         primaryTestId="new-project-submit"
       />
     </DialogContent>

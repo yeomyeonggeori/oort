@@ -14,7 +14,7 @@ import "./entryScene.css";
  * 장면의 하늘 (#8126, owner 확정 「별먼지 고리」). 첫 장은 늘 그라데이션 하나다. 고리와 움직이는 별 · 먼지 · 위성은 화면이 뜬 뒤에
  * `skyStage`가 놓는다. 받지 못하면 그라데이션이 남는다. 장식이라 알릴 일이 아니다.
  */
-function EntrySky() {
+export function EntrySky() {
   const sky = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const host = sky.current;

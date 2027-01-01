@@ -51,6 +51,8 @@ import {
 } from "./settingsNav";
 import { SettingsNav } from "./shell/SettingsNav";
 import { SettingsPageHeader } from "./shell/SettingsPageHeader";
+import { useConsent } from "@/features/aiConsent/useConsent";
+import { ConsentSection } from "./ConsentSection";
 import { SettingsShell } from "./shell/SettingsShell";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -86,9 +88,10 @@ export function SettingsRoute() {
   // 원표를 읽고 있었고 그래서 `updates`·`code` 에 문이 섰다.
   const surfaceProvided = useSurfaceProvidedPredicate();
   const { canReport } = useHidden();
+  const showConsent = !!useConsent()?.view;
   const sections = useMemo(
-    () => reachableSettingsSections(surfaceProvided, canReport),
-    [surfaceProvided, canReport],
+    () => reachableSettingsSections(surfaceProvided, canReport, showConsent),
+    [surfaceProvided, canReport, showConsent],
   );
   const requested = params.get("section");
   // `?section=`은 별칭(합친 옛 구획)과 AI 허브로 옮겨 간 옛 구획을 풀어서 읽는다
@@ -367,6 +370,8 @@ function SectionPage({
   onFocusHandled: () => void;
 }) {
   switch (section) {
+    case "aiConsent":
+      return <ConsentSection offline={offline} />;
     case "profile":
       return <ProfileSection offline={offline} />;
     case "appearance":

@@ -44,7 +44,7 @@ import {useContext} from 'react';
 // 번째 답이 된다.
 // =============================================================================
 
-const hostedKeys = {
+export const hostedKeys = {
   /** 웹 `hostedListQueryKey` 와 글자 그대로 같다. */
   connections: (workspaceId: string) =>
     ['hosted-agents', 'connections', workspaceId] as const,

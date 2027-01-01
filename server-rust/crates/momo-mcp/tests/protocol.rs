@@ -952,6 +952,9 @@ fn both_eras_advertise_exactly_the_view_they_can_call() {
             "oort_expression_names",
             // #8092 (ADR-0162 증보 22): the same, for a connection that has no use for a wake address.
             "oort_wake_setup",
+            // #8097 (ADR-0230 D2 4): the same, while the operator's switch is off or the connect scope is missing.
+            "oort_map_search",
+            "oort_map_read",
         ]
     );
     // Every advertised tool is callable, in both eras.

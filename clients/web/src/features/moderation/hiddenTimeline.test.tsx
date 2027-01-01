@@ -12,6 +12,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import type { HiddenReports } from "./hiddenContext";
 import { ASKER, BOT, CH, directory, hiding, installDom, leaks, loud, LOUD, MARK, ME, messageId, PEER, quietClient, say, within } from "./hiddenTestKit";
 import { HiddenRow } from "./hiddenParts";
+import { AttachmentList, UnfurlCards } from "@/features/timeline/lazyRowCards";
 
 // 대화에서 가린 글 (ADR-0241 D5). 진짜 `Timeline` · `MessageRow` · `HiddenRow`이고, 가상 목록과 서버만 가짜다.
 
@@ -21,7 +22,7 @@ let ko: AppLocale;
 beforeAll(async () => {
   installDom();
   ko = await koreanLocale();
-  await HiddenRow.preload();
+  await Promise.all([HiddenRow.preload(), AttachmentList.preload(), UnfurlCards.preload()]);
 });
 beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 }))));
 afterEach(() => {
@@ -278,7 +279,7 @@ describe("스레드", () => {
     const card = say(11, BOT, "채널을 만들까요?", {
       rootId: messageId(10), type: "approval_request",
       props: {
-        approval_id: messageId(701), action_type: "workspace_action", status: "pending", title: "채널 만들기",
+        approval_id: messageId(701), action_type: "workspace_action", status: "pending", title: "채널 만들기", is_reversible: true,
         action: { id: "channel.create", rows: [{ label: "채널 이름", value: "ideas" }], rationale: "아이디어 채널이 필요하대요", required_role: "member" },
         proposed_via: { kind: "team_ai", requester_id: LOUD, requester_name: MARK.name },
       },

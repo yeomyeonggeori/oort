@@ -462,17 +462,27 @@ pub async fn replace_chain_entries(
     )
     .fetch_one(&mut *conn)
     .await?;
-    sqlx::query("DELETE FROM provider_link_chain")
-        .execute(&mut *conn)
-        .await?;
+    // Take both timestamps from the rows we actually replaced, including
+    // any concurrent probe that committed before we acquired the row lock.
+    type Expiry = Option<chrono::DateTime<chrono::Utc>>;
+    let previous: Vec<(Uuid, Expiry, Expiry)> = sqlx::query_as(
+        "DELETE FROM provider_link_chain RETURNING id, key_expires_at, key_expiry_checked_at",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
     for entry in entries {
+        let (_, expires, checked) = previous
+            .iter()
+            .copied()
+            .find(|(id, _, _)| *id == entry.id)
+            .unwrap_or((entry.id, None, None));
         sqlx::query(
             "INSERT INTO provider_link_chain \
                (id, position, base_url, bearer_ciphertext, mode, enabled, provider_format, \
                 envelope_format, envelope_body_generation, envelope_wrap_generation, \
-                envelope_master_key_ref, sealed_envelope, updated_by, updated_at) \
+                envelope_master_key_ref, sealed_envelope, updated_by, updated_at, key_expires_at, key_expiry_checked_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, \
-                     timestamptz 'epoch' + ($14::bigint * interval '1 millisecond'))",
+                     timestamptz 'epoch' + ($14::bigint * interval '1 millisecond'), $15, $16)",
         )
         .bind(entry.id)
         .bind(entry.position)
@@ -488,6 +498,8 @@ pub async fn replace_chain_entries(
         .bind(entry.envelope.sealed_envelope.as_deref())
         .bind(updated_by)
         .bind(next_updated_at_ms)
+        .bind(expires)
+        .bind(checked)
         .execute(&mut *conn)
         .await?;
     }

@@ -253,7 +253,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
         ko,
         NOW
       )
-    ).toBe(": 아직 받지 않았어요");
+    ).toBe(": 아직 못 봤어요");
 
     const baseRun = {
       id: "r1",

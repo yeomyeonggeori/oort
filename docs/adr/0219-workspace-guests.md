@@ -9,6 +9,7 @@
 > 증보 포인터: 2026-11-14 [ADR-0128](0128-membership-permission-lifecycle.md) D3 증보(#5814)는 D2 「사람」 행의 「비게스트 viewer: 활성 멤버 누구나」 옆에 관리 명부 하나를 둔다. HTTP 명부에 한해, 요청이 `include=suspended`를 달면 소유자·관리자인 사람에게는 정지된 사람도 상태 `suspended`로 싣는다. 게스트에게는 넓히지 않아 게스트 좁히기와 만나지 않는다. `visible_person`이 답할 「말을 걸 수 있는 사람」(DM 열기·멘션·후보)은 그대로 활성만이다. 본문은 바꾸지 않았다.
 > 증보 포인터: 2026-11-30 [ADR-0151](0151-attachments-v0-drive-contract-port.md) 증보 11(#6146, Accepted 2026-12-01 owner 승인)이 한 대화의 사진 · 동영상 목록을 주는 사람용 읽기 길을 더한다. 그 길의 문장은 `message`와 `attachment`를 모두 읽으므로 둘째 벽(GS-17)이 들어올 때 전수 시험(D11)의 대상에 더한다. 본문은 바꾸지 않았다.
 > 증보 포인터: 2026-12-10 [ADR-0216 증보](0216-oort-cli-terminal-access.md)(#6694) D29에 따라 게스트는 `members` 스위치에서 읽기 범위만 가진 개발자 연결을 만들 수 있다. 이에 따라 D3의 「개발자 토큰·CLI 불가」와 D5·D11 `GUEST-5`의 장기 자격 금지는 「읽기 전용 개발자 연결 제외」로 좁혀지고, 개발자 연결(`kind='dev'` 카드·로그인 계보 및 대기 로그인 코드)은 GS-9의 `token` 만료 상한 트리거(D5-1)·기간 단축(D5-4)·만료 술어(D5-3)·만료 시 폐기·T4 발급 문 표 대상에 포함한다. 게스트의 기록 하한(GS-12)과 둘째 벽(GS-17)이 들어오면 연결 경로에도 같은 값이 걸린다. 본문은 바꾸지 않았다.
+> 증보 포인터: 2026-12-30 (`#8091`, **Accepted** 2026-12-31) [ADR-0250](0250-project-running-tools-and-records.md) D5 · D10에서 D2 · D11의 표와 사본 분류에 프로젝트 칸과 기록을 더하고 게스트 전환 때 열람과 입력을 거두자고 제안해요.
 > Consumes: [ADR-0100](0100-decision-governance.md), [ADR-0128](0128-membership-permission-lifecycle.md), [ADR-0214](0214-security-claims-need-tests.md), [ADR-0215](0215-login-recovery-v2-password-change-and-reset.md), [ADR-0208](0208-scheduled-messages.md), [ADR-0216](0216-oort-cli-terminal-access.md), [ADR-0217](0217-consented-agent-group-dm.md), [ADR-0186](0186-agent-workspace-actions.md), [ADR-0196](0196-team-memory-v2.md), [ADR-0194](0194-work-links-team-tracking.md), [ADR-0195](0195-passkey-login.md), [ADR-0181](0181-welcome-kickoff-agent-opener.md), [ADR-0213](0213-internationalization-foundation.md), [ADR-0117](0117-multi-workspace-creation-membership.md), [ADR-0132](0132-agent-interaction-safety-contract.md), [ADR-0162](0162-external-agent-reception-agent-port.md), [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md), [ADR-0204](0204-phone-notifications-v2.md)
 
 ## 1. 결정의 근거와 범위
@@ -264,6 +265,15 @@ owner 결정은 「게스트 먼저, 공유 채널은 설계만」이다. 여기
 - **열린 질문(결정하지 않는다).** 인스턴스 사이 신원 확인과 키 교환, 삭제 권한과 해제 뒤 기록, 스팸·남용 방지, 외부 조직의 에이전트가 우리 채널에서 읽는 범위, 요금. 자체 호스팅 사이의 연합은 신뢰 모델이 새로 필요하다.
 
 ### D11. 단일 판정을 강제하는 시험
+
+#### ADR-0250 첫 단계의 D2 · D11 분류 (#8091)
+
+| 대상 | 콘텐츠와 사본 · 기록 하한 | 게스트 전환 |
+|---|---|---|
+| `project.personal_owner_id`, `project_group`, `project_group_entry` | 개인 소유와 정리 설정. 묶음 이름은 본인의 표시값이고 채널 글이나 사본이 없어 채널 하한이 없다. | 현재 비게스트 사람과 프로젝트 자격을 다시 본다. 개인 프로젝트에는 다른 자리를 만들 수 없다. |
+| `project_pane` | 본인의 가린 이름과 기기 별칭은 개인 표시 콘텐츠다. 메시지 · 화면 · 경로 사본과 채널 하한은 없다. | 자격을 잃는 거래에서 등록을 거두고 표시값을 비운다. 복귀해도 옛 실행이 열리지 않는다. |
+| `pane_stop`, 개인 신호 `project_pane.changed`의 outbox와 전송 사본 | 제어 메타데이터와 번호 · 판뿐이다. 채널 콘텐츠와 하한이 없다. | 조회와 전달 전에 자격을 검사한다. 등록을 거둔 칸의 명령은 다시 보내지 않는다. |
+
 
 문장만으로는 「모든 길이 한 판정을 쓴다」를 지킬 수 없다. 읽기 길 대부분은 이미 한 줄로 막혀 있고(감사 §1), **지금 위험은 새 길이 생길 때 그 줄이 빠져도 아무것도 빨개지지 않는 것**이다. 게다가 감사가 찾은 새는 길은 대부분 `membership`을 아예 읽지 않는 쿼리였다(프롬프트의 채널 이름, 작업 호스트 목록, 표현 목록, DM 열기, 에이전트 후보). 그래서 시험은 「membership을 읽는 자리」가 아니라 **「테넌트 콘텐츠를 읽는 자리」와 「게스트가 받는 모든 응답」**을 지킨다. 시험 여섯을 둔다. 수용 기준은 §8의 칸이 들고 간다.
 
@@ -971,3 +981,13 @@ O7의 집계는 게스트 멤버십과 게스트 역할 초대 코드 두 숫자
 | 새 요구 | — | D12·T1 GUEST-6·§6·§8 GS-18·§9 | 도우미·에이전트로 새 채널을 만들고 사람을 넣는 요청에 게스트 줄을 더한다. 구현 때 등급 2 보안 검수를 따로 받는다 | 반영 |
 
 **반영하지 않은 것.** 없다. 다만 N-6의 선택 제안(분류표를 일반 파일로 나누기)은 GS-2가, N-11의 두 안 중 선택은 GS-9가 고른다고 해당 칸에 적었다.
+
+## 증보 2026-12-30 (#8097) — 코메토가 읽는 기록의 시작점
+
+> Status: Accepted — 2026-12-30
+
+- D2·D8·§4.4의 `audience_history_floor`는 [ADR-0249](0249-dedicated-cometto.md) 3절의 공용 판정이다. 원문과 실행에서 요청자를 확인하고 요청자·실행 멤버·그 방의 활성 게스트 가운데 가장 늦은 `history_from_seq`를 쓴다. 요청자나 청중이 불명이면 읽지 않는다.
+- `momo_helper_read`와 모든 몫·도우미에도 적용한다. 뿌리는 읽은 자리·근거 판·단계·하한을 모두 이어받아 모델·도구 호출 직전과 게시 거래에서 다시 본다. 하나라도 벗어나면 섞인 노트와 답 전체를 버린다.
+- 게스트가 부르거나 방에 있으면 기본·전용 모두 그 방만 읽는다. 프로젝트·앱·초안·제안·승인 카드·분담·Hermes 위임을 닫고 자식 시작 전에도 다시 본다.
+- D11 T2·T3·T5·T6에서 새 표와 사본의 정책·하한 적용 여부를 분류한다. 운영 행에는 공간 자료를 두지 않는다. 내용이 든 사본은 원문 하한을 따른다.
+- R4에서 분류 누락은 실패이며 앞글·첨부·검색·상세·이름·수와 진행 기록에도 하한 앞의 표식이 없어야 한다.

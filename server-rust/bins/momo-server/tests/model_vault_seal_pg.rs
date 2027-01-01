@@ -221,12 +221,13 @@ async fn seed_fixture(su: &PgPool, tag: &str) -> Fixture {
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
                             classification, classification_status, classification_source, \
-                            classified_at, max_concurrent_runs, max_run_steps) \
+                            classified_at, max_concurrent_runs, max_run_steps, owner_human_id) \
          VALUES ($1, $2, 'team-model', 'agent', 'https://placeholder.invalid/v1', \
-                 'team', 'classified', 'team_registration', now(), 4, 50)",
+                 'team', 'classified', 'team_registration', now(), 4, 50, $3)",
     )
     .bind(team_agent)
     .bind(workspace)
+    .bind(owner)
     .execute(su)
     .await
     .expect("team agent");
@@ -254,12 +255,13 @@ async fn seed_fixture(su: &PgPool, tag: &str) -> Fixture {
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
                             classification, classification_status, classification_source, \
-                            classified_at, max_concurrent_runs, max_run_steps) \
+                            classified_at, max_concurrent_runs, max_run_steps, owner_human_id) \
          VALUES ($1, $2, 'fallback-model', 'agent', 'https://placeholder.invalid/v1', \
-                 'team', 'classified', 'team_registration', now(), 4, 50)",
+                 'team', 'classified', 'team_registration', now(), 4, 50, $3)",
     )
     .bind(pinned_agent)
     .bind(workspace)
+    .bind(owner)
     .execute(su)
     .await
     .expect("pinned agent");

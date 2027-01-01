@@ -374,6 +374,9 @@ impl HttpModelVaultSealClient {
             .header(VAULT_SEAL_INSTANCE_HEADER, &auth.installation_id)
             .header(VAULT_SEAL_SIG_HEADER, &auth.signature_hex)
             .body(body_bytes);
+        if path == MODEL_VAULT_PROBE_PATH {
+            builder = builder.header(momo_settings::model_vault_probe::KEY_TIMING_HEADER, "1");
+        }
         if let Some(timeout) = timeout {
             builder = builder.timeout(timeout);
         }

@@ -1,6 +1,6 @@
 import { ApiError, MEMBER_AVATAR_MAX_BYTES, type MemberAvatarMedia } from "@momo/core/lib/api";
 import { uploadMyAvatarWith } from "@momo/core/features/settings/memberAvatarUpload";
-import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
+import { sanitizeImageFile } from "@/features/attachments/lazyImageSanitize";
 import { putAttachmentBytes } from "@/features/attachments/uploadTransport";
 
 /**

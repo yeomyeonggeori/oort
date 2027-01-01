@@ -629,7 +629,9 @@ pub(super) async fn what_is_left_goes_on_in_tx(
             .await?;
         // In a thread, a line that was said to the agent by its name, or with a quote of it, is a call like one with an `@`.
         let calls = |message: &WaitedCall| {
-            names_agent(agent, &message.body) || (message.root_id.is_some() && message.call.calls)
+            message.by_name
+                || names_agent(agent, &message.body)
+                || (message.root_id.is_some() && message.call.calls)
         };
         let (calling, plain): (Vec<_>, Vec<_>) =
             left.joined.iter().partition(|message| calls(message));
@@ -653,7 +655,13 @@ pub(super) async fn what_is_left_goes_on_in_tx(
             }
             // An agent that has no model to answer with is refused here as it is for a send: nothing is written.
             let (only, said_to_it) = (Some(agent.member_id), message.call.calls);
-            let _refused = route_to_in_tx(conn, send, only, said_to_it, &mut Vec::new()).await?;
+            let call = if message.by_name {
+                momo_messaging::called::room::Call::Name(agent.member_id)
+            } else {
+                Default::default()
+            };
+            let _refused =
+                route_to_in_tx(conn, send, only, said_to_it, &call, &mut Vec::new()).await?;
         }
         restore_read_boundaries(conn, reader).await?;
     }

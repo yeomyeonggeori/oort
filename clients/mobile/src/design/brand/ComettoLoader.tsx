@@ -8,8 +8,6 @@ import {
   frameTracks,
   HOP,
   HOP_TRACK,
-  LEAP,
-  LEAP_TRACKS,
   LEAVE,
   ROLL_LAPS,
   SEAM,
@@ -33,7 +31,7 @@ import {ComettoPane} from './ComettoSprite';
 //   roll   별을 굴리고 바닥의 점선이 흐른다
 //   play   궁금 → 톡톡 두 번 → 굴리기 두 번. 바뀌는 자리에서 한 번 뛰고 꼭대기에서 그림을 바꾼다
 //   off    눈을 감고 별 곁에 서 있다. 움직이지 않는다
-//   leave  별이 굴러 나가고 코메토가 옅어진다(0.3초). 갈 자리(`seat`)가 있으면 그리로 뛰어든다(0.46초)
+//   leave  별이 굴러 나가고 코메토가 옅어진다(0.3초)
 //
 // ## 도는 것은 모두 네이티브다
 //
@@ -48,16 +46,12 @@ import {ComettoPane} from './ComettoSprite';
 //
 // ## 멈추는 때
 //
-// 앱이 뒤에 있을 때 · 「동작 줄이기」 · `off`. 「동작 줄이기」에서는 멈춘 첫 칸이 옅어졌다 돌아올 뿐이고, 뛰지도 구르지도 뛰어들지도 않는다.
+// 앱이 뒤에 있을 때 · 「동작 줄이기」 · `off`. 「동작 줄이기」에서는 멈춘 첫 칸이 옅어졌다 돌아올 뿐이고, 뛰지도 구르지도 않는다.
 // 장식이라 화면을 읽어 주는 기능에는 없다. 이름은 이 그림이 선 자리의 문장이 진다.
 // =============================================================================
 
 const run = (clock: Animated.Value, duration: number, easing: (at: number) => number = Easing.linear) =>
   Animated.timing(clock, {toValue: 1, duration, easing, isInteraction: false, useNativeDriver: true});
-
-/** 뛰기 전에 잠깐 머무는 것까지 한 곡선에 담는다. `delay` 는 자바스크립트의 타이머라, 앱이 켜지며 바쁜 때에는 뛰기가 0.15초 더 늦게 시작했다. */
-const LEAP_MS = LEAP.delayMs + LEAP.ms;
-const rested = (at: number) => Math.max(0, at * LEAP_MS - LEAP.delayMs) / LEAP.ms;
 
 /** 한 시계가 도는 토막: 굴리기는 바닥의 점선까지 이음새가 없는 세 바퀴다. */
 const lapsOf = (move: ComettoMove) => (move === 'roll' ? ROLL_LAPS : 1);
@@ -76,9 +70,6 @@ const makeClocks = () => ({
   back: new Animated.Value(0),
   leave: new Animated.Value(0),
   fade: new Animated.Value(0),
-  leap: new Animated.Value(0),
-  seatX: new Animated.Value(0),
-  seatY: new Animated.Value(0),
 });
 type Clocks = ReturnType<typeof makeClocks>;
 const clockOf = (clocks: Clocks, move: ComettoMove): Animated.Value => (move === 'curious' ? clocks.curious : move === 'tap' ? clocks.tap : clocks.roll);
@@ -95,22 +86,12 @@ export interface ComettoLoaderProps {
   act: Exclude<WaitAct, 'none'>;
   /** 바닥 점선의 색(곁의 흐린 글자색). */
   ink: string;
-  /** 이미 서 있던 그림을 이어받는다(켜는 화면): 옅게 나타나지 않는다. */
-  carried?: boolean;
-  /** 풀기만 하고 아직 보이지 않는다. 이어받을 그림을 덮는 바로 그 장에 함께 바뀌어야 테두리가 겹쳐 짙어지지 않는다. */
-  hold?: boolean;
-  /** 물러날 때 뛰어들 자리. 로더의 가운데에서 그 자리의 가운데까지(pt). */
-  seat?: {readonly x: number; readonly y: number} | null;
-  /** 첫 그림이 화면에 섰다. */
-  onShown?: () => void;
-  /** 뛰어든 자리에 내려앉았다. */
-  onLanded?: () => void;
   testID?: string;
 }
 
 const SIDE = WAIT_SIZE.hero;
 
-export function ComettoLoader({act, ink, carried = false, hold = false, seat = null, onShown, onLanded, testID}: ComettoLoaderProps): React.JSX.Element {
+export function ComettoLoader({act, ink, testID}: ComettoLoaderProps): React.JSX.Element {
   const reduceMotion = useReduceMotion();
   const foreground = useAppForeground();
   const clocks = useRef<Clocks | null>(null);
@@ -123,22 +104,18 @@ export function ComettoLoader({act, ink, carried = false, hold = false, seat = n
   const [warm, setWarm] = useState(false);
   const loaded = useRef(new Set<ComettoMove>());
   const began = useRef(0);
-  const told = useRef({onShown, onLanded});
-  told.current = {onShown, onLanded};
 
-  const running = moving && shown && !hold && !reduceMotion && foreground;
+  const running = moving && shown && !reduceMotion && foreground;
   const next = WAIT_PLAY[(play.line + 1) % WAIT_PLAY.length]?.move ?? 'roll';
   const sheets = [...new Set([play.move, ...(warm || act === 'play' ? [next] : [])])];
 
   // 첫 그림이 섰다. 옅게 나타나고, 그 뒤에야 서 있는 그림과 다음 그림을 풀기 시작한다.
   useEffect(() => {
     if (!shown) return undefined;
-    if (carried) v.appear.setValue(1);
-    else run(v.appear, WAIT_APPEAR_MS).start();
-    told.current.onShown?.();
+    run(v.appear, WAIT_APPEAR_MS).start();
     const timer = setTimeout(() => setWarm(true), WARM_MS);
     return () => clearTimeout(timer);
-  }, [shown, carried, v]);
+  }, [shown, v]);
 
   // 멈췄다 다시 도는 것은 늘 굴리기의 첫 칸부터다.
   useEffect(() => {
@@ -204,16 +181,9 @@ export function ComettoLoader({act, ink, carried = false, hold = false, seat = n
       run(v.back, HOP.ms).start();
     }
     if (act !== 'leave' || before === 'leave') return;
-    if (reduceMotion || seat === null) run(v.fade, WAIT_LEAVE_MS).start();
-    if (reduceMotion) return;
-    run(v.leave, WAIT_LEAVE_MS).start();
-    if (seat === null) return;
-    v.seatX.setValue(seat.x);
-    v.seatY.setValue(seat.y);
-    run(v.leap, LEAP_MS, rested).start(({finished}) => {
-      if (finished) told.current.onLanded?.();
-    });
-  }, [act, moving, reduceMotion, seat, v]);
+    run(v.fade, WAIT_LEAVE_MS).start();
+    if (!reduceMotion) run(v.leave, WAIT_LEAVE_MS).start();
+  }, [act, moving, reduceMotion, v]);
   useEffect(() => () => Object.values(v).forEach(clock => clock.stopAnimation()), [v]);
 
   // 서 있는 그림이 아직 풀리지 않았으면 돌던 그림 그대로 물러난다. 「동작 줄이기」에서는 늘 서 있던 그림 그대로다.
@@ -238,8 +208,8 @@ export function ComettoLoader({act, ink, carried = false, hold = false, seat = n
         leave={v.leave}
         side={SIDE}
         ink={ink}
-        // 「동작 줄이기」에는 바닥이 없다. 이어받은 그림에는 이미 그려져 있으므로 그대로 둔다.
-        shown={shown && !hold && (stands || (play.move === 'roll' && (!reduceMotion || carried)))}
+        // 「동작 줄이기」에는 바닥이 없다.
+        shown={shown && (stands || (play.move === 'roll' && !reduceMotion))}
         dim={act === 'off' ? FLOOR.off : 1}
       />
       {shown ? (
@@ -255,7 +225,7 @@ export function ComettoLoader({act, ink, carried = false, hold = false, seat = n
             move={move}
             side={SIDE}
             source={COMETTO_SHEETS[move].source}
-            shown={!stands && !hold && move === play.move}
+            shown={!stands && move === play.move}
             onLoad={() => {
               loaded.current.add(move);
               if (move === play.move) setShown(true);
@@ -339,19 +309,9 @@ function bodyLines(v: Clocks, side: number) {
     v.seam.interpolate({inputRange: [0, 1], outputRange: [0, -SEAM.rise * side]}),
     Animated.add(up(v.press, HOP_TRACK, HOP.press), up(v.back, HOP_TRACK, HOP.back)),
   );
-  const fall = Animated.subtract(Animated.multiply(along(v.leap, LEAP_TRACKS.down), v.seatY), along(v.leap, LEAP_TRACKS.up));
   return {
     opacity: Animated.multiply(Animated.multiply(v.appear, along(v.sigh, SIGH.track)), along(v.fade, LEAVE.body)),
-    body: {
-      // 내려앉으면 사라진다: 그 자리에는 단추의 얼굴이 있다.
-      opacity: v.leap.interpolate({inputRange: [0, 0.999, 1], outputRange: [1, 1, 0]}),
-      transform: [
-        {translateX: Animated.multiply(along(v.leap, LEAP_TRACKS.across), v.seatX)},
-        {translateY: Animated.add(hops, fall)},
-        {rotate: degrees(v.leap, LEAP_TRACKS.turn)},
-        {scale: along(v.leap, LEAP_TRACKS.scale)},
-      ],
-    },
+    body: {transform: [{translateY: hops}]},
     ball: {
       opacity: along(v.leave, LEAVE.ballInk),
       transform: [{translateX: along(v.leave, LEAVE.ballX, side)}, {rotate: degrees(v.leave, LEAVE.ballTurn)}],

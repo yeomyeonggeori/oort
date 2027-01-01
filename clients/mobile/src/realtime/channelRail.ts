@@ -1,6 +1,7 @@
 import type {Centrifuge, Subscription} from 'centrifuge';
 import {isTerminalProgressFrame} from '@momo/core/features/agents/agentRail';
 import {
+  asInboxEvent,
   dmMembersChangedChannelId,
   readStateRailChannelName,
 } from '@momo/core/features/inbox/serverInbox';
@@ -127,6 +128,8 @@ export type ChannelRail = Pick<
   | 'subscribePersonal'
   // DM 참여자 바뀜 신호(#8126). 같은 개인 채널 구독을 나눠 쓴다.
   | 'subscribeDmMembers'
+  // 인박스 항목 바뀜 신호(#8126, ADR-0199 D7). 같은 개인 채널 구독을 나눠 쓴다.
+  | 'subscribeInbox'
 > & {
   /**
    * 작업공간 출석부에 **세어진다**(ADR-0160 ② 가용성, #4692). `online:ws<WS>` 에 붙어 있는 동안 Centrifugo 의
@@ -309,12 +312,17 @@ export function createChannelRail(
           const onSubscribed = (ctx: SubscribedRecoveryContext) => {
             handlers.onSubscribed(ctx);
           };
+          const interrupt = () => handlers.onInterrupted?.();
           sub.on('subscribed', onSubscribed);
+          sub.on('subscribing', interrupt);
+          sub.on('unsubscribed', interrupt);
           sub.on('publication', onPublication);
           // 이미 살아 있는 구독에 붙었다: 이 손의 다음 `subscribed` 는 재연결이다(#5885).
           if (sub.state === 'subscribed') handlers.onAttachedLive?.();
           return () => {
             sub.off('subscribed', onSubscribed);
+            sub.off('subscribing', interrupt);
+            sub.off('unsubscribed', interrupt);
             sub.off('publication', onPublication);
           };
         },
@@ -375,6 +383,27 @@ export function createChannelRail(
           const onPublication = (ctx: {data?: unknown}) => {
             const channelId = dmMembersChangedChannelId(ctx.data);
             if (channelId !== null) handlers.onSignal(channelId);
+          };
+          sub.on('subscribed', onSubscribed);
+          sub.on('publication', onPublication);
+          return () => {
+            sub.off('subscribed', onSubscribed);
+            sub.off('publication', onPublication);
+          };
+        },
+      );
+    },
+
+    // 인박스 항목 바뀜 신호(#8126, 웹 `subscribeInbox`와 같은 규칙). 이미 듣는 개인 채널 구독을 나눠 쓴다.
+    subscribeInbox(memberId, handlers) {
+      return attach(
+        readStateRailChannelName(memberId),
+        {recoverable: true, positioned: true},
+        sub => {
+          const onSubscribed = () => handlers.onResync();
+          const onPublication = (ctx: {data?: unknown}) => {
+            const event = asInboxEvent(ctx.data);
+            if (event !== null) handlers.onEvent(event);
           };
           sub.on('subscribed', onSubscribed);
           sub.on('publication', onPublication);

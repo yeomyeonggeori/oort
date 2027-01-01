@@ -174,8 +174,23 @@ vi.mock("@/features/agents/workLogStore", () => ({
   useWorkPanelTarget: () => null,
 }));
 
-vi.mock("@/app/SidebarDrawerToggle", () => ({
-  SidebarDrawerToggle: () => null,
+/** 머리 안에서 잡은 이동 손. 대화를 옮기는 시험이 쓴다. */
+const nav = vi.hoisted(() => ({ go: (_path: string): void | Promise<void> => undefined }));
+vi.mock("@/app/SidebarDrawerToggle", async () => {
+  const { useNavigate } = await import("react-router-dom");
+  return {
+    SidebarDrawerToggle: () => {
+      nav.go = useNavigate();
+      return null;
+    },
+  };
+});
+
+/** 여럿이 하는 대화를 켠 서버인가. 기본은 꺼짐(`null`). */
+const groups = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("@/features/directory/groupConversations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/directory/groupConversations")>()),
+  useGroupConversations: () => groups.value,
 }));
 
 const composerProps: { channelLabel: string; recipient: string }[] = [];
@@ -361,6 +376,7 @@ beforeEach(() => {
   goneVerdicts.byId.clear();
   readProjection.byChannel = new Map();
   rosterFailure.failed = false;
+  groups.value = null;
   rosterMembers = [self];
   composerProps.length = 0;
   channelsState.isLoading = false;
@@ -742,5 +758,24 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     const searchBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-search"]');
     expect(searchBtn?.getAttribute("aria-label")).toBe("Find in conversation");
     expect(searchBtn?.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+  });
+});
+
+describe("ChatShell · 대화를 옮긴 뒤의 머리 (#5394)", () => {
+  it.each([["켠", {}], ["끈", null]])("여럿이 하는 대화를 %s 서버에서 앞 대화의 이름이 남지 않는다", async (_word, open) => {
+    groups.value = open;
+    rosterMembers = [self, member(PEER, "윤서", "yunseo"), member(GONE, "서아", "seoa")];
+    channelsState.groups = { channels: [], dms: [dm(DM_HUMAN, PEER), dm(OTHER, GONE)] };
+    const twins: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...said) => { twins.push(said.join(" ")); });
+    const host = await mount(`/c/${DM_HUMAN}`);
+    for (const id of [OTHER, DM_HUMAN, OTHER]) {
+      await act(async () => { await nav.go(`/c/${id}`); });
+    }
+    const titles = [...host.querySelectorAll(".channel-head-title")].map((head) => head.textContent);
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toContain("서아");
+    expect(twins.filter((line) => line.includes("same key"))).toEqual([]);
+    spy.mockRestore();
   });
 });

@@ -23,7 +23,7 @@ import {
 import { ApiError } from "@momo/core/lib/api";
 import { slotScopedName } from "@momo/core/lib/accountSet";
 import { fetchUsageSummary } from "@momo/core/features/settings/api";
-import { errorMessage } from "@momo/core/features/settings/model";
+import { errorMessageKey } from "@momo/core/features/settings/model";
 import { getCurrentSlot } from "@/lib/session";
 import { ProviderQuotaBlock } from "./ProviderQuotaBlock";
 import { SegmentedControl } from "@/design/ui/segmented-control";
@@ -130,7 +130,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
   const liveError = query.isError
     ? usageErrorCopy(
         query.error instanceof ApiError ? query.error.status : null,
-        errorMessage(query.error)
+        formatMessage(errorMessageKey(query.error))
       )
     : null;
 

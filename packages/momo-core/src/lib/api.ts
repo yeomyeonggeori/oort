@@ -432,6 +432,8 @@ export interface Channel {
   name?: string;
   topic?: string;
   dmKey?: string;
+  /** 사람이 나가도 그룹이에요. 이 칸이 없는 옛 서버에서만 인원으로 가려요. */
+  isGroup?: boolean;
   memberIds?: string[];
   muted: boolean;
   archivedAtMs?: number;
@@ -928,6 +930,8 @@ export interface RealtimeTokenResponse {
 }
 
 export class ApiError extends Error {
+  /** Only the named 409 can carry routing keys. Never retain the response envelope. */
+  readonly consentTargets?: readonly {key: string}[];
   readonly status: number;
   /**
    * `error.code` of the envelope when the server named the refusal (openapi
@@ -1249,15 +1253,21 @@ function rawRequest(
 }
 
 function parseError(res: HttpResponse): ApiError {
-  const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown } }>();
+  const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown; targets?: unknown } }>();
   const message = body?.error?.message ?? `HTTP ${res.status}`;
   const code = body?.error?.code;
-  return new ApiError(
+  const error = new ApiError(
     res.status,
     message,
     typeof code === "string" && code !== "" ? code : undefined,
     res.retryAfterSeconds
   );
+  const targets = body?.error?.targets;
+  if (res.status === 409 && code === "ai_consent_required" && Array.isArray(targets) &&
+      targets.length && targets.every(item => typeof item?.key === "string" && item.key.trim())) {
+    return Object.assign(error, {consentTargets: targets.map(({key}) => ({key}))});
+  }
+  return error;
 }
 
 // ---- refresh rotation (single flight) ---------------------------------------
@@ -2774,8 +2784,9 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   return (arrayField<Channel>(res, "channels") ?? []).filter((row) => record(row)?.archivedAtMs == null).map((row) => {
     // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
     if (record(row) === null) return row;
-    const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
-    return { ...channel, activeHuddle: channelActiveHuddleFromWire(wire) };
+    const { active_huddle: wire, isGroup: flag, ...channel } = row as Channel & { active_huddle?: unknown };
+    const isGroup = optionalTyped<boolean>({ isGroup: flag }, "isGroup", "boolean");
+    return { ...channel, ...(isGroup === undefined ? {} : { isGroup }), activeHuddle: channelActiveHuddleFromWire(wire) };
   });
 }
 
@@ -2870,6 +2881,68 @@ export function openDirectMessage(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/dms`,
     { method: "POST", body: JSON.stringify({ memberId }) }
   );
+}
+
+export interface CreateGroupDmInput {
+  memberIds: readonly string[];
+  clientRequestId: string;
+  name?: string;
+}
+
+export interface GroupDmAgentRequest {
+  admissionId: string;
+  agentMemberId: string;
+  approvalIds: string[];
+  expiresAtMs: number;
+}
+
+export interface CreatedGroupDm extends OpenedDirectMessage {
+  agentRequests: GroupDmAgentRequest[];
+}
+
+function groupChannel(value: unknown, workspaceId: string, channelId?: string): Channel {
+  const channel = decodeArchivedListChannelRow(value);
+  if (channel.kind !== "dm" || channel.isGroup !== true || channel.archivedAtMs !== undefined ||
+      !uuidEq(channel.workspaceId, workspaceId) || (channelId !== undefined && !uuidEq(channel.id, channelId)) ||
+      !channel.memberIds?.length || channel.memberIds.some(id => !id.trim())) throw new WireShapeError();
+  return channel;
+}
+
+/** 첫 글을 다시 보낼 때도 초안에 붙여 둔 번호를 그대로 써요. */
+export async function createGroupDm(
+  workspaceId: string, input: CreateGroupDmInput, ask: JsonRequest = request
+): Promise<CreatedGroupDm> {
+  const result = responseRecord(await ask<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/dms/groups`,
+    { method: "POST", body: JSON.stringify(input) }
+  ));
+  const created = bool(result, "created");
+  const requests = arrayField(result, "agentRequests");
+  if (created === undefined || !requests) throw new WireShapeError();
+  const agentRequests = requests.map(value => {
+    const row = responseRecord(value);
+    const approvalIds = stringArrayField(row, "approvalIds");
+    const expiresAtMs = optionalSafeIntField(row, "expiresAtMs");
+    if (!approvalIds?.length || approvalIds.some(id => !id.trim()) || expiresAtMs === undefined || expiresAtMs <= 0)
+      throw new WireShapeError();
+    return {
+      admissionId: requiredIdField(row, "admissionId"),
+      agentMemberId: requiredIdField(row, "agentMemberId"),
+      approvalIds, expiresAtMs,
+    };
+  });
+  return { channel: groupChannel(result.channel, workspaceId), created, agentRequests };
+}
+
+/** 이름을 지울 때는 null을 보내요. */
+export async function renameGroupDm(
+  workspaceId: string, channelId: string, name: string | null, ask: JsonRequest = request
+): Promise<Channel> {
+  const result = responseRecord(await ask<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/dms/${encodeURIComponent(channelId)}`,
+    { method: "PATCH", body: JSON.stringify({ name }) }
+  ));
+  return groupChannel(result.channel, workspaceId, channelId);
 }
 
 /** Closed five-section partition of visible active agents (ADR-0229 「아8·아9 · 명부」, #7424). */
@@ -3267,9 +3340,7 @@ export interface ChannelLeaveResult {
 }
 
 /**
- * Leave a channel yourself (#5778). Any human member may: this is the self route, not the
- * owner/admin `removeChannelMember`. A DM answers 403 (DMs cannot be left), no live membership
- * — or an archived channel — answers 404.
+ * 채널이나 그룹 대화에서 내가 나가요. 1:1의 기록만 지우는 나가기와 달리 참여도 끝나요.
  */
 export async function leaveChannel(
   workspaceId: string,
@@ -7972,6 +8043,12 @@ export interface AgentRunProgress {
    */
   waitingReason?: string;
   /**
+   * 이 부름을 지금 다시 알릴 수 있는가(ADR-0162 증보 27, #8092). 누를 수 있는 사람(부른 본인 · 연결을 관리하는 사람)인지는 **서버가 이미
+   * 정했다**: 화면은 역할을 다시 따지지 않는다. `recallAtMs`는 그때부터 된다는 뜻이고 둘은 함께 있지 않다. 둘 다 없으면 단추가 없다.
+   */
+  canRecall?: true;
+  recallAtMs?: number;
+  /**
    * 내 차례가 오기 전에 끝나야 하는 일의 수(ADR-0245 CQ7). 우리 워커의 줄에서 기다리는 실행을 **부탁한 본인에게만** 온다. 0은 바로
    * 다음이다. 번호표가 아니라 어림이라 늘 수도 있고, 다시 하기를 기다리는 동안에는 없다.
    */
@@ -8100,6 +8177,15 @@ function planCountsFromWire(
     : {};
 }
 
+/** 「다시 부르기」 두 칸. 던지지 않는다: 모양이 다르면 없는 것이고, 둘이 함께 오면 지금 되는 쪽이다. */
+function recallFromWire(
+  source: Record<string, unknown>
+): Pick<AgentRunProgress, "canRecall" | "recallAtMs"> {
+  if (source.canRecall === true) return { canRecall: true };
+  const recallAtMs = nonNegativeInteger(num(source, "recallAtMs"));
+  return recallAtMs === undefined ? {} : { recallAtMs };
+}
+
 /** 끝난 실행의 결과. 던지지 않는다: 어긋난 칸은 그 칸만 비운다. */
 function agentRunResultFromWire(value: unknown): AgentRunResult | undefined {
   const source = record(value);
@@ -8213,6 +8299,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(turnsAhead === undefined ? {} : { turnsAhead }),
     ...(invokerRelation === "owner" || invokerRelation === "teammate" ? { invokerRelation } : {}),
     ...(waitingReason && { waitingReason }),
+    ...recallFromWire(source),
     ...planCountsFromWire(source),
     ...(result === undefined ? {} : { result }),
     ...runWorkItemFromWire(source),
@@ -8797,7 +8884,7 @@ export interface AgentLiveness {
   wake?: AgentWake;
 }
 
-/** 셋이 앉는 자리. 상태로 가르는 곳(점의 색 · 「아직 받지 않았어요」의 앞말 · 다시 깨우기)이 따로 묻지 않아도 맞다. */
+/** 셋이 앉는 자리. 상태로 가르는 곳(점의 색 · 「아직 못 봤어요」의 앞말 · 다시 깨우기)이 따로 묻지 않아도 맞다. */
 const WAKE_SEAT = { ready: "alive_idle", quiet: "quiet", ended: "inactive" } as const;
 
 /** 던지지 않는다: 더해진 칸을 못 읽으면 지금 라벨 그대로다. */
@@ -9828,6 +9915,7 @@ function decodeArchivedListChannelRow(value: unknown): Channel {
   const kind = str(source, "kind"), muted = bool(source, "muted");
   if ((kind !== "public" && kind !== "private" && kind !== "dm") || muted === undefined) throw new WireShapeError();
   const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
+  const isGroup = optionalTyped<boolean>(source, "isGroup", "boolean");
   const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
   const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
   const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
@@ -9836,6 +9924,7 @@ function decodeArchivedListChannelRow(value: unknown): Channel {
     id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
     kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
     ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
+    ...(isGroup === undefined ? {} : { isGroup }),
     ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
     ...(archivedAtMs === undefined ? {} : { archivedAtMs }),
     ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),

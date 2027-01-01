@@ -452,6 +452,14 @@ pub async fn create(
                     )
                     .await?;
 
+                let default_reading = momo_agent::team_memory_grant::memory_on_join_in_tx(
+                    conn,
+                    workspace_id,
+                    agent.id,
+                    actor_member_id,
+                    state.memory_operator_switches.agent_default_enabled,
+                )
+                .await?;
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "agent.created")
@@ -462,6 +470,7 @@ pub async fn create(
                         .with_schema(
                             "momo.agent.created.v1",
                             json!({
+                                "reads_by_default": default_reading,
                                 "handle": agent.handle,
                                 "model": input.model,
                                 "model_source": input.model_source.as_str(),

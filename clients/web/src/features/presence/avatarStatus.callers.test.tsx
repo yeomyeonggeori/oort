@@ -80,7 +80,7 @@ const MEMBERS: RosterMember[] = [
   member(SAEBYEOK, "agent", "새벽봇", "saebyeok", { ownerHumanId: ME }),
 ];
 // 달무리봇 = 일이 안 가져가짐(owner 에게 경고 = warn), 새벽봇 = 응답함(ok).
-const LIVENESS: Record<string, string> = { [DALMURI]: "work_waiting", [SAEBYEOK]: "responsive" };
+const LIVENESS: Record<string, string> = { [DALMURI]: "inactive", [SAEBYEOK]: "responsive" };
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
@@ -216,7 +216,7 @@ describe("점을 부르는 자리의 face = 실제 아바타 크기 (r1 M4)", ()
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="channel-member-count"]')!.click();
     });
-    await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="agent-liveness-dot"]').length).toBe(2));
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="agent-liveness-dot"]').length).toBe(1)); // 쉬는 에이전트는 점이 없다(#8092)
     const all = frames();
     expect(all.filter((f) => f.testId === "avatar-with-liveness")).toHaveLength(2);
     expect(all.filter((f) => f.testId === "avatar-with-presence").length).toBeGreaterThanOrEqual(2);
@@ -224,7 +224,7 @@ describe("점을 부르는 자리의 face = 실제 아바타 크기 (r1 M4)", ()
     // 32 얼굴의 지름은 틀의 `data-status-dot-size`가 CSS에 넘긴다: 사람 온라인 · 에이전트 12, 사람 오프라인 8(#6084).
     const dotSize = (id: string) =>
       document.querySelector<HTMLElement>(`[data-member-id="${id}"] .avatar-status`)?.dataset.statusDotSize;
-    expect([dotSize(ME), dotSize(SEOJUN), dotSize(SAEBYEOK)]).toEqual(["12", "8", "12"]);
+    expect([dotSize(ME), dotSize(SEOJUN), dotSize(DALMURI)]).toEqual(["12", "8", "12"]);
   });
 
   it("멤버 프로필 창: 큰 얼굴의 face 가 112 다", async () => {
@@ -247,8 +247,8 @@ describe("점을 부르는 자리의 face = 실제 아바타 크기 (r1 M4)", ()
   });
 });
 
-describe("에이전트 경고는 채운 원 — 사람의 자리 비움(초승달)과 같은 그림이 아니다 (r1 H2)", () => {
-  it("채널 멤버 패널: 에이전트 warn 은 fill(모양 클래스 없음), 사람 away 는 moon", async () => {
+describe("끊긴 에이전트는 채운 원 — 사람의 자리 비움(초승달)과 같은 그림이 아니다 (r1 H2)", () => {
+  it("채널 멤버 패널: 끊긴 에이전트는 fill(모양 클래스 없음), 사람 away 는 moon", async () => {
     await render(
       createElement(ChannelMemberPanel, {
         channelId: CH,
@@ -267,7 +267,7 @@ describe("에이전트 경고는 채운 원 — 사람의 자리 비움(초승�
       document.querySelector<HTMLElement>(
         `[data-member-id="${DALMURI}"] [data-testid="agent-liveness-dot"]`
       );
-    await vi.waitFor(() => expect(agentDot()?.dataset.tone).toBe("warn"));
+    await vi.waitFor(() => expect(agentDot()?.dataset.tone).toBe("danger"));
     expect(agentDot()!.dataset.shape).toBe("fill");
     expect(agentDot()!.className).not.toMatch(/status-shape/);
     const human = document.querySelector<HTMLElement>(`[data-member-id="${HAYUN}"] [data-avatar-status-dot]`)!;

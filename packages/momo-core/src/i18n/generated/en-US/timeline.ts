@@ -1013,6 +1013,38 @@ export const catalog: MessageCatalog = {
       "value": "Written by the agent"
     }
   ],
+  "timeline.agentRail.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "timeline.agentRail.cancelConfirm": [
+    {
+      "type": 0,
+      "value": "Cancel this request?"
+    }
+  ],
+  "timeline.agentRail.cancelled": [
+    {
+      "type": 0,
+      "value": "Canceled the request to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.agentRail.claimed": [
+    {
+      "type": 0,
+      "value": "Picked up the request"
+    }
+  ],
   "timeline.agentRail.cometto": [
     {
       "type": 1,
@@ -1037,6 +1069,41 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "what"
+    }
+  ],
+  "timeline.agentRail.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " items"
+    }
+  ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "Working on an earlier task"
+    }
+  ],
+  "timeline.agentRail.made": [
+    {
+      "type": 0,
+      "value": "Organized"
+    }
+  ],
+  "timeline.agentRail.making": [
+    {
+      "type": 0,
+      "value": "Organizing"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "Not seen yet"
     }
   ],
   "timeline.agentRail.open": [
@@ -1069,6 +1136,24 @@ export const catalog: MessageCatalog = {
       "value": "'s work record"
     }
   ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": ". View activity"
+    }
+  ],
   "timeline.agentRail.quiet": [
     {
       "type": 0,
@@ -1083,6 +1168,66 @@ export const catalog: MessageCatalog = {
       "value": " min"
     }
   ],
+  "timeline.agentRail.read": [
+    {
+      "type": 0,
+      "value": "Read the conversation"
+    }
+  ],
+  "timeline.agentRail.reading": [
+    {
+      "type": 0,
+      "value": "Reading the conversation"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "Reading the request"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "Read the request"
+    }
+  ],
+  "timeline.agentRail.recall": [
+    {
+      "type": 0,
+      "value": "Call again"
+    }
+  ],
+  "timeline.agentRail.request": [
+    {
+      "type": 0,
+      "value": "Your request"
+    }
+  ],
+  "timeline.agentRail.retry": [
+    {
+      "type": 0,
+      "value": "Try again later"
+    }
+  ],
+  "timeline.agentRail.searched": [
+    {
+      "type": 0,
+      "value": "Found email"
+    }
+  ],
+  "timeline.agentRail.searching": [
+    {
+      "type": 0,
+      "value": "Looking for email"
+    }
+  ],
+  "timeline.agentRail.sent": [
+    {
+      "type": 0,
+      "value": "Called again"
+    }
+  ],
   "timeline.agentRail.sheetClose": [
     {
       "type": 0,
@@ -1093,6 +1238,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Working agents"
+    }
+  ],
+  "timeline.agentRail.unseen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " hasn’t seen it yet"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "View activity"
+    }
+  ],
+  "timeline.agentRail.working": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "timeline.agentRail.writing": [
+    {
+      "type": 0,
+      "value": "Writing a reply"
+    }
+  ],
+  "timeline.agentRail.written": [
+    {
+      "type": 0,
+      "value": "Wrote a reply"
     }
   ],
   "timeline.appearanceCard.accentTitle": [
@@ -3971,12 +4162,6 @@ export const catalog: MessageCatalog = {
       "value": "Only you can call it."
     }
   ],
-  "timeline.emptyChannel.dmDetailPair": [
-    {
-      "type": 0,
-      "value": "Only the two of you can see this conversation."
-    }
-  ],
   "timeline.emptyChannel.dmHeadline": [
     {
       "type": 0,
@@ -4355,7 +4540,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseReceived": [
     {
       "type": 0,
-      "value": "Received"
+      "value": "Calling"
     }
   ],
   "timeline.memberPanel.phaseWoken": [
@@ -5690,6 +5875,26 @@ export const catalog: MessageCatalog = {
       "value": "Approval request"
     }
   ],
+  "timeline.requestBundle.approvedBy": [
+    {
+      "type": 0,
+      "value": "Approved by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestBundle.ask": [
+    {
+      "type": 0,
+      "value": "Approve this action? "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "timeline.requestBundle.cancelled": [
     {
       "type": 0,
@@ -6370,12 +6575,6 @@ export const catalog: MessageCatalog = {
       "value": "This message is being sent from another window, so you can't delete it right now"
     }
   ],
-  "timeline.send.failed": [
-    {
-      "type": 0,
-      "value": "Not sent"
-    }
-  ],
   "timeline.send.failedCount": [
     {
       "type": 6,
@@ -6468,52 +6667,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't send because of an unknown problem"
-    }
-  ],
-  "timeline.send.resend": [
-    {
-      "type": 0,
-      "value": "Try again"
-    }
-  ],
-  "timeline.send.resendAll": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Resend "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " message"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Resend all "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " messages"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "timeline.send.retrying": [

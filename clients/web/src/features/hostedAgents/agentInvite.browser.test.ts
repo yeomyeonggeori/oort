@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -425,6 +426,8 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       const named = [...channels, ...backend.made].map((channel) => (options.channelName && channel.id === channelId ? { ...channel, name: options.channelName } : channel));
       return json(route, { channels: named.filter((channel) => channel.id !== options.hiddenChannelId) });
     }
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster() });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
@@ -614,6 +617,20 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
 
         // 코드는 화면 · 주소창 · 저장소에 없다.
         await look("w3");
+        // 기다리는 동안 도는 그림은 창의 마지막 줄에 있다. 기울어 가장 커졌을 때도 스크롤 칸 안이어야 막대가 생겼다 사라지지 않는다.
+        const corner = await page.getByTestId("agent-invite-status").evaluate((status) => {
+          const mark = status.querySelector("svg")!;
+          const spin = mark.getAnimations()[0];
+          if (!spin) return null;
+          spin.pause();
+          spin.currentTime = Number(spin.effect!.getTiming().duration) / 8;
+          const port = status.closest("[data-dialog-scrollport]")!.getBoundingClientRect();
+          const tilted = mark.getBoundingClientRect();
+          spin.play();
+          return { size: tilted.height, room: port.bottom - tilted.bottom };
+        });
+        expect(corner?.size, "정말 기울여 쟀다").toBeGreaterThan(22);
+        expect(corner?.room, `${rig.engine}: 도는 그림이 스크롤 칸을 넘친다`).toBeGreaterThanOrEqual(0);
         const kept = await page.evaluate(() =>
           [document.documentElement.outerHTML, location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage), JSON.stringify(history.state)].join("\n")
         );

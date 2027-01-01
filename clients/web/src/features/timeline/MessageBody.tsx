@@ -2,8 +2,12 @@ import { PreparedExpressionText } from "@/features/expressions/ExpressionMarkdow
 import { ExpressionMarkdownContext, ExpressionLinkContext, prepareExpressionMarkdown } from "@/features/expressions/markdown";
 import { useExpressions } from "@/features/expressions/context";
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
-import { mentionableNames } from "@momo/core/features/routing/helperAliases";
+import {
+  mentionTargetMap,
+  type MentionTarget,
+} from "@momo/core/features/routing/helperAliases";
 import { cn } from "@/design/lib/cn";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import {
   isPlainText,
@@ -11,10 +15,7 @@ import {
   type Block,
   type Inline,
 } from "@momo/core/features/timeline/markdown";
-import {
-  memberFor,
-  type Directory,
-} from "@momo/core/features/workspace/directory";
+import type { Directory } from "@momo/core/features/workspace/directory";
 import { foldBlocks, foldText, foldWasOpened, rememberFoldOpen } from "./fold";
 import { FoldToggle } from "./FoldToggle";
 import { MESSAGE_LIST_ITEM_GAP_CLASS, MESSAGE_PROSE_GAP_CLASS } from "./spacing";
@@ -76,13 +77,13 @@ function canScroll(text: string): boolean {
 }
 
 interface MentionRendering {
-  activeHandles: ReadonlySet<string>;
-  selfHandle: string | null;
+  targets: ReadonlyMap<string, MentionTarget>;
+  selfMemberId: string | null;
 }
 
 const NO_MENTIONS: MentionRendering = {
-  activeHandles: new Set<string>(),
-  selfHandle: null,
+  targets: new Map<string, MentionTarget>(),
+  selfMemberId: null,
 };
 
 function InlineNodes({
@@ -129,21 +130,23 @@ function InlineNode({
     return <code className={cn(CODE_CLASS, "px-1")}><HighlightedText text={node.text} /></code>;
   }
   if (node.kind === "mention") {
-    if (!mentions.activeHandles.has(node.handle)) return <HighlightedText text={node.raw} />;
-    const self = mentions.selfHandle === node.handle;
+    const target = mentions.targets.get(node.handle);
+    if (target === undefined) return <HighlightedText text={node.raw} />;
+    const self =
+      mentions.selfMemberId !== null &&
+      uuidEq(target.member.id, mentions.selfMemberId);
     return (
       <span
-        // 시안 A `.a-mention`: 신호 글자 + 신호 옅은 채움, 반경 6·가로 4, 600.
-        // 나를 부른 멘션은 시안에 없다. 「나를 불렀다」는 신호의 뜻 그대로라 채운
-        // 신호(--signal + --on-signal, 5.14:1)로 한 단 더 앞에 세운다.
-        className={cn(
-          "rounded-sm px-1 font-semibold",
-          self ? "bg-signal text-on-signal" : "bg-signal-soft text-signal-text"
-        )}
+        // 시안 A `em.tg`: 바탕 없이 18px 프로필 그림 + 이름(틈 4, 신호 글자색, 600, 줄 높이 1lh).
+        // 사람 · 에이전트 · 나를 부른 태그가 같은 꼴이고, 내 말풍선 위에서는 글자색을 물려받는다.
+        className="mention-tag font-semibold text-signal-text"
         data-mention-handle={node.handle}
         data-testid={self ? "message-self-mention" : "message-mention"}
       >
-        <HighlightedText text={node.raw} />
+        <MemberAvatar member={target.member} size="tag" />
+        <span className="min-w-0 truncate">
+          <HighlightedText text={target.name} />
+        </span>
       </span>
     );
   }
@@ -294,7 +297,7 @@ function MessageBodyContent({
   muted?: boolean;
   /** Active roster members are the authority for whether a token is a mention. */
   directory?: Directory;
-  /** Current member, used only for the stronger self-mention treatment. */
+  /** Current member, used to mark self mentions (`message-self-mention`). */
   selfMemberId?: string;
   /**
    * 펼쳐 둔 상태를 기억하는 키(메시지 id). 없으면 이 본문은 언제나 접힌 채로
@@ -310,13 +313,10 @@ function MessageBodyContent({
     // Keep the pre-markdown path cheap: ordinary prose neither walks the
     // directory nor changes its rendered shape just because this prop exists.
     if (blocks === null || directory === undefined) return NO_MENTIONS;
-    // 핸들 + 서버가 등록한 ASCII 별칭(ADR-0201 v2 H2, `@oort`). 별칭이 없는 서버에서는
-    // 핸들 집합 그대로다.
-    const activeHandles = mentionableNames(directory.members);
-    const self = memberFor(directory, selfMemberId);
+    // 활성 멤버의 핸들 · ASCII 별칭을 지금 멤버와 표시 이름으로 푼다(ADR-0201 v2 H2, 시안 A).
     return {
-      activeHandles,
-      selfHandle: self?.handle.toLowerCase() ?? null,
+      targets: mentionTargetMap(directory.members),
+      selfMemberId: selfMemberId ?? null,
     };
   }, [blocks, directory, selfMemberId]);
   const [expanded, setExpanded] = useState(() => foldWasOpened(foldKey));

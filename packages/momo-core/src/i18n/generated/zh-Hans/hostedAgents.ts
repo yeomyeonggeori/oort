@@ -1928,6 +1928,592 @@ export const catalog: MessageCatalog = {
       "value": " 中试着呼叫一下"
     }
   ],
+  "hostedAgents.oauthConsent.addressesHeading": [
+    {
+      "type": 0,
+      "value": "已注册的地址"
+    }
+  ],
+  "hostedAgents.oauthConsent.alreadyDecidedDetail": [
+    {
+      "type": 0,
+      "value": "每个请求只记录一次决定。如需继续，请从外部应用重新开始连接。"
+    }
+  ],
+  "hostedAgents.oauthConsent.alreadyDecidedHeadline": [
+    {
+      "type": 0,
+      "value": "此请求已处理"
+    }
+  ],
+  "hostedAgents.oauthConsent.approve": [
+    {
+      "type": 0,
+      "value": "批准"
+    }
+  ],
+  "hostedAgents.oauthConsent.approveBusy": [
+    {
+      "type": 0,
+      "value": "正在批准"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidateAgo": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟前"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidateJustNow": [
+    {
+      "type": 0,
+      "value": "刚刚"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidatesLabel": [
+    {
+      "type": 0,
+      "value": "等待中的连接"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallFull": [
+    {
+      "type": 0,
+      "value": "接收呼叫和新消息通知，阅读发给自己的消息和任务并在被呼叫处回复"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNone": [
+    {
+      "type": 0,
+      "value": "不接收呼叫通知，也不领取任务"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNoNotify": [
+    {
+      "type": 0,
+      "value": "查看时阅读发给自己的消息和任务并在被呼叫处回复"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNotifyOnly": [
+    {
+      "type": 0,
+      "value": "接收呼叫和新消息通知"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallOwnOnly": [
+    {
+      "type": 0,
+      "value": "阅读发给自己的消息和任务"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallReadOnly": [
+    {
+      "type": 0,
+      "value": "接收呼叫和新消息通知并阅读发给自己的消息和任务"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeFull": [
+    {
+      "type": 0,
+      "value": "在频道发帖，无需呼叫也会主动提议，更改前会请求批准"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeInitOnly": [
+    {
+      "type": 0,
+      "value": "无需呼叫也会主动提议"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeNone": [
+    {
+      "type": 0,
+      "value": "不能在频道发新帖"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "无需呼叫也会主动提议，更改前会请求批准"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeOnly": [
+    {
+      "type": 0,
+      "value": "更改前会请求批准"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWriteInit": [
+    {
+      "type": 0,
+      "value": "在频道发帖，无需呼叫也会主动提议"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWriteOnly": [
+    {
+      "type": 0,
+      "value": "在频道发帖"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "在频道发帖，更改前会请求批准"
+    }
+  ],
+  "hostedAgents.oauthConsent.capPastOff": [
+    {
+      "type": 0,
+      "value": "不能读取历史消息"
+    }
+  ],
+  "hostedAgents.oauthConsent.capPastOn": [
+    {
+      "type": 0,
+      "value": "读取所选频道的历史对话和与所有者的私聊"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelFallback": [
+    {
+      "type": 0,
+      "value": "#频道"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsHeading": [
+    {
+      "type": 0,
+      "value": "要加入的频道"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsLess": [
+    {
+      "type": 0,
+      "value": "收起"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsLoading": [
+    {
+      "type": 0,
+      "value": "正在加载频道列表"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsMore": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "还有 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.clientNote": [
+    {
+      "type": 0,
+      "value": "请求方应用和返回地址均由本工作区管理员预先注册。未注册的应用无法打开此页面。"
+    }
+  ],
+  "hostedAgents.oauthConsent.closingNote": [
+    {
+      "type": 0,
+      "value": "关闭窗口或返回不会授予任何权限，等同于拒绝。只有点击“批准”才会生效。"
+    }
+  ],
+  "hostedAgents.oauthConsent.deniedDetail": [
+    {
+      "type": 0,
+      "value": "正在返回 "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.deniedHeadline": [
+    {
+      "type": 0,
+      "value": "已拒绝"
+    }
+  ],
+  "hostedAgents.oauthConsent.deny": [
+    {
+      "type": 0,
+      "value": "拒绝"
+    }
+  ],
+  "hostedAgents.oauthConsent.denyBusy": [
+    {
+      "type": 0,
+      "value": "正在拒绝"
+    }
+  ],
+  "hostedAgents.oauthConsent.dmFallback": [
+    {
+      "type": 0,
+      "value": "私聊"
+    }
+  ],
+  "hostedAgents.oauthConsent.expiredDetail": [
+    {
+      "type": 0,
+      "value": "请在 "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " 中再次点击“连接”"
+    }
+  ],
+  "hostedAgents.oauthConsent.expiredHeadline": [
+    {
+      "type": 0,
+      "value": "请求已超时关闭"
+    }
+  ],
+  "hostedAgents.oauthConsent.factClientId": [
+    {
+      "type": 0,
+      "value": "请求连接的应用"
+    }
+  ],
+  "hostedAgents.oauthConsent.factIssuer": [
+    {
+      "type": 0,
+      "value": "处理批准的服务器"
+    }
+  ],
+  "hostedAgents.oauthConsent.factRedirectUri": [
+    {
+      "type": 0,
+      "value": "批准后返回的地址"
+    }
+  ],
+  "hostedAgents.oauthConsent.factResource": [
+    {
+      "type": 0,
+      "value": "应用连接的地址"
+    }
+  ],
+  "hostedAgents.oauthConsent.headlineSingle": [
+    {
+      "type": 0,
+      "value": "要将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 连接到 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " 吗？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.headlineTwo": [
+    {
+      "type": 0,
+      "value": "要将哪个智能体连接到 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "hostedAgents.oauthConsent.loadingSr": [
+    {
+      "type": 0,
+      "value": "正在加载连接请求。"
+    }
+  ],
+  "hostedAgents.oauthConsent.missingDetail": [
+    {
+      "type": 0,
+      "value": "此链接中缺少连接请求。请从外部应用的连接页面重新开始。"
+    }
+  ],
+  "hostedAgents.oauthConsent.missingHeadline": [
+    {
+      "type": 0,
+      "value": "找不到连接请求"
+    }
+  ],
+  "hostedAgents.oauthConsent.noCandidateDetail": [
+    {
+      "type": 0,
+      "value": "请先在 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " 中点击“连接智能体”"
+    }
+  ],
+  "hostedAgents.oauthConsent.noCandidateHeadline": [
+    {
+      "type": 0,
+      "value": "没有等待中的连接"
+    }
+  ],
+  "hostedAgents.oauthConsent.offlineNote": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态。重新联网后即可批准或拒绝。"
+    }
+  ],
+  "hostedAgents.oauthConsent.openWorkspace": [
+    {
+      "type": 0,
+      "value": "打开 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "hostedAgents.oauthConsent.otherAccount": [
+    {
+      "type": 0,
+      "value": "切换账号"
+    }
+  ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "读取所选频道的历史消息。若由所有者批准，也会读取与所有者的私聊。"
+    }
+  ],
+  "hostedAgents.oauthConsent.pickCandidate": [
+    {
+      "type": 0,
+      "value": "请选择要连接的智能体"
+    }
+  ],
+  "hostedAgents.oauthConsent.pickChannel": [
+    {
+      "type": 0,
+      "value": "稍后也可以选择频道"
+    }
+  ],
+  "hostedAgents.oauthConsent.returningDetail": [
+    {
+      "type": 0,
+      "value": "如果浏览器询问是否打开应用，请允许打开"
+    }
+  ],
+  "hostedAgents.oauthConsent.returningHeadline": [
+    {
+      "type": 0,
+      "value": "正在返回 "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.returnNote": [
+    {
+      "type": 0,
+      "value": "批准后将返回 "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.scopesHeading": [
+    {
+      "type": 0,
+      "value": "权限"
+    }
+  ],
+  "hostedAgents.oauthConsent.scopesHint": [
+    {
+      "type": 0,
+      "value": "可以关闭不需要的可选权限。"
+    }
+  ],
+  "hostedAgents.oauthConsent.signedInAs": [
+    {
+      "type": 0,
+      "value": "已登录："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.signInDetail": [
+    {
+      "type": 0,
+      "value": "登录后将直接回到此请求"
+    }
+  ],
+  "hostedAgents.oauthConsent.signInHeadline": [
+    {
+      "type": 0,
+      "value": "请先登录"
+    }
+  ],
+  "hostedAgents.oauthConsent.signInOtherAccount": [
+    {
+      "type": 0,
+      "value": "用其他账号登录"
+    }
+  ],
+  "hostedAgents.oauthConsent.timeLeft": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "还剩 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.timeLeftUnderMinute": [
+    {
+      "type": 0,
+      "value": "剩余不足 1 分钟"
+    }
+  ],
+  "hostedAgents.oauthConsent.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "此请求可能已过期、已处理，或无法用当前账号打开。请尝试切换账号，或从外部应用重新开始连接。"
+    }
+  ],
+  "hostedAgents.oauthConsent.unavailableHeadline": [
+    {
+      "type": 0,
+      "value": "无法打开此连接请求"
+    }
+  ],
+  "hostedAgents.oauthConsent.verifiedHost": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "（已验证的地址）"
+    }
+  ],
+  "hostedAgents.oauthConsent.workspaceFallback": [
+    {
+      "type": 0,
+      "value": "此工作区"
+    }
+  ],
   "hostedAgents.oauthExpired.addressKept": [
     {
       "type": 0,

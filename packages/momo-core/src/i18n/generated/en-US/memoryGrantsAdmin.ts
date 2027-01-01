@@ -3,166 +3,6 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
-  "memoryGrantsAdmin.chip.ownerOptedOut": [
-    {
-      "type": 0,
-      "value": "Turned off by agent owner"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descInside": [
-    {
-      "type": 0,
-      "value": "For replies, the agent reads only memory items and summaries the caller can see. Access to original messages follows channel limits."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descOutside": [
-    {
-      "type": 0,
-      "value": "This agent runs outside the oort server. Once you allow access and delivery conditions are met, memory items, summaries and source messages go to the destination shown below."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descOutsideLocal": [
-    {
-      "type": 0,
-      "value": "This agent runs on "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "’s computer. Team memory can’t be sent there yet, even if you allow access."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.offFooter": [
-    {
-      "type": 0,
-      "value": "When off, the agent gets no team memory. Even in a one-on-one chat, it gets none of the caller’s personal memory."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideLocalLater": [
-    {
-      "type": 0,
-      "value": "If delivery becomes available, team memory will go there only when the agent owner calls it directly."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
-    {
-      "type": 0,
-      "value": "External delivery is off. Even if you allow access now, the server operator must enable delivery and other conditions must be met first."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
-    {
-      "type": 0,
-      "value": "Team memory goes outside oort only when the agent owner calls the agent directly. Other teammates’ requests send none."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideTeam": [
-    {
-      "type": 0,
-      "value": "Team agents have no individual owner. Whoever calls one in a channel, only team memory that person can see goes outside oort."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
-    {
-      "type": 0,
-      "value": "We don’t know yet if this agent is for personal or team use. No team memory goes outside oort until that’s confirmed."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalAdminAlert": [
-    {
-      "type": 0,
-      "value": "If the agent owner lets teammates call it, the admin who granted access gets a notification and can revoke access there."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
-    {
-      "type": 0,
-      "value": "Replies may use memory from channels the agent owner can’t see. That content isn’t shared with the owner."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
-    {
-      "type": 0,
-      "value": "Only the agent owner can call it now. If the owner lets teammates call it, replies use only team memory each caller can see."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
-    {
-      "type": 0,
-      "value": "Only "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " can call it now. If the owner lets teammates call it, replies use only team memory each caller can see."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalTeammates": [
-    {
-      "type": 0,
-      "value": "Teammates can call it now. Replies use only team memory the caller can see."
-    }
-  ],
-  "memoryGrantsAdmin.confirm.submit": [
-    {
-      "type": 0,
-      "value": "Allow team memory"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.title": [
-    {
-      "type": 0,
-      "value": "Allow "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " to read team memory?"
-    }
-  ],
-  "memoryGrantsAdmin.empty.detail": [
-    {
-      "type": 0,
-      "value": "Create or connect an agent to manage team memory access here."
-    }
-  ],
-  "memoryGrantsAdmin.error.grantFailed": [
-    {
-      "type": 0,
-      "value": "Couldn’t allow team memory for "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": ". "
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
-  "memoryGrantsAdmin.error.loadFailed": [
-    {
-      "type": 0,
-      "value": "Couldn’t load the team memory access list. "
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,
@@ -187,30 +27,6 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
-  "memoryGrantsAdmin.fact.offLead": [
-    {
-      "type": 0,
-      "value": "When off, the agent gets no team memory."
-    }
-  ],
-  "memoryGrantsAdmin.fact.offPersonal": [
-    {
-      "type": 0,
-      "value": "Even in a one-on-one chat, it gets none of the caller’s personal memory."
-    }
-  ],
-  "memoryGrantsAdmin.fact.onScope": [
-    {
-      "type": 0,
-      "value": "When enabled, the agent reads only memory items and summaries the caller can see. Access to original messages follows channel limits."
-    }
-  ],
-  "memoryGrantsAdmin.fact.ownerControl": [
-    {
-      "type": 0,
-      "value": "Agent owners can turn off team memory for their own agents."
-    }
-  ],
   "memoryGrantsAdmin.field.callableBy": [
     {
       "type": 0,
@@ -223,40 +39,16 @@ export const catalog: MessageCatalog = {
       "value": "Where team memory goes"
     }
   ],
-  "memoryGrantsAdmin.field.executionPlace": [
-    {
-      "type": 0,
-      "value": "Runs on"
-    }
-  ],
-  "memoryGrantsAdmin.field.managedBy": [
-    {
-      "type": 0,
-      "value": "Managed by"
-    }
-  ],
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
       "value": "Whose AI access is used?"
     }
   ],
-  "memoryGrantsAdmin.field.modelName": [
-    {
-      "type": 0,
-      "value": "Model"
-    }
-  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
       "value": "Agent owner"
-    }
-  ],
-  "memoryGrantsAdmin.notice.openListAction": [
-    {
-      "type": 0,
-      "value": "Open allowlist"
     }
   ],
   "memoryGrantsAdmin.notice.revokeButton": [
@@ -327,6 +119,148 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The server operator disabled memory read tools. Until enabled, approved agents get only memory supplied with a request."
+    }
+  ],
+  "memoryGrantsAdmin.page.all": [
+    {
+      "type": 0,
+      "value": "All agents"
+    }
+  ],
+  "memoryGrantsAdmin.page.ask": [
+    {
+      "type": 0,
+      "value": "Let agents read team memory?"
+    }
+  ],
+  "memoryGrantsAdmin.page.blocked": [
+    {
+      "type": 0,
+      "value": "Can’t send yet"
+    }
+  ],
+  "memoryGrantsAdmin.page.choose": [
+    {
+      "type": 0,
+      "value": "Choose"
+    }
+  ],
+  "memoryGrantsAdmin.page.confidential": [
+    {
+      "type": 0,
+      "value": "There’s a confidential channel. Turn agents on individually."
+    }
+  ],
+  "memoryGrantsAdmin.page.conflict": [
+    {
+      "type": 0,
+      "value": "Another admin chose first."
+    }
+  ],
+  "memoryGrantsAdmin.page.count": [
+    {
+      "type": 0,
+      "value": "Except "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "memoryGrantsAdmin.page.destination": [
+    {
+      "type": 0,
+      "value": "Sent to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.page.enable": [
+    {
+      "type": 0,
+      "value": "Turn on all"
+    }
+  ],
+  "memoryGrantsAdmin.page.enabled": [
+    {
+      "type": 0,
+      "value": "Turned on"
+    }
+  ],
+  "memoryGrantsAdmin.page.except": [
+    {
+      "type": 0,
+      "value": "Except "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.page.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t save. Try again."
+    }
+  ],
+  "memoryGrantsAdmin.page.later": [
+    {
+      "type": 0,
+      "value": "Later"
+    }
+  ],
+  "memoryGrantsAdmin.page.lead": [
+    {
+      "type": 0,
+      "value": "Agents read channel summaries to answer."
+    }
+  ],
+  "memoryGrantsAdmin.page.more": [
+    {
+      "type": 0,
+      "value": "Except "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "memoryGrantsAdmin.page.outside": [
+    {
+      "type": 0,
+      "value": "Sent outside"
+    }
+  ],
+  "memoryGrantsAdmin.page.separate": [
+    {
+      "type": 0,
+      "value": "Turn on separately"
+    }
+  ],
+  "memoryGrantsAdmin.page.title": [
+    {
+      "type": 0,
+      "value": "Team memory"
+    }
+  ],
+  "memoryGrantsAdmin.page.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
     }
   ],
   "memoryGrantsAdmin.profile.loadError": [
@@ -427,112 +361,10 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
-  "memoryGrantsAdmin.section.description": [
-    {
-      "type": 0,
-      "value": "Choose which agents can read team memory. All start with access off."
-    }
-  ],
-  "memoryGrantsAdmin.section.title": [
-    {
-      "type": 0,
-      "value": "Team memory by agent"
-    }
-  ],
-  "memoryGrantsAdmin.status.grantedBy": [
-    {
-      "type": 0,
-      "value": "Allowed by "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "memoryGrantsAdmin.status.notGranted": [
-    {
-      "type": 0,
-      "value": "Not allowed yet"
-    }
-  ],
-  "memoryGrantsAdmin.status.ownerOptedOut": [
-    {
-      "type": 0,
-      "value": "An admin allowed access, but the agent owner turned it off. The agent gets no team memory now."
-    }
-  ],
-  "memoryGrantsAdmin.status.revoked": [
-    {
-      "type": 0,
-      "value": "Access revoked"
-    }
-  ],
-  "memoryGrantsAdmin.status.revokedBy": [
-    {
-      "type": 0,
-      "value": "Access revoked by "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "memoryGrantsAdmin.switch.ariaLabel": [
-    {
-      "type": 0,
-      "value": "Allow team memory for "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "memoryGrantsAdmin.value.callableAnyone": [
-    {
-      "type": 0,
-      "value": "Any teammate"
-    }
-  ],
-  "memoryGrantsAdmin.value.callableOnlyPerson": [
-    {
-      "type": 0,
-      "value": "Only "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "memoryGrantsAdmin.value.modelNamed": [
-    {
-      "type": 0,
-      "value": "Model "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "memoryGrantsAdmin.value.noOwner": [
     {
       "type": 0,
       "value": "Not assigned"
-    }
-  ],
-  "memoryGrantsAdmin.value.ownerComputer": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "’s computer"
-    }
-  ],
-  "memoryGrantsAdmin.value.personName": [
-    {
-      "type": 1,
-      "value": "name"
     }
   ]
 };

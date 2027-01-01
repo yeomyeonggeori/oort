@@ -64,6 +64,7 @@ export function ChannelIntroBlock({
   empty,
   peer,
   hideWriteAction = false,
+  companion = false,
   onWrite,
   onAddMember,
   onConnectAgent,
@@ -74,6 +75,7 @@ export function ChannelIntroBlock({
   peer?: RosterMember | null;
   /** While the welcome stage is the leading invitation, hide the write CTA. */
   hideWriteAction?: boolean;
+  companion?: boolean;
   onWrite?: () => void;
   onAddMember?: () => void;
   onConnectAgent?: () => void;
@@ -96,7 +98,7 @@ export function ChannelIntroBlock({
       data-channel-intro=""
       data-empty-kind={intro.surface}
     >
-      <IntroIcon intro={intro} empty={empty} peer={peer ?? null} />
+      {!companion && <IntroIcon intro={intro} empty={empty} peer={peer ?? null} />}
       <h2
         title={intro.title}
         className={cn(

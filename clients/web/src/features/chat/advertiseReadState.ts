@@ -47,6 +47,11 @@ import {
 //    arrives while that conversation stays open in the panel is (2):
 //    `arrival_flush`, sent only while the window is in front.
 //
+// 8. GroupDraftRoute (#5394): the first message of a new conversation creates
+//    the room, and the person moves into it at once. Reason `channel_open`,
+//    sent just before the move so their own lines are not "new" to them. If it
+//    fails, (1) sends it again when the room opens.
+//
 // Never send `read_intent: "background"` as a string. Absence is the wire
 // form. Default-on-the-server is background, which is the safety direction.
 // =============================================================================

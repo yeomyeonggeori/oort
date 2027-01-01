@@ -55,7 +55,7 @@ export interface RunLedgerView {
    */
   activity: WorkActivityRecord | null;
   /**
-   * 끝난 요청의 한 줄 요약 재료(「13분 · 단계 6 · 명령 12 · 에이전트 보고」). **에이전트가 말한 것만** 센다:
+   * 끝난 요청의 한 줄 요약 재료(「13분 · 명령 12」). **에이전트가 말한 것만** 센다:
    * oort가 잰 도구 호출은 출처가 달라 섞지 않는다(#4654). 아직 읽은 원장이 없으면 null.
    */
   report: RunReportSummary | null;

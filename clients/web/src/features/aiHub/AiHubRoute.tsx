@@ -21,9 +21,12 @@ import {
 } from "@momo/core/features/capabilities/serverSurfaces";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
+import { isTeamMemoryAdminRole } from "@momo/core/features/memory/agentGrantsModel";
+import { AGENT_MEMORY_PATH, AgentTeamMemoryGrantsSection } from "@/features/memory/AgentTeamMemoryGrantsSection";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { memberFor } from "@momo/core/features/workspace/directory";
+import { Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { CohostedAgentCard } from "@/features/settings/CohostedAgentCard";
 import { AiHubAttentionCard } from "./AiHubAttention";
@@ -47,18 +50,15 @@ export function AiHubRoute() {
   const formatMessage = useFormatMessage();
   const offline = useOffline();
   const directory = useDirectory(workspaceId);
-  const mayCreate = canCreateAgentNow(
-    !directory.isPending,
-    session.member.kind,
-    memberFor(directory.directory, session.member.id)?.role
-  );
+  const role = directory.isPending ? undefined : memberFor(directory.directory, session.member.id)?.role;
+  const mayCreate = canCreateAgentNow(!directory.isPending, session.member.kind, role);
   const pane = { offline, workspaceId, memberId: session.member.id };
   const memorySurfaceProvided = isSurfaceProvided("teamMemory");
   const memoryNotice = useMemoryNotice(workspaceId, memorySurfaceProvided);
   const memoryAvailable = memorySurfaceProvided && !serverSaysAbsent(memoryNotice.error);
   const memoryVerdict =
     memoryAvailable && memoryNotice.data ? judgeAiMemoryStatus(memoryNotice.data) : null;
-  const { pathname } = useLocation();
+  const { pathname, hash, state } = useLocation();
   const activeTab = resolveAiHubTab(pathname, { memoryProvided: memoryAvailable });
   const visibleTabs = aiHubTabs({ memoryProvided: memoryAvailable });
   const mainTabs: UnderlineTabItem<AiHubTabId>[] = visibleTabs
@@ -159,7 +159,27 @@ export function AiHubRoute() {
             {memoryAvailable ? (
               <Route
                 path="memory"
-                element={<AiMemoryPane offline={offline} workspaceId={workspaceId} memberId={session.member.id} />}
+                element={
+                  hash === "#agent-grants" && directory.isPending ? (
+                    <Skeleton ready={false} rows={4} />
+                  ) : hash === "#agent-grants" && isTeamMemoryAdminRole(role) ? (
+                    <AgentTeamMemoryGrantsSection
+                      key={workspaceId}
+                      workspaceId={workspaceId}
+                      role={role}
+                      directory={directory.directory}
+                      offline={offline}
+                      fromAsk={state?.fromAgentAsk === true}
+                    />
+                  ) : (
+                    <AiMemoryPane
+                      offline={offline}
+                      workspaceId={workspaceId}
+                      memberId={session.member.id}
+                      grantsPath={isTeamMemoryAdminRole(role) ? AGENT_MEMORY_PATH : undefined}
+                    />
+                  )
+                }
               />
             ) : null}
             <Route path="*" element={<AiHubOverview />} />

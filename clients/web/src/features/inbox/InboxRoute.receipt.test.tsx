@@ -123,8 +123,8 @@ function session(): SessionContextValue {
     replaceSessionMember: () => undefined,
   } as SessionContextValue;
 }
+let client: QueryClient;
 function tree(): ReactElement {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return createElement(
     QueryClientProvider, { client },
     createElement(SessionProvider, { value: session() }, createElement(MemoryRouter, { initialEntries: ["/inbox"] }, createElement(InboxRoute)))
@@ -158,6 +158,7 @@ async function decideFirstRow(): Promise<void> {
 
 beforeAll(() => { env.IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   resetSettledApprovalsForTest();
   state.entries = [taskEntry("a1"), taskEntry("a2")];
   state.ledgerAnswered = false;
@@ -169,6 +170,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
+  client.clear();
   root = null;
   host?.remove();
   host = null;
@@ -201,7 +203,7 @@ describe("인박스 결정 영수증: 눈에 보이는 문장은 한 자리 (L5)
     expect(drawn(REJECTED)).toBe(1);
   });
 
-  it("원장이 답해 패널이 닫히면 같은 노드가 눈에 보이게 올라온다: 다시 만들어지지 않아 낭독은 한 번이고, 닫기가 선다", async () => {
+  it("패널이 닫혀도 기록이 첫 줄에 남고 다시 들어오면 끝난 일로 옮겨진다", async () => {
     await mount();
     await decideFirstRow();
     const before = byId("inbox-decision-note");
@@ -216,13 +218,19 @@ describe("인박스 결정 영수증: 눈에 보이는 문장은 한 자리 (L5)
     expect(byId("inbox-detail")).toBeNull();
     const after = byId("inbox-decision-note");
     expect(after).toBe(before);
-    expect(drawn(APPROVED)).toBe(1);
-    expect(after?.closest("[data-said-in-pane]")).toBeNull();
-    const close = after?.querySelector("button");
-    expect(close?.textContent).toBe("닫기");
-    await act(async () => { close?.click(); await Promise.resolve(); });
-    expect(byId("inbox-decision-note")).toBeNull();
     expect(drawn(APPROVED)).toBe(0);
+    expect(after?.closest("[data-said-in-pane]")).not.toBeNull();
+    expect(after?.querySelector("button")).toBeNull();
+    expect(byId("ask-stack")?.firstElementChild).toBe(byId("ask-record"));
+    expect(byId("ask-record")?.textContent).toContain("승인함");
+    expect(byId("ask-stack")?.lastElementChild).toBe(byId("ask-card"));
+
+    await act(async () => { root?.render(null); });
+    await rerender();
+    expect(byId("ask-stack")?.firstElementChild).toBe(byId("ask-card"));
+    expect(byId("ask-record")?.parentElement?.previousElementSibling?.textContent).toBe("끝난 일");
+    expect(byId("ask-record")?.textContent).toContain("승인함");
+    expect(byId("inbox-decision-note")).toBeNull();
   });
 
   it("다른 문장은 접지 않는다: 이미 결정되어 있던 요청의 안내는 배너로 그대로 선다", async () => {

@@ -1467,6 +1467,72 @@ export const catalog: MessageCatalog = {
       "value": "Travail"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "Les membres du canal voient les titres et les résultats des tâches"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "Canal des actualités"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "Aucun canal disponible"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "Vérifiez le canal et réessayez"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "Il y a du nouveau sur une tâche"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "Canal associé"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "Tout membre de l’espace peut rejoindre le canal et les voir"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "Vérifiez le canal et les droits de la personne qui l’a associé"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "Reconnecter"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "Actualités en pause"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,
@@ -1501,6 +1567,199 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Selon GitHub"
+    }
+  ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "Créer un projet ou un groupe"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "Tous les appareils"
+    }
+  ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "Retour à "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "Vérification de l’arrêt du terminal"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " est hors ligne"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "Modifier le groupe"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "Le travail dans ce terminal s’arrêtera sur l’ordinateur où il est ouvert."
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "Aucun projet pour le moment."
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "Échec"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "Nom du groupe"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "Masquer dans la liste"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste."
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "Réponse requise"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "Nouveau groupe"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "Aucun terminal ouvert."
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "Hors ligne"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "Terminaux ouverts"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "Arrêter ce terminal ?"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "Afficher dans la liste"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "Impossible d’arrêter le terminal. Vérifiez à nouveau son état."
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "Arrêt en cours"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "Ouvert sur "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "En activité"
     }
   ],
   "workItems.participants.addTitle": [

@@ -1,4 +1,4 @@
-import {fetchApprovals} from '@momo/core/lib/api';
+import {fetchApprovals, type Approval} from '@momo/core/lib/api';
 import {canDecideApproval} from '@momo/core/features/approvals/canDecide';
 import {
   isSurfaceProvided,
@@ -69,6 +69,7 @@ export function pendingApprovalsKey(workspaceId: string): readonly unknown[] {
 }
 
 interface PendingApprovals {
+  approvals?: readonly Approval[];
   /** 이 채널의 대기 승인, `approvalId` 로 찾을 수 있게. */
   gates: ReadonlyMap<string, ApprovalGate>;
   /**
@@ -153,7 +154,7 @@ export function usePendingApprovals(channelId: string): PendingApprovals {
     [approvals, channelId],
   );
 
-  return {gates, waits, callRunIds, provided, readAtMs};
+  return {approvals, gates, waits, callRunIds, provided, readAtMs};
 }
 
 /**

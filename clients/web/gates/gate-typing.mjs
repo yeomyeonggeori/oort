@@ -19,15 +19,15 @@
 //                      분당 20번의 멤버십 SELECT가 되고, 두 라우트로 나눈 이유가
 //                      사라진다.
 //   6. 자기 자신 금지  내 발행이 레일로 돌아와도 내 화면에는 뜨지 않는다.
-//   7. 뭉치기          하나·둘은 이름을 다 부르고(「이도현님, 김민서님이 작성 중…」), 셋부터
-//                      「첫 이름님 외 N명」이다(#5567 design-review M-2, 폰·Slack과 같은 규칙).
-//   8. 자리 예약       「작성 중」 줄은 입력 카드 **바로 아래 늘 잡아 둔 한 줄**(글 한 줄 18 +
-//                      위아래 3 = 24px, 카드와 판 바닥 사이의 틈 그 자체 #8126)이다(#5567, owner 11-09: 보내기 옆 오른쪽 슬롯은 일반적인
-//                      자리가 아니다). 줄이 서고 져도 **캐럿·전송 버튼·독 높이가 움직이지 않고**,
-//                      도구 줄의 가운데 자리와 입력창 설명(aria-describedby)도 바뀌지 않는다. 채널에서는
-//                      그 자리가 비어 있고(owner 2026-12-26), 답이 오지 않는 에이전트와의 1:1에서는 안내가 선다.
-//   9. 이름 표지       사람 이름은 `--ink`, 나머지는 muted. 에이전트 줄의 `--agent`와
-//                      대조되는 축이 문서가 아니라 마크업에 있다.
+//   7. 뭉치기          둘까지는 한 사람이 한 칸이고 낭독은 두 이름을 다 부른다(「이도현님, 김민서님이 작성 중」).
+//                      셋부터 한 칸에 「첫 이름님 외 N명이 작성 중…」이다(#5567 M-2, 폰·Slack과 같은 규칙).
+//   8. 다음 말풍선      「작성 중」은 대화 목록의 **다음 칸**이다(#8126 B, owner 2026-12-30). 칸이 서고 져도 **캐럿·전송 버튼·
+//                      독 높이가 움직이지 않고**, 칸이 입력 카드 뒤에 가리지 않는다. 카드 아래 24px 줄(`typing-line`)은
+//                      보내기가 막힌 이유만 말하고 아무 말이 없어도 같은 높이로 서 있다. 도구 줄의 가운데 자리와 입력창
+//                      설명(aria-describedby)도 바뀌지 않는다.
+//   9. 이름 표지       둘까지는 자기 얼굴과 이름을 단 말풍선이다. 에이전트의 색을 쓰지 않는다.
+//  10. 낭독            보이는 칸은 `aria-hidden`이고, 문장은 `typing-announcement`(role=status)가 온전히 한 번 읽는다.
+//                      3초마다 오는 같은 신호가 그 글을 다시 쓰지 않는다: 다시 쓰면 3초마다 다시 읽힌다.
 //
 // **목은 같은 tick에 답하지 않는다** (#839 교훈). grant는 180ms, 발행은 60ms 늦게
 // 답한다: 같은 tick에 답하는 목은 「기다렸다」를 아무것도 증명하지 못한다.
@@ -44,7 +44,7 @@
 //   TYPING_GATE_PROVE_RED_GRANT=1 npm run gate:typing
 //     expected failure: "the grant was re-fetched"
 //   TYPING_GATE_PROVE_RED_LIVE=1 npm run gate:typing
-//     expected failure: "the 작성 중 line sits inside a live region"
+//     expected failure: "the 작성 중 announcement was rewritten"
 //   TYPING_GATE_PROVE_RED_SHIFT=1 npm run gate:typing
 //     expected failure: "the composer moved when the 작성 중 line appeared"
 //   TYPING_GATE_PROVE_RED_TAIL=1 npm run gate:typing
@@ -62,20 +62,21 @@
 // red seam은 **목/드라이버의 행동만** 바꾼다. AGENT는 명부에서 에이전트를 사람으로
 // 바꾸고, SELF는 내 id 대신 남의 id로 발행하고, TTL은 기다리는 동안 계속 재발행하고,
 // STOP은 멈춰야 할 구간에도 계속 타이핑하고, GRANT는 grant TTL을 12초로 줄이고, LIVE는
-// DOM에서 그 줄을 live 영역 안으로 넣고, SHIFT는 줄 상자의 예약 높이를 풀어(`block-size:auto`)
-// 「없을 때 숨 6, 있을 때 24」인 예약 없는 줄을 되돌린다. TAIL은 꼬리를 다시 줄어들게 만들고(=1차의 「줄 전체 truncate」),
-// LABEL은 sr-only 라벨을 접근성 트리에서 뺀다(=1차의 「title뿐」). 제품 소스 줄을
+// 신호가 올 때마다 낭독 글을 다시 쓰고, SHIFT는 「작성 중」 칸이 서 있는 동안 카드 아래 줄을 키워
+// 예약 없는 자리를 되돌린다. TAIL은 꼬리를 다시 줄어들게 만들고(=1차의 「줄 전체 truncate」),
+// LABEL은 낭독 글을 접근성 트리에서 뺀다. 제품 소스 줄을
 // 지우거나 단언을 빼라고 요구하지 않으므로 증명은 반복 가능하다.
 
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.TYPING_GATE_PORT || 5195);
+const engines = (process.env.TYPING_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
 const origin = `http://127.0.0.1:${port}`;
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
@@ -117,10 +118,12 @@ const AGGREGATE_THRESHOLD = 3;
 // 0보다 크기만 하면 된다는 단정은 높이 축을 사실상 지워 버린다 (R2 N-8).
 const EMPTY_SLOT = { count: 1, height: 0, kind: "composer-meta-empty", describedBy: null };
 const HINT_SLOT = { count: 1, height: 18, kind: "composer-hint", describedBy: "composer-hint" };
-/** 「작성 중」 줄의 예약 높이(text-meta 행간 18 + 위아래 3, `--spacing-6`). 아무도 안 칠 때도 이 높이다 (#5567, #8126). */
+/** 카드 아래 줄의 높이(`--spacing-6`). 막힌 이유가 없어도 이 높이다 (#5575 H1, #8126). */
 const TYPING_LINE_HEIGHT_PX = 24;
 /** 이 게이트가 쓰는 짧은 TTL. 실제 6초를 기다리면 게이트가 분 단위로 길어진다. */
 const GATE_TTL_MS = 1_200;
+/** 만료 뒤 칸이 걷히기까지: 저장소의 1초 훑기 + 글이 뒤따라올 수 있어 잡아 두는 420ms(`useTypingTail`) + 여유. */
+const LEAVE_MS = 1_000 + 420 + 600;
 /**
  * grant 수명. 한 버스트(7초) 안에서 갱신이 일어나지 않을 만큼 길다.
  *
@@ -444,7 +447,11 @@ async function installRoutes(context, traffic, options = {}) {
     if (path.endsWith("/work-sessions")) return json(route, { sessions: [] });
     if (path.endsWith("/replies")) return json(route, { messages: [] });
     if (path.includes("/messages")) {
-      if (options.dense !== true) return json(route, { messages: [] });
+      if (options.agentDm === true) return json(route, { messages: [] });
+      // 「작성 중」은 글 다음에 서는 칸이라 앞 글이 있는 대화에서 잰다.
+      if (options.dense !== true) {
+        return json(route, { messages: new URL(request.url()).searchParams.has("after") ? [] : densePage([memberId, dohyunId, minseoId, agentId]).slice(0, 24) });
+      }
       // 밀집 캡처: 첫 페이지만 채우고 이후 페이지 요청은 비운다(백필 루프 종료).
       if (new URL(request.url()).searchParams.has("after")) {
         return json(route, { messages: [] });
@@ -515,8 +522,31 @@ async function publishAgentTurn(page, phase, runStatus) {
   );
 }
 
+/** 대화 목록의 「작성 중」 칸. 둘까지는 사람마다 하나, 셋부터 하나다. */
 function typingLine(page) {
-  return page.getByTestId("composer-typing");
+  return page.getByTestId("typing-row");
+}
+
+async function typingGone(page, timeout) {
+  // 창 크기를 바꾸면 가상 목록이 줄을 다시 세우느라 칸이 잠깐 DOM에서 빠진다. 낭독 글까지 비어야 정말 걷힌 것이다.
+  const gone = () => document.querySelector('[data-testid="typing-row"]') === null && !document.querySelector('[data-testid="typing-announcement"]')?.textContent;
+  await page.waitForFunction(gone, undefined, { timeout }).catch(async () => {
+    const state = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="typing-row"]')].map((row) => row.textContent));
+    const late = await state();
+    await wait(5_000);
+    throw new Error(`the typing line outlived its own expiry: ${timeout}ms 뒤 ${JSON.stringify(late)} · 5초 더 뒤 ${JSON.stringify(await state())}`);
+  });
+}
+
+/** 아무도 쓰고 있지 않다고 화면과 낭독이 함께 말하는가. */
+async function expectNobody(page, message) {
+  const rows = await typingLine(page).count();
+  const said = (await accessibleTypingText(page)) ?? "";
+  if (rows !== 0 || said !== "") throw new Error(`${message}: 칸 ${rows}개 · 낭독 "${said}"`);
+}
+
+function waitSaid(page, text) {
+  return page.waitForFunction((want) => document.querySelector('[data-testid="typing-announcement"]')?.textContent === want, text, { timeout: 5_000 });
 }
 
 /** 도구 줄 가운데 자리의 모양과 입력창의 설명. 남이 쳐도 바뀌지 않아야 하는 값이다. */
@@ -536,41 +566,22 @@ async function expectSlot(page, want, when) {
   }
 }
 
-/**
- * 줄이 **눈에** 말하는 글자 = 조각들(lead + tail)의 합.
- *
- * `textContent`를 그냥 읽으면 U4-4 W1이 넣은 `sr-only` 라벨까지 딸려 와 문장이 두 번
- * 나온다. 보이는 것과 보조기술이 읽는 것이 **일부러 다른 값**이 되었으므로(M-2), 그
- * 둘을 세는 함수도 갈라 둔다.
- */
+/** 셋 이상일 때 칸이 **눈에** 말하는 글자(이름 쪽 + 꼬리). */
 function visibleTypingText(page) {
-  return page.evaluate(() => {
-    const read = (testid) =>
-      document.querySelector(`[data-testid="${testid}"]`)?.textContent ?? "";
-    return `${read("composer-typing-lead")}${read("composer-typing-tail")}`;
-  });
+  return page.evaluate(() => document.querySelector('[data-testid="typing-row"] .typing-dots')?.textContent ?? "");
 }
 
 /**
- * 보조기술이 **실제로** 읽게 되는 글자.
- *
- * `aria-hidden`과 `display:none`을 존중하며 훑는다 — 이 줄의 M-2 수리가 바로 그
- * 두 축 위에 서 있기 때문이다(보이는 조각은 숨기고, 온전한 문장만 남긴다).
- * `textContent`로는 이 구분이 보이지 않아 라벨이 트리에서 빠져도 초록이 된다.
+ * 보조기술이 **실제로** 읽게 되는 글자. 보이는 칸은 `aria-hidden`이고 낭독 글만 남으므로,
+ * 낭독 글이 접근성 트리에서 빠지면(`display:none`) 빈 글이다.
  */
 function accessibleTypingText(page) {
   return page.evaluate(() => {
-    const line = document.querySelector('[data-testid="composer-typing"]');
-    if (line === null) return null;
-    const walk = (node) => {
-      if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
-      if (node.nodeType !== Node.ELEMENT_NODE) return "";
-      if (node.getAttribute("aria-hidden") === "true") return "";
-      const style = getComputedStyle(node);
-      if (style.display === "none" || style.visibility === "hidden") return "";
-      return Array.from(node.childNodes).map(walk).join("");
-    };
-    return Array.from(line.childNodes).map(walk).join("");
+    const rows = [...document.querySelectorAll('[data-testid="typing-row"]')];
+    if (rows.some((row) => row.closest('[aria-hidden="true"]') === null)) return "보이는 칸이 낭독에 샌다";
+    const node = document.querySelector('[data-testid="typing-announcement"]');
+    if (node === null || node.getAttribute("role") !== "status" || getComputedStyle(node).display === "none") return null;
+    return node.textContent ?? "";
   });
 }
 
@@ -632,15 +643,9 @@ async function exercise(browser) {
     ttlMs: 4_000,
   });
   await wait(300);
-  if ((await typingLine(page).count()) !== 0) {
-    throw new Error(
-      `my own typing was shown to me: the line read "${await typingLine(
-        page
-      ).textContent()}"`
-    );
-  }
+  await expectNobody(page, "my own typing was shown to me");
 
-  // ---- 8. 「작성 중」 줄은 카드 아래 늘 잡아 둔 한 줄이다: 서고 져도 아무것도 안 움직인다 (#5567) ----
+  // ---- 8. 「작성 중」은 목록의 다음 칸이다: 서고 져도 입력칸은 안 움직인다 (#5567 · #8126 B) ----
   //
   // 「입력창과 전송 버튼이 그 자리에 있는가」는 의견이 아니라 좌표다. 아무도 안 칠 때 재고, 두 명이 치기 시작해 줄이 선 뒤
   // 다시 재고, 만료로 줄이 진 뒤 또 잰다. 세 판에서 입력창·전송 y, 독 높이, 줄 상자 높이(24)가 같아야 하고, 도구 줄의
@@ -658,10 +663,10 @@ async function exercise(browser) {
     };
   };
   if (proveRedShift) {
-    // red seam: 줄 상자의 예약 높이를 푼다. 빈 줄은 숨 6, 문장이 서면 24가 되어 남의 키가 내 캐럿과 보내기 단추를 민다.
+    // red seam: 칸이 서 있는 동안 카드 아래 줄이 자란다 = 예약 없는 자리. 남의 키가 내 캐럿과 보내기 단추를 민다.
     // React 노드는 건드리지 않으므로 실패가 줄 전환 자체를 깨뜨린 결과가 아니다.
     await page.addStyleTag({
-      content: '[data-testid="typing-line"]{block-size:auto!important}',
+      content: 'body:has([data-testid="typing-row"]) [data-testid="typing-line"]{block-size:48px!important}',
     });
   }
   const beforeTyping = await composerBox();
@@ -671,12 +676,13 @@ async function exercise(browser) {
   await expectSlot(page, EMPTY_SLOT, "아무도 안 칠 때");
   if (!proveRedShift && beforeTyping.lineH !== TYPING_LINE_HEIGHT_PX) {
     throw new Error(
-      `아무도 안 칠 때도 「작성 중」 줄은 ${TYPING_LINE_HEIGHT_PX}px을 잡아 둬야 한다: ${beforeTyping.lineH}px`
+      `아무 말이 없어도 카드 아래 줄은 ${TYPING_LINE_HEIGHT_PX}px을 잡아 둬야 한다: ${beforeTyping.lineH}px`
     );
   }
   await publishTyping(page, { memberId: dohyunId, ttlMs: 2_500 });
   await publishTyping(page, { memberId: minseoId, ttlMs: 2_500 });
-  await typingLine(page).waitFor({ timeout: 5_000 });
+  await typingLine(page).nth(1).waitFor({ timeout: 5_000 });
+  await wait(300);
   const duringTyping = await composerBox();
   console.log(
     `[shift] 입력창 y ${beforeTyping.inputY} -> ${duringTyping.inputY} · ` +
@@ -685,23 +691,32 @@ async function exercise(browser) {
   );
   await expectSlot(page, EMPTY_SLOT, "남이 치기 시작한 뒤");
   const typingPlacement = await page.evaluate(() => {
-    const line = document.querySelector('[data-testid="composer-typing"]');
-    const frame = document.querySelector('[data-testid="composer-frame"]');
-    if (line === null || frame === null) return null;
+    const rows = [...document.querySelectorAll('[data-testid="typing-row"]')];
+    const list = document.querySelector('[data-testid="timeline-virtuoso"]');
+    const frame = document.querySelector('[data-testid="composer-frame"]').getBoundingClientRect();
+    const messages = [...list.querySelectorAll('[data-testid="timeline-message"]')];
+    const shape = rows.at(-1).querySelector(".bubble-shape").getBoundingClientRect();
+    const other = messages.findLast((node) => node.dataset.bubbleSide === "other")?.querySelector(".bubble-shape").getBoundingClientRect();
     return {
-      inFrame: frame.contains(line),
-      inActions: line.closest('[data-testid="composer-actions"]') !== null,
-      belowFrame: Math.round(line.getBoundingClientRect().top - frame.getBoundingClientRect().bottom),
+      inList: rows.every((row) => list.contains(row)),
+      afterMessages: Math.round(rows[0].getBoundingClientRect().top - messages.at(-1).getBoundingClientRect().bottom),
+      aboveCard: Math.round(frame.top - shape.bottom),
+      shape: [Math.round(shape.width), Math.round(shape.height)],
+      startsWithBubbles: Math.round(shape.left - other.left),
+      floor: Math.round(list.scrollHeight - list.scrollTop - list.clientHeight),
     };
   });
+  console.log(`[place] ${JSON.stringify(typingPlacement)}`);
   if (
-    typingPlacement === null ||
-    typingPlacement.inFrame ||
-    typingPlacement.inActions ||
-    typingPlacement.belowFrame < 0
+    !typingPlacement.inList ||
+    typingPlacement.afterMessages < 0 ||
+    typingPlacement.aboveCard < 0 ||
+    typingPlacement.shape.some((side) => side < 24) ||
+    typingPlacement.startsWithBubbles !== 0 ||
+    typingPlacement.floor > 1
   ) {
     throw new Error(
-      `「작성 중」은 카드 밖, 카드 바로 아래 줄이어야 한다: ${JSON.stringify(typingPlacement)}`
+      `「작성 중」은 마지막 글 다음 칸에, 받은 말풍선과 같은 왼쪽 선에서, 입력 카드에 가리지 않고 서야 한다: ${JSON.stringify(typingPlacement)}`
     );
   }
   if (
@@ -718,11 +733,7 @@ async function exercise(browser) {
     );
   }
   // 사라질 때도 같다. TTL로 스스로 사라지므로 여기서 기다리는 것이 곧 그 경로다.
-  await page.waitForFunction(
-    () => document.querySelector('[data-testid="composer-typing"]') === null,
-    undefined,
-    { timeout: 8_000 }
-  );
+  await typingGone(page, 8_000);
   const afterTyping = await composerBox();
   await expectSlot(page, EMPTY_SLOT, "남의 신호가 만료한 뒤");
   console.log(
@@ -745,43 +756,22 @@ async function exercise(browser) {
   // 사람 신호가 남아 있으면 그 단언이 남의 신호를 보고 실패한다.
   await publishTyping(page, { memberId: dohyunId, ttlMs: GATE_TTL_MS });
   await typingLine(page).waitFor({ timeout: 5_000 });
-  const nameTone = await page.evaluate(() => {
-    const lead = document.querySelector('[data-testid="composer-typing-lead"]');
-    const tail = document.querySelector('[data-testid="composer-typing-tail"]');
-    if (lead === null || tail === null) return null;
-    // `lead` 안에서 이름 조각만 고른다. 라벨(`sr-only`)은 문장 전체를 들고 있어
-    // 「이름을 담은 노드」로도 「동사를 담은 노드」로도 잡히므로, 그것을 피하려면
-    // 조각을 이름으로 찾지 말고 **구조로** 찾아야 한다.
-    // 이름 칸(#5582 R2-M1)은 이름 + 거기 붙은 조사를 함께 담으므로, 이름을 담은 **가장 안쪽** span이 이름 조각이다.
-    const holders = Array.from(lead.querySelectorAll("span")).filter((node) =>
-      (node.textContent ?? "").includes("이도현")
-    );
-    const name = holders.find((node) => !holders.some((other) => other !== node && node.contains(other)));
-    if (!name) return null;
-    return {
-      name: getComputedStyle(name).color,
-      tail: getComputedStyle(tail).color,
-    };
+  const nameTone = await typingLine(page).first().evaluate((row) => {
+    const name = [...row.querySelectorAll("span")].find((node) => node.children.length === 0 && node.textContent === "이도현");
+    const probe = document.createElement("span");
+    probe.className = "text-agent";
+    row.append(probe);
+    const agent = getComputedStyle(probe).color;
+    probe.remove();
+    return { name: name ? getComputedStyle(name).color : null, shown: name?.getBoundingClientRect().width ?? 0, faces: row.querySelectorAll('[data-testid="bubble-avatar"]').length, agent };
   });
-  if (nameTone === null) {
-    throw new Error(
-      "이름과 나머지가 각자의 span에 있지 않다: 「이름 색」 축이 문서에만 있으면 " +
-        "작업 중 줄이 없을 때 사람 줄에는 표지가 남지 않는다 (리뷰 M-1)"
-    );
+  console.log(`[tone] ${JSON.stringify(nameTone)}`);
+  if (nameTone.name === null || nameTone.shown < 8 || nameTone.faces !== 1) {
+    throw new Error(`쓰고 있는 사람의 이름과 얼굴이 칸에 없다: 누가 쓰는지 알 수 없다 (리뷰 M-1) ${JSON.stringify(nameTone)}`);
   }
-  console.log(`[tone] 이름 ${nameTone.name} · 나머지 ${nameTone.tail}`);
-  if (nameTone.name === nameTone.tail) {
-    throw new Error(
-      `이름과 나머지가 같은 색이다 (${nameTone.name}); 표가 주장하는 「이름 색」 축이 ` +
-        "마크업에 없다 (리뷰 M-1)"
-    );
-  }
+  if (nameTone.name === nameTone.agent) throw new Error("사람의 「작성 중」 이름이 에이전트 색이다 (리뷰 M-1)");
   // 다음 절로 깨끗한 화면을 넘긴다.
-  await page.waitForFunction(
-    () => document.querySelector('[data-testid="composer-typing"]') === null,
-    undefined,
-    { timeout: 8_000 }
-  );
+  await typingGone(page, 8_000);
 
   // ---- 10. 좁은 폭 + 긴 이름: 이름이 잘려도 말은 안 잘린다 (U4-4 W1) ---------
   //
@@ -809,15 +799,15 @@ async function exercise(browser) {
     // CSS만 바꾸므로 React가 들고 있는 노드는 그대로다.
     await page.addStyleTag({
       content:
-        '[data-testid="composer-typing-tail"]{flex-shrink:1!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
-        '[data-testid="composer-typing-lead"]{flex-shrink:0!important}',
+        '[data-testid="typing-row"] .typing-dots>span:last-child{flex-shrink:1!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
+        '[data-testid="typing-row"] .typing-dots>span:first-child{flex-shrink:0!important}',
     });
   }
   if (proveRedLabel) {
     // red seam: sr-only 라벨을 접근성 트리에서 뺀다 = 1차의 「title 하나뿐」. 보이는
     // 조각은 `aria-hidden`이므로, 라벨이 빠지면 보조기술이 읽을 것이 남지 않는다.
     await page.addStyleTag({
-      content: '[data-testid="composer-typing-label"]{display:none!important}',
+      content: '[data-testid="typing-announcement"]{display:none!important}',
     });
   }
   const emptyMeta = page.getByTestId("composer-meta-empty");
@@ -860,50 +850,32 @@ async function exercise(browser) {
     const node = document.querySelector('[data-testid="composer-actions"]');
     return node === null ? -1 : Math.round(node.getBoundingClientRect().height);
   });
+  // 둘까지는 사람마다 한 칸이라 긴 이름도 자기 칸의 이름 줄에서 줄어든다. 셋이면 한 줄에 이름과 서술어가 함께 선다.
   await publishTyping(page, { memberId: longCId, ttlMs: 20_000 });
+  await typingLine(page).first().waitFor({ timeout: 5_000 });
   await publishTyping(page, { memberId: longAId, ttlMs: 20_000 });
-  await typingLine(page).waitFor({ timeout: 5_000 });
-  // 둘이 치면 보이는 줄에 두 이름이 다 선다(#5567 M-2). 둘째 신호까지 들어온 뒤에 잰다.
-  await page.waitForFunction(
-    () => {
-      const line = document.querySelector('[data-testid="composer-typing"]');
-      return (
-        line?.getAttribute("data-count") === "2" &&
-        (document.querySelector('[data-testid="composer-typing-lead"]')?.textContent ?? "").includes(
-          "테크리드"
-        )
-      );
-    },
-    undefined,
-    { timeout: 5_000 }
-  );
+  await typingLine(page).nth(1).waitFor({ timeout: 5_000 });
+  const pairSaid = await accessibleTypingText(page);
+  if (!proveRedLabel && pairSaid !== "이도현 플랫폼엔지니어링 테크리드님, 김민서 프로덕트디자인님이 작성 중") {
+    throw new Error(`둘이 치면 두 이름을 다 부르고 님도 이름마다 붙는다 (#5567 M-2): "${pairSaid}"`);
+  }
+  await publishTyping(page, { memberId: longBId, ttlMs: 20_000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="typing-row"]').length === 1, undefined, { timeout: 5_000 });
+  await wait(300);
 
   const fit = await page.evaluate(() => {
-    const line = document.querySelector('[data-testid="composer-typing"]');
-    const lead = document.querySelector('[data-testid="composer-typing-lead"]');
-    const tail = document.querySelector('[data-testid="composer-typing-tail"]');
-    if (line === null || lead === null || tail === null) return null;
-    const lineBox = line.getBoundingClientRect();
-    const style = getComputedStyle(line);
-    const contentWidth =
-      lineBox.width -
-      parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight);
+    const line = document.querySelector('[data-testid="typing-row"] .typing-dots');
+    const [lead, tail] = line?.children ?? [];
+    if (!lead || !tail) return null;
+    const shape = line.closest(".bubble-shape").getBoundingClientRect();
     return {
-      // 잘리지 않았다면 이만큼을 원했다 — 장면이 실제로 넘치는지는 이 값으로 본다. 앞의 점과 그 간격(#5567)도 줄 폭을 쓴다.
-      // 이름마다 자기 칸에서 줄어드는 판(#5582 R2-M1)은 넘침이 칸 안에 있으므로 칸마다 원한 폭(`scrollWidth`)을 더한다.
-      wanted: Math.round(
-        lead.getBoundingClientRect().left -
-          lineBox.left +
-          Array.from(lead.children).reduce((sum, cell) => sum + cell.scrollWidth, 0) +
-          tail.scrollWidth
-      ),
-      contentWidth: Math.round(contentWidth),
+      wanted: Math.round(lead.scrollWidth + tail.scrollWidth),
+      contentWidth: Math.round(line.getBoundingClientRect().width),
       leadClipped: Math.round(lead.scrollWidth - lead.clientWidth),
       tailClipped: Math.round(tail.scrollWidth - tail.clientWidth),
       tailRight: Math.round(tail.getBoundingClientRect().right),
-      contentRight: Math.round(lineBox.right - parseFloat(style.paddingRight)),
-      height: Math.round(lineBox.height),
+      contentRight: Math.round(Math.min(shape.right, document.documentElement.clientWidth)),
+      height: Math.round(line.getBoundingClientRect().height),
       tailText: tail.textContent ?? "",
     };
   });
@@ -927,7 +899,7 @@ async function exercise(browser) {
   if (fit.wanted <= fit.contentWidth) {
     throw new Error(
       `이 장면이 잘림을 만들지 못했다 (원한 폭 ${fit.wanted}px ≤ 있는 폭 ${fit.contentWidth}px): ` +
-        "긴 이름 둘이 320폭에 다 들어갔다면 픽스처가 M-3의 조건을 못 만든 것이다"
+        "긴 이름 셋이 320폭에 다 들어갔다면 픽스처가 M-3의 조건을 못 만든 것이다"
     );
   }
   // **본론**: 잘리는 것은 이름이고, 동사는 어떤 폭에서도 살아남는다.
@@ -956,45 +928,24 @@ async function exercise(browser) {
   // 그래서 여기서는 **글자 하나하나의 사각형**을 재서 잘림 상자 안에 실제로 그려진
   // 글자만 모은다. 그것이 「화면이 말하는 것」이다.
   const painted = await page.evaluate(() => {
-    const lead = document.querySelector('[data-testid="composer-typing-lead"]');
-    const tail = document.querySelector('[data-testid="composer-typing-tail"]');
-    if (lead === null) return null;
-    const box = lead.getBoundingClientRect();
-    // 칸(이름 칸 · 사이 글)마다 잰다(#5582 R2-M1): 이름은 자기 칸 안에서 잘리고, 말줄임표는 잘린 칸의 끝에 그려진다.
-    const cells = lead.children.length > 0 ? Array.from(lead.children) : [lead];
-    let visible = "";
-    let line = "";
-    let clipped = false;
-    for (const cell of cells) {
-      const cellRight = Math.min(box.right, cell.getBoundingClientRect().right);
-      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      let cellVisible = "";
-      let cellClipped = false;
-      while (walker.nextNode()) {
-        const node = walker.currentNode;
-        const text = node.textContent ?? "";
-        for (let i = 0; i < text.length; i += 1) {
-          const range = document.createRange();
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          const rect = range.getBoundingClientRect();
-          if (rect.width === 0 && rect.height === 0) continue;
-          // 칸의 오른쪽 경계를 넘는 글자는 그려지지 않는다(`overflow: hidden`).
-          if (rect.right <= cellRight + 0.5) cellVisible += text[i];
-          else cellClipped = true;
-        }
-      }
-      visible += cellVisible;
-      // 말줄임표는 마지막 보이는 글자를 대체해 그려진다. 줄이 눈에 말하는 문장은
-      // 「칸마다 보이는 글 + (잘렸으면) …」을 이은 앞부분 + 꼬리다.
-      line += `${cellVisible}${cellClipped ? "…" : ""}`;
-      clipped = clipped || cellClipped;
-    }
-    return {
-      lead: visible,
-      clipped,
-      line: `${line}${tail?.textContent ?? ""}`,
+    const [lead, tail] = document.querySelector('[data-testid="typing-row"] .typing-dots')?.children ?? [];
+    if (!lead) return null;
+    // 잘린 상자 안의 글자마다 자리를 물으면 엔진마다 답이 다르다: WebKit은 가려진 글자도 상자 안에 있다고 답한다. 잘리지 않은 사본에서 글자 폭을 재고,
+    // 줄임표까지 든 채로 상자에 들어가는 데까지가 화면에 그려지는 글자다.
+    const copy = lead.cloneNode(true);
+    copy.style.cssText = "position:absolute;visibility:hidden;overflow:visible;width:max-content;max-width:none;white-space:pre";
+    lead.parentElement.append(copy);
+    const text = lead.textContent ?? "";
+    const widthOf = (value) => {
+      copy.textContent = value;
+      return copy.getBoundingClientRect().width;
     };
+    const room = lead.getBoundingClientRect().width;
+    const clipped = widthOf(text) > room + 0.5 && lead.scrollWidth > lead.clientWidth;
+    let visible = text;
+    if (clipped) while (visible !== "" && widthOf(`${visible}…`) > room + 0.5) visible = visible.slice(0, -1);
+    copy.remove();
+    return { lead: visible, clipped, line: `${visible}${clipped ? "…" : ""}${tail?.textContent ?? ""}` };
   });
   if (painted === null) {
     throw new Error("잘림 장면에서 앞부분을 측정하지 못했다");
@@ -1055,11 +1006,10 @@ async function exercise(browser) {
         "없다. `title`은 역할 없는 `<p>`의 접근 이름을 대체하지 않는다 (리뷰 M-2)"
     );
   }
-  // 보이는 줄이 부르는 두 이름은 잘려도 보조기술에는 온전히 간다(#5567 M-2: 둘이면 두 이름 다).
-  if (!spoken.includes("이도현 플랫폼엔지니어링 테크리드") || !spoken.includes("김민서 프로덕트디자인")) {
+  // 보이는 줄이 부르는 이름은 잘려도 보조기술에는 온전히 간다.
+  if (spoken !== "이도현 플랫폼엔지니어링 테크리드님 외 2명이 작성 중") {
     throw new Error(
-      `assistive tech was left reading the truncated text: "${spoken}" 에 온전한 두 이름이 없다. ` +
-        "보이는 글자가 잘려도 보조기술은 온전한 문장을 얻어야 한다 (리뷰 M-2)"
+      `assistive tech was left reading the truncated text: "${spoken}" — 보이는 글자가 잘려도 보조기술은 온전한 문장을 얻어야 한다 (리뷰 M-2)`
     );
   }
   if (spoken.includes("…")) {
@@ -1074,31 +1024,13 @@ async function exercise(browser) {
       "보이는 글자와 읽히는 글자가 같다: 잘림이 접근성 트리로 그대로 새어 나갔다 (리뷰 M-2)"
     );
   }
-  // ---- 10c. 님은 부르는 이름마다 붙는다 (리뷰 N-1 → #5567 M-2) ---------------
-  // 둘이면 두 이름을 다 부르므로 님도 이름마다 하나씩, 둘이다: 「○○님, △△님이 작성 중」.
-  const honorifics = (spoken.match(/님/g) ?? []).length;
-  if (honorifics !== 2 || !/테크리드님, 김민서 프로덕트디자인님이 작성 중/.test(spoken)) {
-    throw new Error(
-      `둘이 치는데 님이 ${honorifics}개이거나 이름마다 붙지 않았다 ("${spoken}"): 「○○님, △△님이 작성 중」이어야 한다 (#5567)`
-    );
-  }
-
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.waitForFunction(
-    () => document.querySelector('[data-testid="composer-typing"]') === null,
-    undefined,
-    { timeout: 25_000 }
-  );
+  await typingGone(page, 30_000);
 
   // ---- 1. 에이전트는 작성 중이 아니다 ---------------------------------------
   await publishTyping(page, { memberId: agentId, ttlMs: 4_000 });
   await wait(300);
-  if ((await typingLine(page).count()) !== 0) {
-    throw new Error(
-      `an agent was rendered as 작성 중 ("${await typingLine(page).textContent()}"). ` +
-        "사람은 작성 중, 에이전트는 작업 중 (ADR-0149)"
-    );
-  }
+  await expectNobody(page, "an agent was rendered as 작성 중. 사람은 작성 중, 에이전트는 작업 중 (ADR-0149)");
   const shellText = (await page.locator("body").textContent()) ?? "";
   if (shellText.includes("김인턴") && shellText.includes("작성 중")) {
     throw new Error("an agent's name appeared beside 작성 중 somewhere on the shell");
@@ -1113,13 +1045,13 @@ async function exercise(browser) {
   // 줄의 글(`composer-working-text`)이 말한다 — 칸만 기다리면 줄이 서기 전의 빈 칸을 읽는다.
   await page.getByTestId("composer-working-text").waitFor({ timeout: 5_000 });
 
-  const typingText = (await visibleTypingText(page)) ?? "";
+  const typingText = (await accessibleTypingText(page)) ?? "";
   const workingText =
     (await page.getByTestId("composer-working").textContent()) ?? "";
-  if (!typingText.includes("작성 중") || typingText.includes("작업")) {
+  if (!typingText.includes("작성 중") || /작업|일하는/.test(typingText)) {
     throw new Error(`the human line must say 작성 중 and nothing about 작업: "${typingText}"`);
   }
-  if (!workingText.includes("작업 중") || workingText.includes("작성 중")) {
+  if (!/작업 중|일하는 중/.test(workingText) || workingText.includes("작성 중")) {
     throw new Error(
       `the agent line must say 작업 중 and never 작성 중: "${workingText}"`
     );
@@ -1127,118 +1059,60 @@ async function exercise(browser) {
   if (!typingText.includes("이도현")) {
     throw new Error(`the typing line must name the human: "${typingText}"`);
   }
-  // 에이전트 신호는 그릇 **위**(레일), 사람 신호는 그릇 **아래** 줄이다(#5567). 두 상태 줄이 그릇을 사이에 두고 갈라 서서
-  // 「작업 중」과 「작성 중」이 한 덩어리로 읽히지 않는다.
+  // 사람 신호는 대화 안의 다음 칸, 에이전트 신호는 입력칸 위 줄이다. 두 상태가 서로 겹치지 않고 위에서 아래로 갈라 선다.
   const placement = await page.evaluate(() => {
-    const nodes = Array.from(
-      document.querySelectorAll(
-        '[data-testid="composer-typing"], [data-testid="composer-working"]'
-      )
-    );
-    const typing = document.querySelector('[data-testid="composer-typing"]');
-    const working = document.querySelector('[data-testid="composer-working"]');
-    const frame = document.querySelector('[data-testid="composer-frame"]');
-    const frameBox = frame?.getBoundingClientRect();
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
     return {
-      order: nodes.map((node) => node.dataset.testid ?? ""),
-      typingInFrame: frame?.contains(typing) ?? true,
-      workingInFrame: frame?.contains(working) ?? true,
-      workingAbove: frameBox ? Math.round(frameBox.top - (working?.getBoundingClientRect().bottom ?? Infinity)) : -1,
-      typingBelow: frameBox ? Math.round((typing?.getBoundingClientRect().top ?? -Infinity) - frameBox.bottom) : -1,
+      typingAboveWorking: Math.round(box('[data-testid="composer-working"]').top - box('[data-testid="typing-row"] .bubble-shape').bottom),
+      workingAboveCard: Math.round(box('[data-testid="composer-frame"]').top - box('[data-testid="composer-working"]').bottom),
     };
   });
-  if (
-    placement.order.join(",") !== "composer-working,composer-typing" ||
-    placement.typingInFrame ||
-    placement.workingInFrame ||
-    placement.workingAbove < 0 ||
-    placement.typingBelow < 0
-  ) {
-    throw new Error(
-      `작업 중은 그릇 위, 작성 중은 그릇 아래 줄이어야 한다: ${JSON.stringify(placement)}`
-    );
+  if (placement.typingAboveWorking < 0 || placement.workingAboveCard < 0) {
+    throw new Error(`작성 중은 대화 안, 작업 중은 입력칸 위 줄이고 서로 덮지 않아야 한다: ${JSON.stringify(placement)}`);
   }
 
-  // ---- 1d. 작성 중은 왼쪽 정렬이고 그릇 안 글 칸의 첫 글자와 같은 세로줄에서 시작한다 (#5567) -----
-  //
-  // 옛 판은 보내기 단추 왼쪽에 오른쪽 정렬로 섰다. 새 줄은 Slack·Discord처럼 왼쪽이다: 점과 문장이 글 칸의 글자 기둥
-  // (그릇 테두리 1 + 안쪽 여백 4 + 글 칸 인셋 12)에서 1px 안으로 시작하고, 그릇 오른끝을 넘지 않는다.
-  const edges = await page.evaluate(() => {
-    const typing = document.querySelector('[data-testid="composer-typing"]');
-    const input = document.querySelector('[data-testid="composer-input"]');
-    const frame = document.querySelector('[data-testid="composer-frame"]');
-    if (!typing || !input || !frame) return null;
-    const textStart = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
-    return {
-      typingLeft: Math.round(typing.getBoundingClientRect().left),
-      textStart: Math.round(textStart),
-      typingRight: Math.round(typing.getBoundingClientRect().right),
-      frameRight: Math.round(frame.getBoundingClientRect().right),
-    };
-  });
-  console.log(`[align] 작성 중 왼쪽 ${edges?.typingLeft} · 글 칸 글자 ${edges?.textStart} · 오른끝 ${edges?.typingRight}/${edges?.frameRight}`);
-  if (
-    edges === null ||
-    Math.abs(edges.typingLeft - edges.textStart) > 1 ||
-    edges.typingRight > edges.frameRight
-  ) {
-    throw new Error(`작성 중 줄이 왼쪽 글자 기둥에서 시작하지 않거나 그릇 폭을 넘는다: ${JSON.stringify(edges)}`);
-  }
-
-  // ---- 1c. live 영역이 아니다 ----------------------------------------------
-  if (proveRedLive) {
-    // red seam: 드라이버가 그 줄을 live 영역 안으로 넣는다. 아래 단언이 DOM을 읽고
-    // 있다면 반드시 깨진다.
-    await page.evaluate(() => {
-      const node = document.querySelector('[data-testid="composer-typing"]');
-      node?.parentElement?.setAttribute("aria-live", "polite");
+  // ---- 1c. 같은 신호가 다시 와도 낭독 글을 다시 쓰지 않는다 ------------------
+  await page.evaluate((red) => {
+    const node = document.querySelector('[data-testid="typing-announcement"]');
+    window.__typingGateRewrites = 0;
+    window.__typingGateWatch = new MutationObserver((records) => {
+      window.__typingGateRewrites += records.length;
     });
+    window.__typingGateWatch.observe(node, { childList: true, characterData: true, subtree: true, attributes: true });
+    // red seam: 신호마다 낭독 글을 같은 글로 다시 쓴다.
+    if (red) window.__typingGateRewrite = setInterval(() => { node.firstChild.data = node.firstChild.data + ""; }, 400);
+  }, proveRedLive);
+  for (let i = 0; i < 3; i += 1) {
+    await publishTyping(page, { memberId: dohyunId, ttlMs: 8_000 });
+    await wait(500);
   }
-  const insideLive = await page.evaluate(() => {
-    const node = document.querySelector('[data-testid="composer-typing"]');
-    if (!node) return "missing";
-    return node.closest("[aria-live]") === null ? "outside" : "inside";
+  const rewrites = await page.evaluate(() => {
+    window.__typingGateWatch.disconnect();
+    clearInterval(window.__typingGateRewrite);
+    return window.__typingGateRewrites;
   });
-  if (insideLive !== "outside") {
-    throw new Error(
-      `the 작성 중 line sits inside a live region (${insideLive}); a 3s-cadence signal would be read aloud over and over`
-    );
+  if (rewrites !== 0) {
+    throw new Error(`the 작성 중 announcement was rewritten ${rewrites} times by repeated signals; a 3s-cadence signal would be read aloud over and over`);
   }
 
-  // ---- 7. 뭉치기: 둘은 두 이름 다, 셋부터 「첫 이름님 외 N명」 (#5567 M-2) ----------
-  // 줄이 카드 폭 전체라 이름 둘이 들어갈 자리가 있고, 넘치면 이름 쪽이 잘린다(10절). 폰(`typingVisualSegments`)과 Slack·Discord도
-  // 둘까지 이름을 부른다. 집계 수(`data-count`)는 그대로 센다.
+  // ---- 7. 뭉치기: 둘은 두 칸 · 두 이름, 셋부터 한 칸에 「첫 이름님 외 N명」 (#5567 M-2) ----------
   await publishTyping(page, { memberId: minseoId, ttlMs: 8_000 });
-  await page.waitForFunction(
-    () =>
-      document.querySelector('[data-testid="composer-typing"]')?.getAttribute("data-count") === "2",
-    undefined,
-    { timeout: 5_000 }
-  );
-  // 둘이면 두 이름 다(#5567 M-2, ADR-0149 미결 「몇 명부터」를 「셋부터」로 정함).
-  const twoNames = (await visibleTypingText(page)) ?? "";
-  if (twoNames !== "이도현님, 김민서님이 작성 중…") {
-    throw new Error(`two typists must read as both names: "${twoNames}"`);
-  }
-  await publishTyping(page, { memberId: jiwooId, ttlMs: 8_000 });
-  await page.waitForFunction(
-    (threshold) =>
-      (document.querySelector('[data-testid="composer-typing"]')?.dataset.count ??
-        "") === String(threshold),
-    AGGREGATE_THRESHOLD,
-    { timeout: 5_000 }
-  );
-  const dots = typingLine(page).getByTestId("responding-dots");
+  await waitSaid(page, "이도현님, 김민서님이 작성 중");
+  if ((await typingLine(page).count()) !== 2) throw new Error(`two typists must stand as two rows: ${await typingLine(page).count()}`);
+  const dots = typingLine(page).first().getByTestId("responding-dots");
   if ((await dots.getAttribute("data-motion")) !== "still" ||
       await dots.locator(".responding-dot").count() !== 0 ||
       await dots.locator(":scope > span").count() !== 3) {
     throw new Error("human typing dots must stand still under reduced motion");
   }
-  // 사람 줄의 점은 글자와 같은 muted 잉크다. `--agent`는 에이전트 표지에만 쓴다(#5567).
+  // 사람의 점은 글자와 같은 muted 잉크다. `--agent`는 에이전트 표지에만 쓴다(#5567).
   if ((await dots.getAttribute("data-human")) !== "" ||
       await dots.locator(".bg-agent").count() !== 0) {
     throw new Error("human typing dots must not wear the agent color");
   }
+  await publishTyping(page, { memberId: jiwooId, ttlMs: 8_000 });
+  await waitSaid(page, `이도현님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중`);
+  if ((await typingLine(page).count()) !== 1) throw new Error(`three typists must share one row: ${await typingLine(page).count()}`);
   const collapsed = (await visibleTypingText(page)) ?? "";
   if (collapsed !== `이도현님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중…`) {
     throw new Error(
@@ -1254,7 +1128,7 @@ async function exercise(browser) {
   // 숫자는 사전 문장 안(꼬리 「 외 2명이 작성 중…」)에 있다. 꼬리 조각 전체가 자릿폭 고정이다(#5567).
   const countCell = await page.evaluate(() => {
     const node = document.querySelector(
-      '[data-testid="composer-typing-tail"][data-numeric]'
+      '[data-testid="typing-row"] .typing-dots > [data-numeric]'
     );
     if (node === null) return null;
     return {
@@ -1283,11 +1157,9 @@ async function exercise(browser) {
     ttlMs: 8_000,
   });
   await wait(300);
-  const stillThree = await typingLine(page).getAttribute("data-count");
-  if (stillThree !== String(AGGREGATE_THRESHOLD)) {
-    throw new Error(
-      `a signal for another channel leaked into this one (count ${stillThree})`
-    );
+  const stillThree = await accessibleTypingText(page);
+  if (stillThree !== `이도현님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중`) {
+    throw new Error(`a signal for another channel leaked into this one ("${stillThree}")`);
   }
 
   // ---- 3. TTL 소멸: 사라지게 하려고 서버에 묻지 않는다 -----------------------
@@ -1295,17 +1167,13 @@ async function exercise(browser) {
   const ttlStart = Date.now();
   // 새 신호 하나만 남기고 짧은 TTL로 갈아 준다. 나머지는 8초 TTL이라 아래 대기와
   // 섞이므로, 먼저 그것들이 만료되기를 기다린다.
-  await page.waitForFunction(
-    () => document.querySelector('[data-testid="composer-typing"]') === null,
-    undefined,
-    { timeout: 12_000 }
-  );
+  await typingGone(page, 16_000);
   console.log(
     `[ttl] 8s TTL 신호 3건이 ${Math.round(Date.now() - ttlStart)}ms 뒤 스스로 사라졌다`
   );
   await publishTyping(page, { memberId: dohyunId, ttlMs: GATE_TTL_MS });
   await typingLine(page).waitFor({ timeout: 5_000 });
-  const ttlWaitMs = GATE_TTL_MS + 1_500;
+  const ttlWaitMs = GATE_TTL_MS + LEAVE_MS;
   if (proveRedTtl) {
     // red seam: **기다리는 창 전체에 걸쳐** 계속 재발행한다. 재발행하면 살아 있는
     // 것이 맞는 동작이므로, 「스스로 사라진다」 단언이 DOM을 읽고 있다면 반드시
@@ -1319,13 +1187,7 @@ async function exercise(browser) {
   } else {
     await wait(ttlWaitMs);
   }
-  if ((await typingLine(page).count()) !== 0) {
-    throw new Error(
-      `the typing line outlived its own expiry: still reads "${await typingLine(
-        page
-      ).textContent()}"`
-    );
-  }
+  await expectNobody(page, "the typing line outlived its own expiry");
   if (traffic.publishes.length !== publishesBeforeWait) {
     throw new Error(
       "the client asked the server something in order to forget; the expiry rides the signal (가드 4)"
@@ -1492,7 +1354,7 @@ async function captureShots(browser, options = {}) {
       memberId: narrow ? longBId : minseoId,
       ttlMs: 30_000,
     });
-    await page.getByTestId("composer-typing").waitFor();
+    await typingLine(page).first().waitFor();
     await page.getByTestId("composer-input").fill("저도 곧 올립니다.");
     if (dense) {
       // 200행이 실제로 화면에 있는지 확인한 뒤 찍는다 — 밀집을 주장하는 캡처가
@@ -1530,11 +1392,13 @@ async function main() {
     portEnvVar: "TYPING_GATE_PORT",
   });
   try {
-    const browser = await chromium.launch();
+    for (const engine of engines) {
+    console.log(`[engine] ${engine}`);
+    const browser = await playwright[engine].launch();
     try {
       await exercise(browser);
       await exerciseAgentDm(browser);
-      if (process.env.TYPING_GATE_SHOTS === "1") {
+      if (process.env.TYPING_GATE_SHOTS === "1" && engine === engines[0]) {
         await captureShots(browser);
         // N-4: 루브릭 phase 5. 액션 슬롯의 작성 중+그릇 위 작업 중이 밀집
         // 타임라인 위에서 어떻게 읽히는가.
@@ -1544,6 +1408,7 @@ async function main() {
       }
     } finally {
       await browser.close();
+    }
     }
   } finally {
     await server.stop();

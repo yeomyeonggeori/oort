@@ -1,4 +1,8 @@
 {
+  "memory.missed.behind": "Les messages les plus récents ne sont pas encore résumés.",
+  "memory.missed.dismiss": "Fermer le résumé",
+  "memory.missed.open": "Accède à ce passage de la conversation",
+  "memory.missed.summary": "Résumé",
   "memory.topics.channelExcludedHeadline": "Ce canal est exclu de la mémoire.",
   "memory.topics.channelPausedHeadline": "La mémoire de ce canal est en pause.",
   "memory.topics.denied": "Vous ne pouvez pas consulter les sujets de ce canal.",

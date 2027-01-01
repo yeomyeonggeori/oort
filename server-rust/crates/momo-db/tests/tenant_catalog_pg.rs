@@ -366,13 +366,19 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
     ("agent_team_memory_notification", &["SELECT", "INSERT", "UPDATE"], "#7381"),
     ("apns_token_purpose", &["SELECT", "INSERT"], "#7520"),
+    ("dedicated_cometto", &["SELECT", "INSERT"], "#8097"),
     ("event_subscription_notice", &["SELECT", "INSERT", "UPDATE"], "#7733"),
     ("hosted_quick_add_preview_consumption", &["SELECT", "INSERT", "DELETE"], "#7505"),
     ("live_activity_registration", &["SELECT", "INSERT", "UPDATE", "DELETE"], "#7520"),
+    ("pane_stop", &["SELECT", "INSERT", "UPDATE"], "#8091"),
     ("project", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("project_channel", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_group", &["SELECT", "INSERT", "UPDATE"], "#8091"),
+    ("project_group_entry", &["SELECT", "INSERT", "UPDATE"], "#8091"),
     ("project_member", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("project_milestone", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_news", &["SELECT", "INSERT"], "#8080"),
+    ("project_pane", &["SELECT", "INSERT", "UPDATE"], "#8091"),
     ("project_stage", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("team_subscription_admin_notification", &["SELECT", "INSERT", "UPDATE"], "#7757"),
     ("work_item_need", &["SELECT", "INSERT", "UPDATE"], "#8191"),
@@ -391,6 +397,9 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
 /// `(signature, issue)`. One function per line, sorted (#6811).
 #[rustfmt::skip]
 const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
+    ("momo_cometto_private.register(uuid,uuid,uuid,bytea,bigint,text,text,text,text,text,text)", "#8097"),
+    ("public.agent_memory_default_available(uuid)", "#8120"),
+    ("public.agent_memory_is_dedicated(uuid,uuid)", "#8120"),
     ("public.backfill_workspace_agent_channel_read_grants(uuid)", "#6646"),
     ("public.backfill_workspace_agent_classifications(uuid)", "#6521"),
     ("public.mem_agent_default_reach(uuid,uuid)", "#8222"),
@@ -399,7 +408,8 @@ const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
 
 /// The runtime roles the two lists above are judged against (a role that does not exist in
 /// this database is skipped).
-const LOCKDOWN_ROLES: [&str; 7] = [
+const LOCKDOWN_ROLES: [&str; 8] = [
+    "momo_cometto_worker",
     "momo_app",
     "momo_relay",
     "momo_worker",
@@ -2185,6 +2195,21 @@ async fn the_real_database_locks_down_channel_file_policy() {
     let pool = pool().await;
 
     let table = "channel_file_policy";
+    // #8120 MG4: the memory role only needs the tenant key and the flag.
+    let columns: Vec<String> = sqlx::query_scalar(
+        "SELECT attname::text FROM pg_attribute
+          WHERE attrelid='public.channel_file_policy'::regclass AND attnum > 0 AND NOT attisdropped
+            AND has_column_privilege('mem_definer',attrelid,attnum,'SELECT') ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(columns, ["is_confidential", "workspace_id"]);
+    let excess: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('mem_definer','public.channel_file_policy','SELECT,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+             OR has_any_column_privilege('mem_definer','public.channel_file_policy','INSERT,UPDATE,REFERENCES')",
+    ).fetch_one(&pool).await.unwrap();
+    assert!(!excess);
     let row: Option<(bool, bool, bool)> = sqlx::query_as(
         "SELECT c.relrowsecurity, \
                 c.relforcerowsecurity, \

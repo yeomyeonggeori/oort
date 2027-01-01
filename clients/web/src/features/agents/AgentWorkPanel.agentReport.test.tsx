@@ -215,7 +215,7 @@ describe("작업 패널의 「에이전트 보고」 칸", () => {
 
     // 합계와 상한 문장은 줄 아래다(줄이 붙을 때 달라지는 것은 모두 줄 아래라서 위 행이 밀리지 않는다).
     const tally = q(report, "agent-work-panel-agent-tally") as Element;
-    expect(text(tally)).toBe("끝낸 활동 합계 · 읽기 9 · 검색 3");
+    expect(text(tally)).toBe("끝낸 활동 합계 · 읽기 9 · 찾기 3");
     expect(text(q(report, "agent-work-panel-agent-trimmed"))).toBe("오래된 활동 일부는 합계로만 남았어요.");
     expect(before(rows, tally)).toBe(true);
   });

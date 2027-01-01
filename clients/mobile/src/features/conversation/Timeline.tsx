@@ -1,3 +1,6 @@
+import {isProjectNews, type ProjectNews} from '@momo/core/features/projects/news';
+import {ProjectNewsCard} from './ProjectNewsCard';
+import {dmRowVisible, type DmSight} from './agentDmSight';
 import {haptics} from '../../lib/haptics';
 import {uuidEq, type Channel, type Message, type RosterMember} from '@momo/core/lib/api';
 import {
@@ -48,9 +51,11 @@ import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
 import {useTapDismiss} from './tapDismiss';
 import {JumpLatestDock, JumpPill, JumpPillDock} from './JumpPill';
+import {SummaryAway, SummaryPill, type TimelineSummary} from './SummaryPill';
 import {LANDED_HOLD_MS, landedApprovalOf} from './landedHighlight';
 import {ReduceMotionRefContext} from './LandedTintFade';
-import {useSomeoneTyping} from './typingSignals';
+import {ReadingAbove, TypingMini, TypingSlot} from './TypingBar';
+import {useTypingTail, type TypingItem} from './TypingLiveBar';
 import {ListScrollingRefContext} from './reactionChipMotion';
 import {
   createRowViewability,
@@ -127,6 +132,7 @@ import {useEndedRuns} from '../agents/endedRuns';
 import {useChannelRuns} from '../agents/agentRunProgressStore';
 import {runsByTriggerMessage} from '@momo/core/features/agents/runStatusLine';
 import {nextUncollectedDeadlineMs} from '@momo/core/features/agents/runException';
+import {isOpenRunPhase} from '@momo/core/features/agents/runPhase';
 import {triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
@@ -147,6 +153,7 @@ const NO_RUNS: readonly AgentRunProgress[] = [];
 import type {ReactionChip} from '@momo/core/features/timeline/reactions';
 
 type SeenItem = FoldedTimelineItem & HiddenRunFields;
+type DisplayItem = WithGroupEnd<SeenItem | TypingItem> & {slotKey?: string};
 
 /** 본류면 코어 판정(스레드로만 간 답글은 빠지고, 서버가 이 값을 모르면 오늘처럼 전부), 스레드 화면이면 든 행 전부 (#4888). */
 function drawnRows(rows: Message[], mainFlow: boolean): Message[] {
@@ -560,7 +567,7 @@ const SHORT_RESTS_AT_TOP = {autoscrollToTopThreshold: 100_000} as const;
 // =============================================================================
 /** 보이는 행 가운데 메시지 줄의 seq 범위(#5885). 메시지 줄이 없으면 `null`. */
 function seqRangeOfTokens(
-  tokens: readonly ViewToken<FoldedTimelineItem>[],
+  tokens: readonly ViewToken<DisplayItem>[],
 ): {firstSeq: number; lastSeq: number} | null {
   let firstSeq: number | null = null;
   let lastSeq: number | null = null;
@@ -580,7 +587,7 @@ function TimelineCell({
   index: _index,
   item,
   ...cell
-}: CellRendererProps<FoldedTimelineItem>): React.JSX.Element {
+}: CellRendererProps<DisplayItem>): React.JSX.Element {
   return <BubbleFlowCell {...cell} spreadKey={item.kind === 'message' ? spreadKeyOf(item.message.id) : item.key} />;
 }
 
@@ -627,7 +634,7 @@ export interface PillState {
   /** `seen@<offset>` = 창 안에서 봤다 · `pressed` = 위 필을 눌렀다. */
   latchNote: string | null;
   settled: boolean;
-  /** 떠 있는 날짜 알약이 지금 서 있다 (#4331 — 프로그램이 낸 스크롤에는 서지 않는지 재는 seam). */
+  /** 떠 있는 날짜가 지금 서 있다 (#4331 — 프로그램이 낸 스크롤에는 서지 않는지 재는 seam). */
   day: boolean;
 }
 
@@ -682,10 +689,10 @@ function firstMessageIdAfter(
 const PILL_VIEWABILITY = {itemVisiblePercentThreshold: 0} as const;
 
 /**
- * 떠 있는 날짜 알약이 가리킬 날 (DS2-4 #2716 규격).
+ * 떠 있는 날짜가 가리킬 날 (DS2-4 #2716 규격).
  *
  * 창의 **맨 위 행**이 속한 날 — 그 행에서 위로 가장 가까운 날짜 구분선이다. 그
- * 구분선이 이미 창 안에 보이면 `null`: 같은 날이 목록 안 알약과 떠 있는 알약으로
+ * 구분선이 이미 창 안에 보이면 `null`: 같은 날이 목록 안과 위에
  * 두 번 서지 않는다(Buzz 도 목록 안 날짜가 올라가 사라진 뒤에야 위에 뜬다).
  *
  * 필 판정과 같은 규율로 **키**로 센다(`relationFromKeys` 머리말) — 옛 페이지가 위에
@@ -709,10 +716,10 @@ export function floatingDayFor(
 }
 
 /**
- * 떠 있는 날짜 알약이 손을 뗀 뒤 머무는 시간, ms (DS2-4 검수 B-1).
+ * 떠 있는 날짜가 손을 뗀 뒤 머무는 시간, ms (DS2-4 검수 B-1).
  *
  * DS2-4 규격은 스크롤 **중** 상단 고정이다. 첫 판은 맨 위 구분선이 창 밖이면
- * 쉬는 화면에서도 늘 떠 있어서, 창 맨 위 줄의 글자를 영구히 덮었다. 이제 알약은
+ * 쉬는 화면에서도 늘 떠 있어서, 창 맨 위 줄의 글자를 영구히 덮었다. 이제 날짜는
  * 손가락이 목록을 잡는 순간 서고, 관성까지 멈춘 뒤 이만큼 머물다 물러난다 — 방금
  * 어디까지 왔는지 읽을 틈이다.
  */
@@ -1047,6 +1054,8 @@ function TimelineInner({
   status: givenStatus,
   channelId,
   channelKind,
+  projectNews,
+  onOpenWorkItem,
   channelArchived,
   viewingThreadId,
   peer,
@@ -1060,6 +1069,7 @@ function TimelineInner({
   echoPins,
   serverOffsetMs,
   working,
+  dockedRuns,
   workBelow,
   onOpenWork,
   workOpensAgents = false,
@@ -1112,7 +1122,6 @@ function TimelineInner({
   onJumpLanded,
   detachedWindow = false,
   hideJumpLatest = false,
-  emptyRail = false,
   onReturnToLatest,
   onReaderTookList,
   jumpPills = false,
@@ -1126,7 +1135,9 @@ function TimelineInner({
   above,
   bottomInset = 0,
   waitingSight,
+  dmSight,
   topPillInset = 0,
+  summary,
   metricsRef,
   scrollLogRef,
   listRef: externalListRef,
@@ -1152,6 +1163,8 @@ function TimelineInner({
    */
   channelId?: string;
   channelKind?: Channel['kind'];
+  projectNews?: ProjectNews;
+  onOpenWorkItem?: (number: number) => void;
   channelArchived?: boolean;
   /**
    * 지금 이 화면이 **보고 있는** 스레드의 루트 id — 스레드 화면이 열려 있고 앱이 앞일 때만 준다(둘 중 하나라도 아니면
@@ -1184,8 +1197,9 @@ function TimelineInner({
    * 새로 만들어지면 `items` 가 그때마다 다시 빌드되고, goal RN-P2a 가 막아 둔
    * 전파가 그대로 돌아온다. 그래서 호출자는 키로 memo 한다.
    */
-  working?: readonly {memberId: string}[];
-  /** 에이전트와 1:1에서 하는 일을 맨 아래 줄 하나가 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
+  working?: readonly {memberId: string; runId?: string}[];
+  dockedRuns?: ReadonlySet<string>;
+  /** 에이전트와 1:1에서 하는 일을 이름 알약만 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
   workBelow?: WorkBelow | null;
   /** 그 줄을 누르면 하던 일을 연다. 없으면 줄은 눌리지 않는다. */
   onOpenWork?: (memberId: string) => void;
@@ -1346,8 +1360,6 @@ function TimelineInner({
   detachedWindow?: boolean;
   /** 「최신으로」를 세우지 않는다 — 같은 자리에 넘기기 알약이 서 있는 동안(#8126). */
   hideJumpLatest?: boolean;
-  /** 목록 바로 아래가 비어 있는 레일 칸이다(#8126). 「아래로」 단추가 그 안으로 내려가 입력 알약에 가까이 선다. */
-  emptyRail?: boolean;
   /** 주변 창에서 「최신으로」를 눌러 라이브 타임라인으로 돌아갈 때 부른다. */
   onReturnToLatest?: () => void;
   /**
@@ -1406,19 +1418,18 @@ function TimelineInner({
    */
   tailGap?: number;
   /**
-   * 위쪽 떠 있는 필(날짜 · 「안 읽은 곳으로」)을 목록 위 가장자리에서 얼마나 내려 세우는가(pt, #4292).
+   * 위쪽 떠 있는 표지(날짜 · 「안 읽은 곳으로」)를 목록 위 가장자리에서 얼마나 내려 세우는가(pt, #4292).
    *
    * 대화 머리의 연결 띠는 목록 위에 **뜬다**(흐름에 끼면 띠가 설 때마다 목록의 보이는 높이가 바뀐다). 띠와 이 필들은
    * 같은 자리(목록 위 가운데)를 쓰므로, 띠가 서 있는 동안 필은 그 밑에 쌓인다 — 아니면 필이 띠 뒤에 숨은 채 눌리는
    * 컨트롤이 된다. 대화 화면은 머리의 실제 높이 + 안전 영역 + 띠 높이를 준다. 이 값 자체는 목록의 배치를 바꾸지 않는다.
    */
   topPillInset?: number;
+  /** 안 읽은 동안의 요약(#8097). 위 새 글 알약이 서 있는 동안 그 알약이 함께 든다. 없으면 알약은 그대로다. 부르는 쪽이 같은 값이면 같은 객체를 준다. */
+  summary?: TimelineSummary;
   /** 실제 그려지는 고지·요약. null 인 카드는 목록 안에서 높이를 차지하지 않는다. */
   headerContent?: React.ReactNode;
-  /**
-   * 목록 칸 아래 끝에 겹쳐 띄우는 층(#6149: 「작성 중」 띠). 절대 배치라 목록과 도크의 흐름을
-   * 0pt 도 밀지 않고, `TimelineScrolledUpContext` 로 올려 읽는 중(`!atBottom`) 여부를 받는다.
-   */
+  /** 목록 칸 아래 끝의 레일 그라데이션 등. */
   bottomOverlay?: React.ReactNode;
   /** 떠 있는 머리의 실제 높이 + 위 안전 영역. 스크롤 안쪽 여백이라 목록은 머리 뒤로 흐른다. */
   contentTopInset?: number;
@@ -1431,6 +1442,7 @@ function TimelineInner({
   bottomInset?: number;
   /** 글 아래 「앞에 N건」 줄이 보이는지 화면이 듣는 자리(#8126, `workBelow.ts`). */
   waitingSight?: WaitingSight;
+  dmSight?: DmSight;
   /**
    * Same seam, for the geometry: the list's own last scroll report, written
    * without a re-render. What a harness wants to know after a send is how far
@@ -1586,7 +1598,7 @@ function TimelineInner({
   const lastGrowthAtRef = useRef(0);
 
   const noteGeometry = useCallback(
-    (next: Partial<TimelineGeometry>) => {
+    (next: Partial<TimelineGeometry>, readingUp = false) => {
       const before = geometryRef.current.contentHeight;
       geometryRef.current = {...geometryRef.current, ...next};
       // Whichever report carries a new content length first — a scroll event
@@ -1599,13 +1611,15 @@ function TimelineInner({
       }
       if (metricsRef) metricsRef.current = geometryRef.current;
       waitingSight?.look();
+      if (readingUp) dmSight?.scrollUp();
+      else dmSight?.look();
       if (next.contentHeight === undefined) return;
       const nowFits = contentFits(geometryRef.current);
       if (nowFits === fitsRef.current) return;
       fitsRef.current = nowFits;
       setFits(nowFits);
     },
-    [metricsRef, waitingSight],
+    [metricsRef, waitingSight, dmSight],
   );
 
   // 행으로 그릴 메시지는 코어 한 함수가 정한다(#4995): 끝난 도구 호출을 같은 `call_id` 의 결과로 닫고
@@ -1676,11 +1690,11 @@ function TimelineInner({
   }, [lingering]);
   const stream = useMemo(() => {
     const split = swapLingeringEchoes(afterHold, lingering);
-    const placed = withTurnPlaceholders(split.items, working);
+    const placed = dmSight ? split.items : withTurnPlaceholders(split.items, working);
     // 대기 서버 사본은 **맨 끝**(자리표시 뒤)이다 — 기존 행의 인덱스가 하나도 안 바뀌어서 `VirtualizedList` 가 꼬리 행을 재마운트하지 않는다
     // (design-review r4 H4, `sendArrival.ts` 「왜 맨 끝인가」).
     return split.standby.length === 0 ? placed : [...placed, ...split.standby];
-  }, [afterHold, lingering, working]);
+  }, [afterHold, lingering, working, dmSight]);
 
   // One pass over the array this list is already rendering, so that a row can
   // answer two questions it cannot answer alone: "what does this reply answer"
@@ -1772,12 +1786,20 @@ function TimelineInner({
   // 묶음의 마지막 줄 · 남의 글의 시각 줄(위 주석). 덩어리 판정은 행과 같은 `holdsSideChunk` 이고, 인용을 그리는지는 위 `quoteFor` 다.
   const choice = useBubbleChoice();
   const expressions = useExpressionItems();
-  const items = useMemo(() => {
+  // 점프와 쓰기 멈춤은 그 순간의 설정을 읽는다.
+  const reduceMotionRef = useReduceMotionRef();
+  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고 행에는
+  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 행마다 구독하면 모든 행이 다시 그려진다).
+  const timelineChannelId = channelId ?? messages[0]?.channelId ?? null;
+  const everyRun = useChannelRuns(timelineChannelId);
+  const {tail, landed: typingKeys} = useTypingTail(threadRootId ?? channelId ?? '', messages, reduceMotionRef,
+    dmSight ? working?.[0] ?? null : undefined, dmSight ? everyRun : undefined);
+  const {items, typing} = useMemo(() => {
     const chunk = (message: Message) => {
       const {quote, quoteRedundant} = quoteFor(message);
       return holdsSideChunk(message, memberFor(directory, message.authorMemberId)?.kind, quote !== null && !quoteRedundant);
     };
-    if (choice?.layout === 'row') return withGroupEnds(folded, groupEndCache.current, chunk);
+    if (choice?.layout === 'row') return {items: withGroupEnds(folded, groupEndCache.current, chunk), typing: tail};
 
     function bubbleContent(body: string, fullCard = false): BubbleRow['content'] {
       if (fullCard) return 'fullCard';
@@ -1810,14 +1832,58 @@ function TimelineInner({
           viewingThreadId != null && uuidEq(id, viewingThreadId)) !== null,
       };
     });
-    const conversation = channelKind !== 'dm' ? 'channel' : dmGroup ? 'groupDm' : 'dm';
+    const conversation: Parameters<typeof bubbleLayout>[0]['conversation'] = channelKind !== 'dm' ? 'channel' : dmGroup ? 'groupDm' : 'dm';
+    // 점까지 같은 묶음 판정에 넣되 시각과 읽음의 기준은 계속 실제 글이다.
+    const extra = tail.map(({memberId, atMs}): BubbleLayoutRow => memberId
+      ? {kind: 'message', authorMemberId: memberId, createdAtMs: atMs, startsGroup: true}
+      : {kind: 'system'});
     const shapes = bubbleLayout({
-      rows, viewerMemberId: myMemberId, conversation,
+      rows: extra.length ? [...rows, ...extra] : rows, viewerMemberId: myMemberId, conversation,
       screen: 'phone', radius: bubbleFor(palette, choice).radius,
     });
-    return withGroupEnds(folded, groupEndCache.current, chunk, {rows, shapes, conversation, myMemberId});
+    const typing = tail.map((item, index) => {
+      const shape = shapes[rows.length + index];
+      return shape ? {...item, shape: {...shape, conversation, mine: false}} : item;
+    });
+    const items = withGroupEnds(folded, groupEndCache.current, chunk, {rows, shapes, conversation, myMemberId});
+    return {items, typing};
   }, [folded, directory, quoteFor, choice, expressions, serverOffsetMs, reactions, myMemberId,
-    showRollup, threads, viewingThreadId, channelKind, dmGroup, palette, threadRootId]);
+    showRollup, threads, viewingThreadId, channelKind, dmGroup, palette, threadRootId, tail]);
+
+  // 가상 목록 밖의 첫 질문도 센다. 결과가 된 줄은 묶음을 끊지 않는다.
+  const [pickedAsk, pickAsk] = useState<string>();
+  const foldedAsks = useMemo(() => {
+    const foldedKeys = new Set<string>();
+    let first: string | undefined;
+    // 타이핑 꼬리만 바뀔 때 접힌 카드와 renderItem은 그대로 둔다.
+    for (const item of folded) {
+      if (item.kind !== 'message' || item.hidden?.open === false || item.message.type !== 'approval_request' ||
+          calls.has(item.message.id.toLowerCase())) {
+        first = undefined;
+        continue;
+      }
+      const card = agentCardModel(item.message);
+      if (card?.kind !== 'approval' || !card.approvalId || card.isResumeOffer || card.action?.id.startsWith('expression.')) {
+        first = undefined;
+        continue;
+      }
+      const expires = approvalGates?.get(card.approvalId)?.expiresAtMs ?? card.expiresAtMs;
+      if (card.status !== 'pending' || approvalReceipts?.has(card.approvalId) || (expires !== undefined && expires <= nowMs)) continue;
+      if (!first) first = item.key;
+      else foldedKeys.add(pickedAsk === item.key ? first : item.key);
+    }
+    return foldedKeys;
+  }, [folded, calls, approvalGates, approvalReceipts, nowMs, pickedAsk]);
+
+  // 키를 바꾸는 것은 가상 목록뿐이다. 읽음 · 검색 · 날짜 · 링크에는 원래 메시지 키를 알린다.
+  const data = useMemo<DisplayItem[]>(() => {
+    if (!typingKeys.size && !typing.length) return items;
+    const rows = items.map(item => {
+      const slotKey = item.kind === 'message' && typingKeys.get(item.message.id);
+      return slotKey ? {...item, slotKey} : item;
+    });
+    return [...rows, ...typing];
+  }, [items, typing, typingKeys]);
 
   // ===========================================================================
   // 점프 필의 상태 (#1892 — 웹 `Timeline.tsx` 「항법 상태」의 폰판)
@@ -1836,9 +1902,6 @@ function TimelineInner({
   // 위 필의 N 은 여기서 세지 않는다. 호출자가 방을 연 순간 얼린 `unreadCount` —
   // 구분선에 적힌 바로 그 수다(동결 N).
   // ===========================================================================
-  // 「동작 줄이기」는 점프를 **누르는 순간**에만 읽는다. 그래서 상태가 아니라 ref 다
-  // — 값이 바뀌어도 그릴 것이 없고, 비동기 첫 답이 렌더를 부르지 않는다(R1 N-1).
-  const reduceMotionRef = useReduceMotionRef();
   const [atBottom, setAtBottom] = useState(true);
   /**
    * The pill's half of the following verdict, read without a render — see
@@ -1858,7 +1921,7 @@ function TimelineInner({
   const [relationState, setRelationState] =
     useState<DividerViewportRelation | null>(null);
   const [unreadLatched, setUnreadLatched] = useState(false);
-  /** 떠 있는 날짜 알약이 지금 서는가 — 스크롤 중(과 멈춘 뒤 잠깐)만 참이다. */
+  /** 떠 있는 날짜가 지금 서는가 — 스크롤 중(과 멈춘 뒤 잠깐)만 참이다. */
   const [dayPillLive, setDayPillLive] = useState(false);
   const dayPillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdDayPill = useCallback(() => {
@@ -1923,7 +1986,7 @@ function TimelineInner({
     },
     [],
   );
-  /** 떠 있는 날짜 알약의 날(`floatingDayFor`). 같은 날이면 상태를 바꾸지 않는다. */
+  /** 위에 머무는 날(`floatingDayFor`). 같은 날이면 상태를 바꾸지 않는다. */
   const [floatingDay, setFloatingDay] = useState<{key: string; atMs: number} | null>(
     null,
   );
@@ -2170,8 +2233,8 @@ function TimelineInner({
   const onVisibleMessagesRef = useRef(onVisibleMessages);
   onVisibleMessagesRef.current = onVisibleMessages;
   const onViewableItemsChanged = useRef(
-    ({viewableItems}: {viewableItems: ViewToken<FoldedTimelineItem>[]}) => {
-      const keys = viewableItems.map(token => token.key);
+    ({viewableItems}: {viewableItems: ViewToken<DisplayItem>[]}) => {
+      const keys = viewableItems.map(token => token.item?.key ?? token.key);
       onVisibleSeqRangeRef.current?.(seqRangeOfTokens(viewableItems));
       onVisibleMessagesRef.current?.(viewableItems.flatMap(t => (t.item.kind === 'message' ? [t.item.message] : [])));
       // 링크 카드의 사이트 아이콘이 「한 번 보인 줄」을 알 수 있게 알린다(#4883). 이 콜백은 필이 있는 표면에만 걸린다 —
@@ -2189,6 +2252,12 @@ function TimelineInner({
   // 구분선이 새로 서는 경우, 보이는 행 보고는 새로 오지 않는다.
   useEffect(() => {
     if (!jumpPills) { onVisibleMessagesRef.current?.(messages); return; }
+    // 같은 칸에서 점이 글이 되면 FlatList가 가시성 변경을 따로 알리지 않을 수 있다.
+    if (typingKeys.size && viewableKeysRef.current.some(key => key.startsWith('typing:'))) {
+      const real = new Map(data.flatMap(item => item.slotKey ? [[item.slotKey, item.key] as const] : []));
+      viewableKeysRef.current = viewableKeysRef.current.map(key => real.get(key) ?? key);
+      rowViewabilityRef.current?.store.update(viewableKeysRef.current);
+    }
     setRelationState(relationFromKeys(items, viewableKeysRef.current));
     const day = floatingDayFor(items, viewableKeysRef.current);
     setFloatingDay(current => (sameFloatingDay(current, day) ? current : day));
@@ -2196,7 +2265,7 @@ function TimelineInner({
       const keys = new Set(viewableKeysRef.current), visible = items.flatMap(it => (it.kind === 'message' && keys.has(it.key) ? [it.message] : []));
       if (visible.length > 0) onVisibleMessagesRef.current?.(visible);
     }
-  }, [jumpPills, items, messages]);
+  }, [jumpPills, items, messages, data, typingKeys]);
 
   const unreadJumpCount = countUnreadJump(unreadCount);
   const relation: DividerViewportRelation | null = jumpPills
@@ -2204,6 +2273,13 @@ function TimelineInner({
     : 'absent';
   const showJumpUnread =
     jumpPills && shouldShowJumpUnread(relation, unreadJumpCount, unreadLatched);
+  // 펼친 요약은 방문에 묶는다. 알약이 물러나거나 요약이 바뀌면 접힌 채로 다시 시작한다.
+  const [openSummary, setOpenSummary] = useState<string | null>(null);
+  const foldSummary = useCallback(() => setOpenSummary(null), []);
+  // 요약의 한 줄을 눌러 근거로 떠난 방문. 도착한 자리에서 구분선이 보여 새 글 알약이 물러나도 요약은 접힌 채 남는다 — 나머지 줄도 다시 볼 수 있다.
+  const [keptSummary, setKeptSummary] = useState<string | null>(null);
+  const showSummary = jumpPills && summary !== undefined && (showJumpUnread || keptSummary === summary.visitId);
+  if (openSummary !== null && (!showSummary || summary?.visitId !== openSummary)) setOpenSummary(null);
   const newCount = useMemo(
     () =>
       baselineSeq === null
@@ -2221,7 +2297,7 @@ function TimelineInner({
       latched: unreadLatched,
       latchNote: unreadLatched ? latchNoteRef.current : null,
       settled: entrySettledRef.current,
-      day: dayPillLive && floatingDay !== null && !showJumpUnread,
+      day: dayPillLive && floatingDay !== null && !showJumpUnread && !showSummary,
     };
   }
 
@@ -2247,11 +2323,16 @@ function TimelineInner({
         user: fingerOnListRef.current || dragOwnsScrollRef.current,
         pin: Date.now() < scrollPinUntilRef.current,
       });
+      // A taller list is not a gesture. UIKit can also report momentum for our
+      // own glide, so require actual upward travel owned by a preceding drag.
+      const readingUp = (fingerOnListRef.current || momentumAfterDragRef.current)
+        && contentOffset.y < previous.offsetY && jumpTravelRef.current === null
+        && Date.now() >= scrollPinUntilRef.current;
       noteGeometry({
         offsetY: contentOffset.y,
         contentHeight: contentSize.height,
         viewportHeight: layoutMeasurement.height,
-      });
+      }, readingUp);
       // A travel that ended before any geometry was reported is judged by the
       // first report that has it (#2608 M-C) — this may be that report.
       resolvePendingVerdict();
@@ -2322,12 +2403,16 @@ function TimelineInner({
   const registerRowNode = useCallback((id: string, node: View) => {
     const key = id.toLowerCase();
     rowNodesRef.current.set(key, node);
+    dmSight?.look();
     // 떼는 쪽이 자기 노드를 이름으로 지목한다 — 같은 행이 다시 붙은 뒤에 앞 노드의
     // 정리가 도착해도 새 노드를 지우지 않는다(`anchorRef` 래퍼와 같은 이유).
     return () => {
-      if (rowNodesRef.current.get(key) === node) rowNodesRef.current.delete(key);
+      if (rowNodesRef.current.get(key) === node) {
+        rowNodesRef.current.delete(key);
+        dmSight?.look();
+      }
     };
-  }, []);
+  }, [dmSight]);
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -3101,7 +3186,7 @@ function TimelineInner({
     // is the likeliest prelude to them scrolling UP into history, which is the
     // one thing that must never move under them.
     setChasingTail(false);
-    // 떠 있는 날짜 알약은 손가락이 목록을 잡는 순간 선다(DS2-4 B-1). 관성이 이어져도 그 손가락의 것이다(#4331).
+    // 떠 있는 날짜는 손가락이 목록을 잡는 순간 선다(DS2-4 B-1). 관성이 이어져도 그 손가락의 것이다(#4331).
     grabDayPill();
   }, [
     cancelConvergence,
@@ -3394,8 +3479,9 @@ function TimelineInner({
   const listTouch = useMemo(() => joinTouchHandlers(tapTouch, dragRest), [tapTouch, dragRest]);
   const onListDragBegin = useCallback(() => {
     onScrollBeginDrag();
+    dmSight?.drag();
     dragRest.onScrollBeginDrag();
-  }, [onScrollBeginDrag, dragRest]);
+  }, [onScrollBeginDrag, dragRest, dmSight]);
   const onListDragEnd = useCallback(() => {
     onScrollEndDrag();
     dragRest.onScrollEndDrag();
@@ -3514,10 +3600,6 @@ function TimelineInner({
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 붙어 있는 모든 줄이 다시
   // 그려진다.
   const endedRuns = useEndedRuns();
-  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고 행에는
-  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 행마다 구독하면 모든 행이 다시 그려진다).
-  const timelineChannelId = channelId ?? messages[0]?.channelId ?? null;
-  const everyRun = useChannelRuns(timelineChannelId);
   // 허락을 기다리는 부름의 실행은 가운데의 줄이 말한다: 부른 글 아래에 상태를 또 세우지 않는다(#8126).
   const channelRuns = useMemo(() => {
     const held = new Set([...calls.values()].flatMap(({runId}) => (runId === undefined ? [] : [runId.toLowerCase()])));
@@ -3533,7 +3615,7 @@ function TimelineInner({
   // 하는 일을 맨 아래의 줄이 말하는 목록인가(#8126): 1:1이 아닌 모든 대화다. 스레드 화면에는 그 줄이 없다.
   const saysBelow = threadRootId === undefined && workBelow == null;
   const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, saysBelow);
-  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
+  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 못 봤어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
   const [graceTick, setGraceTick] = useState(0);
@@ -3546,7 +3628,12 @@ function TimelineInner({
     for (const [messageId, runs] of runsByMessage) {
       // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
       // 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126). 답이 대화에 바로 서는 곳에서는 승인도 대화의 카드가 말한다(#8097). 채널의 승인은 칩이 말한다.
-      const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(run => {
+      // 바깥 비서의 일도 같다(#8092): 글 아래 줄이 「부르는 중」을 말하는 동안 글 옆에 한 번 더 세우지 않는다.
+      const lineSays = (run: AgentRunProgress) => run.ours !== undefined ||
+        (isOpenRunPhase(run.phase) && quietOf({...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot) === undefined);
+      const unsaid = (requestThoughts && runs[0] && lineSays(runs[0]) ? runs.slice(1) : runs).filter(run => {
+        if (dockedRuns?.has(run.id.toLowerCase()) &&
+          (run.phase === 'queued' || chipRepeats(run, requests.runs, [{memberId: run.agentMemberId}]))) return false;
         const known = {...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot;
         return quietOf(known) === undefined && !(saysBelow && chipRepeats(known, requests.runs, working)) && !(answersInTalk && requests.asksFor(run));
       });
@@ -3554,7 +3641,7 @@ function TimelineInner({
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working, dockedRuns]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3586,9 +3673,10 @@ function TimelineInner({
 
   const replyCount = threadRootId === undefined ? 0 : messages.filter(m => !uuidEq(m.id, threadRootId) && m.state !== 'deleted').length + (pending?.length ?? 0);
   const renderItem = useCallback(
-    ({item}: {item: WithGroupEnd<SeenItem>}) => {
+    ({item, index}: {item: DisplayItem; index: number}) => {
       renderItemCalls += 1;
-      if (item.kind === 'day') return <DayDivider atMs={item.atMs} nowMs={nowMs} />;
+      if (item.kind === 'typing') return <TypingSlot item={item} directory={directory} />;
+      if (item.kind === 'day') return <DayDivider first={index === 0} atMs={item.atMs} nowMs={nowMs} />;
       if (item.kind === 'unread') return <UnreadDivider count={item.count} />;
       if (item.kind === 'recovery') {
         return <RecoveryDivider seq={item.seq} source={item.source} />;
@@ -3732,6 +3820,9 @@ function TimelineInner({
       if (call !== undefined) {
         return line(<AgentCallLine call={call} directory={directory} viewerId={myMemberId} nowMs={nowMs} receipts={approvalReceipts} offline={approvalOffline} onSettled={onApprovalSettled} />);
       }
+      if (projectNews && isProjectNews(item.message)) {
+        return line(<ProjectNewsCard news={projectNews} messageId={item.message.id} onOpen={onOpenWorkItem} />);
+      }
       if (isSystemLineMessage(item.message)) {
         const faceId = systemLineFaceMemberId(item.message);
         const face = faceId !== null && memberFor(directory, faceId) !== null ? faceId : null;
@@ -3758,6 +3849,8 @@ function TimelineInner({
       const row = (
         <MessageRow
           message={item.message}
+          // null은 대화에서 펼친 카드, undefined는 대화 밖의 독립 행이다.
+          onExpandAsk={item.message.type !== 'approval_request' ? undefined : foldedAsks.has(item.key) ? () => pickAsk(item.key) : null}
           hidden={hidden}
           reveal={hidden && reveal}
           signalState={rowSignalState}
@@ -3820,7 +3913,9 @@ function TimelineInner({
           runEnded={isStreamRunEnded(item.message, endedRuns)}
           runStatus={
             uuidEq(item.message.authorMemberId, myMemberId) || thinking || requestRuns.length > 0
-              ? requestRuns
+              ? dockedRuns && requestRuns.some(run => run.phase === 'queued')
+                ? requestRuns.filter(run => run.phase !== 'queued' || !dockedRuns.has(run.id.toLowerCase()))
+                : requestRuns
               : undefined
           }
           requestChip={requestChips.get(requestKey)}
@@ -3829,7 +3924,7 @@ function TimelineInner({
           requestThinking={thinking}
           requestQuiet={
             thinking
-              ? slotSettled || (workBelow != null && requestRun !== undefined && requests.asksFor(requestRun))
+              ? slotSettled || (requestRun?.phase === 'queued' && dockedRuns?.has(requestRun.id.toLowerCase())) || (workBelow != null && requestRun !== undefined && requests.asksFor(requestRun))
                 ? 'folded'
                 : quietOf(requestRun, item.message)
               : undefined
@@ -3841,7 +3936,8 @@ function TimelineInner({
           standby={isStandbyItem(item) ? true : undefined}
         />
       );
-      return anchored(item.message.seq, isLead ? lead(row) : row);
+      const content = anchored(item.message.seq, isLead ? lead(row) : row);
+      return item.slotKey ? <TypingSlot directory={directory}>{content}</TypingSlot> : content;
     },
     [
       reveal,
@@ -3891,9 +3987,11 @@ function TimelineInner({
       approvalsProvided,
       onApprovalSettled,
       calls,
+      foldedAsks,
       endedRuns,
       // #3824. 채널 run이 바뀔 때만 새 표다.
       runsByMessage,
+      dockedRuns,
       requests,
       thoughtProgress,
       requestChips,
@@ -3906,6 +4004,8 @@ function TimelineInner({
       onOpenWork,
       workOpensAgents,
       channelKind,
+      projectNews,
+      onOpenWorkItem,
       channelArchived,
       viewingThreadId,
       // 둘 다 마운트 동안 바뀌지 않는다(`jumpPills` 는 규약, 등록 함수는 빈 의존성).
@@ -4236,7 +4336,7 @@ function TimelineInner({
     [listRef, scrollToIndexInTravel],
   );
 
-  const keyExtractor = useCallback((item: FoldedTimelineItem) => item.key, []);
+  const keyExtractor = useCallback((item: DisplayItem) => item.slotKey ?? item.key, []);
 
   /**
    * `renderItem` 이 닫아 잡은 값들 중 **셀이 다시 그려져야 하는 것**.
@@ -4376,7 +4476,7 @@ function TimelineInner({
   // 내 말풍선의 색 흐름(#8126). 목록이 새로 설 때마다(방을 옮김 · 빈 상태에서 채워짐) 새 스크롤 뷰의 민 양을 네이티브로 잇고, 커밋마다 말풍선의
   // 자리를 다시 잰다 — 옛 글이 위에 붙는 커밋에서 자리와 민 양이 같은 화면에 바뀌어야 색이 번쩍이지 않는다.
   const flow = useBubbleFlowField();
-  const listShown = status !== 'error' && (messages.length > 0 || items.length > 0);
+  const listShown = status !== 'error' && (messages.length > 0 || data.length > 0);
   const {attach: attachFlow, remeasure: remeasureFlow, noteOffset: noteFlowOffset} = flow;
   useLayoutEffect(() => {
     if (!listShown) return undefined;
@@ -4397,6 +4497,27 @@ function TimelineInner({
 
   // 기다리는 줄의 가운데가 머리와 도크 사이에 있는가 (#8126). 선 줄이 없으면 재지 않는다. 못 재면 안 보이는 것으로 친다: 아무도 말하지 않는 것보다 둘이 말하는 편이 낫다.
   const {content: listContent} = flow.field;
+  useLayoutEffect(() => {
+    if (!dmSight) return undefined;
+    const detach = dmSight.attach(() => {
+      const {contentHeight, viewportHeight, offsetY} = geometryRef.current;
+      return {
+        distance: viewportHeight > 0 ? contentHeight - viewportHeight - offsetY : 0,
+        visible(id) {
+          const frame = frameWithin(rowNodesRef.current.get(id.toLowerCase()), listContent());
+          if (!frame) return false;
+          const raised = Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, bottomInset) : 0;
+          return dmRowVisible(frame.top - offsetY, frame.height, topPillInset + raised, viewportHeight - UNDER_DOCK);
+        },
+      };
+    });
+    const moved = [Keyboard.addListener('keyboardDidShow', dmSight.look), Keyboard.addListener('keyboardDidHide', dmSight.look)];
+    return () => {
+      detach();
+      moved.forEach(each => each.remove());
+    };
+  }, [dmSight, listContent, topPillInset, bottomInset]);
+
   useLayoutEffect(() => {
     if (waitingSight === undefined) return undefined;
     const forget = waitingSight.judge(line => {
@@ -4470,7 +4591,7 @@ function TimelineInner({
   );
   // A local echo counts as content: the first message in an empty channel must
   // appear the moment it is sent, not after the round trip finishes.
-  const empty = messages.length === 0 && items.length === 0;
+  const empty = messages.length === 0 && items.length === 0 && (status !== 'ready' || !typing.length);
   // 여는 기다림. 이 화면이 방을 옮기면 새로 기다린다.
   const cutOff = useCutOff(jumpPills && status === 'error', onRetry);
   const loading = empty && (status === 'loading' || cutOff);
@@ -4577,12 +4698,12 @@ function TimelineInner({
   const drawWhole = drawsWholeRef.current && items.length <= WHOLE_PAGE_ROWS;
 
   const list = (
-    <FlatList
+    <FlatList<DisplayItem>
       // 새 방의 행은 새 스크롤뷰가 받는다 — `listRoomRef` 주석(R1 H-1 실측).
       key={listKey}
-      ref={listRef}
+      ref={listRef as React.RefObject<FlatList<DisplayItem> | null>}
       testID="timeline-list"
-      data={items}
+      data={data}
       renderItem={renderItem}
       {...MEMOIZED_ITEM_RENDERER}
       keyExtractor={keyExtractor}
@@ -4615,7 +4736,7 @@ function TimelineInner({
       CellRendererComponent={TimelineCell}
       // 먼 「최신으로」는 위 prop 을 떼지 않는다 — 대신 헤더 바로 뒤의 보초가 네이티브 앵커가 된다(#4689, `neutralAnchor.tsx`).
       renderScrollComponent={renderScrollComponent}
-      initialNumToRender={drawWhole ? items.length : undefined}
+      initialNumToRender={drawWhole ? data.length : undefined}
       // 먼 「최신으로」가 가는 동안만 한 판·창을 넓힌다(#4689 원인 B, `FAR_LATEST_BATCH`). `undefined` 는 목록의 기본값(10·21)이다.
       maxToRenderPerBatch={widenTail ? FAR_LATEST_BATCH : undefined}
       windowSize={widenTail ? FAR_LATEST_WINDOW : undefined}
@@ -4631,7 +4752,7 @@ function TimelineInner({
       onTouchCancel={listTouch.onTouchCancel}
       onScrollBeginDrag={onDragBegin}
       onScrollEndDrag={onDragEnd}
-      // 떠 있는 날짜 알약만 관성을 본다(DS2-4 B-1) — 따라가기 판정은 여기 없다.
+      // 떠 있는 날짜만 관성을 본다(DS2-4 B-1) — 따라가기 판정은 여기 없다.
       onMomentumScrollBegin={jumpPills ? onMomentumScrollBegin : undefined}
       onMomentumScrollEnd={jumpPills ? onMomentumScrollEnd : undefined}
       scrollEventThrottle={16}
@@ -4702,7 +4823,9 @@ function TimelineInner({
           <ListScrollLockContext.Provider value={lockScroll}>
             {noticeFloats ? null : notice}
             <WaitingSightContext.Provider value={waitingSight ?? null}>
-              <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
+              <ReadingAbove.Provider value={!atBottom}>
+                <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
+              </ReadingAbove.Provider>
             </WaitingSightContext.Provider>
           </ListScrollLockContext.Provider>
         </ListScrollingRefContext.Provider>
@@ -4711,8 +4834,8 @@ function TimelineInner({
   );
 
   // Surfaces without the pills or bottom overlay keep the list as the direct child they always had
-  // — the harness and the thread panel render exactly what they rendered before.
-  if (!jumpPills && !bottomOverlay) return motionScope;
+  // — threads also host the small indicator while reading above the tail.
+  if (!jumpPills && !bottomOverlay && !threadRootId) return motionScope;
 
   return (
     // 필과 아래 겹침 띠는 목록 **안에** 산다(웹 `relative h-full` 과 같은 자리). 그 줄이 가리키는
@@ -4724,30 +4847,52 @@ function TimelineInner({
       {/* 목록을 통째로 드는 뷰. 늘 서 있다: 끌어올릴 때 세우면 목록이 새로 선다. 연 대화의 글이 떠오르는 것도 이 뷰다. */}
       <Animated.View style={[styles.pillFrame, risen]}>{motionScope}</Animated.View>
       {noticeAfloat}
+      {openSummary !== null ? <SummaryAway onFold={foldSummary} /> : null}
       {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 실패 안내가 떠 있으면 그 밑이다. 필 둘은 이
           틀의 위 가장자리에서 각자 `top` 을 지므로, 틀을 내리면 둘이 함께 내려간다. 틀은 손을 받지 않는다. */}
       {jumpPills ? (
         <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset + (noticeAfloat === null ? 0 : noticeHigh)}]} testID="timeline-top-pills">
-          {/* 떠 있는 날짜 알약(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
+          {/* 떠 있는 날짜(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
               서 있는 동안은 물러난다 — 할 일이 있는 필이 날짜보다 앞선다. */}
-          {dayPillLive && floatingDay !== null && !showJumpUnread ? (
-            <FloatingDayPill atMs={floatingDay.atMs} nowMs={nowMs} />
+          {dayPillLive && floatingDay !== null && !showJumpUnread && !showSummary ? (
+            <FloatingDayPill inset={topPillInset + (noticeAfloat === null ? 0 : noticeHigh)} atMs={floatingDay.atMs} nowMs={nowMs} />
           ) : null}
-          {showJumpUnread ? (
+          {showJumpUnread || showSummary ? (
             <JumpPillDock>
-              <JumpPill
-                direction="up"
-                testID="jump-unread"
-                segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
-                accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
-                onPress={jumpToUnread}
-              />
+              {showSummary ? (
+                <SummaryPill
+                  key={summary.visitId}
+                  count={unreadJumpCount}
+                  summary={summary}
+                  open={openSummary !== null}
+                  messages={messages}
+                  directory={directory}
+                  onJump={() => {
+                    setKeptSummary(null);
+                    jumpToUnread();
+                  }}
+                  onOpen={() => setOpenSummary(summary.visitId)}
+                  onFold={foldSummary}
+                  onLeave={() => {
+                    foldSummary();
+                    setKeptSummary(summary.visitId);
+                  }}
+                />
+              ) : (
+                <JumpPill
+                  direction="up"
+                  testID="jump-unread"
+                  segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
+                  accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
+                  onPress={jumpToUnread}
+                />
+              )}
             </JumpPillDock>
           ) : null}
         </View>
       ) : null}
       {showJumpLatest ? (
-        <JumpLatestSpot channelId={channelId} myMemberId={myMemberId} directory={directory} emptyRail={emptyRail}>
+        <JumpLatestDock>
           <JumpPill
             direction="down"
             newCount={newCount}
@@ -4756,13 +4901,10 @@ function TimelineInner({
             accessibilityLabel={jumpLatestAccessibilityLabel(newCount, formatMessage)}
             onPress={jumpToLatest}
           />
-        </JumpLatestSpot>
+        </JumpLatestDock>
       ) : null}
-      {bottomOverlay ? (
-        <TimelineScrolledUpContext.Provider value={!atBottom}>
-          {bottomOverlay}
-        </TimelineScrolledUpContext.Provider>
-      ) : null}
+      {bottomOverlay}
+      {!dmSight && !atBottom && typing.length > 0 ? <TypingMini tail={typing} directory={directory} /> : null}
       {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 중을 잇는다(#5403) - 같은 문장 · 같은 코메토라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
           필 · 아래 겹침 띠보다 뒤에 둬서 진입 로딩 동안 모든 겹침 층을 덮는다. */}
       {entryVeiled ? (
@@ -4771,25 +4913,6 @@ function TimelineInner({
       {entryWait}
     </View>
   );
-}
-
-/** 「아래로」 단추의 자리(#8126). 누가 쓰는지는 여기서 듣는다: 쓰기 시작하고 멈출 때마다 목록을 다시 그리지 않게. */
-function JumpLatestSpot({channelId = '', myMemberId, directory, emptyRail, children}: {
-  channelId: string | undefined;
-  myMemberId: string;
-  directory: Directory;
-  emptyRail: boolean;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  const typing = useSomeoneTyping({channelId, myMemberId, directory});
-  return <JumpLatestDock typing={typing} emptyRail={emptyRail}>{children}</JumpLatestDock>;
-}
-
-/** 목록이 바닥을 떠나 올려 읽는 중인가(`!atBottom`, #6149). `bottomOverlay` 안의 「작성 중」 띠가 읽는다. */
-export const TimelineScrolledUpContext = React.createContext(false);
-
-export function useTimelineScrolledUp(): boolean {
-  return useContext(TimelineScrolledUpContext);
 }
 
 /**

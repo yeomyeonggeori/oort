@@ -75,9 +75,10 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { landingClass } from "./landing-class.mjs";
+import { startPageClockAt } from "./page-clock.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -136,6 +137,8 @@ function canonicalPinCopy(root) {
 
 const port = Number(process.env.PIN_GATE_PORT || 5197);
 const origin = `http://127.0.0.1:${port}`;
+/** 두 엔진에서 돈다(#8448): 맥 앱은 WebKit, 브라우저는 대개 Chromium이다. */
+const engines = (process.env.PIN_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
 const memberId = "00000000-0000-7000-8000-000000000101";
@@ -249,6 +252,11 @@ const channels = [
 ];
 
 const AT = 1_785_238_400_000;
+/**
+ * 페이지의 오늘. 도장은 올해면 해를 빼고 지난해면 붙이므로, 오늘을 못 박지 않은 판은 2027-01-01에 저절로 빨개졌다(#8448). 고정한 때에서
+ * 여드레 뒤라 「오늘」 · 「어제」로 읽히지도 않는다.
+ */
+const TODAY = AT + 8 * 86_400_000;
 
 function row(over) {
   return {
@@ -552,6 +560,7 @@ function makeTraffic() {
 }
 
 async function installRoutes(context, traffic, options = {}) {
+  await startPageClockAt(context, TODAY);
   // #1146 M2 — 첫 목록 읽기를 한 번 떨어뜨린다. 재시도가 두 번째 읽기를 내는지,
   // 그리고 그 사이에 화면이 무슨 말을 하는지가 아래 `exerciseHonesty` 의 전부다.
   let pinReadsToDegrade = options.failFirstPinRead ? 1 : 0;
@@ -571,8 +580,8 @@ async function installRoutes(context, traffic, options = {}) {
       return json(route, {
         token: "gate-realtime-token",
         tokenType: "Bearer",
-        expiresAtMs: Date.now() + 60_000,
-        ttlSeconds: 60,
+        expiresAtMs: TODAY + 600_000,
+        ttlSeconds: 600,
         workspaceId,
         memberId,
       });
@@ -690,7 +699,7 @@ async function login(page) {
     .waitFor();
 }
 
-/** 「8월 5일」. 오늘·어제가 아닌 날에 대해서만 정확하고, 아래는 그런 날만 쓴다. */
+/** 「8월 5일」. 페이지의 오늘(`TODAY`)과 같은 해이고 오늘 · 어제가 아닌 날에만 정확하다. 아래는 그런 날만 쓴다. */
 function plainDay(atMs) {
   const at = new Date(atMs);
   return `${at.getMonth() + 1}월 ${at.getDate()}일`;
@@ -1539,14 +1548,17 @@ async function main() {
     portEnvVar: "PIN_GATE_PORT",
   });
   try {
-    const browser = await chromium.launch();
-    try {
-      await exercise(browser);
-      await exerciseHonesty(browser);
-      await exerciseKeepsWhatItHas(browser);
-      if (process.env.PIN_GATE_SHOTS === "1") await captureShots(browser);
-    } finally {
-      await browser.close();
+    for (const engine of engines) {
+      console.log(`[engine] ${engine}`);
+      const browser = await playwright[engine].launch();
+      try {
+        await exercise(browser);
+        await exerciseHonesty(browser);
+        await exerciseKeepsWhatItHas(browser);
+        if (process.env.PIN_GATE_SHOTS === "1" && engine === engines[0]) await captureShots(browser);
+      } finally {
+        await browser.close();
+      }
     }
   } finally {
     await server.stop();

@@ -197,11 +197,12 @@ pub use ephemeral_grant::{
     EPHEMERAL_GRANT_TTL_SECONDS, EPHEMERAL_GRANT_TYP,
 };
 pub use hosted_connection::{
-    active_hosted_connection_in_tx, append_approved_channels_in_tx,
-    confirm_hosted_connection_in_tx, create_hosted_connection_in_tx,
-    create_hosted_oauth_connection_in_tx, detect_pairing_in_tx, expire_stale_oauth_pending_in_tx,
-    get_hosted_connection_in_tx, grant_hosted_channels_in_tx, hosted_action_connection_in_tx,
-    hosted_connection_stands_in_tx, is_hosted_agent_activated_in_tx, is_hosted_agent_in_tx,
+    active_hosted_connection_in_tx, active_hosted_connections_in_tx,
+    append_approved_channels_in_tx, confirm_hosted_connection_in_tx,
+    create_hosted_connection_in_tx, create_hosted_oauth_connection_in_tx, detect_pairing_in_tx,
+    expire_stale_oauth_pending_in_tx, get_hosted_connection_in_tx, grant_hosted_channels_in_tx,
+    hosted_action_connection_in_tx, hosted_connection_stands_in_tx,
+    is_hosted_agent_activated_in_tx, is_hosted_agent_in_tx,
     latest_hosted_connection_for_agent_in_tx, list_hosted_connections_in_tx,
     lock_active_hosted_connection_in_tx, lock_hosted_connection_auth_mode_in_tx,
     lock_hosted_connection_in_tx, lock_live_hosted_connection_in_tx, pairing_workspace_id,

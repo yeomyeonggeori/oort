@@ -4,7 +4,8 @@ import {blend} from '@momo/core/design/scrim';
 import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {shellSpeaksFor} from '@momo/core/features/connection/shellStrip';
 import {dmListedAgent} from '@momo/core/features/agents/dmAdmission';
-import {channelLabel, idKey, memberFor} from '@momo/core/features/workspace/directory';
+import {GroupDmFaces} from '../features/conversation/GroupDmFaces';
+import {channelLabel, idKey, isGroupDm, memberFor} from '@momo/core/features/workspace/directory';
 import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {canBrowseChannelsNow} from '@momo/core/features/channels/browse';
@@ -44,7 +45,8 @@ import {
   Sentence,
   STACK_PILL_SCALE,
 } from '../design/atoms';
-import {useLaunchHold, useLaunching, useLaunchLeaving} from '../boot/launch';
+import {useLaunchHold, useLaunching} from '../boot/launch';
+import {LAUNCH_VIEW} from '../boot/launchSky';
 import {GlassSurface} from '../design/glass';
 import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
@@ -96,6 +98,8 @@ import type {HomeShelf} from '../features/home/latest/homeShelf';
 import {LatestHome} from '../features/home/latest/LatestHome';
 import {useHomeHands} from '../features/home/latest/useHomeHands';
 import {useHomeMenu, useLendShelf} from '../shell/HomeDock';
+import {ProjectPage} from '../features/projects/ProjectPage';
+import {useProjectPanes} from '../features/projects/useProjectPanes';
 import {useHomePanes} from '../features/home/latest/useHomePanes';
 import {latestConversationsKey, useLatestConversations, useListenToRooms} from '../features/home/latest/useLatestConversations';
 import {useCancelRequest} from '../features/home/useCancelRequest';
@@ -313,8 +317,7 @@ export function ProfileAvatarButton({
       }}
       style={({pressed}) => [styles.avatarButton, pressed && styles.avatarPressed]}
       testID="profile-avatar">
-      {/* 사진 없는 이니셜 얼굴은 바탕 위 1.07:1 이다 — 이 앱의 계정 문이 이것
-          하나이므로 3:1 을 넘는 가장자리(`textFaint`)를 두른다 (리뷰 M1). */}
+      {/* 얼굴에는 테두리를 두르지 않는다(#8092). 바탕과는 옆의 찾기 단추와 같은 그림자로 갈린다. */}
       <View style={styles.avatarRing}>
         <Avatar directory={directory} memberId={memberId} size={HOME.selfFace} />
       </View>
@@ -328,6 +331,8 @@ export default function SidebarScreen({
   onOpenSearch,
   onOpenChannelBrowse,
   onOpenWorkList,
+  onOpenWorkItem,
+  offerProjectMenu,
   onStartDm,
   onOpenInbox,
   onOpenSettings,
@@ -374,6 +379,8 @@ export default function SidebarScreen({
    * 문은 서지 않는다.
    */
   onOpenWorkList?: () => void;
+  onOpenWorkItem?: (number: number) => void;
+  offerProjectMenu?: (open: (() => void) | null) => void;
   /** 새 1:1 을 고르는 시트를 연다(#8126) — ＋ 메뉴의 「새 대화」와 같은 시트다. 빈 「멤버」 칸의 단추가 부른다. 셸 밖(하네스)에서는 없다. */
   onStartDm?: () => void;
   /** 인박스 탭으로 간다(#8126): 답할 것 카드의 「N건 더」와 업무 확인의 「보기」. */
@@ -429,7 +436,8 @@ export default function SidebarScreen({
   // 마지막 글을 주는 서버에서는 새 홈(두 칸)이 서고, 그 길이 없는 옛 서버면 아래의 채널 · DM 묶음이다(#8126, `latest.state`).
   const latest = useLatestConversations(workspaceId, rowsVisible);
   // 보던 칸과 굴린 자리는 목록이 잠깐 비켜도(불러오는 중 · 실패) 남도록 화면이 든다.
-  const panes = useHomePanes(active);
+  const projects = useProjectPanes(latest.state === 'ready' && member.kind !== 'agent');
+  const panes = useHomePanes(active, projects.offered);
   // 마지막 글과 함께 읽고, 첫 답까지는 목록이 서지 않는다(`loading`): 뒤에 오면 켤 때마다 고정한 줄이 한 박자 늦게 위로 튄다.
   const pins = usePins(workspaceId, latest.expected, rowsVisible);
   const pinIds = useMemo(() => new Set(pins.ids.map(id => idKey(id))), [pins.ids]);
@@ -809,7 +817,7 @@ export default function SidebarScreen({
   const nowMs = useNow();
   const expressions = useExpressionItems();
   const groupDms = useMemo(
-    () => new Set(channelsQuery.groups.dms.filter(dm => (dm.memberIds?.length ?? 0) > 2).map(dm => idKey(dm.id))),
+    () => new Set(channelsQuery.groups.dms.filter(isGroupDm).map(dm => idKey(dm.id))),
     [channelsQuery.groups.dms],
   );
   const {book} = useHidden();
@@ -932,11 +940,9 @@ export default function SidebarScreen({
   const searching = query.trim() !== '';
   // 새 목록인지 예전 목록인지 모르는 동안은 어느 쪽도 그리지 않는다 — 하나를 그렸다가 갈아 끼우지 않게.
   const loading = channelsQuery.isLoading || directoryQuery.isLoading || latest.state === 'waiting' || (newHome && !pins.settled);
-  // 앱을 켤 때는 켜는 코메토가 이 화면 위에서 첫 목록을 이어 기다린다(#8097). 켠 뒤에 다시 읽는 것은 아래의 표시가 말한다.
+  // 앱을 켤 때는 밤하늘이 이 화면을 덮은 채 첫 목록을 이어 기다린다(#8097). 켠 뒤에 다시 읽는 것은 아래의 표시가 말한다.
   const launching = useLaunching();
-  // 다 그려 둔 목록을 코메토가 물러난 뒤에 보인다(#8126).
-  const veiled = useLaunchLeaving();
-  useLaunchHold(loading && visible, {framed: true, speak: formatMessage, joins: true});
+  useLaunchHold(loading && visible, {speak: formatMessage, joins: true});
   // The ROSTER counts as a list failure, not a detail that degrades quietly.
   // Without it every DM falls back to the handle-less "다이렉트 메시지", the
   // agents disappear from the DM section, and the two 김인턴 collapse into one
@@ -1212,48 +1218,57 @@ export default function SidebarScreen({
 
   const onTopHeaderLayout = useReportHeaderHeight(HOME.topPadTop + HOME.logo);
 
+  const logo = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={formatMessage(manyWorkspaces ? 'mobile.workspaces.switch' : 'workspace.menu.fallbackTitle')}
+      disabled={onOpenWorkspaces === undefined}
+      onPress={onOpenWorkspaces}
+      style={({pressed}) => pressed && styles.avatarPressed}
+      testID="home-workspaces">
+      <WorkspaceLogoSlot logo={heading.logo} />
+    </Pressable>
+  );
+  const actions = (
+    <View style={styles.topEnd}>
+      <HomeSearchButton onPress={() => onOpenSearch()} />
+      <ProfileAvatarButton
+        directory={directoryQuery.directory}
+        memberId={member.id}
+        name={member.displayName}
+        onPress={() => onOpenSettings?.()}
+      />
+    </View>
+  );
   return (
     <Screen onCanvas={clearance > 0}>
       <View style={styles.top} onLayout={onTopHeaderLayout}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={formatMessage(manyWorkspaces ? 'mobile.workspaces.switch' : 'workspace.menu.fallbackTitle')}
-          disabled={onOpenWorkspaces === undefined}
-          onPress={onOpenWorkspaces}
-          style={({pressed}) => pressed && styles.avatarPressed}
-          testID="home-workspaces">
-          <WorkspaceLogoSlot logo={heading.logo} />
-        </Pressable>
         {latest.expected ? (
           <HomeHead
             name={heading.title}
             spokenName={heading.accessibilityLabel}
             many={manyWorkspaces}
             onOpenWorkspaces={onOpenWorkspaces}
+            edges={{logo, actions}}
             panes={panes}
             unread={{people: columns.people.unread, rooms: columns.rooms.unread}}
           />
         ) : (
-          <Text
-            accessibilityRole="header"
-            accessibilityLabel={heading.accessibilityLabel}
-            style={styles.largeTitle}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            testID="home-title">
-            {heading.title}
-          </Text>
+          <>
+            {logo}
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={heading.accessibilityLabel}
+              style={styles.largeTitle}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+              testID="home-title">
+              {heading.title}
+            </Text>
+            {actions}
+          </>
         )}
-        <View style={styles.topEnd}>
-          <HomeSearchButton onPress={() => onOpenSearch()} />
-          <ProfileAvatarButton
-            directory={directoryQuery.directory}
-            memberId={member.id}
-            name={member.displayName}
-            onPress={() => onOpenSettings?.()}
-          />
-        </View>
       </View>
       <TopBandSpacer />
 
@@ -1265,12 +1280,7 @@ export default function SidebarScreen({
       {/* 영수증을 닫은 직후 그 자리로 올라온 단추를 손가락이 두 번째로 누르지 않게 잠깐 덮는다(`noticeDismissGuard.tsx`). */}
       {dismissGuard.guard}
 
-      <View
-        accessibilityElementsHidden={veiled}
-        importantForAccessibility={veiled ? 'no-hide-descendants' : 'auto'}
-        pointerEvents={veiled ? 'none' : 'auto'}
-        style={[styles.body, veiled && styles.veiled]}
-        testID="home-body">
+      <View style={styles.body} testID="home-body">
       {loading && launching ? (
         <View accessible accessibilityLabel={formatMessage('sidebar.list.phoneLoading')} style={styles.launching} testID="channels-loading" />
       ) : loading ? (
@@ -1296,6 +1306,10 @@ export default function SidebarScreen({
         />
       ) : newHome ? (
         <LatestHome
+          projectPage={projects.offered ? (
+            <ProjectPage model={projects} panes={panes} visible={visible} homeTap={homeTap} clearance={clearance}
+              offerMenu={offerProjectMenu} onOpenItem={onOpenWorkItem} />
+          ) : null}
           columns={columns}
           panes={panes}
           directory={directoryQuery.directory}
@@ -1473,6 +1487,7 @@ export default function SidebarScreen({
           contentContainerStyle={[styles.listContent, {paddingBottom: HOME.scrollBottom + clearance}]}
           refreshControl={refreshControl}
           {...scrollProps}
+          nativeID={LAUNCH_VIEW.rows}
           testID="sidebar-list"
         />
       )}
@@ -1694,6 +1709,8 @@ function Row(props: RowProps): React.JSX.Element {
         testID={row.isPrivate ? 'home-row-lock' : 'home-row-hash'}
       />
     );
+  } else if (row.isGroup && row.groupFaceIds?.length) {
+    lead = <GroupDmFaces ids={row.groupFaceIds} directory={directory} size={HOME.rowFace} />;
   } else if (row.avatarMemberId !== null) {
     // 에이전트도 같은 `Avatar` 다 (owner 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
     // 로봇이었다). 예전에는 `isAgent` 가 먼저 걸려 `avatarMemberId` 가 있어도 로봇 사각을
@@ -1894,7 +1911,7 @@ export function WorkingCard({
         : palette.agent;
   const pulse = card.live && card.state === 'working' && !reduceMotion;
   // 큰 글씨(`STACK_PILL_SCALE`부터)에서는 상태 낱말이 이름 아래 제 줄로 내려간다. 한 줄에 아바타·이름·태그·
-  // 낱말이 같이 서면, 새 낱말 「아직 받지 않았어요」(9음절)가 폭을 먹어 이름이 「달…」 한 글자로
+  // 낱말이 같이 서면, 새 낱말 「아직 못 봤어요」(9음절)가 폭을 먹어 이름이 「달…」 한 글자로
   // 잘린다(design-review #4285 r1 H1 — 「김…」 절단을 막으려 건 `BAR_CONTROL_MAX_SCALE` 상한이 못 지킨 폭).
   const {fontScale} = useWindowDimensions();
   const stackLive = fontScale >= STACK_PILL_SCALE;
@@ -2192,10 +2209,9 @@ function alpha(hex: string, fraction: number): string {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
-  /** 켜는 코메토가 기다리는 동안의 목록 자리. 그리는 것이 없고 화면을 읽어 주는 이름만 있다(#8097). */
+  /** 켜는 하늘이 기다리는 동안의 목록 자리. 그리는 것이 없고 화면을 읽어 주는 이름만 있다(#8097). */
   launching: {flex: 1},
   body: {flex: 1},
-  veiled: {opacity: 0},
   // ---- 머리 ------------------------------------------------------------------
   top: HOME_TOP,
   largeTitle: {
@@ -2224,7 +2240,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   avatarRing: {
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: color.textFaint,
+    borderColor: 'transparent',
     boxShadow: color.elevationRest,
   },
 

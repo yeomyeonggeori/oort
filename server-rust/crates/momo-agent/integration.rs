@@ -3,6 +3,8 @@
 
 #[path = "tests/approval_pg.rs"]
 mod approval_pg;
+#[path = "tests/audience_history_floor_pg.rs"]
+mod audience_history_floor_pg;
 #[path = "tests/conformance_pg.rs"]
 mod conformance_pg;
 #[path = "tests/memory_eval.rs"]

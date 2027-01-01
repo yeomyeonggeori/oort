@@ -25,10 +25,10 @@ vi.mock("@/app/QuickSwitcher", async () => {
       ),
   };
 });
-vi.mock("@/features/channels/CreateChannelDialog", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/channels/CreateChannelProvider", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/workspace/AddWorkspaceProvider", () => ({ AddWorkspaceProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/channels/AddChannelMemberProvider", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/directory/NewDmDialog", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/directory/NewDmProvider", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/routing/AgentProfileProvider", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/MemberProfileProvider", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/app/AppTitlebar", () => ({ AppTitlebar: () => null }));

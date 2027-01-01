@@ -1,24 +1,31 @@
+import type {AgentInviteNotice} from '@momo/core/features/hostedAgents/inviteNotices';
 import {
   entryAriaLabel,
   type MailboxEntry,
 } from '@momo/core/features/inbox/mailbox';
 import {
+  actorToken,
   approvalOpensOnCard,
   relativeLabel,
+  type ActorNames,
   type FeedItem,
 } from '@momo/core/features/inbox/model';
 import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import {dmRowSource, dmRowWords} from '@momo/core/features/inbox/agentTalks';
-import {mailboxSourceLine} from '@momo/core/features/inbox/source';
+import {mailboxSource, mailboxSourceLine, type MailboxPlace} from '@momo/core/features/inbox/source';
 import {
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
+  channelLabelParts,
+  groupDmFaces,
+  isGroupDm,
   dmCompany,
   dmCounterpart,
   dmFace,
   idKey,
+  memberFor,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
@@ -58,11 +65,7 @@ function firstInitial(text: string): string {
 }
 
 function isGroupDmEntry(entry: MailboxEntry, channel: Channel | undefined): boolean {
-  if (entry.kind !== 'dm') return false;
-  if (entry.source.kind === 'place' && entry.source.place.kind === 'dm') {
-    if (entry.source.place.names.length > 1) return true;
-  }
-  return channel !== undefined && channel.kind === 'dm' && (channel.memberIds ?? []).length > 2;
+  return entry.kind === 'dm' && channel !== undefined && isGroupDm(channel);
 }
 
 export function mailboxRowView(input: {
@@ -86,7 +89,8 @@ export function mailboxRowView(input: {
 
   // DM의 이름 · 낭독 · 누가 쓴 글인지는 웹과 같은 코어 함수가 정한다(#7511 AC3, #8126).
   const words = dm ? dmRowWords({entry, channel, directory, selfMemberId, formatMessage}) : null;
-  const title = words === null ? entry.actor : words.title;
+  const group = dm && groupDm && channel?.isGroup === true ? channel : null;
+  const title = group ? channelLabelParts(formatMessage, group, directory, selfMemberId).text : words?.title ?? entry.actor;
 
   let source: string;
   if (dm) {
@@ -135,6 +139,11 @@ export function mailboxRowView(input: {
         tone: entry.task?.pending === false ? 'neutral' : 'warn',
       };
     }
+  } else if (group) {
+    const ids = groupDmFaces(group, directory, selfMemberId).map(face => face.id);
+    lead = ids.length === 1
+      ? {kind: 'member', directory, memberId: ids[0]!}
+      : {kind: 'group', directory, memberIds: ids};
   } else if (groupDm && !(company?.peopleIds.length === 1)) {
     const otherIds = company !== null && company.peopleIds.length > 0 ? company.peopleIds : (channel?.memberIds ?? []).filter(
       id => idKey(id) !== idKey(selfMemberId),
@@ -185,7 +194,7 @@ export function mailboxRowView(input: {
       : dm && company !== null
         ? company.peopleIds.length === 0
         : entry.actorIsAgent;
-  const spokenActor = rowIsAgent
+  const spokenActor = group ? title : rowIsAgent
     ? formatMessage('inbox.row.agentActorAria', {name: title})
     : (words?.spoken ?? title);
 
@@ -222,17 +231,15 @@ export function teamMemoryNoticeRowView(input: {
   const {notice, agentName, agentIsAgent, nowMs, formatMessage} = input;
   const unread = notice.readAtMs === null;
   const trimmedAgentName = agentName?.trim() ?? '';
-  const usesAgentName =
-    notice.kind === 'teammate_call_enabled' && trimmedAgentName !== '';
+  const usesAgentName = trimmedAgentName !== '';
   const title = usesAgentName
     ? trimmedAgentName
     : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
   // 묶음(처리할 일 · 끝난 일) 안의 줄이므로 출처에는 종류만 남긴다(R10 · R11 · #7512).
-  const source = formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
-  const preview =
-    notice.kind === 'teammate_call_enabled'
-      ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
-      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.rolloutPreview);
+  const source = notice.kind === 'agent_default_reading' ? formatMessage('memoryGrantsAdmin.page.title') : formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
+  const preview = notice.kind === 'teammate_call_enabled'
+    ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
+    : notice.summaryLine;
   const time = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
   const spokenActor =
     usesAgentName && agentIsAgent !== false
@@ -435,6 +442,54 @@ export function feedItemRowView(input: {
     previewLines: 1,
     lead,
     badge,
+    unread,
+    chevron: false,
+    accessibilityLabel,
+  };
+}
+
+/** 초대를 받고 들어온 에이전트 줄(#8079 · #8126). 웹 `InboxRoute.tsx`와 같은 말과 출처를 쓴다. */
+export function agentArrivalRowView(input: {
+  notice: AgentInviteNotice;
+  formatMessage: FormatMessage;
+  directory: Directory;
+  actorFor: (memberId: string) => ActorNames;
+  placeFor: (channelId: string) => MailboxPlace;
+  nowMs: number;
+}): FeedRowPresentation {
+  const {notice, formatMessage, directory, actorFor, placeFor, nowMs} = input;
+  const title = actorToken(actorFor(notice.agentMemberId));
+  const source = mailboxSourceLine(
+    mailboxSource('mention', placeFor(notice.channelId), false),
+    formatMessage,
+  );
+  const time = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
+  const preview = formatMessage('hostedAgents.invite.enteredNotice');
+  const unread = !notice.read;
+  const member = memberFor(directory, notice.agentMemberId);
+  const lead: FeedLeadSpec =
+    member !== null
+      ? {kind: 'member', directory, memberId: notice.agentMemberId}
+      : {kind: 'fallback', isAgent: true, initial: firstInitial(title)};
+  const spokenActor = formatMessage('inbox.row.agentActorAria', {name: title});
+  const accessibilityLabel = formatMessage('inbox.mailbox.ariaLabel', {
+    unread: unread ? 'one' : 'none',
+    count: unread ? 1 : 0,
+    showKind: 'no',
+    kind: '',
+    source,
+    actor: spokenActor,
+    time,
+    preview,
+  });
+
+  return {
+    title,
+    source,
+    time,
+    preview,
+    previewLines: 1,
+    lead,
     unread,
     chevron: false,
     accessibilityLabel,

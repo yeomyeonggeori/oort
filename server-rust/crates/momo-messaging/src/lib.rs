@@ -354,9 +354,10 @@ pub use inbox::{
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
     build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
-    edit_message_in_tx, emit_message_edited_in_tx, is_own_live_message_in_tx, lock_message_in_tx,
-    open_stream_message_for_run_in_tx, open_stream_run_id, opening_stream_props, set_pin_in_tx,
-    set_reaction_in_tx, set_reaction_within_in_tx, stop_stream_in_tx, stop_stream_of_run_in_tx,
+    edit_message_in_tx, emit_message_edited_batch_in_tx, emit_message_edited_in_tx,
+    is_own_live_message_in_tx, lock_message_in_tx, open_stream_message_for_run_in_tx,
+    open_stream_run_id, opening_stream_props, set_pin_in_tx, set_reaction_in_tx,
+    set_reaction_within_in_tx, stop_stream_in_tx, stop_stream_of_run_in_tx,
     stream_message_body_in_tx, take_down_message_in_tx, validate_reaction_emoji, DeletedMessage,
     EditedFrameRefs, InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage,
     PinAction, PinDelta, PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid,

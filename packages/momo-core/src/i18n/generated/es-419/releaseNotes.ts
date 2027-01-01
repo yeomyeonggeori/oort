@@ -1671,6 +1671,198 @@ export const catalog: MessageCatalog = {
       "value": "Toca el logo o el nombre del espacio arriba a la izquierda en el inicio del teléfono."
     }
   ],
+  "releaseNotes.v0156.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Pídele a cometto que responda en un hilo y pondrá esa respuesta debajo de tu mensaje."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Pregúntale a cometto cómo entrar desde otro dispositivo y te dará la dirección web de este espacio."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine3": [
+    {
+      "type": 0,
+      "value": "Quienes operan el servidor reciben un aviso desde 7 días antes de que venza una clave de IA del equipo."
+    }
+  ],
+  "releaseNotes.v0156.askCardChanged": [
+    {
+      "type": 0,
+      "value": "Una sola tarjeta dice quién quiere hacer qué. Si hay varias, solo se abre la primera, y lo que no se puede deshacer se revisa otra vez con “Abrir para decidir”."
+    }
+  ],
+  "releaseNotes.v0156.askCardTitle": [
+    {
+      "type": 0,
+      "value": "Responde a los agentes donde preguntan"
+    }
+  ],
+  "releaseNotes.v0156.askCardTryIt": [
+    {
+      "type": 0,
+      "value": "Abre una pregunta pendiente en “Por hacer”, en Bandeja de entrada."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveChanged": [
+    {
+      "type": 0,
+      "value": "Llama a Muse, Dots, Grok Bot, Pickle o Hermes y se moverá justo encima del cuadro de mensaje. Tócalo para ver qué hace. Su estado se lee igual en todas partes."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTitle": [
+    {
+      "type": 0,
+      "value": "Mira qué está haciendo tu asistente"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTryIt": [
+    {
+      "type": 0,
+      "value": "Llama a un asistente que esté en la conversación y toca justo encima del cuadro de mensaje."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Las fechas ahora son solo texto, y tres puntos ocupan la siguiente burbuja mientras alguien escribe."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Las menciones en los mensajes enviados muestran la foto de perfil junto al nombre."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "En un chat uno a uno con un agente, lo que hace se ve al lado en la Mac y bajo su nombre en el teléfono."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkChanged": [
+    {
+      "type": 0,
+      "value": "Elige personas y agentes y reúne hasta diez participantes, contándote a ti. También puedes ponerle nombre. Los agentes entran cuando todos aprueban."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTitle": [
+    {
+      "type": 0,
+      "value": "Conversa con varias personas a la vez"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Abre “Nueva conversación” con ＋ en el inicio del teléfono, o junto a los mensajes directos en la Mac, y elige a dos o más."
+    }
+  ],
+  "releaseNotes.v0156.lookLine1": [
+    {
+      "type": 0,
+      "value": "Al abrir la app en el teléfono, un cometa cruza el cielo nocturno hasta el lugar de cometto."
+    }
+  ],
+  "releaseNotes.v0156.lookLine2": [
+    {
+      "type": 0,
+      "value": "Las fotos de perfil ya no llevan borde."
+    }
+  ],
+  "releaseNotes.v0156.lookLine3": [
+    {
+      "type": 0,
+      "value": "Antes de enviar una foto se borra el lugar donde se tomó, también en las que eliges desde Archivos."
+    }
+  ],
+  "releaseNotes.v0156.lookTopic": [
+    {
+      "type": 0,
+      "value": "Aspecto"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsChanged": [
+    {
+      "type": 0,
+      "value": "Al abrirse por primera vez, la app para Mac encuentra Claude Code y Codex en tu Mac. Continúa e inicia sesión en cada una, en orden, en la terminal que se abre al lado."
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTitle": [
+    {
+      "type": 0,
+      "value": "Conecta tus herramientas de código en una terminal al lado"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTryIt": [
+    {
+      "type": 0,
+      "value": "¿Ya usas la app? Presiona ⌘K y busca “Agentes en esta computadora”."
+    }
+  ],
+  "releaseNotes.v0156.summary": [
+    {
+      "type": 0,
+      "value": "Mira qué está haciendo tu asistente ahora mismo y reúne a varias personas en una conversación. Responde a los agentes ahí mismo y ve en el canal el resultado de las tareas terminadas."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryChanged": [
+    {
+      "type": 0,
+      "value": "Los administradores pueden permitir que todos los agentes lean la memoria del equipo o elegirlos uno por uno. A los equipos que aún no deciden se les pregunta una vez en Bandeja de entrada."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTitle": [
+    {
+      "type": 0,
+      "value": "Activa o desactiva la memoria del equipo en un solo lugar"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTryIt": [
+    {
+      "type": 0,
+      "value": "Si administras el espacio, abre “Memoria del equipo” en “AI” y “Memoria” en la Mac, o toca “Elegir” en la tarjeta de Bandeja de entrada en tu teléfono."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryChanged": [
+    {
+      "type": 0,
+      "value": "Toca “Resumen” junto al número de mensajes nuevos y lo que te perdiste se abre ahí mismo, en breve. Toca una línea para ir a ese mensaje."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTitle": [
+    {
+      "type": 0,
+      "value": "Ponte al día con lo no leído de un vistazo"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTryIt": [
+    {
+      "type": 0,
+      "value": "En tu teléfono, abre una conversación con muchos mensajes sin leer y toca “Resumen”."
+    }
+  ],
+  "releaseNotes.v0156.workNewsChanged": [
+    {
+      "type": 0,
+      "value": "Cuando una tarea avanza o termina, el canal vinculado muestra su título y resultado en una tarjeta."
+    }
+  ],
+  "releaseNotes.v0156.workNewsTitle": [
+    {
+      "type": 0,
+      "value": "Las tareas terminadas llegan al canal"
+    }
+  ],
+  "releaseNotes.v0156.workNewsTryIt": [
+    {
+      "type": 0,
+      "value": "Si lideras un proyecto, abre “Configuración del proyecto” en la Mac y elige un “Canal de novedades”."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

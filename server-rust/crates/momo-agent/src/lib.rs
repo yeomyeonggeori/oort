@@ -149,6 +149,7 @@ pub mod app_tool_grants;
 pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
+pub mod audience;
 pub mod card_suggest;
 pub mod channel_access_request;
 pub mod channel_read_grant;
@@ -318,7 +319,8 @@ pub use channel_read_reconfirm::{
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
     agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
-    agents_editable_by_in_tx, authorize_agent_registration, authorize_pending_list_viewer,
+    agents_editable_by_in_tx, agents_with_connection_managed_by_in_tx,
+    authorize_agent_registration, authorize_pending_list_viewer,
     classification_settlement_audit_detail, classify_legacy_agent_row,
     co_managing_owner_authorizes, confirm_agent_classification_in_tx, decide_personal_agent_pause,
     decide_team_co_owner_notice_recipient, evaluate_classification_settlement,
@@ -580,9 +582,10 @@ pub use connector_trial::{
     ConnectorTrialAttest, ConnectorTrialFacts, ConnectorTrialStop,
 };
 pub use run_progress::{
-    active_run_cursor_in_tx, active_runs_asked_by_in_tx, list_active_run_progress_base_in_tx,
-    validated_active_run_limit, visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx,
-    ActiveRunScope, VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
+    active_run_cursor_in_tx, active_runs_asked_by_in_tx, hold_run_if_free_in_tx,
+    list_active_run_progress_base_in_tx, run_seen_by_in_tx, validated_active_run_limit,
+    visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope,
+    RecallOffer, SeenRun, VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
 };
 pub use shared_runner::{
     insert_shared_runner_profile_in_tx, is_shared_runner_profile_in_tx,
@@ -629,7 +632,7 @@ pub use thread_wake::{
     THREAD_REPLY_WAKE_REASON,
 };
 pub use usage::{
-    agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_usage_in_tx,
+    agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_root_in_tx, chain_usage_in_tx,
     latest_ledger_model_in_tx, pricing_available_for_model_in_tx, provider_spend_in_tx,
     record_attempt_usage_in_tx, record_question_usage_in_tx, record_run_usage_in_tx,
     usage_summary_in_tx, usage_summary_visible_in_tx, validated_window, AgentMonthSpend,

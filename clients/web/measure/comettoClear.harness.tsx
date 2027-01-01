@@ -61,12 +61,15 @@ const row = (channelId: string, seq: number, authorMemberId: string, letters: nu
 const CALL = 24;
 
 let runs: AgentRunProgress[] = [];
+/** 비서가 스스로 적은 끝난 활동의 수. 있을 때만 끝난 한 줄이 선다(#8092). */
+let searched = 0;
 window.fetch = async (input: RequestInfo | URL) => {
   const { pathname } = new URL(String(input), "https://example.test");
   const channelId = /\/channels\/([0-9a-f-]+)\/agent-runs\/progress$/.exec(pathname)?.[1];
   // 명단은 30초마다 다시 읽는다(`useDirectory`). 여기서 비면 에이전트가 없는 것이 되어 진행을 더는 듣지 않는다: 느린 기계에서 30초를 넘긴 뒤의 장면이 앞 장면의 부탁에 머물렀다.
   const body =
     channelId !== undefined ? { runs: runs.filter((run) => run.channelId === channelId) }
+    : pathname.endsWith(`/agent-runs/${RUN}/events`) ? { runId: RUN, events: [], activityTally: searched > 0 ? [{ kind: "search", completed: searched, failed: 0 }] : [] }
     : pathname.endsWith("/roster") ? { members: directory.members }
     : pathname.endsWith("/channels") ? { channels }
     : { approvals: [], scheduled: [], messages: [], hosts: [], commands: [] };
@@ -221,6 +224,8 @@ const harness = {
     }) as AgentRunProgress);
     for (const channelId of Object.values(ROOMS)) nudgeRunProgress(channelId);
   },
+  /** 이 부탁에서 찾아본 수. */
+  worked: (count: number) => { searched = count; },
   filler,
   /** 화면 밖의 옛 글. 채널에서는 부탁 카드가 보이는 동안 입력창 위 줄이 그 일을 말하지 않으므로, 줄이 서는 장면은 이 글의 부탁이다. */
   above: messageId(1),

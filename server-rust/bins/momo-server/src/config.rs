@@ -188,6 +188,9 @@ pub struct Config {
     /// #8222). Read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
+    /// The Messenger Map (ADR-0230 증보 2026-12-30, #8097), by the one function the worker reads it by. An unreadable
+    /// `MESSENGER_MAP_ENABLED` refuses boot.
+    pub messenger_map: momo_workspace_actions::messenger_map_switches::MapSettings,
     /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add
     /// (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; exact `"true"` AND
     /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
@@ -1476,6 +1479,11 @@ pub fn parse_projects_enabled(raw: Option<&str>) -> bool {
     matches!(raw.map(str::trim), Some("true"))
 }
 
+/// ADR-0250. Separate opt-in, with the same strict spelling as projects.
+pub fn project_panes_enabled_from_env() -> bool {
+    parse_projects_enabled(env("PROJECT_PANES_ENABLED").as_deref())
+}
+
 /// Read `MOMO_PROJECTS_ENABLED` at start-up.
 pub fn projects_enabled_from_env() -> bool {
     parse_projects_enabled(env(PROJECTS_ENABLED_ENV).as_deref())
@@ -1485,6 +1493,61 @@ pub fn projects_enabled_from_env() -> bool {
 /// `"true"` turns it on — no trimming, no other spelling. Off, `POST /v1/app-runs` and `GET /v1/status/app-runs` are
 /// not mounted; the daily purge runs either way.
 pub const APP_RUNS_ENV: &str = "MOMO_APP_RUNS";
+
+/// 운영자가 직접 처리한다고 밝힌 출처만 따로 받아요. 내부망 주소도 저절로 넣지 않아요.
+#[derive(Clone, Debug)]
+pub struct AiConsentSettings {
+    pub enabled: bool,
+    pub local_origins: Vec<String>,
+    pub notice_version: fn(&momo_settings::AiRecipient) -> Option<i32>,
+}
+
+impl Default for AiConsentSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            local_origins: Vec::new(),
+            notice_version: momo_settings::AiRecipient::notice_version,
+        }
+    }
+}
+
+impl AiConsentSettings {
+    /// 환경 변수는 처음 켤 때만 써요. 다음 기동부터는 설치에 남긴 값을 따라요.
+    pub async fn at_start(pool: &momo_db::PgPool, start: bool) -> Result<Self, momo_db::DbError> {
+        let enabled = momo_db::sqlx::query_scalar("SELECT public.ai_consent_start($1)")
+            .bind(start)
+            .fetch_one(pool)
+            .await?;
+        Ok(Self {
+            enabled,
+            ..Default::default()
+        })
+    }
+
+    pub async fn from_env(pool: &momo_db::PgPool) -> Result<Self, momo_db::DbError> {
+        let start = env("MOMO_AI_CONSENT_ENABLED").as_deref() == Some("true");
+        Ok(Self {
+            local_origins: env("MOMO_AI_CONSENT_LOCAL_ORIGINS")
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|raw| {
+                    let raw = raw.trim().trim_end_matches('/');
+                    let origin = momo_settings::url_origin(raw)?;
+                    (raw.eq_ignore_ascii_case(&origin)
+                        || origin.strip_suffix(":443").is_some_and(|s| {
+                            s.starts_with("https://") && raw.eq_ignore_ascii_case(s)
+                        })
+                        || origin.strip_suffix(":80").is_some_and(|s| {
+                            s.starts_with("http://") && raw.eq_ignore_ascii_case(s)
+                        }))
+                    .then_some(origin)
+                })
+                .collect(),
+            ..Self::at_start(pool, start).await?
+        })
+    }
+}
 
 /// Parse `MOMO_APP_RUNS` (ADR-0238 D4). Ships off (`false`).
 pub fn parse_app_runs_enabled(raw: Option<&str>) -> bool {
@@ -1555,6 +1618,11 @@ pub fn shared_runner_allowed_models_from_env() -> Vec<String> {
 /// the same value here, or `GET /v1/provider/default-ai` names another model than the one that answers.
 pub fn agent_model_from_env() -> String {
     env("AGENT_MODEL").unwrap_or_default()
+}
+
+/// Explicit calls by name, API only. The same fail-closed spelling as DM_LISTEN_ENABLED.
+pub fn agent_name_calls_from_env() -> bool {
+    momo_agent::dm_listen::switched_on(env("AGENT_NAME_CALLS_ENABLED").as_deref())
 }
 
 /// `DM_LISTEN_ENABLED` at start-up (ADR-0217 증보 3, #8097), read by the one function the worker reads it by.
@@ -3481,7 +3549,7 @@ impl LoginRelayConfig {
     /// and `None` means off.
     pub fn target(&self, settings: &SettingsConfig) -> Option<momo_provider_probe::RelayTarget> {
         let (url, key) = (self.url.as_ref()?, self.key.as_ref()?);
-        let approved = momo_settings::validated_base_url(
+        let approved = momo_settings::validated_existing_base_url(
             url,
             &settings.environment,
             settings.env_provider.allow_local_loopback,
@@ -3517,7 +3585,7 @@ impl LoginRelayConfig {
 /// `egress_policy`), so the probe reaches exactly what a real turn would. There
 /// is deliberately **no** strict-environment narrowing: ADR-0004 증보
 /// (2026-09-08) keeps the operator flag valid under `MOMO_ENV=staging` (the
-/// self-host default), the write gate (`momo_settings::validated_base_url`)
+/// self-host default), the write gate (`momo_settings::validated_existing_base_url`)
 /// ignores the environment for the same reason, and the worker dials such a
 /// host — so refusing it here would report a false failure (review #2972 M2).
 /// `hermes_base_url_set` is whether the operator wrote `HERMES_BASE_URL`; only
@@ -4495,6 +4563,8 @@ impl Config {
         // through the single shared reader (`momo-server` + `momo-agent-worker`). Invalid values
         // refuse server boot.
         let memory_operator_switches = momo_agent::MemoryOperatorSwitches::from_env()?;
+        let messenger_map =
+            momo_workspace_actions::messenger_map_switches::MapSettings::from_env()?;
 
         Ok(Config {
             host: env_or("HOST", "0.0.0.0"),
@@ -4550,6 +4620,7 @@ impl Config {
             turn,
             turn_ttl_clamped_from,
             memory_operator_switches,
+            messenger_map,
             hosted_quick_add_enabled: hosted_quick_add_enabled_from_env(),
             agent_invites_enabled: parse_agent_invites_enabled(
                 env(AGENT_INVITES_ENABLED_ENV).as_deref(),
@@ -7125,6 +7196,48 @@ mod tests {
         for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
             assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
         }
+    }
+
+    /// ADR-0230 증보 2026-12-30 (#8097): the guide goes by the switches as the code that owns each of them reads it. One that
+    /// is read otherwise there would tell people of a thing this server does not do.
+    #[test]
+    fn the_messenger_map_reads_every_switch_as_its_owner_does() {
+        use momo_workspace_actions::messenger_map_switches::MapSettings;
+        let open =
+            |name: &str, env: &[(&str, &str)]| MapSettings::on_with(env).opens(&[name.to_owned()]);
+        for value in [
+            "true", " true ", "TRUE", "True", "1", "on", "yes", "false", "0", "off", "", "?",
+        ] {
+            let raw = Some(value);
+            assert_eq!(
+                open("projects", &[(PROJECTS_ENABLED_ENV, value)]),
+                parse_projects_enabled(raw),
+                "projects {value:?}"
+            );
+            assert_eq!(
+                open("scheduler", &[("MOMO_SCHEDULER_ENABLED", value)]),
+                parse_scheduler_enabled(raw),
+                "scheduler {value:?}"
+            );
+            assert_eq!(
+                open("dmListen", &[(momo_agent::dm_listen::SWITCH_ENV, value)]),
+                momo_agent::dm_listen::switched_on(raw),
+                "dmListen {value:?}"
+            );
+            for delivery in ["true", "false", value] {
+                let env = [
+                    (AGENT_INVITES_ENABLED_ENV, value),
+                    ("MOMO_HOSTED_DELIVERY_ENABLED", delivery),
+                ];
+                assert_eq!(
+                    open("agentInvites", &env),
+                    parse_agent_invites_enabled(raw) && hosted_delivery_gate_open(Some(delivery)),
+                    "agentInvites {value:?} {delivery:?}"
+                );
+            }
+        }
+        assert_eq!(open("scheduler", &[]), parse_scheduler_enabled(None));
+        assert_eq!(open("projects", &[]), parse_projects_enabled(None));
     }
 
     #[test]

@@ -180,7 +180,7 @@ async function uploadOne(
   }
   update(key, (list) => beginUpload(list, draft.localId));
 
-  // 사진(JPEG · PNG · WebP · GIF)은 서버 세션을 열기 전에 메타데이터를 지운다(#7345).
+  // 사진은 서버 세션을 열기 전에 메타데이터를 지운다(#7345).
   // 깨졌거나 정리하지 못한 사진은 올리기 요청 0건으로 막고 기존 실패 상태로 둔다.
   const sanitized = await sanitizeImageFile(originalFile);
   if (!files.has(draft.localId)) return;
@@ -206,13 +206,13 @@ async function uploadOne(
     update(key, (list) =>
       list.map((row) =>
         row.localId === draft.localId
-          ? { ...row, mime: uploadMime, sizeBytes: uploadSizeBytes }
+          ? { ...row, name: file.name, mime: uploadMime, sizeBytes: uploadSizeBytes }
           : row
       )
     );
   }
   const activeDraft: AttachmentDraft = sanitized.changed
-    ? { ...draft, mime: uploadMime, sizeBytes: uploadSizeBytes }
+    ? { ...draft, name: file.name, mime: uploadMime, sizeBytes: uploadSizeBytes }
     : draft;
 
   let session;
@@ -348,7 +348,7 @@ async function pump(key: string, target: UploadTarget): Promise<void> {
 
 export function addFiles(
   key: string,
-  target: UploadTarget,
+  target: UploadTarget | null,
   picked: File[],
   batch?: { folders?: number }
 ): void {
@@ -383,12 +383,21 @@ export function addFiles(
     rejected: surface.rejected + rejected,
     folders: surface.folders + folders,
   });
-  void pump(key, target);
+  // 첫 글을 보내기 전에는 방이 없어서 파일만 담아 둬요.
+  if (target) void pump(key, target);
 }
 
-export function retryDraft(key: string, target: UploadTarget, localId: string): void {
+/** 첫 글을 보낼 때 실제 방에 올려요. 글을 보내기 전까지는 올린 파일도 초안에 남겨요. */
+export async function uploadFirstAttachments(key: string, target: UploadTarget): Promise<string[]> {
+  await pump(key, target);
+  const ids = peekSent(key).attachmentIds;
+  if (ids.length !== read(key).drafts.length) throw new Error("attachments");
+  return ids;
+}
+
+export function retryDraft(key: string, target: UploadTarget | null, localId: string): void {
   update(key, (list) => requeueUpload(list, localId));
-  void pump(key, target);
+  if (target) void pump(key, target);
 }
 
 export function dropDraft(key: string, localId: string): void {

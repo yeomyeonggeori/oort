@@ -1,3 +1,27 @@
 {
-  "memberList.add.inviteScope": "7日間、10人まで使えます。"
+  "memberList.add.inviteScope": "7日間、10人まで使えます。",
+  "memberList.groupDm.title": "新しい会話",
+  "memberList.groupDm.name": "名前",
+  "memberList.groupDm.start": "会話を始める",
+  "memberList.groupDm.open": "会話を開く",
+  "memberList.groupDm.add": "メンバーを追加",
+  "memberList.groupDm.remove": "{name} を外す",
+  "memberList.groupDm.full": "10人までです",
+  "memberList.groupDm.human": "人を1人以上選んでください",
+  "memberList.groupDm.consent": "全員が承認すると参加します",
+  "memberList.groupDm.waiting": "{names} は全員が承認すると参加します{josa, select, other {}}",
+  "memberList.groupDm.others": "{names} ほか{count}人",
+  "memberList.groupDm.roomName": "会話名",
+  "memberList.groupDm.leave": "退出すると過去のメッセージも見られなくなります。",
+  "memberList.groupDm.noMatch": "一致する名前がありません",
+  "memberList.groupDm.badName": "制御文字や書式文字を使わず60文字以内で入力してください。",
+  "memberList.groupDm.badRecipients": "会話を始められません。宛先を選び直してください。",
+  "memberList.groupDm.invalid": "処理できません。内容を確認してください。",
+  "memberList.groupDm.unavailable": "今は会話できません。宛先を確認してください。",
+  "memberList.groupDm.missing": "会話が見つかりません。一覧を開き直してください。",
+  "memberList.groupDm.conflict": "会話が変更されました。新しい会話を始めてください。",
+  "memberList.groupDm.limit": "リクエストが多すぎます。しばらくしてからお試しください。",
+  "memberList.groupDm.offline": "接続が切れました。再接続後にお試しください。",
+  "memberList.groupDm.failed": "処理できませんでした。もう一度お試しください。",
+  "memberList.groupDm.shortcut": "新しい会話 (⌘⇧K)"
 }

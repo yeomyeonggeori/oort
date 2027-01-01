@@ -258,9 +258,9 @@ describe("머리 줄의 칩 (B)", () => {
     expect(q(none, "trigger-chip")).toBeNull();
   });
 
-  it("평소의 진행에는 칩만 있고 문장 행은 없다: 받음·가져감·작업 중·승인 대기", () => {
+  it("평소의 진행에는 칩만 있고 문장 행은 없다: 부르는 중·가져감·작업 중·승인 대기", () => {
     const states: [Partial<AgentRunProgress>, string][] = [
-      [{ status: "queued", phase: "queued", leaseState: "none", startedAtMs: undefined, createdAtMs: T0 - 10_000 }, "받음"],
+      [{ status: "queued", phase: "queued", leaseState: "none", startedAtMs: undefined, createdAtMs: T0 - 10_000 }, "부르는 중"],
       [{ status: "queued", phase: "claimed", claimedAtMs: T0 - 5_000, startedAtMs: undefined }, "가져감"],
       [{}, "작업 중"],
       // 누를 수 없는 「승인 필요」는 웹에 없다(#8075): 내가 답할 것과 남이 답할 것을 가른다.
@@ -356,7 +356,7 @@ describe("스레드 요약 줄의 「작업 중」 칩 (E)", () => {
 });
 
 describe("한 행의 칩과 예외 줄은 같은 낱말이다 (#4619)", () => {
-  it("유예를 넘어 아무도 가져가지 않은 요청: 칩도 줄도 「아직 받지 않았어요」", () => {
+  it("유예를 넘어 아무도 가져가지 않은 요청: 칩도 줄도 「아직 못 봤어요」", () => {
     const el = mount({
       startsGroup: true,
       runStatus: [

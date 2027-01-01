@@ -81,7 +81,7 @@ function entry(
 ): DecisionStageEntry {
   return {
     id,
-    gate: {approvalId: id, reversible: false, expiresAtMs: null},
+    gate: {approvalId: id, expiresAtMs: null},
     card: {
       kind: 'approval',
       approvalId: id,
@@ -228,6 +228,9 @@ test('실제 승인 경로: 두 탭은 한 요청이고 보내는 중 넘김을 
   const view = await mount();
   const button = view.getByTestId('decision-stage-approve');
   fireEvent.press(button);
+  expect(mockDecide).not.toHaveBeenCalled();
+  await act(async () => jest.advanceTimersByTime(1000));
+  fireEvent.press(button);
   fireEvent.press(button);
   await act(async () => fireEvent.press(view.getByLabelText('다음 결정')));
   expect(mockDecide).toHaveBeenCalledTimes(1);
@@ -259,6 +262,7 @@ test('가로 넘김·짧은 세로 복귀·긴 세로 닫기는 승인 요청을
 test('거부도 원장 영수증으로 처리하고 전부 처리하면 완료 문장을 말해요', async () => {
   mockDecide.mockResolvedValue({kind: 'committed', status: 'rejected'});
   const view = await mount({entries: [entry('첫째')]});
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () =>
     fireEvent.press(view.getByTestId('decision-stage-reject')),
   );
@@ -274,6 +278,7 @@ test('1회 값은 자동 넘김으로 잃지 않고 다음 결정 보기를 눌�
     result: {secretOnce: {kind: 'invite', value: 'stage-only-value'}},
   });
   const view = await mount();
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () =>
     fireEvent.press(view.getByTestId('decision-stage-approve')),
   );
@@ -292,6 +297,7 @@ test('1회 값은 자동 넘김으로 잃지 않고 다음 결정 보기를 눌�
 test('상태 없는 응답은 완료나 다음 장으로 추측하지 않아요', async () => {
   mockDecide.mockResolvedValue({kind: 'committed'});
   const view = await mount();
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () =>
     fireEvent.press(view.getByTestId('decision-stage-approve')),
   );
@@ -605,6 +611,7 @@ test('실패 영수증은 같은 장에서 재시도하고 다음 장으로 넘�
     errorCopy: '결정을 보내지 못했어요',
   });
   const view = await mount();
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () =>
     fireEvent.press(view.getByTestId('decision-stage-approve')),
   );
@@ -661,6 +668,7 @@ test('전환 중 동작 줄이기를 켜면 hero를 걷고 늦은 완료 콜백�
   await act(async () => notify(true));
   expect(view.UNSAFE_queryByType(StageHero)).toBeNull();
   expect(view.getByTestId('decision-stage-approve')).toBeTruthy();
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () =>
     fireEvent.press(view.getByTestId('decision-stage-close')),
   );
@@ -707,7 +715,9 @@ test('요청 중 무대를 닫아도 같은 대화는 영수증을 받고, 대�
   );
   const view = render(wrap(content));
   await act(async () => fireEvent.press(view.getByTestId('test-chip')));
+  await act(async () => jest.advanceTimersByTime(1000));
   fireEvent.press(view.getByTestId('decision-stage-approve'));
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () =>
     fireEvent.press(view.getByTestId('decision-stage-close')),
   );
@@ -720,6 +730,7 @@ test('요청 중 무대를 닫아도 같은 대화는 영수증을 받고, 대�
     }),
   );
   await act(async () => fireEvent.press(view.getByTestId('test-chip')));
+  await act(async () => jest.advanceTimersByTime(1000));
   fireEvent.press(view.getByTestId('decision-stage-approve'));
   view.unmount();
   await act(async () => resolve({kind: 'committed', status: 'approved'}));
@@ -982,6 +993,7 @@ test('한글 글자 훑기: 영수증·한 번만 보이는 값·완료·불러�
     .mockResolvedValueOnce({kind: 'committed', status: 'approved'});
   const view = await mount({entries: [entry('첫째'), entry('둘째')]});
   const sweep = () => sweepHangulWord(view.getByTestId('decision-stage'));
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () => fireEvent.press(view.getByTestId('decision-stage-approve')));
   // 영수증 + 한 번만 보이는 값(LinkOnce) + 「다음 결정 보기」
   expect(view.getByText('복사하기')).toBeTruthy();
@@ -989,6 +1001,7 @@ test('한글 글자 훑기: 영수증·한 번만 보이는 값·완료·불러�
   expect(receipt.checked).toBeGreaterThan(8);
   expect(receipt.missing).toEqual([]);
   await act(async () => fireEvent.press(view.getByText('다음 결정 보기')));
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () => fireEvent.press(view.getByTestId('decision-stage-approve')));
   await act(async () => jest.advanceTimersByTime(260));
   expect(view.getByText('모두 처리했어요')).toBeTruthy();
@@ -1059,6 +1072,7 @@ test('첫 장의 「이전」과 마지막 장의 「다음」은 눌리는 단�
   await act(async () => fireEvent.press(view.getByTestId('decision-stage-previous')));
   expect(dim(view, 'decision-stage-thumbnail-첫째')).toBe(false);
   mockDecide.mockReturnValue(new Promise(() => {}));
+  await act(async () => jest.advanceTimersByTime(1000));
   await act(async () => fireEvent.press(view.getByTestId('decision-stage-approve')));
   for (const id of ['decision-stage-previous', 'decision-stage-next', 'decision-stage-thumbnail-첫째']) {
     expect(dim(view, id)).toBe(true);

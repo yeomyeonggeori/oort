@@ -1,6 +1,9 @@
 //! The workspace-action proposal core, shared by the hosted (Agent Port) lane and
 //! the team AI's worker lane. See the module docs of each file.
 
+/// The app download page is the same for every installation (ADR-0243 D8).
+pub const APP_DOWNLOAD_URL: &str = "https://app.oor7.com/";
+
 pub mod action_resolve;
 pub mod card_suggest;
 pub mod closed_card;
@@ -8,6 +11,8 @@ pub mod cometto_persona;
 pub mod cometto_scripted;
 pub mod hosted_expression;
 pub mod messenger_map;
+pub mod messenger_map_switches;
+pub mod messenger_map_tools;
 pub mod model_name;
 pub mod profile_avatar;
 pub mod team_ai;

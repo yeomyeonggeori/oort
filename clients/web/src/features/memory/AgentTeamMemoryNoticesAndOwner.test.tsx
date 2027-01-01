@@ -31,7 +31,7 @@ const OWNER_ID = "00000000-0000-7000-8000-000000000102";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000103";
 const GUEST_ID = "00000000-0000-7000-8000-000000000104";
 const AGENT_ID = "00000000-0000-7000-8000-000000000201";
-const NOTICE_ROLLOUT_ID = "00000000-0000-7000-8000-000000000301";
+const NOTICE_READING_ID = "00000000-0000-7000-8000-000000000301";
 const NOTICE_CALL_ID = "00000000-0000-7000-8000-000000000302";
 
 const listAgentTeamMemoryGrants = vi.hoisted(() => vi.fn());
@@ -48,7 +48,7 @@ vi.mock("@momo/core/features/memory/agentGrantsApi", async (importOriginal) => {
   return {
     ...actual,
     listAgentTeamMemoryGrants: (ws: string) =>
-      listAgentTeamMemoryGrants(ws) as Promise<AgentTeamMemoryGrant[]>,
+      listAgentTeamMemoryGrants(ws) as Promise<{ agents: AgentTeamMemoryGrant[] }>,
     getAgentTeamMemoryGrant: (ws: string, agentId: string) =>
       getAgentTeamMemoryGrant(ws, agentId) as Promise<AgentTeamMemoryGrant>,
     grantAgentTeamMemory: (ws: string, agentId: string) =>
@@ -295,8 +295,8 @@ async function flush() {
 describe("AC1 · 올리는 날 알림(G3)과 관리자 권한 경계", () => {
   it("음성/양성 대조: 소유자·관리자에게만 알림이 열리고 멤버·게스트·미확인 역할에게는 0건이다", () => {
     const notice: TeamMemoryAdminNotice = {
-      id: NOTICE_ROLLOUT_ID,
-      kind: "rollout_required",
+      id: NOTICE_READING_ID,
+      kind: "teammate_call_enabled",
       summaryLine: "팀 기억 허용을 골라 주세요",
       createdAtMs: Date.now() - 60_000,
       readAtMs: null,
@@ -343,11 +343,11 @@ describe("AC1 · 올리는 날 알림(G3)과 관리자 권한 경계", () => {
     ).toBe(false);
   });
 
-  it("올리는 날 알림(G3)을 누르면 onOpenAllowlist가 호출되고 /memory/settings#agent-grants가 열린다", async () => {
-    const rolloutNotice: TeamMemoryAdminNotice = {
-      id: NOTICE_ROLLOUT_ID,
-      kind: "rollout_required",
-      summaryLine: "올리는 날 안내",
+  it("읽기 알림을 누르면 AI의 팀 기억으로 간다", async () => {
+    const readingNotice: TeamMemoryAdminNotice = {
+      id: NOTICE_READING_ID,
+      kind: "agent_default_reading", agentMemberId: AGENT_ID,
+      summaryLine: "기억을 읽기 시작했어요",
       createdAtMs: Date.now() - 120_000,
       readAtMs: null,
     };
@@ -355,7 +355,7 @@ describe("AC1 · 올리는 날 알림(G3)과 관리자 권한 경계", () => {
     const onOpenAllowlist = vi.fn();
     renderWithProviders(
       createElement(TeamMemoryNoticesSection, {
-        notices: [rolloutNotice],
+        notices: [readingNotice],
         directory: DIRECTORY,
         offline: false,
         onOpenAllowlist,
@@ -364,20 +364,21 @@ describe("AC1 · 올리는 날 알림(G3)과 관리자 권한 경계", () => {
     );
 
     const row = document.querySelector<HTMLButtonElement>(
-      `[data-testid="inbox-team-memory-notice-${NOTICE_ROLLOUT_ID}"]`
+      `[data-testid="inbox-team-memory-notice-${NOTICE_READING_ID}"]`
     );
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain("팀 기억");
-    expect(row?.textContent).toContain("지금은 모든 에이전트의 팀 기억이 꺼져 있어요.");
+    expect(row?.textContent).toContain("기억을 읽기 시작했어요");
+    expect(row?.getAttribute("href")).toBe("/ai/memory#agent-grants");
     expect(
-      document.querySelector(`[data-testid="inbox-team-memory-revoke-${NOTICE_ROLLOUT_ID}"]`)
+      document.querySelector(`[data-testid="inbox-team-memory-revoke-${NOTICE_READING_ID}"]`)
     ).toBeNull();
 
     act(() => {
       row?.click();
     });
     expect(onOpenAllowlist).toHaveBeenCalledTimes(1);
-    expect(onOpenAllowlist).toHaveBeenCalledWith(rolloutNotice);
+    expect(onOpenAllowlist).toHaveBeenCalledWith(readingNotice);
   });
 
   it("허용 목록(#agent-grants)으로 들어오면 해당 구획으로 초점이 이동한다", async () => {
@@ -394,7 +395,7 @@ describe("AC1 · 올리는 날 알림(G3)과 관리자 권한 경계", () => {
       sends: ["channel_message_text"],
       neverSends: ["human_direct_messages"],
     });
-    listAgentTeamMemoryGrants.mockResolvedValue([makeGrant()]);
+    listAgentTeamMemoryGrants.mockResolvedValue({ agents: [makeGrant()] });
 
     let observedHash = "";
     function LocationSpy() {
@@ -433,7 +434,7 @@ describe("AC1 · 올리는 날 알림(G3)과 관리자 권한 경계", () => {
 describe("AC2 · 팀원 호출 알림(G5): 문구와 확인 없는 즉시 거두기 → 목록 줄 꺼짐", () => {
   it("「팀원 호출」 대신 풀어쓴 문구와 거두기 단추를 보이고, 거두면 확인 창 없이 목록 줄이 꺼짐으로 바뀐다", async () => {
     let serverGrant = makeGrant({ adminGranted: true, grantState: "granted" });
-    listAgentTeamMemoryGrants.mockImplementation(async () => [serverGrant]);
+    listAgentTeamMemoryGrants.mockImplementation(async () => ({ agents: [serverGrant] }));
     revokeAgentTeamMemory.mockImplementation(async () => {
       serverGrant = makeGrant({
         adminGranted: false,
@@ -457,9 +458,9 @@ describe("AC2 · 팀원 호출 알림(G5): 문구와 확인 없는 즉시 거두
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const handleRevoke = async (notice: TeamMemoryAdminNotice) => {
       const res = await revokeAgentTeamMemory(WS, notice.agentMemberId!);
-      queryClient.setQueryData<AgentTeamMemoryGrant[]>(
+      queryClient.setQueryData<{ agents: AgentTeamMemoryGrant[] }>(
         ["memory", "agent-grants", WS],
-        (prev) => prev?.map((row) => (row.agentId === res.grant.agentId ? res.grant : row))
+        (prev) => prev && { agents: prev.agents.map((row) => (row.agentId === res.grant.agentId ? res.grant : row)) }
       );
       await queryClient.invalidateQueries({ queryKey: ["memory", "agent-grants", WS] });
     };
@@ -478,6 +479,7 @@ describe("AC2 · 팀원 호출 알림(G5): 문구와 확인 없는 즉시 거두
         createElement(AgentTeamMemoryGrantsSection, {
           workspaceId: WS,
           role: "admin",
+          operatorSwitches: { readToolsEnabled: true, offServerDeliveryEnabled: true },
           directory: DIRECTORY,
           offline: false,
           offlineReasonId: "offline-reason",
@@ -524,8 +526,8 @@ describe("AC2 · 팀원 호출 알림(G5): 문구와 확인 없는 즉시 거두
       '[data-testid="memory-agent-grant-switch-scribe"]'
     );
     expect(listSwitchAfter?.getAttribute("aria-checked")).toBe("false");
-    const listRowAfter = document.querySelector('[data-testid="memory-agent-grant-row-scribe"]');
-    expect(listRowAfter?.getAttribute("data-grant-state")).toBe("revoked");
+    const saved = queryClient.getQueryData<{ agents: AgentTeamMemoryGrant[] }>(["memory", "agent-grants", WS]);
+    expect(saved?.agents.find(row => row.agentId === AGENT_ID)?.grantState).toBe("revoked");
   });
 
   it("거두기 실패 시 닫힌 오류를 줄 곁에 보이고, 오프라인 시 단추가 잠기며 사유를 가리킨다", async () => {
@@ -844,9 +846,9 @@ describe("AC3 · AC4 · AC5 · 주인의 끄기(G4), 비주인 읽기 전용, �
     unmountHost();
 
     const n1: TeamMemoryAdminNotice = {
-      id: NOTICE_ROLLOUT_ID,
-      kind: "rollout_required",
-      summaryLine: "rollout",
+      id: NOTICE_READING_ID,
+      kind: "agent_default_reading", agentMemberId: AGENT_ID,
+      summaryLine: "Team memory",
       createdAtMs: Date.now() - 60_000,
       readAtMs: null,
     };
@@ -872,7 +874,7 @@ describe("AC3 · AC4 · AC5 · 주인의 끄기(G4), 비주인 읽기 전용, �
     );
 
     const row1 = document.querySelector<HTMLButtonElement>(
-      `[data-testid="inbox-team-memory-notice-${NOTICE_ROLLOUT_ID}"]`
+      `[data-testid="inbox-team-memory-notice-${NOTICE_READING_ID}"]`
     );
     const row2 = document.querySelector<HTMLButtonElement>(
       `[data-testid="inbox-team-memory-notice-${NOTICE_CALL_ID}"]`
