@@ -4,8 +4,12 @@ import { galleryTiles, pickNotice, schemeForThemePick, type GalleryTile } from "
 import { updateAppearance, useAppearance } from "@/design/theme";
 import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
-import { ROW_DESCRIPTION_KEY, ROW_LABEL_KEY } from "./ThemeStyleRow";
+import type { ROW_DESCRIPTION_KEY, ROW_LABEL_KEY } from "./ThemeStyleRow";
 import { ThemeTile } from "./ThemeTile";
+
+// 행과 같은 글이다. 설정 화면 조각에서 값을 가져오지 않고 타입으로만 맞춘다(까닭은 `MyThemesBody.tsx`의 같은 자리).
+const LABEL_KEY: typeof ROW_LABEL_KEY = "settings.themeCard.styleLabel";
+const DESCRIPTION_KEY: typeof ROW_DESCRIPTION_KEY = "settings.themeCard.styleDescription";
 
 // 테마 스타일 행과 갤러리 (AP-1b #4188, 청사진 §5.3-c · Buzz `SettingsPanels.tsx:561-726`을 우리 규칙으로).
 //
@@ -72,8 +76,8 @@ export default function ThemeGallery() {
 
   return (
     <SettingsRow
-      label={formatMessage(ROW_LABEL_KEY)}
-      description={<span className="block text-balance">{formatMessage(ROW_DESCRIPTION_KEY)}</span>}
+      label={formatMessage(LABEL_KEY)}
+      description={<span className="block text-balance">{formatMessage(DESCRIPTION_KEY)}</span>}
       testId="theme-style-row"
       stack
     >
@@ -85,7 +89,7 @@ export default function ThemeGallery() {
           {notice}
         </div>
         <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="theme-style-group">
-          <legend className="sr-only">{formatMessage(ROW_LABEL_KEY)}</legend>
+          <legend className="sr-only">{formatMessage(LABEL_KEY)}</legend>
           <div ref={scroller} className="theme-gallery-scroll" data-testid="theme-style-scroll">
             <div className="theme-gallery-grid" data-count={tiles.length}>
               {tiles.map((tile) => (

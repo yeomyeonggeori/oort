@@ -13,7 +13,7 @@ import { SettingsRow } from "../shell/SettingsRow";
 /** 이 행을 열었다(AP-1b). 슬롯 시험(`appearanceSlots.test.tsx`)의 「아무것도 안 그린다」 단정에서 빠진다. */
 export const THEME_STYLE_ROW_OPEN: boolean = true;
 
-/** 행의 라벨과 설명 키. 갤러리(지연 청크)도 같은 글을 쓰려고 내보낸다(두 곳에서 어긋나지 않게). */
+/** 행의 라벨과 설명 키. 갤러리(지연 청크)도 같은 글을 쓴다: 값은 저마다 적고 타입으로 맞춘다(두 곳에서 어긋나지 않게). */
 export const ROW_LABEL_KEY = "settings.themeCard.styleLabel" as const;
 export const ROW_DESCRIPTION_KEY = "settings.themeCard.styleDescription" as const;
 
