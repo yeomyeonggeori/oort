@@ -1741,7 +1741,7 @@ async fn the_notice_names_the_provider_and_model_and_no_secret() {
         // Only these keys, ever (a new field must be reviewed for secrets).
         let mut keys = std::collections::BTreeSet::new();
         json_keys(&body, &mut keys, "");
-        let expected: std::collections::BTreeSet<String> = [
+        let mut expected: std::collections::BTreeSet<String> = [
             "enabled",
             "paused",
             "sending",
@@ -1762,6 +1762,11 @@ async fn the_notice_names_the_provider_and_model_and_no_secret() {
         .iter()
         .map(|s| s.to_string())
         .collect();
+        // Whether agents read team memory from the start: a yes or no, and not for a guest (#8120).
+        if who != "guest" {
+            assert!(body["agentDefaultOn"].is_boolean(), "{who}: {body}");
+            expected.insert("agentDefaultOn".to_string());
+        }
         assert_eq!(
             keys, expected,
             "{who}: the notice exposes exactly these fields"

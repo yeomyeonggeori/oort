@@ -1755,6 +1755,16 @@ async fn x5_the_day_the_rate_and_the_concurrent_limits_are_judged_again_under_th
         .await
         .unwrap_or_else(|error| panic!("seed {state} {ago}: {error}"));
     }
+    // The four of today are four except just after midnight (UTC), when some of them are yesterday's.
+    let today: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM team_ai_task WHERE workspace_id = $1 AND run_id = ANY($2)            AND delegation_called_at > now() - interval '1 day'            AND (delegation_called_at AT TIME ZONE 'UTC')::date = (now() AT TIME ZONE 'UTC')::date",
+    )
+    .bind(w.t.workspace_id)
+    .bind(&runs)
+    .fetch_one(&w.su)
+    .await
+    .expect("today's rows");
+    assert!((1..=4).contains(&today), "{today}");
     let (ws, owner, member) = (w.t.workspace_id, w.t.owner_id, w.t.member_id);
     let counts_for = |requester: Uuid| {
         let pool = w.pool.clone();
@@ -1781,7 +1791,7 @@ async fn x5_the_day_the_rate_and_the_concurrent_limits_are_judged_again_under_th
             owner_counts.requester_recent,
             owner_counts.in_flight
         ),
-        (4, 1, 1),
+        (today, 1, 1),
         "today: the four of today; the owner's ten minutes: the one; in flight: only the live one, not the dead worker's"
     );
     let member_counts = counts_for(member).await;
@@ -1791,7 +1801,7 @@ async fn x5_the_day_the_rate_and_the_concurrent_limits_are_judged_again_under_th
             member_counts.requester_recent,
             member_counts.in_flight
         ),
-        (4, 1, 1)
+        (today, 1, 1)
     );
 
     // another workspace's rows are not in this one's counts (the worker's role skips row security, so

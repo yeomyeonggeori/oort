@@ -286,6 +286,7 @@ async fn enable_the_helper(
 }
 
 /// When a ledger row is stamped, relative to now (a row's order decides which one is "last").
+/// `minutes_ago`, but never before today (UTC): just after midnight the rows still keep their order.
 async fn ledger(
     su: &PgPool,
     workspace: Uuid,
@@ -298,7 +299,7 @@ async fn ledger(
     sqlx::query(
         "INSERT INTO usage_ledger (workspace_id, agent_member_id, model, prompt_tokens, \
                                    web_search_requests, created_at) \
-         VALUES ($1, $2, $3, $4, $5, now() - make_interval(mins => $6))",
+         VALUES ($1, $2, $3, $4, $5, greatest(now() - make_interval(mins => $6),                  date_trunc('day', now(), 'UTC') + make_interval(secs => 0.001 * (100 - $6))))",
     )
     .bind(workspace)
     .bind(helper)
