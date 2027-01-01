@@ -4,7 +4,7 @@
 # copy is build-time instead of a named volume.
 #
 # Pin ARG OORT_IMAGE to releases/latest.json images.app (ref@digest_list).
-ARG OORT_IMAGE=ghcr.io/yeomyeonggeori/oort@sha256:02063f97cd9446098d30572e793be007a180ebc1006655acc34a9e8dbd5de578
+ARG OORT_IMAGE=ghcr.io/yeomyeonggeori/oort@sha256:76201a3d5812e9f160cc494ecbade2cb720bcc2133f56a0ffc7d7ad34bc897a6
 FROM ${OORT_IMAGE} AS web
 FROM caddy:2-alpine
 COPY --from=web /opt/momo/web /srv/web
