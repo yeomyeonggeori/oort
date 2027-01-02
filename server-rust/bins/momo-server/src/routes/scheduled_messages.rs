@@ -542,6 +542,7 @@ pub async fn create(
                 ));
             }
             refuse_unavailable_dm(conn, workspace_id, channel_id).await?;
+            refuse_blocked_words(conn, workspace_id, &body).await?;
             if let Some(root_id) = request.root_id {
                 if let Err(invalid) = validate_thread_root_in_tx(conn, channel_id, root_id).await? {
                     return Err(Refuse::Api(thread_root_rejection(invalid)));
@@ -605,6 +606,17 @@ async fn refuse_unavailable_dm(
     channel_id: Uuid,
 ) -> Result<(), Refuse> {
     crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, channel_id)
+        .await?
+        .map_err(Refuse::Api)
+}
+
+/// ADR-0241 D8 (#8175): 걸린 글은 예약으로도 저장하지 않아요. 보낼 때가 되면 보내기가 그때의 목록으로 다시 물어요.
+async fn refuse_blocked_words(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    body: &str,
+) -> Result<(), Refuse> {
+    crate::routes::messages::refuse_blocked_words_in_tx(conn, workspace_id, body)
         .await?
         .map_err(Refuse::Api)
 }
@@ -752,6 +764,15 @@ pub async fn update(
             let held = reserved_attachment_ids_in_tx(conn, member_id, row.id).await?;
             if new_body.as_deref() == Some("") && held.is_empty() {
                 return Err(Refuse::Api(empty_message()));
+            }
+            // ADR-0241 D8 (#8175): 새로 적은 말만 봐요. 때만 옮기거나 같은 글로 다시 걸면 여기서는 묻지 않고, 나갈 때 그때의
+            // 목록으로 봐요. 곧 나갈 글을 고치는 것은 늦었다는 답이 먼저예요.
+            let too_late =
+                row.status == ScheduledStatus::Pending && is_edit_locked(row.send_at, now);
+            if let Some(body) = new_body.as_deref().filter(|_| !too_late) {
+                if row.body.as_deref() != Some(body) {
+                    refuse_blocked_words(conn, workspace_id, body).await?;
+                }
             }
             let updated = match row.status {
                 ScheduledStatus::Sent | ScheduledStatus::Cancelled => None,

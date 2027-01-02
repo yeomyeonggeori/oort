@@ -23,6 +23,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use momo_auth::NewPasswordInvalid;
 use momo_db::DbError;
+use momo_settings::BlockedWords;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -31,7 +32,7 @@ struct ErrorBody {
     /// `claimKind` beside `error` (ADR-0215 D6) — only `POST /v1/claim`'s 409 and 410
     /// carry it; omitted (never `null`) everywhere else.
     #[serde(rename = "claimKind", skip_serializing_if = "Option::is_none")]
-    claim_kind: Option<String>,
+    claim_kind: Option<Box<str>>,
 }
 
 /// 먼저 허락받을 곳이에요. 다른 오류까지 커지지 않게 [`ApiError`]에는 주소만 실어요.
@@ -48,6 +49,10 @@ struct ErrorMessage {
     targets: Option<Box<ConsentTargets>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
+    /// 금칙어에 걸린 조각이에요 (ADR-0241 D8). `message_word_blocked`에는 글에 적힌 그대로 열 개까지, 금칙어를 넣을 때의
+    /// 거절에는 안 들어간 그 낱말 하나예요. 목록과 개수는 싣지 않아요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    words: Option<Vec<String>>,
     /// What the session of the caller's own that holds a work item calls itself (ADR-0236 D8).
     #[serde(rename = "heldBySession", skip_serializing_if = "Option::is_none")]
     held_by_session: Option<String>,
@@ -69,7 +74,9 @@ pub struct ApiError {
     pub retry_after_seconds: Option<u64>,
     /// `claimKind` at the top of the body, beside `error` (ADR-0215 D6). Set only by
     /// [`ApiError::with_claim_kind`], which only the claim route's 409 and 410 call.
-    pub claim_kind: Option<String>,
+    pub claim_kind: Option<Box<str>>,
+    /// `error.words`. `{:?}`로 적으면 개수만 나와요.
+    pub words: Option<Box<BlockedWords>>,
     /// `error.heldBySession`. Set only by [`ApiError::with_held_by_session`], which only a take calls.
     pub held_by_session: Option<String>,
 }
@@ -83,6 +90,7 @@ impl ApiError {
             retry_after_seconds: None,
             targets: None,
             claim_kind: None,
+            words: None,
             held_by_session: None,
         }
     }
@@ -96,6 +104,7 @@ impl ApiError {
             retry_after_seconds: None,
             targets: None,
             claim_kind: None,
+            words: None,
             held_by_session: None,
         }
     }
@@ -111,6 +120,7 @@ impl ApiError {
             retry_after_seconds: Some(retry_after_seconds),
             targets: None,
             claim_kind: None,
+            words: None,
             held_by_session: None,
         }
     }
@@ -128,13 +138,19 @@ impl ApiError {
     /// the claim route's 409 and 410: the caller holds the token itself, which is 256 bits
     /// and so no oracle. A 404, 400 or 429 must not carry it.
     pub fn with_claim_kind(mut self, claim_kind: impl Into<String>) -> Self {
-        self.claim_kind = Some(claim_kind.into());
+        self.claim_kind = Some(claim_kind.into().into_boxed_str());
         self
     }
 
     /// Name the caller's own session that holds the work item. Nobody else's is ever named.
     pub fn with_held_by_session(mut self, session: impl Into<String>) -> Self {
         self.held_by_session = Some(session.into());
+        self
+    }
+
+    /// 거절한 낱말을 그 낱말을 쓴 사람에게 돌려줘요 (ADR-0241 D8).
+    pub(crate) fn with_words(mut self, words: BlockedWords) -> Self {
+        self.words = Some(Box::new(words));
         self
     }
 
@@ -175,6 +191,7 @@ impl ApiError {
                 message: self.targets.is_none().then_some(self.message),
                 targets: self.targets,
                 code: self.code,
+                words: self.words.map(|words| words.into_words()),
                 held_by_session: self.held_by_session,
             },
             claim_kind: self.claim_kind,
@@ -234,6 +251,25 @@ mod tests {
     fn an_uncoded_error_keeps_the_original_envelope() {
         let body = serde_json::to_value(ApiError::forbidden("nope").envelope()).unwrap();
         assert_eq!(body, serde_json::json!({"error": {"message": "nope"}}));
+    }
+
+    /// 걸린 조각은 답에만 있어요. 로그에 `{:?}`로 적어도 글자가 안 나와요.
+    #[test]
+    fn a_blocked_word_is_told_in_the_answer_and_not_in_a_log() {
+        let words = BlockedWords::new(vec!["월급  도둑".into()]);
+        let error = ApiError::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "message_word_blocked",
+            "no",
+        )
+        .with_words(words);
+        assert!(!format!("{error:?}").contains("도둑"));
+        assert_eq!(
+            serde_json::to_value(error.envelope()).unwrap(),
+            serde_json::json!({"error": {
+                "message": "no", "code": "message_word_blocked", "words": ["월급  도둑"]
+            }})
+        );
     }
 
     /// ADR-0215 D6: `claimKind` sits beside `error`, only when a refusal was given one.

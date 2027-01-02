@@ -388,6 +388,10 @@ fn refusal_body(error: &ApiError) -> Value {
     if let Some(session) = &error.held_by_session {
         detail["heldBySession"] = json!(session);
     }
+    // 사람의 연결로 보낸 글이 금칙어에 걸렸을 때의 조각이에요 (ADR-0241 D8).
+    if let Some(words) = &error.words {
+        detail["words"] = json!(words.as_slice());
+    }
     json!({ "status": error.status.as_u16(), "error": detail })
 }
 

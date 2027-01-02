@@ -1645,6 +1645,24 @@ pub fn settings_lines(settings: &Value) -> String {
 mod tests {
     use super::*;
 
+    /// ADR-0241 D8 (#8175): 금칙어는 소유자와 관리자의 설정 화면에만 있어요. 대화로 보여 주지도, 에이전트가 바꾸자고 하지도
+    /// 못해요. 되돌리면: 두 닫힌 목록 가운데 하나에 열쇠를 더하면 빨개져요.
+    #[test]
+    fn the_word_filter_is_not_an_agents_to_show_or_to_change() {
+        let key = momo_settings::MESSAGE_WORD_FILTER_SETTING;
+        assert!(!SETTINGS_READ_KEYS.contains(&key));
+        assert_eq!(
+            settings_lines(&json!({key: ["월급 도둑"]})),
+            "설정된 값 없음"
+        );
+        for action in momo_agent::actions::ACTIONS {
+            let asks = action.args_schema().to_string().to_lowercase();
+            for name in [key, "messagewordfilter", "word_filter", "wordfilter"] {
+                assert!(!asks.contains(name), "{}: {asks}", action.id);
+            }
+        }
+    }
+
     /// #4970: a document is shown whole up to the spec's 20,000 characters (not the 9,000 an ordinary
     /// result is cut at), and **no body, whoever produced it, can close the fence** — the render defuses
     /// any code fence it is handed, not only the ones a sanitizer remembered to.

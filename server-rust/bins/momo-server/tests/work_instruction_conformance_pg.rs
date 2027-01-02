@@ -24,6 +24,8 @@
 //! ```
 
 mod common;
+#[path = "common/sql_log.rs"]
+mod sql_log;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
@@ -896,6 +898,62 @@ async fn a_room_that_takes_nothing_new_takes_no_instruction() {
         .await
         .unwrap();
     let (status, sent) = s.post(&s.instructions_path(session), &s.access, body).await;
+    assert_eq!(status, 201, "{sent}");
+    assert_eq!(s.count(said).await, before + 1);
+}
+
+/// ADR-0241 D8 (#8175): 지시는 방에 그 사람의 글로 남아요. 걸리면 서명 번호도 쓰지 않아서, 같은 서명이 금칙어를 뺀 뒤에 돼요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_blocked_word_is_told_before_the_nonce_is_spent() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    let session = s.session().await;
+    s.host_online(true).await;
+    let set_words = |words: &'static str| {
+        sqlx::query(
+            "UPDATE workspace SET settings = jsonb_set(settings, '{message_word_filter}', $2::jsonb) WHERE id = $1",
+        )
+        .bind(s.workspace)
+        .bind(words)
+        .execute(&s.su)
+    };
+    set_words(r#"["월급 도둑"]"#).await.unwrap();
+    let (nonce, text) = (Uuid::new_v4(), "월급도둑을 찾아 줘");
+    let signature = instruction_signature(
+        &s,
+        &s.root,
+        s.root_id,
+        session,
+        text,
+        InputMode::Queue,
+        nonce,
+        ControlSchema::V2,
+    );
+    let body = instruction_body(text, InputMode::Queue, nonce, signature);
+    let said = "SELECT count(*) FROM message WHERE workspace_id = $1";
+    let before = s.count(said).await;
+    let path = s.instructions_path(session);
+    // 긴 지시를 견주는 동안 방의 순번을 잡고 있지 않아요.
+    let log = sql_log::Log::default();
+    let capture = {
+        use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+        tracing_subscriber::registry()
+            .with(log.clone())
+            .set_default()
+    };
+    let (status, refused) = s.post(&path, &s.access, body.clone()).await;
+    log.assert_words_come_before_the_counter("작업 지시");
+    drop(capture);
+    assert_eq!(
+        (status, code(&refused), &refused["error"]["words"]),
+        (422, Some("message_word_blocked"), &json!(["월급도둑"])),
+        "{refused}"
+    );
+    assert_eq!((s.input_controls().await, s.spent_nonces().await), (0, 0));
+    assert_eq!(s.count(said).await, before);
+    set_words("[]").await.unwrap();
+    let (status, sent) = s.post(&path, &s.access, body).await;
     assert_eq!(status, 201, "{sent}");
     assert_eq!(s.count(said).await, before + 1);
 }

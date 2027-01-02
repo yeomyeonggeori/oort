@@ -2414,6 +2414,10 @@ paths:
         operator's env `TEAM_AI_DAILY_TOKEN_CAP` / `TEAM_AI_DAILY_SEARCH_CAP`
         is a ceiling no workspace value gets past: empty = none, a positive
         number = the ceiling, `0` = off).
+        `message_word_filter` (array of strings, ADR-0241 D8 / #8175: words kept
+        out of messages, up to 100 of 2 to 20 characters) is replaced whole; `[]`
+        and `null` remove it. Written only from a workspace owner/admin's full app
+        session, never an agent proposal. Messages already there are not touched.
         `team_ai_roles_notice` (object, ADR-0201 증보 v3 B3 / #5040) is the one
         key of the body that is **not a setting**: the consent record of the line
         saying which content goes to the team's AI provider, sent by the screen
@@ -2467,7 +2471,9 @@ paths:
             cannot read (an unlisted `noticeVersion`, a `via` other than `onboarding`/`settings`, a bundle that
             carries no notice, an extra field), inactive welcome agent, an unknown
             `include`, or non-object body. A `monthlyUsd` limit the server cannot price is 400
-            `team_ai_usd_limit_unavailable` (nothing written).
+            `team_ai_usd_limit_unavailable` (nothing written). A `message_word_filter` that cannot be kept is
+            400 `message_word_too_many`, `message_word_too_long`, `message_word_too_short` or
+            `message_word_duplicate`; the last three name the word in `error.words`.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -12996,6 +13002,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -13148,6 +13155,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
