@@ -1,3 +1,4 @@
+import { WordNotice } from "@/features/moderation/WordNotice";
 import type { EditorDraft } from "@/features/aiConsent/consentLine";
 import { useConsentSend, type BeforeSend } from "@/features/aiConsent/useConsentSend";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
@@ -587,6 +588,7 @@ export function Composer({
   });
   useEffect(() => {
     const restored = readDraft(workspaceId, channelId, Date.now(), accountSlot);
+    textRef.current = restored;
     setText(restored);
     setAutocompleteCaret(restored.length);
     closeAutocomplete();
@@ -638,6 +640,8 @@ export function Composer({
   const hasReadyAttachments =
     tray.drafts.length > 0 && attachBlock === null;
   const consent = useConsentSend({
+    readText: () => textRef.current,
+    viewerId: session.member.id,
     workspaceId, channelId, slot: accountSlot, members: directory.members, dmAgent, trayKey, offline,
     draft: {text, quote, expression: livePending, suppressUnfurl: linkPreview.suppressed},
     focus: () => inputRef.current?.focus(),
@@ -1075,6 +1079,7 @@ export function Composer({
           }
         />
         {consent.panel}
+        <WordNotice words={consent.words ?? schedule.words} />
         <ComposerCard
           testIdPrefix="composer"
           inputRef={inputRef}
@@ -1195,6 +1200,7 @@ export function Composer({
           </label>
           {voice.live && <VoiceParts voice={voice} place="text" text={text} testIdPrefix="composer" />}
           <ComposerTextArea
+            words={consent.words ?? schedule.words}
             mark={voice.live ? null : suggest.mark}
             id="composer-input"
             hidden={voice.live}

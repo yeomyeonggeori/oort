@@ -133,6 +133,11 @@ function emit(event: SendRunnerEvent): void {
   }
 }
 
+function returnDraft(rows: readonly PendingMessage[], error: unknown) {
+  const one = held.get(rows[0].clientMsgId);
+  if (one) consentLine.required(one.workspaceId, rows, error, one.editorDraft);
+}
+
 function line(): SendQueueRunner {
   if (runner !== null) return runner;
   runner = startSendQueue({
@@ -154,10 +159,8 @@ function line(): SendQueueRunner {
     deviceOnline: deviceOnlineNow,
     store,
     onEvent: emit,
-    onConsentRequired: (rows, error) => {
-      const one = held.get(rows[0].clientMsgId);
-      if (one) consentLine.required(one.workspaceId, rows, error, one.editorDraft);
-    },
+    onConsentRequired: returnDraft,
+    onWordBlocked: returnDraft,
   });
   if (socketUp === false) runner.socketChanged(false);
   return runner;

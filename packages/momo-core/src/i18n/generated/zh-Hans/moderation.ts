@@ -1066,5 +1066,141 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "添加"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "含有禁用词："
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "无"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "”已存在"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "保存失败，请重试"
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "含有禁用词"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "含有这些词的消息无法发送。发送者会看到触发限制的词。"
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "添加禁用词"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "每个词最多 20 个字符"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "最多可添加 100 个词，已超出 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 0,
+      "value": "移除“"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "请至少输入 2 个字符"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "禁用词"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持此功能"
+    }
   ]
 };

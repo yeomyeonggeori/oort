@@ -1,3 +1,4 @@
+import {WordNotice} from '../moderation/WordNotice';
 import {useConsentSend} from '../aiConsent/useConsentSend';
 import {useConsent} from '../aiConsent/ConsentProvider';
 import {consentLine} from '../aiConsent/consentLine';
@@ -632,6 +633,7 @@ export function QuickAskLayer({
             }}>
             <View pointerEvents="box-none" onLayout={event => setBoxHeight(event.nativeEvent.layout.height)}>
               {permission.panel}
+              <WordNotice words={permission.words} />
               <View pointerEvents="box-none" style={styles.bar}>
                 <SendBar
                   ref={input}

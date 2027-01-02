@@ -76,8 +76,9 @@ let legacy: boolean;
 let failRead: boolean;
 let readGate: Promise<void> | undefined;
 let requests: string[];
-let refuse: boolean | 'empty';
+let refuse: boolean | 'empty' | 'words';
 let failSave: boolean;
+let postGate: Promise<void> | undefined;
 let posts: { clientMsgId: string; body: string; attachmentIds?: string[] }[];
 let writes: boolean[];
 let events: string[];
@@ -121,6 +122,7 @@ beforeEach(() => {
   requests = [];
   refuse = false;
   failSave = false;
+  postGate = undefined;
   posts = [];
   writes = [];
   events = [];
@@ -145,6 +147,8 @@ beforeEach(() => {
     if (url.endsWith('/roster')) return response(200, { members: [agent] });
     if (init?.method === 'POST' && url.includes('/messages')) {
       posts.push(JSON.parse(String(init.body)));
+      if (postGate) await postGate;
+      if (refuse === 'words') return response(422, {error: {code: 'message_word_blocked', words: ['월급 도둑']}});
       if (refuse) {
         allowed = null;
         return response(409, { error: { code: 'ai_consent_required', targets: refuse === 'empty' ? [] : [{ key }] } });
@@ -744,4 +748,45 @@ it.each([true, false])('빈 409는 초안을 돌려주고 관리자의 연결 �
   expect(screen.getByDisplayValue(text)).toBeTruthy();
   expect(screen.queryByTestId('consent-allow')).toBeNull();
   expect(posts).toHaveLength(1);
+});
+
+it.each(['채널', '1:1', '스레드'])('금칙어가 있는 %s 글은 실패 줄 없이 입력칸에 남아요', async where => {
+  mode = 'off';
+  refuse = 'words';
+  const page = <Editor channel={where !== '1:1'} rootId={where === '스레드' ? 'root' : undefined} />;
+  const view = render(tree(page));
+  const body = '  월급 도둑  ';
+  await submit(body);
+  await screen.findByText('금칙어가 있어요: 월급 도둑');
+  expect(screen.getByTestId('composer-input').props.value).toBe(body);
+  expect(events).toContain('dropped');
+  expect(events).not.toContain('failed');
+  expect(sendLineRows(workspaceId, channelId, id)).toEqual([]);
+  expect(posts).toHaveLength(1);
+  fireEvent.changeText(screen.getByTestId('composer-input'), '다른 말');
+  expect(screen.queryByText('금칙어가 있어요: 월급 도둑')).toBeNull();
+  view.rerender(tree(<Editor key="away" channel room="away" />));
+  expect(screen.getByTestId('composer-input').props.value).toBe('');
+  view.rerender(tree(page));
+  expect(screen.getByTestId('composer-input').props.value).toBe('다른 말');
+});
+
+it('금칙어 답을 다른 방에서 받아도 돌아왔을 때 다음 글을 덮지 않아요', async () => {
+  mode = 'off';
+  refuse = 'words';
+  const gate = createDeferred<void>();
+  postGate = gate.promise;
+  const view = render(tree(<Editor channel />));
+  await submit('월급 도둑');
+  await waitFor(() => expect(posts).toHaveLength(1));
+  fireEvent.changeText(screen.getByTestId('composer-input'), '다음 글');
+  view.rerender(tree(<Editor channel room="away" />));
+  await act(async () => gate.resolve());
+  await waitFor(() => expect(events).toContain('dropped'));
+  expect(screen.getByTestId('composer-input').props.value).toBe('');
+  view.rerender(tree(<Editor channel />));
+  expect(screen.getByTestId('composer-input').props.value).toBe('다음 글');
+  fireEvent.changeText(screen.getByTestId('composer-input'), '');
+  await screen.findByText('금칙어가 있어요: 월급 도둑');
+  expect(screen.getByTestId('composer-input').props.value).toBe('월급 도둑');
 });

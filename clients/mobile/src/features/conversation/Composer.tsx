@@ -1,3 +1,4 @@
+import {WordNotice} from '../moderation/WordNotice';
 import type {EditorDraft} from '../aiConsent/consentLine';
 import {useConsentSend} from '../aiConsent/useConsentSend';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
@@ -1188,6 +1189,7 @@ export function Composer({
   onCancelReply,
   attachmentTarget,
   firstSendPending,
+  firstRefusal,
   placeholder: placeholderProp,
   sendLabel: sendLabelProp ,
   inputRef: externalInputRef,
@@ -1270,6 +1272,7 @@ export function Composer({
   attachmentTarget?: AttachmentTarget;
   /** 첫 그룹 글은 성공할 때까지 입력칸과 첨부를 부모와 함께 보관한다. */
   firstSendPending?: boolean;
+  firstRefusal?: readonly string[];
   /**
    * 자판이 눌렸다 (ADR-0149 「작성 중」).
    *
@@ -2050,6 +2053,8 @@ export function Composer({
   }
 
   const consent = useConsentSend({
+    readText: () => currentTextRef.current,
+    viewerId: viewerHumanId,
     channelId: attachmentChannelId, rootId: attachmentRootId, directory, dmAgent,
     draft: {text, quote, reply: replyTarget, expression: expressionPreview, suppressUnfurl: linkPreview.suppressed},
     attachments: sentAttachmentsOf(attachmentSurface.drafts),
@@ -3123,6 +3128,7 @@ export function Composer({
 
       {inputSizing.mirror}
       {consent.panel}
+      <WordNotice words={firstRefusal ?? consent.words} />
 
       {/* 떠 있는 알약 하나 (DS2-4 #2716, owner 표 + 시안 A `.a-comp`): 안쪽 왼쪽 +
           원 · 입력 · 오른쪽 잉크 ↑ 원. 옛 판은 네모 [+] · 두 줄 상자 · 글자 버튼

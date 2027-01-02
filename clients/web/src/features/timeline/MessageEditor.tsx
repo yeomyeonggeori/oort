@@ -1,3 +1,5 @@
+import { WordNotice } from "@/features/moderation/WordNotice";
+import { ComposerTextArea } from "@/features/chat/ComposerTextArea";
 import { useEffect, useRef, useState } from "react";
 import { MESSAGE_EDITOR_KEYS_HINT_KEY } from "@momo/core/features/chat/composerCopy";
 import {
@@ -32,12 +34,18 @@ const SETTLE_FRAMES = 3;
 // =============================================================================
 
 export function MessageEditor({
+  words,
+  restoredBody,
+  onEditText,
   initialBody,
   pending,
   error,
   onSave,
   onCancel,
 }: {
+  words?: readonly string[];
+  restoredBody?: string;
+  onEditText?: (text: string) => void;
   initialBody: string;
   pending: boolean;
   /** A user-facing Korean sentence, never the wire message (B8). */
@@ -46,7 +54,7 @@ export function MessageEditor({
   onCancel: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const [draft, setDraft] = useState(initialBody);
+  const [draft, setDraft] = useState(restoredBody ?? initialBody);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   // 조합이 막 끝났고 짧은 창(`JUST_COMPOSED_WINDOW_MS`) 안이며 아직 키가 떼어지지 않았다 — 다음 keydown 이 그 조합을 끝낸 바로 그 키일 수 있다(WebKit 순서, #6474).
@@ -108,13 +116,14 @@ export function MessageEditor({
 
   return (
     <div ref={boxRef} className="mt-1 flex flex-col gap-2" data-testid="message-editor">
-      <textarea
+      <WordNotice words={words} />
+      <ComposerTextArea words={words}
         ref={ref}
         value={draft}
         disabled={pending}
         aria-label={formatMessage("timeline.editor.label")}
         data-testid="message-editor-input"
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => { onEditText?.(event.target.value); setDraft(event.target.value); }}
         onCompositionStart={() => {
           compositionEndedAtRef.current = null;
         }}

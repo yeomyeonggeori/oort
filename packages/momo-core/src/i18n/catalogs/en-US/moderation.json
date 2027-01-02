@@ -107,5 +107,19 @@
   "moderation.block.empty": "You haven't blocked anyone",
   "moderation.block.left": "Former member",
   "moderation.dm.locked": "You can't send messages right now",
-  "moderation.dm.unsent": "Not sent"
+  "moderation.dm.unsent": "Not sent",
+  "moderation.words.title": "Blocked words",
+  "moderation.words.input": "Add a blocked word",
+  "moderation.words.add": "Add",
+  "moderation.words.remove": "Remove {word}",
+  "moderation.words.hint": "Messages containing these words can’t be sent. Senders will see which words were blocked.",
+  "moderation.words.short": "Use at least 2 characters",
+  "moderation.words.long": "Use up to 20 characters per word",
+  "moderation.words.duplicate": "“{word}” is already on the list",
+  "moderation.words.many": "The limit is 100. You’re {count, number} over.",
+  "moderation.words.unsupported": "This server doesn’t support blocked words yet",
+  "moderation.words.failed": "Couldn’t save. Please try again.",
+  "moderation.words.blocked": "Blocked words: {words}",
+  "moderation.words.generic": "Your message contains a blocked word",
+  "moderation.words.count": "{count, plural, =0 {None} other {#}}"
 }

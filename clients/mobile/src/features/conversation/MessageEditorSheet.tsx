@@ -1,11 +1,13 @@
-import React, {useCallback, useRef, useState} from 'react';
-import {StyleSheet, Text, TextInput} from 'react-native';
+import {EditorInput} from '../../design/FormRow';
+import {WordNotice} from '../moderation/WordNotice';
+import React, {useCallback, useState} from 'react';
+import {StyleSheet, Text} from 'react-native';
 import {Sentence} from '../../design/atoms';
 import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {SheetScroll} from '../../design/sheetParts';
 import {font, ds2Radius, space, type Palette} from '../../design/tokens';
-import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
+import {useStyles} from '../../design/theme';
 import {useHoldDraftOnEntry, useRestoredEntryDraft} from '../../lib/entryDrafts';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
 
@@ -56,6 +58,9 @@ const MIN_HEIGHT = 68;
 const MAX_HEIGHT = 176;
 
 export function MessageEditorSheet({
+  words,
+  restoredBody,
+  onEditText,
   initialBody,
   draftKey,
   pending,
@@ -63,6 +68,9 @@ export function MessageEditorSheet({
   onCancel,
   onSave,
 }: {
+  words?: readonly string[];
+  restoredBody?: string;
+  onEditText?: (text: string) => void;
   initialBody: string;
   /**
    * 알림 입구가 이 시트를 걷을 때 쓰던 글을 맡기는 자리(`lib/entryDrafts.ts`, #4667) — 보통 메시지 id 로 짓는다. 같은 키로 다시 서면
@@ -73,18 +81,15 @@ export function MessageEditorSheet({
   /** 이미 한국어 문장으로 옮겨진 실패 사유(`actionCopy`). 와이어 문자열 아님. */
   error?: string | null;
   onCancel: () => void;
-  onSave: (body: string) => void;
+  onSave: (body: string, original?: string) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const palette = usePalette();
   const formatMessage = useFormatMessage();
-  const keyboardAppearance = useKeyboardAppearance();
   // 동기. 헤더 참조. 알림이 걷어 간 같은 메시지의 고치기였다면 쓰던 글이 처음 값이다(#4667).
   const restored = useRestoredEntryDraft<string>(draftKey);
-  const [text, setText] = useState(restored ?? initialBody);
-  const inputRef = useRef<TextInput | null>(null);
+  const [text, setText] = useState(restored ?? restoredBody ?? initialBody);
 
-  const onChangeText = useCallback((next: string) => setText(next), []);
+  const onChangeText = useCallback((next: string) => { setText(next); onEditText?.(next); }, [onEditText]);
 
   const trimmed = text.trim();
   // 빈 본문은 서버가 400 으로 거절한다. 보내기 전에 막는 편이, 거절을 한국어로
@@ -116,32 +121,21 @@ export function MessageEditorSheet({
         confirm={{
           label: formatMessage( pending ? 'chat.editor.saving' : 'chat.editor.save',
           ),
-          onPress: () => onSave(trimmed),
+          onPress: () => onEditText ? onSave(trimmed, text) : onSave(trimmed),
           disabled: !canSave,
           busy: pending,
           testID: 'editor-save',
         }}
       />
       <SheetScroll>
-        <TextInput
-          ref={inputRef}
+        <WordNotice words={words} />
+        <EditorInput
           style={styles.input}
           value={text}
           onChangeText={onChangeText}
-          multiline
-          // 컴포저와 같은 규칙 (#1422 design-review M2). 이 상자에 담기는 것은
-          // 방금 보낸 한국어 문장이라 낱말 가운데서 끊기면 안 되는 이유가
-          // 그쪽과 똑같다 — `design/atoms.tsx` 의 `Sentence` 가 든 그 값이고,
-          // `conversationHygiene.test.tsx` 의 스윕이 이 클라의 여러 줄 입력창을
-          // 전수로 센다.
-          lineBreakStrategyIOS="hangul-word"
-          autoFocus
-          submitBehavior="newline"
-          textAlignVertical="top"
+          editable={!pending}
           accessibilityLabel={formatMessage('chat.editor.fieldLabel')}
           placeholder={formatMessage('chat.editor.placeholder')}
-          placeholderTextColor={palette.textFaint}
-          keyboardAppearance={keyboardAppearance}
           testID="editor-input"
         />
 

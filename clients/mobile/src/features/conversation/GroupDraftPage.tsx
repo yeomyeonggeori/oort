@@ -47,6 +47,7 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
   const back = useLayerClose() ?? onClose;
   const markRead = useMarkRead();
   const [draft, setDraft] = useState(initial);
+  const [words, setWords] = useState(initial.blocked);
   const target = {workspaceId, channelId: `group-draft-${draft.clientRequestId}`, deferUpload: true};
   const key = attachmentSurfaceKey(target);
   const {drafts} = useAttachmentSurface(key);
@@ -69,7 +70,7 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
   const label = channelLabelParts(t, preview, directory, selfId);
   const agents = draft.recipients.filter(person => person.kind === 'agent');
   const names = agents.map(agent => agent.displayName).join(', ');
-  const error = offline ? 'memberList.groupDm.offline' : draft.error;
+  const error = offline ? 'memberList.groupDm.offline' : draft.blocked ? undefined : draft.error;
 
   async function send(body: string) {
     if (busy.current || offline) return;
@@ -98,6 +99,7 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
     } else {
       busy.current = false;
       setDraft(result.draft);
+      setWords(result.draft.blocked);
       setSending(false);
     }
   }
@@ -127,7 +129,8 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
         }
         composer={
           <View pointerEvents={sending ? 'none' : 'auto'} accessibilityElementsHidden={sending}>
-            <Composer channelLabel={label.text} recipient="place" viewerHumanId={selfId} directory={directory}
+            <Composer firstRefusal={words} onTyping={words ? () => setWords(undefined) : undefined}
+              channelLabel={label.text} recipient="place" viewerHumanId={selfId} directory={directory}
               offline={offline} attachmentTarget={target} firstSendPending={sending}
               placeholder={t('chat.composer.sendMessage')} onSend={body => void send(body)} />
           </View>

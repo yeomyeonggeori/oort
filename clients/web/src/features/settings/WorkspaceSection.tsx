@@ -1,3 +1,4 @@
+import { WordFilterCard } from "./WordFilterCard";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1341,6 +1342,8 @@ export function WorkspaceSection({
         {/* 조회가 성공하면 워크스페이스 ID 바로 다음 줄이다(설명이 가리키는 ID). 읽는 중 · 실패에도 선다. */}
         <ServerAddressRow />
       </SettingsSection>
+
+      <WordFilterCard workspaceId={workspaceId} offline={offline} />
 
       <WorkspaceUnfurlSetting workspaceId={workspaceId} offline={offline} />
 
