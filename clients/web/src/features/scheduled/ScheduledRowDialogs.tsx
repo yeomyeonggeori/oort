@@ -1,3 +1,5 @@
+import { WordNotice } from "@/features/moderation/WordNotice";
+import { ComposerTextArea } from "@/features/chat/ComposerTextArea";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { SCHEDULED_COPY, type ScheduledRef } from "@momo/core/features/scheduled/copy";
@@ -114,6 +116,9 @@ export interface ScheduledEditDialogProps {
   hasTime: boolean;
   pending: boolean;
   error: ScheduledErrorLine | null;
+  words?: readonly string[];
+  restoredBody?: string;
+  onBodyChange?: (body: string) => void;
   offline: boolean;
   lock: "open" | "tooLate" | "gone";
   onCommit: (patch: ScheduledPatch) => void;
@@ -123,6 +128,9 @@ export interface ScheduledEditDialogProps {
 }
 
 export function ScheduledEditDialog({
+  words,
+  restoredBody,
+  onBodyChange,
   open,
   onOpenChange,
   opener,
@@ -155,7 +163,7 @@ export function ScheduledEditDialog({
   const [initialTimeInputs, setInitialTimeInputs] = useState<{ date: string; time: string }>(() =>
     open && row !== undefined ? sendAtInputs(row.sendAtMs) : { date: "", time: "" }
   );
-  const [body, setBody] = useState(() => (open && row !== undefined ? (row.body ?? "") : ""));
+  const [body, setBody] = useState(() => (open && row !== undefined ? (restoredBody ?? row.body ?? "") : ""));
   const [date, setDate] = useState(() => initialTimeInputs.date);
   const [time, setTime] = useState(() => initialTimeInputs.time);
   const [timeExpanded, setTimeExpanded] = useState(false);
@@ -171,7 +179,7 @@ export function ScheduledEditDialog({
     const inputs = sendAtInputs(row.sendAtMs);
     setSeedId(row.id);
     setInitialTimeInputs(inputs);
-    setBody(row.body ?? "");
+    setBody(restoredBody ?? row.body ?? "");
     setDate(inputs.date);
     setTime(inputs.time);
     setTimeExpanded(false);
@@ -300,12 +308,14 @@ export function ScheduledEditDialog({
               <label htmlFor={bodyId} className="sr-only">
                 {formatMessage(SCHEDULED_COPY.review.bodyLabel)}
               </label>
-              <textarea
+              <WordNotice words={words} />
+              <ComposerTextArea words={words}
                 id={bodyId}
                 value={body}
                 rows={4}
                 disabled={fieldsDisabled}
                 onChange={(event) => {
+                  onBodyChange?.(event.target.value);
                   setBody(event.target.value);
                   setLocalError(null);
                 }}

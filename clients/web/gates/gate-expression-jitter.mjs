@@ -38,6 +38,7 @@ import { chromium, webkit } from "playwright";
 import { printEngineAnchorHeader, scrollerOverflowAnchor } from "./engine-anchor.mjs";
 import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { installOpenTrace, printOpenTrace, takeOpenTrace } from "./open-trace.mjs";
 import { installSlowPage, slowDown } from "./slow-page.mjs";
 import { nothingRan, positiveIntEnv } from "./still-measure.mjs";
 import {
@@ -289,6 +290,7 @@ async function runBottomScene(browser, engine, run = 1) {
   const backend = await installBackend(context);
   const page = await context.newPage();
   await installProbe(page);
+  await page.addInitScript(installOpenTrace, { selector: scrollerSelector });
   await openDm(page, backend);
   if (run === 1) console.log(`[${engine}] 타임라인 스크롤러 overflow-anchor=${await scrollerOverflowAnchor(page, scrollerSelector)}`);
   const results = [];
@@ -318,6 +320,8 @@ async function runBottomScene(browser, engine, run = 1) {
       await wait(700);
     }
   });
+  // 떨어진 채로 열렸다면 까닭은 이 앞에 있다(#8448). 빨간 회차만 찍는다.
+  results.at(-1).trace = await takeOpenTrace(page);
   if (realInterval) {
     await record("1b 30초 주기 다시 읽기(실제)", async () => {
       await wait(31_000);
@@ -718,6 +722,7 @@ async function main() {
   }
   if (measureOnly) return;
   const failures = judge(all);
+  for (const { engine, run, summary, trace } of all) if (trace && summary.maxGap > 1) printOpenTrace(`${engine} #${run ?? 1}`, trace);
   const empty = nothingRan(all.filter((entry) => !entry.summary.probe).length, "expression-jitter");
   if (empty !== null && unmeasured.length === 0) failures.push(empty);
   const code = outcome("expression-jitter", { failures, unmeasured });

@@ -266,7 +266,8 @@ pub async fn propose_set_in_tx(
     }
     actions::stamp_decision_mode(&mut props, decision);
     let place = momo_agent::run_answer_root_in_tx(conn, workspace_id, context.run_id).await?;
-    let card = send_thread_notice_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -284,6 +285,7 @@ pub async fn propose_set_in_tx(
         },
     )
     .await?;
+    let card = send_thread_notice_in_tx(conn, workspace_id, line).await?;
     momo_agent::approval::attach_request_message_in_tx(
         conn,
         workspace_id,

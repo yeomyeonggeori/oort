@@ -4,6 +4,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { wordEditor, type WordEditor } from "@momo/core/features/moderation/wordFilter";
 import { ApiError, type RosterMember } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import type { RoleLabels } from "@momo/core/features/directory/model";
@@ -195,6 +196,7 @@ function setInputValue(input: HTMLInputElement, value: string) {
 }
 
 function mountSection(options: {
+  words?: WordEditor;
   role: RosterMember["role"];
   labels?: RoleLabels;
   offline?: boolean;
@@ -215,6 +217,7 @@ function mountSection(options: {
       mutations: { retry: false },
     },
   });
+  if (options.words) client.setQueryData(["settings", "word-filter", WS, MEMBER_ID], options.words);
   if (options.loading) {
     fetchWorkspace.mockReturnValue(new Promise(() => undefined));
   } else if (options.failing) {
@@ -829,11 +832,12 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
     ).not.toBeNull();
   });
 
-  it("카드는 일반·링크 확인·역할 표시명·첫 인사·새로 만들기 순이고 합쇼체가 없다", () => {
+  it("카드는 일반·금칙어·링크 확인·역할 표시명·첫 인사·새로 만들기 순이고 합쇼체가 없다", () => {
     const host = mountSection({ role: "owner" });
     const titles = [...host.querySelectorAll("h2")].map((node) => node.textContent);
     expect(titles).toEqual([
       "일반",
+      "금칙어",
       "링크 확인(서버)",
       "기본 테마",
       "역할 표시명",
@@ -1172,5 +1176,31 @@ describe("영어 화면 (#6848): 설정 › 워크스페이스에 한글이 없�
     const host = mountSection({ korean: false, role: "member" });
     // 「새벽팀」은 워크스페이스 이름(사람이 정한 값)이라 그대로 선다.
     expect(hangulLeft(host, ["새벽팀"])).toEqual([]);
+  });
+});
+
+describe("금칙어", () => {
+  it.each(["owner", "admin"] as const)("%s는 여러 줄을 붙여 넣고 걸린 낱말만 남겨요", async role => {
+    const save = vi.fn(async (_words: readonly string[]) => {});
+    const host = mountSection({role, words: wordEditor(["책상"], save)});
+    const input = host.querySelector<HTMLInputElement>('[aria-label="금칙어 추가"]')!;
+    expect(host.textContent).toContain("걸린 사람에게 이 낱말이 보여요");
+    const paste = Object.assign(new Event("paste", {bubbles: true, cancelable: true}), {
+      clipboardData: {getData: () => "가방\n연필、한"},
+    });
+    await act(async () => { input.dispatchEvent(paste); });
+    expect(input.value).toBe("한");
+    expect(host.textContent).toContain("두 글자부터 넣을 수 있어요");
+    expect(save).toHaveBeenCalledWith(["책상", "가방", "연필"]);
+    save.mockRejectedValueOnce(new ApiError(400, "unknown settings key: message_word_filter"));
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="가방 빼기"]')!.click());
+    expect(host.textContent).toContain("이 서버에서는 아직 쓸 수 없어요");
+    expect(host.querySelector('[aria-label="가방 빼기"]')).not.toBeNull();
+    expect(input.disabled).toBe(true);
+  });
+  it("일반 멤버에게는 저장한 목록도 보이지 않아요", () => {
+    const host = mountSection({role: "member", words: wordEditor(["책상"], vi.fn())});
+    expect(host.textContent).not.toContain("금칙어");
+    expect(host.textContent).not.toContain("책상");
   });
 });

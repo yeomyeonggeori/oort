@@ -49,6 +49,7 @@
 use chrono::{DateTime, Utc};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_outbox::{emit_outbox, OutboxKind};
+use momo_settings::BlockedWords;
 use momo_wire::payload::BroadcastPayload;
 use momo_wire::{
     record_provenance, EntityRef, MessageContent, ProvenanceError, SignedAction, Signer,
@@ -696,6 +697,9 @@ pub struct SendExtras<'a> {
     pub also_in_channel: bool,
     /// ADR-0241 D6 (#8175) — a person says this. Only a 1:1 whose other side left makes a difference of it: a person's words
     /// are refused there, and what an agent or the server still has to write is taken ([`DmWriter`]).
+    ///
+    /// A person's words are also held against the word filter (D8) and refused, and so is whatever carries a signature. An agent's are masked by whoever sends them
+    /// ([`crate::word_filter::mask_agent_line_in_tx`]), and the server's are not read.
     pub by_person: bool,
     /// Read the chosen agent alongside a new top-level DM by a person (ADR-0217 증보 3).
     pub read_dm_speaker: bool,
@@ -705,7 +709,7 @@ pub struct SendExtras<'a> {
 ///
 /// Both halves must roll the transaction back, and they are one type so a caller
 /// cannot handle one and forget the other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SendRejected {
     #[error("{0}")]
     Provenance(#[from] ProvenanceRejected),
@@ -727,6 +731,9 @@ pub enum SendRejected {
     /// ([`crate::dm_door`]).
     #[error("nothing new can be said in this conversation right now")]
     DmUnavailable,
+    /// ADR-0241 D8 (#8175): 사람의 글이 금칙어에 걸렸어요. 아무것도 저장하지 않았고, 걸린 조각은 쓴 사람에게만 돌려줘요.
+    #[error("this message has a word that is not allowed here")]
+    WordBlocked(BlockedWords),
 }
 
 /// What the idempotent insert found.
@@ -739,6 +746,26 @@ enum Inserted {
     ChannelArchived,
     /// ADR-0241 D6 (#8175): the DM takes nothing new. Judged before the insert, so nothing was written.
     DmUnavailable,
+    /// ADR-0241 D8 (#8175): 사람의 글이 금칙어에 걸렸어요. 넣기 전에 봐서 적힌 것이 없어요.
+    WordBlocked(BlockedWords),
+}
+
+/// Who says it, as the way in knows, and what that way found before the channel's counter was taken.
+struct Saying {
+    by: DmWriter,
+    read_dm_speaker: bool,
+    /// 사람의 글에서 걸린 금칙어예요 (ADR-0241 D8). 서버가 쓰는 줄은 보지 않고, 에이전트의 글은 이미 가려서 와요.
+    blocked: Option<BlockedWords>,
+}
+
+impl From<DmWriter> for Saying {
+    fn from(by: DmWriter) -> Self {
+        Saying {
+            by,
+            read_dm_speaker: false,
+            blocked: None,
+        }
+    }
 }
 
 impl Inserted {
@@ -755,6 +782,8 @@ impl Inserted {
             // ADR-0241 D6 (#8175): the same. A caller whose line may be left out asks
             // [`send_line_or_skip_in_tx`] instead.
             Inserted::DmUnavailable => Err(DbError::from(sqlx::Error::RowNotFound)),
+            // 금칙어는 거절을 돌려줄 수 있는 길에서만 물어요.
+            Inserted::WordBlocked(_) => Err(DbError::from(sqlx::Error::RowNotFound)),
         }
     }
 }
@@ -813,9 +842,13 @@ async fn insert_message_in_tx(
     input: NewMessage,
     sent_via: Option<SentVia>,
     also_in_channel: bool,
-    by: DmWriter,
-    read_dm_speaker: bool,
+    saying: Saying,
 ) -> Result<Inserted, DbError> {
+    let Saying {
+        by,
+        read_dm_speaker,
+        blocked,
+    } = saying;
     // ADR-0229 R22 (#6666) — an archived public/private channel takes no message, from any
     // producer. Read first so a refused send writes nothing at all (not even the seq bump), and
     // read again after the insert below (see there).
@@ -852,6 +885,12 @@ async fn insert_message_in_tx(
         && !already_said_in_tx(&mut *conn, &input).await?
     {
         return Ok(Inserted::DmUnavailable);
+    }
+    // ADR-0241 D8 (#8175): 이미 간 글을 다시 보낸 것이면 그 사이에 금칙어가 생겼어도 그 글을 돌려줘요.
+    if let Some(words) = blocked {
+        if !already_said_in_tx(&mut *conn, &input).await? {
+            return Ok(Inserted::WordBlocked(words));
+        }
     }
 
     // Step 2: Idempotent insert with the candidate seq. A duplicate
@@ -1280,7 +1319,7 @@ pub async fn send_line_or_skip_in_tx(
     by: DmWriter,
 ) -> Result<Option<SentMessage>, DbError> {
     let (message, deduped) =
-        match insert_message_in_tx(conn, workspace_id, input, None, false, by, false).await? {
+        match insert_message_in_tx(conn, workspace_id, input, None, false, by.into()).await? {
             Inserted::DmUnavailable => return Ok(None),
             inserted => inserted.into_row()?,
         };
@@ -1364,7 +1403,7 @@ async fn thread_notice_in_tx(
 ) -> Result<Option<SentMessage>, DbError> {
     let by = DmWriter::AgentOrServer;
     let (message, deduped) =
-        match insert_message_in_tx(conn, workspace_id, input, None, false, by, false).await? {
+        match insert_message_in_tx(conn, workspace_id, input, None, false, by.into()).await? {
             Inserted::DmUnavailable => return Ok(None),
             inserted => inserted.into_row()?,
         };
@@ -1407,7 +1446,7 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
     let author_member_id = input.author_member_id;
     let by = DmWriter::AgentOrServer;
     let (message, deduped) =
-        insert_message_in_tx(conn, workspace_id, input, None, false, by, false)
+        insert_message_in_tx(conn, workspace_id, input, None, false, by.into())
             .await?
             .into_row()?;
     if !deduped {
@@ -1655,14 +1694,25 @@ where
     } else {
         DmWriter::AgentOrServer
     };
+    // ADR-0241 D8 (#8175): 채널의 순번을 잡기 전에 읽고 견줘요. 긴 글이 다른 사람의 보내기를 기다리게 하지 않아요.
+    // 서명한 글은 누가 썼든 거절이에요: 가리면 서명한 그 글이 아니고, 서명을 빼고 저장하면 보낸 쪽이 모르게 돼요.
+    let blocked = if by_person || signature.is_some() {
+        let filter = crate::word_filter::word_filter_in_tx(conn, workspace_id).await?;
+        crate::word_filter::blocked_words(&filter, input.body.as_deref(), &input.props)
+    } else {
+        None
+    };
     let (message, deduped, dm_speaker) = match insert_message_in_tx(
         conn,
         workspace_id,
         input,
         sent_via,
         also_in_channel,
-        by,
-        read_dm_speaker,
+        Saying {
+            by,
+            read_dm_speaker,
+            blocked,
+        },
     )
     .await?
     {
@@ -1670,6 +1720,7 @@ where
         Inserted::HiddenDuplicate => return Ok(Err(SendRejected::BeforeHistoryFloor)),
         Inserted::ChannelArchived => return Ok(Err(SendRejected::ChannelArchived)),
         Inserted::DmUnavailable => return Ok(Err(SendRejected::DmUnavailable)),
+        Inserted::WordBlocked(words) => return Ok(Err(SendRejected::WordBlocked(words))),
     };
 
     if let Some(signature) = signature {

@@ -312,3 +312,25 @@ it('받는 사람이 명단에서 빠지면 칩을 빼기 전까지 이유를 �
   tap(chip(JIAN));
   expect(screen.queryByTestId('group-limit')).toBeNull();
 });
+
+it('그룹 첫 글이 금칙어에 걸리면 입력칸에서 고쳐요', async () => {
+  const state = world();
+  state.answer = ({method, path}) => {
+    if (method !== 'POST') return;
+    if (path.endsWith('/dms/groups')) return jsonResponse(200, {channel: room, created: false, agentRequests: []});
+    if (path.endsWith('/messages')) return jsonResponse(422, {error: {code: 'message_word_blocked', words: ['금지']}});
+    return;
+  };
+  await picker(state);
+  room.memberIds?.filter(member => member !== ME).forEach(pick);
+  tap('group-start');
+  const input = screen.getByTestId('composer-input');
+  fireEvent.changeText(input, '  금지 낱말  ');
+  tap('composer-send');
+  await screen.findByText('금칙어가 있어요: 금지');
+  expect(input.props.value).toBe('  금지 낱말  ');
+  expect(screen.queryByTestId('group-send-error')).toBeNull();
+  fireEvent.changeText(input, '다른 말');
+  fireEvent.changeText(input, '  금지 낱말  ');
+  expect(screen.queryByText('금칙어가 있어요: 금지')).toBeNull();
+});

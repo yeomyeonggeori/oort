@@ -186,6 +186,30 @@ pub async fn session_id_of(
         .map(|value| value.flatten())
 }
 
+/// Is the app session a request came from still there? For work that goes on after the request was answered (ADR-0218 §23.2):
+/// the lineage still holds a refresh row that can rotate. A session from before lineages is its own row. Reads only, so it
+/// does not join the session-row lock order. `conn` must carry the tenant GUC.
+pub async fn app_session_live(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    token_id: Uuid,
+    session_id: Option<Uuid>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM token \
+          WHERE workspace_id = $1 AND actor_member_id = $2 AND kind = 'session' \
+            AND CASE WHEN $4::uuid IS NULL THEN id = $3 ELSE session_id = $4 AND label = 'refresh' END \
+            AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()))",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(token_id)
+    .bind(session_id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 /// What the credential behind a push registration says about its session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegistrationSession {

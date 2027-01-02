@@ -107,5 +107,19 @@
   "moderation.block.empty": "你还没有屏蔽任何人",
   "moderation.block.left": "已离开的成员",
   "moderation.dm.locked": "现在无法发送消息",
-  "moderation.dm.unsent": "未发送的消息"
+  "moderation.dm.unsent": "未发送的消息",
+  "moderation.words.title": "禁用词",
+  "moderation.words.input": "添加禁用词",
+  "moderation.words.add": "添加",
+  "moderation.words.remove": "移除“{word}”",
+  "moderation.words.hint": "含有这些词的消息无法发送。发送者会看到触发限制的词。",
+  "moderation.words.short": "请至少输入 2 个字符",
+  "moderation.words.long": "每个词最多 20 个字符",
+  "moderation.words.duplicate": "“{word}”已存在",
+  "moderation.words.many": "最多可添加 100 个词，已超出 {count, number} 个",
+  "moderation.words.unsupported": "此服务器暂不支持此功能",
+  "moderation.words.failed": "保存失败，请重试",
+  "moderation.words.blocked": "含有禁用词：{words}",
+  "moderation.words.generic": "含有禁用词",
+  "moderation.words.count": "{count, plural, =0 {无} other {# 个}}"
 }

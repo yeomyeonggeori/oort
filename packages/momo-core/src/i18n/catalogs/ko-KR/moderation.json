@@ -107,5 +107,19 @@
   "moderation.block.empty": "차단한 사람이 없어요",
   "moderation.block.left": "떠난 멤버",
   "moderation.dm.locked": "지금은 메시지를 보낼 수 없어요",
-  "moderation.dm.unsent": "보내지 못한 글"
+  "moderation.dm.unsent": "보내지 못한 글",
+  "moderation.words.title": "금칙어",
+  "moderation.words.input": "금칙어 추가",
+  "moderation.words.add": "추가",
+  "moderation.words.remove": "{word} 빼기",
+  "moderation.words.hint": "이 말이 들어간 글은 보낼 수 없어요. 걸린 사람에게 이 낱말이 보여요",
+  "moderation.words.short": "두 글자부터 넣을 수 있어요",
+  "moderation.words.long": "한 낱말은 20자까지 넣을 수 있어요",
+  "moderation.words.duplicate": "「{word}」, 이미 있어요",
+  "moderation.words.many": "100개까지 넣을 수 있어요. {count, number}개가 넘쳤어요",
+  "moderation.words.unsupported": "이 서버에서는 아직 쓸 수 없어요",
+  "moderation.words.failed": "저장하지 못했어요. 다시 시도해 주세요",
+  "moderation.words.blocked": "금칙어가 있어요: {words}",
+  "moderation.words.generic": "금칙어가 있어요",
+  "moderation.words.count": "{count, plural, =0 {없음} other {#개}}"
 }

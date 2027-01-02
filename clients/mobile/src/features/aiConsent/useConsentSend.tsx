@@ -1,3 +1,4 @@
+import { blockedWords } from '@momo/core/features/moderation/wordFilter';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, fetchRoster, type RosterMember } from '@momo/core/lib/api';
@@ -22,6 +23,7 @@ import { LINE_STOPPED, OPEN_FAILED, consentLine, type Draft, type EditorDraft } 
 type Plan = ReturnType<typeof prepareConsentSend<EditorDraft>>;
 type Held = { submission: Draft; signature: string; targets?: readonly Destination[]; required?: boolean };
 interface Options {
+  viewerId?: string | null;
   channelId?: string;
   rootId?: string;
   directory: Directory;
@@ -30,6 +32,7 @@ interface Options {
   attachments: MessageAttachment[];
   tray: string[];
   offline: boolean;
+  readText?: () => string;
   restore: (draft: EditorDraft, attachments: MessageAttachment[]) => void;
   enqueue: (rows?: readonly PendingMessage[], editorDraft?: EditorDraft) => void;
   focus: () => void;
@@ -56,8 +59,13 @@ export function useConsentSend(options: Options) {
   const { channelId, rootId, directory, dmAgent, draft, offline, tray } = options;
   const { height } = useWindowDimensions();
   const styles = useStyles(buildStyles);
-  const viewer = consent?.id;
+  const viewer = consent?.id ?? options.viewerId;
+  const [refused, setRefused] = useState<{ scope: string; text: string; words: readonly string[] }>();
   const scope = JSON.stringify([consent?.workspaceId, viewer, channelId, rootId, dmAgent?.id]);
+  const words = refused?.scope === scope && refused.text === draft.text ? refused.words : undefined;
+  useLayoutEffect(() => {
+    if (refused && !words) setRefused(undefined);
+  }, [words, refused]);
   const signature = JSON.stringify([
     scope,
     draft.text,
@@ -137,14 +145,20 @@ export function useConsentSend(options: Options) {
   const refetch = consent?.q.refetch;
   const restored = useRef<(Omit<Held, 'signature'> & { scope: string }) | null>(null);
   useEffect(() => {
-    if (!viewer || !channelId || occupied || !refetch) return;
+    if (!viewer || !channelId || occupied) return;
     let consumed = false;
     function recover() {
-      if (consumed || !channelId || !viewer || current.current !== signature) return;
+      if (consumed || !channelId || !viewer || current.current !== signature || latest.current.readText?.()) return;
       const saved = consentLine.take(channelId, rootId, viewer);
       if (!saved) return;
       consumed = true;
       const { rows, draft: original, error: refusal } = saved;
+      const hits = blockedWords(refusal);
+      if (hits) {
+        latest.current.restore(original, rows[rows.length - 1].attachments ?? []);
+        setRefused({scope, text: original.text, words: hits});
+        return;
+      }
       const required = refusal instanceof ApiError && refusal.code === 'ai_consent_required';
       restored.current = {
         submission: saved,
@@ -272,6 +286,10 @@ export function useConsentSend(options: Options) {
       if (result.receipt && id) consent.receipt(id, result.receipt);
       if (plan.kind === 'ask' && plan.card.kind === 'device') consent.refreshDevice();
     } else if (result.kind === 'required' || result.kind === 'sendFailed') {
+      if (blockedWords(result.error)) {
+        consentLine.restore(workspaceId, submission, result.error);
+        return;
+      }
       if (
         result.kind === 'sendFailed' &&
         (!request.targets.length || result.error === OPEN_FAILED || result.error === LINE_STOPPED)
@@ -388,7 +406,7 @@ export function useConsentSend(options: Options) {
         </View>
       </GroupCard>
     ) : null;
-  return { blocked, waiting, panel, submit };
+  return { words, blocked, waiting, panel, submit };
 }
 
 function buildStyles(color: Palette) {

@@ -1,3 +1,5 @@
+import { WordDraftContext } from "../moderation/wordDrafts";
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
 import { ConsentNote } from "@/features/aiConsent/ConsentNote";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
@@ -688,9 +690,10 @@ function OpenMessageRow({
   const messageAvatarSize = useMessageAvatarSize();
   const entrance = useConversationEntrance(playEntrance, onEntranceConsumed);
   const [resending, setResending] = useState(false);
+  const wordDrafts = useContext(WordDraftContext);
   const [editing, setEditing] = useState(false);
   const [editPending, setEditPending] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | readonly string[] | null>(null);
   // #5191 — 밖(입력칸의 ↑ 키)에서 온 「고쳐 줘」 요청: 이 행을 가리키면 이 행이 받아 자기 편집기를 연다(`editRequest.ts`).
   const editRequests = useContext(EditRequestContext);
   const reports = useHidden();
@@ -1004,12 +1007,13 @@ function OpenMessageRow({
     editRequests.consume(request.nonce);
     if (!canEditMessage(message, actions.myMemberId)) return;
     editOpenedBy.current = request.nonce;
-    setEditError(null);
+    setEditError(wordDrafts?.get(message.id)?.words ?? null);
     setEditing(true);
-  }, [editRequests, actions, message]);
+  }, [editRequests, actions, message, wordDrafts]);
 
   /** 편집기를 닫는 문은 하나다: 저장 성공과 취소가 같이 지난다. 요청으로 열린 편집기였다면 요청한 쪽에 끝났다고 알린다. */
   const finishEdit = () => {
+    wordDrafts?.delete(message.id);
     setEditing(false);
     setEditError(null);
     const nonce = editOpenedBy.current;
@@ -1098,7 +1102,7 @@ function OpenMessageRow({
         );
     },
     onEdit: () => {
-      setEditError(null);
+      setEditError(wordDrafts?.get(message.id)?.words ?? null);
       setEditing(true);
     },
     onDelete: () => setConfirmOpen(true),
@@ -1596,8 +1600,14 @@ function OpenMessageRow({
           ) : editing && actions ? (
             <MessageEditor
               initialBody={message.body ?? ""}
+              restoredBody={wordDrafts?.get(message.id)?.text}
               pending={editPending}
-              error={editError}
+              error={typeof editError === "string" ? editError : null}
+              words={typeof editError === "string" ? undefined : editError ?? undefined}
+              onEditText={text => {
+                if (wordDrafts?.has(message.id)) wordDrafts.set(message.id, {text});
+                if (Array.isArray(editError)) setEditError(null);
+              }}
               onCancel={finishEdit}
               onSave={(body) => {
                 setEditPending(true);
@@ -1605,9 +1615,11 @@ function OpenMessageRow({
                 void actions
                   .onEditMessage(message, body)
                   .then(finishEdit)
-                  .catch((error: unknown) =>
-                    setEditError(formatMessage(editFailureKey(error)))
-                  )
+                  .catch((error: unknown) => {
+                    const words = blockedWords(error);
+                    if (words) wordDrafts?.set(message.id, {text: body, words});
+                    setEditError(words ?? formatMessage(editFailureKey(error)));
+                  })
                   .finally(() => setEditPending(false));
               }}
             />

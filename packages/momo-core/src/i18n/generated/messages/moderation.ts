@@ -108,7 +108,21 @@ export const messageKeys = [
   "moderation.report.reasons",
   "moderation.report.sending",
   "moderation.report.sent",
-  "moderation.report.yours"
+  "moderation.report.yours",
+  "moderation.words.add",
+  "moderation.words.blocked",
+  "moderation.words.count",
+  "moderation.words.duplicate",
+  "moderation.words.failed",
+  "moderation.words.generic",
+  "moderation.words.hint",
+  "moderation.words.input",
+  "moderation.words.long",
+  "moderation.words.many",
+  "moderation.words.remove",
+  "moderation.words.short",
+  "moderation.words.title",
+  "moderation.words.unsupported"
 ] as const;
 
 export const argumentSpecs = {
@@ -268,7 +282,31 @@ export const argumentSpecs = {
   "moderation.report.sent": {},
   "moderation.report.yours": {
     "target": "string"
-  }
+  },
+  "moderation.words.add": {},
+  "moderation.words.blocked": {
+    "words": "string"
+  },
+  "moderation.words.count": {
+    "count": "number"
+  },
+  "moderation.words.duplicate": {
+    "word": "string"
+  },
+  "moderation.words.failed": {},
+  "moderation.words.generic": {},
+  "moderation.words.hint": {},
+  "moderation.words.input": {},
+  "moderation.words.long": {},
+  "moderation.words.many": {
+    "count": "number"
+  },
+  "moderation.words.remove": {
+    "word": "string"
+  },
+  "moderation.words.short": {},
+  "moderation.words.title": {},
+  "moderation.words.unsupported": {}
 } as const;
 
 export interface MessageArgs {
@@ -381,4 +419,18 @@ export interface MessageArgs {
   "moderation.report.sending": Record<string, never>;
   "moderation.report.sent": Record<string, never>;
   "moderation.report.yours": { target: string };
+  "moderation.words.add": Record<string, never>;
+  "moderation.words.blocked": { words: string };
+  "moderation.words.count": { count: number };
+  "moderation.words.duplicate": { word: string };
+  "moderation.words.failed": Record<string, never>;
+  "moderation.words.generic": Record<string, never>;
+  "moderation.words.hint": Record<string, never>;
+  "moderation.words.input": Record<string, never>;
+  "moderation.words.long": Record<string, never>;
+  "moderation.words.many": { count: number };
+  "moderation.words.remove": { word: string };
+  "moderation.words.short": Record<string, never>;
+  "moderation.words.title": Record<string, never>;
+  "moderation.words.unsupported": Record<string, never>;
 }

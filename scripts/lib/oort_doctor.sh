@@ -169,7 +169,7 @@ oort_doctor_skip_env_rest() {
   for id in \
     env.mode env.duplicate_keys env.scalars env.required_keys \
     env.bool.doorbell env.bool.hosted_delivery env.bool.work_item_handoff \
-    env.bool.work_item_from_run env.bool.unfurl \
+    env.bool.work_item_from_run env.bool.sticker_sets env.bool.unfurl env.stickers_blocked \
     env.platform_admin_emails env.provider_link_master_key env.model_vault_internal_auth_key \
     env.github_app_master_key \
     env.drive_archive_backend env.centrifugo_ws_url env.role_passwords \
@@ -269,6 +269,20 @@ oort_doctor_check_unfurl() {
     oort_doctor_record env.bool.unfurl major fail \
       "MOMO_UNFURL_ENABLED 가 문자 1 이 아니라 조용히 닫힌다" \
       "언퍼얼은 문자 1 만 연다 (true/yes/True 는 닫힘). 값을 1 로 고치거나 끄려면 0."
+  fi
+}
+
+# ADR-0218 §23.4: an entry the server cannot read blocks nothing, so it is a failure here.
+oort_doctor_check_stickers_blocked() {
+  local bad
+  bad="$(oort_doctor_get MOMO_STICKERS_BLOCKED | tr ', \t' '\n\n\n' | grep -v '^$' | \
+    grep -Evc '^[a-z0-9-]{2,30}/[1-9][0-9]{0,8}$' || true)"
+  if [ "${bad:-0}" -eq 0 ]; then
+    oort_doctor_record env.stickers_blocked major pass "MOMO_STICKERS_BLOCKED 항목을 모두 읽을 수 있음" ""
+  else
+    oort_doctor_record env.stickers_blocked major fail \
+      "MOMO_STICKERS_BLOCKED 항목 ${bad}개를 읽을 수 없어 막지 못한다" \
+      "세트/번호를 쉼표로 이어 적어라. 보기: cats/3,cats/12"
   fi
 }
 
@@ -385,7 +399,9 @@ EOF
   oort_doctor_check_true_gate env.bool.hosted_delivery MOMO_HOSTED_DELIVERY_ENABLED
   oort_doctor_check_true_gate env.bool.work_item_handoff MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED
   oort_doctor_check_true_gate env.bool.work_item_from_run MOMO_WORK_ITEM_FROM_RUN_ENABLED
+  oort_doctor_check_true_gate env.bool.sticker_sets MOMO_STICKER_SETS_ENABLED
   oort_doctor_check_unfurl
+  oort_doctor_check_stickers_blocked
 
   if ! oort_doctor_has PLATFORM_ADMIN_EMAILS; then
     oort_doctor_record env.platform_admin_emails blocker fail \

@@ -1,3 +1,4 @@
+import { WordNotice } from "@/features/moderation/WordNotice";
 import { dmAutoReplyAgent } from "@momo/core/features/workspace/directory";
 import { useConsentSend } from "@/features/aiConsent/useConsentSend";
 import { useExpressions } from "@/features/expressions/context";
@@ -343,7 +344,7 @@ export function ThreadComposer({
   };
   // 쓰던 답글은 그 스레드의 것이다. 패널은 스레드를 옮겨도 이 입력창을 다시 올리지 않으므로(`key="thread-panel"`) 떠나는 스레드의 열쇠로 남기고
   // 들어온 스레드의 것을 꺼낸다(#8098). 스레드 입력창은 입력마다 저장하지 않으므로, 앱이 업데이트로 스스로 다시 실행하기 직전(#3904)에도 내린다.
-  // 입력창이 내려갈 때 친 답글은 예전처럼 남기지 않는다: 대화에서 나가며 지운 초안이 되살아나지 않게. 듣다가 내려간 말만 남긴다.
+  // 입력창이 내려갈 때 친 답글은 예전처럼 남기지 않는다: 대화에서 나가며 지운 초안이 되살아나지 않게. 듣다가 내려간 말과 금칙어로 거절된 답글은 고친 내용까지 남긴다.
   const closeAutocomplete = useRef(autocomplete.close);
   closeAutocomplete.current = autocomplete.close;
   const saveDraft = useCallback(() => {
@@ -353,6 +354,7 @@ export function ThreadComposer({
       /* 저장소가 막힌 환경에서도 다시 실행은 막지 않는다. */
     }
   }, [workspaceId, rootId, channelId, accountSlot]);
+  const keepRefused = useRef(false);
   const shown = useRef({ scope, saveDraft });
   useEffect(() => {
     if (shown.current.scope !== scope) {
@@ -365,17 +367,18 @@ export function ThreadComposer({
       closeAutocomplete.current();
     }
     shown.current = { scope, saveDraft };
-    const saveSpoken = () => {
-      if (!spokenRef.current) return;
+    const savePending = () => {
+      if (!spokenRef.current && !keepRefused.current && !readThreadDraft(workspaceId, rootId, Date.now(), accountSlot)) return;
       spokenRef.current = false;
       saveDraft();
     };
-    window.addEventListener("pagehide", saveSpoken);
+    window.addEventListener("pagehide", savePending);
     window.addEventListener(BEFORE_RELAUNCH_EVENT, saveDraft);
     return () => {
-      window.removeEventListener("pagehide", saveSpoken);
+      window.removeEventListener("pagehide", savePending);
       window.removeEventListener(BEFORE_RELAUNCH_EVENT, saveDraft);
-      saveSpoken();
+      savePending();
+      keepRefused.current = false;
     };
   }, [scope, workspaceId, rootId, accountSlot, saveDraft]);
   useEffect(() => {
@@ -417,6 +420,8 @@ export function ThreadComposer({
   // 미리 본 그림이 그 사이 숨겨졌거나 지워졌으면(`expressionGone`) 보내지 않는다 - 몰래 그림만 빼고 보내지 않고, 미리 보기가 한 문장으로 말한다.
   const channel = channels.find(item => item.id === channelId);
   const consent = useConsentSend({
+    readText: () => draftRef.current,
+    viewerId: viewer.id,
     workspaceId, channelId, rootId, slot: accountSlot, members: directory.members, trayKey, offline,
     dmAgent: channel ? dmAutoReplyAgent(channel, directory, viewer.id) : null,
     draft: {text: draft, expression: livePending, suppressUnfurl: linkPreview.suppressed},
@@ -477,6 +482,9 @@ export function ThreadComposer({
       setSecretBlocks((count) => count + 1);
     },
   });
+  useEffect(() => {
+    if (consent.words || schedule.words || schedule.busy) keepRefused.current = true;
+  }, [consent.words, schedule.words, schedule.busy]);
   const showsSchedule = schedule.gate.entry === "shown";
   // 힌트 줄은 입력창에 묶어 읽는다. 키 차단 안내가 서 있으면 그쪽이 먼저다(막힌 이유가 더 급하다).
   const followHintId = followHint === undefined ? undefined : "thread-composer-follow-hint";
@@ -759,6 +767,7 @@ export function ThreadComposer({
             className="left-0"
           />
           {consent.panel}
+          <WordNotice words={consent.words ?? schedule.words} />
           <ComposerCard
             testIdPrefix="thread-composer"
             inputRef={ref}
@@ -820,6 +829,7 @@ export function ThreadComposer({
             />
             {voice.live && <VoiceParts voice={voice} place="text" text={draft} testIdPrefix="thread-composer" />}
             <ComposerTextArea
+              words={consent.words ?? schedule.words}
               mark={voice.live ? null : suggest.mark}
               ref={ref}
               hidden={voice.live}

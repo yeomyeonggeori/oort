@@ -107,5 +107,19 @@
   "moderation.block.empty": "Vous n’avez bloqué personne",
   "moderation.block.left": "Ancien membre",
   "moderation.dm.locked": "Vous ne pouvez pas envoyer de messages pour le moment",
-  "moderation.dm.unsent": "Message non envoyé"
+  "moderation.dm.unsent": "Message non envoyé",
+  "moderation.words.title": "Mots interdits",
+  "moderation.words.input": "Ajouter un mot interdit",
+  "moderation.words.add": "Ajouter",
+  "moderation.words.remove": "Retirer « {word} »",
+  "moderation.words.hint": "Les messages contenant ces mots ne peuvent pas être envoyés. Les personnes qui tentent de les envoyer verront les mots en cause.",
+  "moderation.words.short": "Utilisez au moins 2 caractères",
+  "moderation.words.long": "Utilisez au maximum 20 caractères par mot",
+  "moderation.words.duplicate": "« {word} » figure déjà dans la liste",
+  "moderation.words.many": "Vous dépassez la limite de 100 de {count, number}.",
+  "moderation.words.unsupported": "Ce serveur ne prend pas encore en charge cette fonction",
+  "moderation.words.failed": "Échec de l’enregistrement. Réessayez.",
+  "moderation.words.blocked": "Mots interdits : {words}",
+  "moderation.words.generic": "Le message contient un mot interdit",
+  "moderation.words.count": "{count, plural, =0 {Aucun} other {#}}"
 }

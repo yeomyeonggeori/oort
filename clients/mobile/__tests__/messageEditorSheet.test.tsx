@@ -346,3 +346,13 @@ describeCloseContract({
   scrimTestID: 'editor-backdrop',
   scrimLabel: '고치기 취소',
 });
+
+it('금칙어 안내 위로 고치던 글을 잃지 않고 다음 입력을 알려요', () => {
+  const change = jest.fn();
+  mount({words: ['금지'], restoredBody: '금지 낱말', onEditText: change});
+  expect(screen.getByText('금칙어가 있어요: 금지')).toBeTruthy();
+  const input = screen.getByTestId('editor-input');
+  expect(input.props.value).toBe('금지 낱말');
+  fireEvent.changeText(input, '다른 말');
+  expect(change).toHaveBeenCalledWith('다른 말');
+});

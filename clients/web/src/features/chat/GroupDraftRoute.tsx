@@ -1,3 +1,4 @@
+import { WordNotice } from "@/features/moderation/WordNotice";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -118,7 +119,7 @@ function GroupDraft({ entry, conversations }: {
   }
 
   const problem = offline ? t("chat.composer.offline") : secret ? t("chat.composer.secretKeyBlocked") :
-    !sending && draft.error ? t(draft.error) : null;
+    !sending && !draft.blocked && draft.error ? t(draft.error) : null;
   return (
     <div className="chat-region flex flex-1 flex-col" data-talk-lane="" data-testid="group-draft">
       <header className="channel-head flex min-w-0 items-center py-2">
@@ -141,6 +142,7 @@ function GroupDraft({ entry, conversations }: {
             </p>
           )}
           {problem && <p role="alert" className="mb-2 break-words text-meta text-danger">{problem}</p>}
+          <WordNotice words={draft.blocked} />
           <ComposerCard testIdPrefix="composer" inputRef={input} sending={sending} warn={secret}
             tools={<div className="flex items-center gap-1">
               <AttachButton onPick={files => changeFiles(() => addFiles(trayKey, null, files))} disabled={sending || offline} />
@@ -155,7 +157,7 @@ function GroupDraft({ entry, conversations }: {
                 onClear={() => changeFiles(() => clearSurface(trayKey))}
                 onAcknowledgeNotices={() => acknowledgeNotices(trayKey)} returnFocus={() => input.current?.focus()} />
             </fieldset>
-            <ComposerTextArea id="composer-input" data-testid="composer-input" ref={input} className={COMPOSER_TEXTAREA_CLASS}
+            <ComposerTextArea words={draft.blocked} id="composer-input" data-testid="composer-input" ref={input} className={COMPOSER_TEXTAREA_CLASS}
               value={draft.body} rows={1} readOnly={sending} placeholder={t("chat.composer.sendMessage")}
               aria-label={t("chat.composer.placeholderPlace", { name: label.text })}
               onChange={event => edit(event.target.value)}

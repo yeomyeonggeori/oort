@@ -1,3 +1,4 @@
+import {WordFilter} from './WordFilter';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {ConsentSettings} from '../aiConsent/ConsentSettings';
 import {useConsent} from '../aiConsent/ConsentProvider';
@@ -210,6 +211,7 @@ import {INVITE_PAGE, InviteMemberPage, InviteMemberSettingRow} from '../invite/I
 
 /** 설정 페이지 위에 한 겹 더 쌓이는 장. `main` 은 설정 페이지 자신이다. */
 export type SettingsSubPage =
+  | 'wordFilter'
   | 'aiConsent'
   | 'language'
   | 'releaseNotes'
@@ -234,6 +236,7 @@ const SUB_PAGE_TOP = space.md;
 
 /** 이름이 사전에 있는 장. */
 const SUB_PAGE_TITLE_KEY = {
+  wordFilter: 'moderation.words.title',
   aiConsent: 'teamAi.consent.title',
   theme: 'settings.thisSetting.itemTheme',
   deviceKey: DEVICE_KEY_TITLE_KEY,
@@ -336,6 +339,7 @@ export function SettingsPage({
             onOpenMyReports={() => setPage('myReports')}
             onOpenBlocked={() => setPage('blocked')}
             onOpenTeamAiHelper={() => setPage(TEAM_AI_HELPER_PAGE)}
+            onOpenWordFilter={() => setPage('wordFilter')}
             onOpenAiLimits={() => setPage(AI_LIMITS_PAGE)}
             onOpenInvite={() => setPage(INVITE_PAGE)}
             onOpenStatus={() => setStatusOpen(true)}
@@ -489,7 +493,9 @@ function SubPage({
             {paddingBottom: Math.max(insets.bottom, space.lg) + space.lg},
           ]}
           testID="settings-sub-scroll">
-          {page === 'aiConsent' ? (
+          {page === 'wordFilter' ? (
+            <WordFilter workspaceId={workspaceId} memberId={member.id} role={memberFor(directory, member.id)?.role} />
+          ) : page === 'aiConsent' ? (
             <ConsentSettings />
           ) : page === 'usage' ? (
             <AgentMonthlyReport workspaceId={workspaceId} />
@@ -555,6 +561,7 @@ export function SettingsContent({
   onOpenMyReports,
   onOpenBlocked,
   onOpenTeamAiHelper,
+  onOpenWordFilter,
   onOpenAiLimits,
   onOpenInvite,
   onOpenStatus,
@@ -588,6 +595,7 @@ export function SettingsContent({
   onOpenTeamAiHelper?: () => void;
   /** 「사용 한도」 장(#5026)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
   onOpenAiLimits?: () => void;
+  onOpenWordFilter?: () => void;
   /** 「멤버 초대」 장(ADR-0243)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
   onOpenInvite?: () => void;
   /** 「상태 설정」 바텀시트를 연다. */
@@ -1145,7 +1153,7 @@ export function SettingsContent({
         ) : null}
       </GroupCard>
 
-      {isAdmin && (onOpenInvite || onOpenUsage || teamAiRow || onOpenAiLimits) ? (
+      {isAdmin && (onOpenInvite || onOpenUsage || teamAiRow || onOpenAiLimits || onOpenWordFilter) ? (
         <GroupCard label={formatMessage('settings.phonePage.admin')}>
           {onOpenInvite ? <InviteMemberSettingRow onPress={onOpenInvite} /> : null}
           {onOpenUsage ? (
@@ -1153,6 +1161,7 @@ export function SettingsContent({
           ) : null}
           {teamAiRow}
           {onOpenAiLimits ? <TeamAiLimitsSettingRow helperName={teamAi.helperName} onPress={onOpenAiLimits} /> : null}
+          {onOpenWordFilter ? <WordFilter workspaceId={workspaceId} memberId={member.id} role={self?.role} onOpen={onOpenWordFilter} /> : null}
         </GroupCard>
       ) : null}
 

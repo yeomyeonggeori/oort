@@ -1,3 +1,4 @@
+import { blockedWords } from '@momo/core/features/moderation/wordFilter';
 import { ApiError, uuidEq, type Message } from '@momo/core/lib/api';
 import { recheckTargets, returnToComposer, type Submission } from '@momo/core/features/aiConsent/send';
 import type { Destination } from '@momo/core/features/aiConsent/model';
@@ -32,7 +33,7 @@ const returned: Returned[] = [];
 const listeners = new Set<() => void>();
 // 입력칸이 가져갈 때까지 폰에도 적어 둔다. 그사이 계정을 옮기거나 앱이 꺼져도 못 보낸 글로 남는다.
 function restore(workspaceId: string, submission: Draft, error: unknown) {
-  for (const row of submission.rows) rememberFailedSend(workspaceId, row, null);
+  if (!blockedWords(error)) for (const row of submission.rows) rememberFailedSend(workspaceId, row, null);
   returned.push({ ...submission, workspaceId, error });
   for (const notify of listeners) notify();
 }
@@ -136,7 +137,7 @@ export const consentLine = {
         { rows, draft: original ?? { text: last.body, suppressUnfurl: last.suppressUnfurl } },
         error,
       );
-      if (result.kind === 'required') restore(workspaceId, result.submission, error);
+      if (blockedWords(error) || result.kind === 'required') restore(workspaceId, result.submission, error);
     }
   },
   stop() {

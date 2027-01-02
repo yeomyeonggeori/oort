@@ -1066,5 +1066,141 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "新增"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "含有禁用詞："
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "無"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」已存在"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "儲存失敗，請再試一次"
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "含有禁用詞"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "含有這些詞的訊息無法傳送。傳送者會看到觸發限制的詞。"
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "新增禁用詞"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "每個詞最多 20 個字元"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "最多可新增 100 個詞，已超出 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 0,
+      "value": "移除「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "請至少輸入 2 個字元"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "禁用詞"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未支援這項功能"
+    }
   ]
 };

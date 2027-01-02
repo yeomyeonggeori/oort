@@ -392,6 +392,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     random: options.random ?? (() => Math.random()),
     setTimer: (run, ms) => setTimeout(run, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    onWordBlocked: consent.required,
     onConsentRequired: consent.required,
     post: async (row) => {
       const check = consent.beforePost(row.clientMsgId);

@@ -433,6 +433,25 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
 });
 
 
+it("금칙어 예약 답이 오기 전에 닫아도 원문과 다시 열어 고친 글이 남아요", async () => {
+  let refuse!: (error: ApiError) => void;
+  scheduledApi.createScheduledMessage.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+  await mount();
+  await type("월급 도둑");
+  await openMenu();
+  await press(need("thread-composer-schedule-preset-tomorrow"));
+  act(() => mountedRoot?.unmount());
+  host?.remove();
+  await act(async () => refuse(Object.assign(new ApiError(422, "", "message_word_blocked"), {words: ["월급 도둑"]})));
+  await mount();
+  expect(inputEl().value).toBe("월급 도둑");
+  await type("다른 말");
+  act(() => mountedRoot?.unmount());
+  host?.remove();
+  await mount();
+  expect(inputEl().value).toBe("다른 말");
+});
+
 it("#4790 입력창 호출부도 다섯 줄에서 멈추고 내부 스크롤한다", async () => {
   const height = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(600);
   try {

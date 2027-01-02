@@ -1,3 +1,4 @@
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
 import { ApiError, type Message } from "@momo/core/lib/api";
 import type { Expression } from "@momo/core/features/expressions/types";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
@@ -39,7 +40,7 @@ export function consentLine(device: Keeper) {
   }
   function restore(submission: Submission<EditorDraft>, error: unknown) {
     // 입력창이 가져갈 때까지 기기에도 적어 둔다. 그사이 계정을 옮기거나 새로 고쳐도 못 보낸 글로 남는다.
-    submission.rows.forEach(device.keep);
+    if (!blockedWords(error)) submission.rows.forEach(device.keep);
     returned.push({...submission, error});
     for (const notify of listeners) notify();
   }
@@ -101,7 +102,7 @@ export function consentLine(device: Keeper) {
         // A send restored after restart has only its persisted row.
         const last = rows[rows.length - 1];
         const result = returnToComposer({rows, draft: drafts.get(last) ?? {text: last.body, suppressUnfurl: last.suppressUnfurl}}, error);
-        if (result.kind === "required") restore(result.submission, error);
+        if (blockedWords(error) || result.kind === "required") restore(result.submission, error);
       }
     },
     stop() {
