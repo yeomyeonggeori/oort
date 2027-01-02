@@ -65,5 +65,10 @@
   "inbox.keyExpiry.expired": "La clave de {company} venció",
   "inbox.keyExpiry.many": "{count, number} claves de API del equipo vencen pronto",
   "inbox.keyExpiry.manyExpired": "Vencieron {count, number} claves de API del equipo",
-  "inbox.keyExpiry.mixed": "Claves de API del equipo: {expired, plural, one {# vencida} other {# vencidas}}, {soon, number} por vencer"
+  "inbox.keyExpiry.mixed": "Claves de API del equipo: {expired, plural, one {# vencida} other {# vencidas}}, {soon, number} por vencer",
+  "inbox.keyAttention.rejected": "La clave de {company} fue rechazada",
+  "inbox.keyAttention.noCredit": "La clave de {company} no tiene crédito",
+  "inbox.keyAttention.modelGone": "El modelo elegido, {model}, ya no existe{josa, select, final {} other {}}",
+  "inbox.keyAttention.many": "Hay {count, plural, one {# cosa} other {# cosas}} por revisar en la IA del equipo",
+  "inbox.keyAttention.manyKeys": "Revisa {count, plural, one {# clave de API} other {# claves de API}} del equipo"
 }

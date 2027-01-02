@@ -47,6 +47,8 @@ import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
 import { CascadeNotice } from "./CascadeNotice";
+import { ModelSwapLine } from "./ModelSwapLine";
+import { modelSwapText } from "@momo/core/features/timeline/modelSwap";
 import { NoticeActionLink } from "./NoticeActionLink";
 import { turnRecordRunId } from "@momo/core/features/timeline/cascadeModel";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
@@ -910,6 +912,7 @@ function OpenMessageRow({
   );
   // Hermes에 맡겨 끝낸 답(서버 소유 칩 칸, ADR-0201 v4 P8 · #5375): 칩·쓴 양 줄·그림 자리. 칸이 없으면 null.
   const delegatedAnswer = useMemo(() => teamAiDelegatedAnswerOf(message, authorKind), [message, authorKind]);
+  const modelSwap = authorKind === undefined ? null : modelSwapText(formatMessage, message, authorKind);
   // 앱을 쓰다 막혔을 때의 한 문장(+ 행동 하나). 칸이 없으면 null.
   const appNotice = useAppNotice(message);
   // 서버가 GitHub 앱으로 보낸 알림이면 아랫줄이 「GitHub 알림」이라고 말한다(ADR-0205, #3955).
@@ -1754,7 +1757,7 @@ function OpenMessageRow({
         {/* Provider cascade (ADR-0135 D1). Outside the card/artifact branch on
             purpose: whichever of the two took the slot, a turn served by the
             second provider says so. Renders nothing for every other row. */}
-        <CascadeNotice runId={turnRecordRunId(message, authorKind)} />
+        {modelSwap === null ? <CascadeNotice runId={turnRecordRunId(message, authorKind)} /> : <ModelSwapLine text={modelSwap} />}
         {/* 「기억 n개 참고」(ADR-0196 D12 V2, #3165). 정착한 턴 기록 한 줄에만 단다:
             한 run이 쓴 행은 여럿이라 `run_id`만 보면 같은 칩이 세 번 나온다(위
             CascadeNotice와 같은 좁힘). 영수증이 없으면 칩도 없다. */}

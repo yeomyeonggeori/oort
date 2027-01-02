@@ -314,5 +314,9 @@
   "timeline.agentCall.notDeliveredAwaitingConsent": "En attente d’approbation : ce message n’a pas encore été transmis",
   "timeline.teamAi.reasonProviderAuthFailed": "Le service d’IA a refusé la clé",
   "timeline.teamAi.reasonProviderRateLimited": "Limite de requêtes du service d’IA atteinte",
-  "timeline.teamAi.reasonProviderFailed": "Le service d’IA n’a pas répondu"
+  "timeline.teamAi.reasonProviderFailed": "Le service d’IA n’a pas répondu",
+  "timeline.modelSwap.instead": "{why, select, busy {{asked} est saturé en ce moment : {answered} a répondu} gone {{asked} n’est plus disponible : {answered} a répondu} other {{answered} a répondu à la place de {asked}}}{askedJosa, select, final {} other {}}{answeredJosa, select, final {} other {}}",
+  "timeline.modelSwap.company": "Cette réponse a été envoyée à {company}{josa, select, euro {} other {}}",
+  "timeline.modelSwap.elsewhere": "Cette réponse a été envoyée ailleurs",
+  "timeline.modelSwap.answered": "{answered} a répondu{answeredJosa, select, final {} other {}}"
 }

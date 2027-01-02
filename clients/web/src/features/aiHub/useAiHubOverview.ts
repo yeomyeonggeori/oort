@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { keyAttentionCard, keyAttentionQuery } from "@momo/core/features/inbox/keyAttention";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { projectAgentRosterView } from "@momo/core/features/ai/agentRosterView";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
@@ -208,6 +210,8 @@ export function useAiHubOverview(): AiHubOverview {
     queryFn: fetchProviderLink,
     retry: false,
   });
+  const keys = useGuardedCachedQuery(keyAttentionQuery(useQueryClient(), providerLink.isSuccess));
+  const keyProblem = keys.data ? (keyAttentionCard(formatMessage, keys.data)?.title ?? null) : null;
   const memoryProvided = isSurfaceProvided("teamMemory");
   const memoryNotice = useMemoryNotice(workspaceId, memoryProvided);
   const { input: externalInput, hosted } = useExternalReads();
@@ -252,7 +256,7 @@ export function useAiHubOverview(): AiHubOverview {
       formatMessage
     );
     const teamKeys = teamKeysCard(
-      toRead(providerLink, (link) => ({ configured: link.configured, format: link.format ?? null })),
+      toRead(providerLink, (link) => ({ configured: link.configured, format: link.format ?? null, problem: keyProblem })),
       formatMessage
     );
     const external = externalCard(externalInput, formatMessage);

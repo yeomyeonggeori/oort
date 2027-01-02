@@ -1,3 +1,4 @@
+import type { KeyAttentionCard } from "./keyAttention";
 import { isTeamMemoryAdminRole } from "../memory/agentGrantsModel";
 import type { TeamMemoryAdminNotice } from "./serverInbox";
 import { projectSignalInboxItems, type ProjectSignalInboxOptions, type ServerInboxSignalItem } from "./signalInbox";
@@ -47,7 +48,8 @@ export interface NeedsMeInput {
   /** 나에게 온 신호와 안 읽은 팀 기억 알림의 id(`waitingSignalIds` · `waitingNoticeIds`). 주지 않으면 없는 것이다. */
   signalIds?: readonly string[];
   noticeIds?: readonly string[];
-  keyExpiryTitle?: string | null;
+  /** 팀 AI 키에 관해 운영자가 볼 한 장(`keyInboxCard`). */
+  keyCard?: KeyAttentionCard | null;
 }
 
 export interface NeedsMe {
@@ -55,9 +57,9 @@ export interface NeedsMe {
   panes: number;
   mentions: number;
   arrivals: number;
-  /** 나에게 온 신호, 안 읽은 팀 기억 알림, 팀 키 만료 안내. */
+  /** 나에게 온 신호, 안 읽은 팀 기억 알림, 팀 키 안내. */
   signals: number;
-  keyExpiryTitle?: string;
+  keyCard?: KeyAttentionCard;
   total: number;
 }
 
@@ -96,8 +98,8 @@ export function needsMe(input: NeedsMeInput): NeedsMe {
   const arrivals = new Set(input.workArrivalKeys ?? []).size;
   const joined = new Set(input.unreadArrivalIds ?? []).size;
   const reports = input.openReports ?? 0;
-  const signals = new Set(input.signalIds ?? []).size + new Set(input.noticeIds ?? []).size + (input.keyExpiryTitle ? 1 : 0);
-  const todo = { approvals, panes, arrivals, signals, ...(input.keyExpiryTitle ? { keyExpiryTitle: input.keyExpiryTitle } : {}) };
+  const signals = new Set(input.signalIds ?? []).size + new Set(input.noticeIds ?? []).size + (input.keyCard ? 1 : 0);
+  const todo = { approvals, panes, arrivals, signals, ...(input.keyCard ? { keyCard: input.keyCard } : {}) };
   return { ...todo, mentions, total: needsMeTodo(todo) + mentions + joined + reports };
 }
 

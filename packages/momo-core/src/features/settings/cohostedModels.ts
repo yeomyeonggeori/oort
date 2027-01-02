@@ -121,7 +121,7 @@ export function providerLabel(provider: string): string {
 
 /** `claude-sonnet-5-5`·`claude-opus-4-1-20250805` -> 「Claude Sonnet 5.5」·「Claude Opus 4.1」. 모르는 id는 그대로. */
 export function modelLabel(id: string): string {
-  const match = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+  const match = /^claude-(fable|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
   if (!match) return id;
   const family = `${match[1][0].toUpperCase()}${match[1].slice(1)}`;
   return `Claude ${family} ${match[3] ? `${match[2]}.${match[3]}` : match[2]}`;

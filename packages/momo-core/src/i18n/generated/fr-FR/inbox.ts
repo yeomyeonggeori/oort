@@ -69,6 +69,132 @@ export const catalog: MessageCatalog = {
       "value": "Refus enregistré."
     }
   ],
+  "inbox.keyAttention.many": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " point"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " points"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " à vérifier dans l’IA de l’équipe"
+    }
+  ],
+  "inbox.keyAttention.manyKeys": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clé API d’équipe"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clés API d’équipe"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " à vérifier"
+    }
+  ],
+  "inbox.keyAttention.modelGone": [
+    {
+      "type": 0,
+      "value": "Le modèle choisi, "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ", n’existe plus"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "inbox.keyAttention.noCredit": [
+    {
+      "type": 0,
+      "value": "La clé "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " n’a plus de crédit"
+    }
+  ],
+  "inbox.keyAttention.rejected": [
+    {
+      "type": 0,
+      "value": "La clé "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " a été refusée"
+    }
+  ],
   "inbox.keyExpiry.expired": [
     {
       "type": 0,

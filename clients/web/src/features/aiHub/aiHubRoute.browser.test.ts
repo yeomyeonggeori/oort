@@ -167,6 +167,8 @@ window.fetch = async (input: RequestInfo | URL) => {
   if (pathname.includes("/cohosted-agent/models") || pathname.includes("/model-login")) {
     return forbiddenRes();
   }
+  // 키 목록의 길을 모르는 옛 서버(#8099).
+  if (pathname.startsWith("/v1/provider/keys")) return jsonRes({ error: { message: "not found" } }, 404);
   if (pathname.endsWith("/provider/link")) {
     await providerLinkGate;
     if (!isOperator) return forbiddenRes();

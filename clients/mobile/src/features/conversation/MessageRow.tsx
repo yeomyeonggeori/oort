@@ -340,6 +340,8 @@ import {saidOfOrigin} from './OriginLine';
 import {saidOfQuote} from './Quote';
 import {useLongPress, type PressDragSink} from './useLongPress';
 import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
+import {modelSwapText} from '@momo/core/features/timeline/modelSwap';
+import {ModelSwapLine} from './ModelSwapLine';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
 import {MemoryReceiptChip} from '../memory/MemoryReceiptChip';
 import {MessageRunStatus, mayHaveException} from '../agents/MessageRunStatus';
@@ -2867,6 +2869,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     () => teamAiReplyMetaFor(formatMessage, message, appsTail, authorKind),
     [formatMessage, message, appsTail, authorKind],
   );
+  const modelSwap = authorKind === undefined ? null : modelSwapText(formatMessage, message, authorKind);
   // 앱을 쓰다 막혔을 때의 한 문장(+ 행동 하나). 칸이 없으면 null.
   const appNotice = useAppNotice(message, actions?.workspaceId, nowMs, formatMessage);
   // 폰의 행동은 「웹에서 열기」 하나다. 열 곳(서버 주소)을 모르면 세우지 않는다.
@@ -3877,6 +3880,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       ...appNoticeSpoken(appNotice),
       ...(githubNotice !== null && !deleted ? [githubNoticeLabel(githubNotice)] : []),
       ...teamAiReplySpoken(formatMessage, teamAiReply),
+      ...(modelSwap !== null ? [modelSwap] : []),
       // 링크 카드(#4883): 「링크 미리보기: 제목, 도메인」(동영상이면 「, 동영상」). 행이 원소 하나라 귀에는 여기로만 닿는다.
       ...unfurlSpoken,
       ...(calling === undefined ? [] : [calling]),
@@ -4229,6 +4233,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             ) : null}
 
             {teamAiReply ? <TeamAiReplyMeta meta={teamAiReply} /> : null}
+            {modelSwap !== null ? <ModelSwapLine text={modelSwap} /> : null}
 
             {teamAiDelegate ? (
               <TeamAiDelegateStrip

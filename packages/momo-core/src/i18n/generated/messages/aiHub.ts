@@ -214,6 +214,77 @@ export const messageKeys = [
   "aiHub.hub.phoneAccountsNotice",
   "aiHub.hub.subtitle",
   "aiHub.hub.webAccountsNotice",
+  "aiHub.keyList.add",
+  "aiHub.keyList.addressLabel",
+  "aiHub.keyList.agentEffort",
+  "aiHub.keyList.agentForbidden",
+  "aiHub.keyList.agentModelNotAllowed",
+  "aiHub.keyList.changeTitle",
+  "aiHub.keyList.checkedAt",
+  "aiHub.keyList.companyLegend",
+  "aiHub.keyList.companyOther",
+  "aiHub.keyList.createLink",
+  "aiHub.keyList.credit",
+  "aiHub.keyList.errorForbidden",
+  "aiHub.keyList.errorFull",
+  "aiHub.keyList.errorNotTaken",
+  "aiHub.keyList.errorOffline",
+  "aiHub.keyList.errorStale",
+  "aiHub.keyList.errorTooOften",
+  "aiHub.keyList.errorUnknown",
+  "aiHub.keyList.errorVault",
+  "aiHub.keyList.followTeam",
+  "aiHub.keyList.fromServer",
+  "aiHub.keyList.keyLabel",
+  "aiHub.keyList.keyLabelOther",
+  "aiHub.keyList.keyPlaceholder",
+  "aiHub.keyList.keyRequired",
+  "aiHub.keyList.leadEmpty",
+  "aiHub.keyList.leadLater",
+  "aiHub.keyList.leadOne",
+  "aiHub.keyList.leadOrder",
+  "aiHub.keyList.leadStopped",
+  "aiHub.keyList.linkMoved",
+  "aiHub.keyList.look",
+  "aiHub.keyList.modelBroad",
+  "aiHub.keyList.modelDefault",
+  "aiHub.keyList.modelFast",
+  "aiHub.keyList.modelGone",
+  "aiHub.keyList.modelKeyNoCredit",
+  "aiHub.keyList.modelKeyRejected",
+  "aiHub.keyList.modelNew",
+  "aiHub.keyList.modelNoKey",
+  "aiHub.keyList.modelNotListed",
+  "aiHub.keyList.modelsEmpty",
+  "aiHub.keyList.modelSmart",
+  "aiHub.keyList.modelsTitle",
+  "aiHub.keyList.moved",
+  "aiHub.keyList.moveDown",
+  "aiHub.keyList.moveUp",
+  "aiHub.keyList.only",
+  "aiHub.keyList.onlyFirst",
+  "aiHub.keyList.onlyHint",
+  "aiHub.keyList.pickModel",
+  "aiHub.keyList.reasonAddress",
+  "aiHub.keyList.reasonBusy",
+  "aiHub.keyList.reasonNoAnswer",
+  "aiHub.keyList.reasonNotChecked",
+  "aiHub.keyList.reasonUnexpected",
+  "aiHub.keyList.reasonUnreadable",
+  "aiHub.keyList.rejectedAt",
+  "aiHub.keyList.remove",
+  "aiHub.keyList.removeTitle",
+  "aiHub.keyList.removeUnused",
+  "aiHub.keyList.removeUsed",
+  "aiHub.keyList.save",
+  "aiHub.keyList.saved",
+  "aiHub.keyList.statusNoCredit",
+  "aiHub.keyList.statusOk",
+  "aiHub.keyList.statusRejected",
+  "aiHub.keyList.statusUnknown",
+  "aiHub.keyList.summaryRow",
+  "aiHub.keyList.teamRow",
+  "aiHub.keyList.teamRowHint",
   "aiHub.labels.anyone",
   "aiHub.labels.callableOnlyMe",
   "aiHub.labels.callableOnlyOwnerCreator",
@@ -687,6 +758,111 @@ export const argumentSpecs = {
   "aiHub.hub.phoneAccountsNotice": {},
   "aiHub.hub.subtitle": {},
   "aiHub.hub.webAccountsNotice": {},
+  "aiHub.keyList.add": {},
+  "aiHub.keyList.addressLabel": {},
+  "aiHub.keyList.agentEffort": {},
+  "aiHub.keyList.agentForbidden": {},
+  "aiHub.keyList.agentModelNotAllowed": {},
+  "aiHub.keyList.changeTitle": {
+    "company": "string"
+  },
+  "aiHub.keyList.checkedAt": {
+    "date": "string",
+    "when": "string"
+  },
+  "aiHub.keyList.companyLegend": {},
+  "aiHub.keyList.companyOther": {},
+  "aiHub.keyList.createLink": {
+    "company": "string"
+  },
+  "aiHub.keyList.credit": {
+    "company": "string"
+  },
+  "aiHub.keyList.errorForbidden": {},
+  "aiHub.keyList.errorFull": {},
+  "aiHub.keyList.errorNotTaken": {},
+  "aiHub.keyList.errorOffline": {},
+  "aiHub.keyList.errorStale": {},
+  "aiHub.keyList.errorTooOften": {},
+  "aiHub.keyList.errorUnknown": {},
+  "aiHub.keyList.errorVault": {},
+  "aiHub.keyList.followTeam": {},
+  "aiHub.keyList.fromServer": {},
+  "aiHub.keyList.keyLabel": {
+    "company": "string"
+  },
+  "aiHub.keyList.keyLabelOther": {},
+  "aiHub.keyList.keyPlaceholder": {},
+  "aiHub.keyList.keyRequired": {},
+  "aiHub.keyList.leadEmpty": {},
+  "aiHub.keyList.leadLater": {
+    "place": "number",
+    "why": "string"
+  },
+  "aiHub.keyList.leadOne": {},
+  "aiHub.keyList.leadOrder": {},
+  "aiHub.keyList.leadStopped": {
+    "why": "string"
+  },
+  "aiHub.keyList.linkMoved": {},
+  "aiHub.keyList.look": {},
+  "aiHub.keyList.modelBroad": {},
+  "aiHub.keyList.modelDefault": {},
+  "aiHub.keyList.modelFast": {},
+  "aiHub.keyList.modelGone": {},
+  "aiHub.keyList.modelKeyNoCredit": {},
+  "aiHub.keyList.modelKeyRejected": {},
+  "aiHub.keyList.modelNew": {},
+  "aiHub.keyList.modelNoKey": {},
+  "aiHub.keyList.modelNotListed": {},
+  "aiHub.keyList.modelsEmpty": {},
+  "aiHub.keyList.modelSmart": {},
+  "aiHub.keyList.modelsTitle": {},
+  "aiHub.keyList.moved": {
+    "company": "string",
+    "place": "number"
+  },
+  "aiHub.keyList.moveDown": {
+    "company": "string"
+  },
+  "aiHub.keyList.moveUp": {
+    "company": "string"
+  },
+  "aiHub.keyList.only": {},
+  "aiHub.keyList.onlyFirst": {},
+  "aiHub.keyList.onlyHint": {},
+  "aiHub.keyList.pickModel": {},
+  "aiHub.keyList.reasonAddress": {},
+  "aiHub.keyList.reasonBusy": {},
+  "aiHub.keyList.reasonNoAnswer": {},
+  "aiHub.keyList.reasonNotChecked": {},
+  "aiHub.keyList.reasonUnexpected": {},
+  "aiHub.keyList.reasonUnreadable": {},
+  "aiHub.keyList.rejectedAt": {
+    "date": "string",
+    "when": "string"
+  },
+  "aiHub.keyList.remove": {},
+  "aiHub.keyList.removeTitle": {
+    "company": "string"
+  },
+  "aiHub.keyList.removeUnused": {},
+  "aiHub.keyList.removeUsed": {
+    "last": "string",
+    "names": "string"
+  },
+  "aiHub.keyList.save": {},
+  "aiHub.keyList.saved": {
+    "company": "string",
+    "status": "string"
+  },
+  "aiHub.keyList.statusNoCredit": {},
+  "aiHub.keyList.statusOk": {},
+  "aiHub.keyList.statusRejected": {},
+  "aiHub.keyList.statusUnknown": {},
+  "aiHub.keyList.summaryRow": {},
+  "aiHub.keyList.teamRow": {},
+  "aiHub.keyList.teamRowHint": {},
   "aiHub.labels.anyone": {},
   "aiHub.labels.callableOnlyMe": {},
   "aiHub.labels.callableOnlyOwnerCreator": {},
@@ -1228,6 +1404,77 @@ export interface MessageArgs {
   "aiHub.hub.phoneAccountsNotice": Record<string, never>;
   "aiHub.hub.subtitle": Record<string, never>;
   "aiHub.hub.webAccountsNotice": Record<string, never>;
+  "aiHub.keyList.add": Record<string, never>;
+  "aiHub.keyList.addressLabel": Record<string, never>;
+  "aiHub.keyList.agentEffort": Record<string, never>;
+  "aiHub.keyList.agentForbidden": Record<string, never>;
+  "aiHub.keyList.agentModelNotAllowed": Record<string, never>;
+  "aiHub.keyList.changeTitle": { company: string };
+  "aiHub.keyList.checkedAt": { date: string; when: string };
+  "aiHub.keyList.companyLegend": Record<string, never>;
+  "aiHub.keyList.companyOther": Record<string, never>;
+  "aiHub.keyList.createLink": { company: string };
+  "aiHub.keyList.credit": { company: string };
+  "aiHub.keyList.errorForbidden": Record<string, never>;
+  "aiHub.keyList.errorFull": Record<string, never>;
+  "aiHub.keyList.errorNotTaken": Record<string, never>;
+  "aiHub.keyList.errorOffline": Record<string, never>;
+  "aiHub.keyList.errorStale": Record<string, never>;
+  "aiHub.keyList.errorTooOften": Record<string, never>;
+  "aiHub.keyList.errorUnknown": Record<string, never>;
+  "aiHub.keyList.errorVault": Record<string, never>;
+  "aiHub.keyList.followTeam": Record<string, never>;
+  "aiHub.keyList.fromServer": Record<string, never>;
+  "aiHub.keyList.keyLabel": { company: string };
+  "aiHub.keyList.keyLabelOther": Record<string, never>;
+  "aiHub.keyList.keyPlaceholder": Record<string, never>;
+  "aiHub.keyList.keyRequired": Record<string, never>;
+  "aiHub.keyList.leadEmpty": Record<string, never>;
+  "aiHub.keyList.leadLater": { place: number; why: string };
+  "aiHub.keyList.leadOne": Record<string, never>;
+  "aiHub.keyList.leadOrder": Record<string, never>;
+  "aiHub.keyList.leadStopped": { why: string };
+  "aiHub.keyList.linkMoved": Record<string, never>;
+  "aiHub.keyList.look": Record<string, never>;
+  "aiHub.keyList.modelBroad": Record<string, never>;
+  "aiHub.keyList.modelDefault": Record<string, never>;
+  "aiHub.keyList.modelFast": Record<string, never>;
+  "aiHub.keyList.modelGone": Record<string, never>;
+  "aiHub.keyList.modelKeyNoCredit": Record<string, never>;
+  "aiHub.keyList.modelKeyRejected": Record<string, never>;
+  "aiHub.keyList.modelNew": Record<string, never>;
+  "aiHub.keyList.modelNoKey": Record<string, never>;
+  "aiHub.keyList.modelNotListed": Record<string, never>;
+  "aiHub.keyList.modelsEmpty": Record<string, never>;
+  "aiHub.keyList.modelSmart": Record<string, never>;
+  "aiHub.keyList.modelsTitle": Record<string, never>;
+  "aiHub.keyList.moved": { company: string; place: number };
+  "aiHub.keyList.moveDown": { company: string };
+  "aiHub.keyList.moveUp": { company: string };
+  "aiHub.keyList.only": Record<string, never>;
+  "aiHub.keyList.onlyFirst": Record<string, never>;
+  "aiHub.keyList.onlyHint": Record<string, never>;
+  "aiHub.keyList.pickModel": Record<string, never>;
+  "aiHub.keyList.reasonAddress": Record<string, never>;
+  "aiHub.keyList.reasonBusy": Record<string, never>;
+  "aiHub.keyList.reasonNoAnswer": Record<string, never>;
+  "aiHub.keyList.reasonNotChecked": Record<string, never>;
+  "aiHub.keyList.reasonUnexpected": Record<string, never>;
+  "aiHub.keyList.reasonUnreadable": Record<string, never>;
+  "aiHub.keyList.rejectedAt": { date: string; when: string };
+  "aiHub.keyList.remove": Record<string, never>;
+  "aiHub.keyList.removeTitle": { company: string };
+  "aiHub.keyList.removeUnused": Record<string, never>;
+  "aiHub.keyList.removeUsed": { last: string; names: string };
+  "aiHub.keyList.save": Record<string, never>;
+  "aiHub.keyList.saved": { company: string; status: string };
+  "aiHub.keyList.statusNoCredit": Record<string, never>;
+  "aiHub.keyList.statusOk": Record<string, never>;
+  "aiHub.keyList.statusRejected": Record<string, never>;
+  "aiHub.keyList.statusUnknown": Record<string, never>;
+  "aiHub.keyList.summaryRow": Record<string, never>;
+  "aiHub.keyList.teamRow": Record<string, never>;
+  "aiHub.keyList.teamRowHint": Record<string, never>;
   "aiHub.labels.anyone": Record<string, never>;
   "aiHub.labels.callableOnlyMe": Record<string, never>;
   "aiHub.labels.callableOnlyOwnerCreator": Record<string, never>;

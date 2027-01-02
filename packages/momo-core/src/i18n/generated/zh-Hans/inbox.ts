@@ -69,6 +69,82 @@ export const catalog: MessageCatalog = {
       "value": "已记录拒绝。"
     }
   ],
+  "inbox.keyAttention.many": [
+    {
+      "type": 0,
+      "value": "团队 AI 有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项需要查看"
+    }
+  ],
+  "inbox.keyAttention.manyKeys": [
+    {
+      "type": 0,
+      "value": "请查看 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个团队 API 密钥"
+    }
+  ],
+  "inbox.keyAttention.modelGone": [
+    {
+      "type": 0,
+      "value": "你选择的模型 "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": " 已下线"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "inbox.keyAttention.noCredit": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥的额度已用完"
+    }
+  ],
+  "inbox.keyAttention.rejected": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥被拒绝"
+    }
+  ],
   "inbox.keyExpiry.expired": [
     {
       "type": 1,

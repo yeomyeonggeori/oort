@@ -214,6 +214,8 @@ window.fetch = async (input: RequestInfo | URL) => {
   if (pathname.includes("/model-login")) {
     return forbiddenRes();
   }
+  // 키 목록의 길을 모르는 옛 서버(#8099).
+  if (pathname.startsWith("/v1/provider/keys")) return jsonRes({ error: { message: "not found" } }, 404);
   if (pathname.endsWith("/provider/link")) {
     if (!isOperator) return forbiddenRes();
     return jsonRes({
@@ -680,6 +682,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 개요 맨 위 「챙길 것」
                 // 새 서버 호출 0: 화면이 보낸 요청은 모두 개요가 원래 읽던 경로다(도구 · 로그인 상태를 서버에 묻는 길 없음).
                 const KNOWN_ROUTES = [
                   "/v1/provider/link",
+                  "/v1/provider/keys",
                   "/cohosted-agent",
                   "/cohosted-agent/models",
                   "/roster",
