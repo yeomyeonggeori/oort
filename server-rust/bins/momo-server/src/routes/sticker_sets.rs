@@ -11,7 +11,10 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::Principal;
-use momo_expressions::sticker_packs::{set_picker_in_tx, shelf_in_tx, Shelf};
+use momo_db::stickers::StickerBlocks;
+use momo_expressions::sticker_packs::{
+    non_guest_blocks_in_tx, set_picker_in_tx, shelf_in_tx, Shelf,
+};
 use momo_expressions::stickers::{Preview, Set};
 use momo_expressions::{self as expressions, Actor, Error};
 use serde::Deserialize;
@@ -23,8 +26,8 @@ use crate::{auth::FullPersonSession, error::ApiError, AppState};
 
 type Full = Option<Extension<FullPersonSession>>;
 
-fn person(state: &AppState, ws: &str, p: &Principal, full: &Full) -> Result<Actor, ApiError> {
-    if !state.sticker_sets.enabled() {
+fn person(sets: &StickerSets, ws: &str, p: &Principal, full: &Full) -> Result<Actor, ApiError> {
+    if !sets.enabled() {
         return Err(failure(Error::NotFound));
     }
     human(p)?;
@@ -40,16 +43,12 @@ fn known<'a>(sets: &'a StickerSets, id: &str) -> Result<&'a Set, ApiError> {
         .ok_or_else(|| failure(Error::NotFound))
 }
 
-async fn not_a_guest(state: &AppState, who: Actor) -> Result<(), ApiError> {
-    let member = expressions::transaction(&state.pool, who, move |conn| {
-        Box::pin(async move { expressions::authorize(conn, who).await })
+async fn not_a_guest(state: &AppState, who: Actor) -> Result<StickerBlocks, ApiError> {
+    expressions::transaction(&state.pool, who, move |conn| {
+        Box::pin(async move { non_guest_blocks_in_tx(conn, who).await })
     })
     .await
-    .map_err(failure)?;
-    if member.role == "guest" {
-        return Err(failure(Error::Role));
-    }
-    Ok(())
+    .map_err(failure)
 }
 
 async fn shelf(state: &AppState, who: Actor) -> Result<Shelf, ApiError> {
@@ -63,7 +62,7 @@ async fn shelf(state: &AppState, who: Actor) -> Result<Shelf, ApiError> {
 /// What the workspace has of one picture: `added`, `deleted` (it does not come back), `blocked` or `available`. An older
 /// edition of it is `available`: the new one can be added.
 fn standing(sets: &StickerSets, shelf: &Shelf, set: &Set, no: i32, rev: i32) -> &'static str {
-    if sets.blocks().contains(&set.id, no) {
+    if sets.blocks().contains(&set.id, no) || shelf.synced_blocks.contains(&set.id, no) {
         return "blocked";
     }
     match shelf.items.get(&(set.id.clone(), no)) {
@@ -88,7 +87,7 @@ pub async fn list(
     full: Full,
     Path(ws): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let who = person(&state, &ws, &p, &full)?;
+    let who = person(&state.sticker_sets, &ws, &p, &full)?;
     let shelf = shelf(&state, who).await?;
     let sets = &state.sticker_sets;
     let rows: Vec<Value> = sets
@@ -147,7 +146,7 @@ pub async fn add(
     full: Full,
     Path((ws, set)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let who = person(&state, &ws, &p, &full)?;
+    let who = person(&state.sticker_sets, &ws, &p, &full)?;
     let token_id = p.token_id.ok_or_else(|| failure(Error::Role))?;
     let set = known(&state.sticker_sets, &set)?.clone();
     expressions::preflight_add(&state.pool, who)
@@ -200,7 +199,7 @@ pub async fn progress(
     full: Full,
     Path((ws, set)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
-    let who = person(&state, &ws, &p, &full)?;
+    let who = person(&state.sticker_sets, &ws, &p, &full)?;
     let set = known(&state.sticker_sets, &set)?;
     not_a_guest(&state, who).await?;
     progress_of(&state, who, set).await
@@ -221,7 +220,7 @@ pub async fn picker(
     Path((ws, set)): Path<(String, String)>,
     request: Result<Json<PickerRequest>, JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let who = person(&state, &ws, &p, &full)?;
+    let who = person(&state.sticker_sets, &ws, &p, &full)?;
     let Json(request) = request.map_err(|_| invalid())?;
     let id = set.clone();
     expressions::transaction(&state.pool, who, move |conn| {
@@ -248,9 +247,12 @@ pub async fn preview(
     Path((ws, set)): Path<(String, String)>,
     Query(query): Query<PreviewQuery>,
 ) -> Result<Response, ApiError> {
-    let who = person(&state, &ws, &p, &full)?;
-    not_a_guest(&state, who).await?;
+    let who = person(&state.sticker_sets, &ws, &p, &full)?;
+    let synced = not_a_guest(&state, who).await?;
     let set = known(&state.sticker_sets, &set)?;
+    if synced.contains(&set.id, query.item.unwrap_or(set.cover)) {
+        return Err(failure(Error::NotFound));
+    }
     let which = query.item.map_or(Preview::Cover, Preview::Item);
     let (mime, bytes) = state
         .sticker_sets
@@ -270,4 +272,34 @@ pub async fn preview(
         Body::from(bytes.to_vec()),
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use momo_auth::PrincipalKind;
+    use momo_expressions::stickers::Stickers;
+    use uuid::Uuid;
+
+    #[test]
+    fn only_full_person_sessions_can_use_sticker_sets() {
+        let sets = StickerSets::new(true, Stickers::built_in(), Default::default());
+        let ws = Uuid::new_v4();
+        let by = |kind| Principal {
+            kind,
+            workspace_id: ws,
+            member_id: Uuid::new_v4(),
+            token_id: Some(Uuid::new_v4()),
+            scopes: Vec::new(),
+        };
+        let full = Some(Extension(FullPersonSession));
+        assert!(person(&sets, &ws.to_string(), &by(PrincipalKind::Human), &full).is_ok());
+        let refused =
+            [(PrincipalKind::Human, None), (PrincipalKind::Agent, full)].map(|(kind, marker)| {
+                person(&sets, &ws.to_string(), &by(kind), &marker)
+                    .err()
+                    .map(|error| error.status)
+            });
+        assert_eq!(refused, [Some(StatusCode::FORBIDDEN); 2]);
+    }
 }

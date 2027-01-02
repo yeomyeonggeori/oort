@@ -53,13 +53,18 @@ pub async fn standing_in_tx(
     if blocks.contains(set, item.no) {
         return Ok(Standing::Blocked);
     }
-    let shown: Option<bool> = sqlx::query_scalar(
-        "SELECT in_picker FROM expression_pack WHERE workspace_id = $1 AND pack_id = $2",
+    let (shown, rev): (Option<bool>, Option<String>) = sqlx::query_as(
+        "SELECT p.in_picker, c.stickers_blocked_rev FROM expression_catalog c \
+         LEFT JOIN expression_pack p ON p.workspace_id=c.workspace_id AND p.pack_id=$2 \
+         WHERE c.workspace_id=$1",
     )
     .bind(ws)
     .bind(set)
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
+    if synced_blocks(rev).contains(set, item.no) {
+        return Ok(Standing::Blocked);
+    }
     if shown == Some(false) {
         return Ok(Standing::TakenOut);
     }
@@ -256,9 +261,32 @@ pub async fn set_picker_in_tx(
     Ok(true)
 }
 
+fn synced_blocks(rev: Option<String>) -> StickerBlocks {
+    StickerBlocks::parse(rev.as_deref().unwrap_or_default()).0
+}
+
+/// 거래를 열 때 잠근 멤버가 손님인지 확인하면서 이 공간의 차단 목록도 함께 읽어요.
+pub async fn non_guest_blocks_in_tx(
+    conn: &mut PgConnection,
+    actor: Actor,
+) -> Result<StickerBlocks, Error> {
+    let rev = sqlx::query_scalar(
+        "SELECT c.stickers_blocked_rev FROM workspace_membership wm \
+         LEFT JOIN expression_catalog c ON c.workspace_id=wm.workspace_id \
+         WHERE wm.workspace_id=$1 AND wm.member_id=$2 AND wm.role <> 'guest'",
+    )
+    .bind(actor.workspace)
+    .bind(actor.member)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(Error::Role)?;
+    Ok(synced_blocks(rev))
+}
+
 /// What a workspace has of the sets.
 #[derive(Debug, Default)]
 pub struct Shelf {
+    pub synced_blocks: StickerBlocks,
     pub can_add: bool,
     /// By set: whether the picker shows it.
     pub packs: BTreeMap<String, bool>,
@@ -277,32 +305,35 @@ pub async fn shelf_in_tx(conn: &mut PgConnection, actor: Actor) -> Result<Shelf,
             .is_some_and(|adder| adder.allows(None)),
         ..Shelf::default()
     };
-    for row in sqlx::query("SELECT pack_id, in_picker FROM expression_pack WHERE workspace_id = $1")
-        .bind(ws)
-        .fetch_all(&mut *conn)
-        .await?
-    {
-        shelf
-            .packs
-            .insert(row.try_get("pack_id")?, row.try_get("in_picker")?);
-    }
+    // 처음 더한 세트와 그 그림이 한꺼번에 보이도록 한 문장으로 읽어요.
     let rows = sqlx::query(
-        "SELECT i.pack_id, i.item_no, i.item_rev, i.expression_id, e.status, \
-                max(i.item_rev) OVER (PARTITION BY i.pack_id, i.item_no) AS newest \
-           FROM expression_pack_item i \
-           JOIN expression e ON e.workspace_id = i.workspace_id AND e.id = i.expression_id \
-          WHERE i.workspace_id = $1 ORDER BY i.expression_id",
+        "SELECT c.stickers_blocked_rev, p.pack_id, p.in_picker, i.item_no, i.item_rev, i.expression_id, e.status, \
+                max(i.item_rev) OVER (PARTITION BY p.pack_id, i.item_no) AS newest \
+           FROM expression_catalog c \
+           LEFT JOIN expression_pack p ON p.workspace_id = c.workspace_id \
+           LEFT JOIN expression_pack_item i ON i.workspace_id = p.workspace_id AND i.pack_id = p.pack_id \
+           LEFT JOIN expression e ON e.workspace_id = i.workspace_id AND e.id = i.expression_id \
+          WHERE c.workspace_id = $1 ORDER BY i.expression_id",
     )
     .bind(ws)
     .fetch_all(&mut *conn)
     .await?;
+    if let Some(row) = rows.first() {
+        shelf.synced_blocks = synced_blocks(row.try_get("stickers_blocked_rev")?);
+    }
     for row in rows {
-        let set: String = row.try_get("pack_id")?;
-        let status: String = row.try_get("status")?;
+        let Some(set) = row.try_get::<Option<String>, _>("pack_id")? else {
+            continue;
+        };
+        let shown = row.try_get("in_picker")?;
+        shelf.packs.insert(set.clone(), shown);
+        let Some(status) = row.try_get::<Option<String>, _>("status")? else {
+            continue;
+        };
         let newest: i32 = row.try_get("newest")?;
         let rev: i32 = row.try_get("item_rev")?;
         let old = rev < newest;
-        if status == "active" && (old || shelf.packs.get(&set) == Some(&false)) {
+        if status == "active" && (old || !shown) {
             shelf.out_of_picker.push(row.try_get("expression_id")?);
         }
         let here = shelf
@@ -398,7 +429,7 @@ async fn sync_in_tx(
     .bind(workspace)
     .fetch_one(&mut *conn)
     .await?;
-    let (held, _) = StickerBlocks::parse(held.as_deref().unwrap_or_default());
+    let held = synced_blocks(held);
     let only_in = |list: &StickerBlocks, other: &StickerBlocks| -> Vec<String> {
         let other = other.keys();
         list.keys()

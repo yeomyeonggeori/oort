@@ -1,7 +1,7 @@
 use futures::future::BoxFuture;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::moderation::{file_report_in_tx, NewReport, ReportOutcome, ReportTarget};
-use momo_db::stickers::{blocked_expression_sql, expression_blocked_in_tx, StickerBlocks};
+use momo_db::stickers::{blocked_expression_sql, StickerBlocks};
 use momo_db::{with_tenant_tx_prelude, PgConnection, PgPool};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
@@ -366,7 +366,7 @@ pub(crate) async fn draft_json(conn: &mut PgConnection, row: &PgRow) -> Result<V
 }
 pub(crate) async fn expression_json(conn: &mut PgConnection, row: &PgRow) -> Result<Value, Error> {
     // What was registered in this transaction, and the receipt of it: nothing a block is about yet.
-    expression_json_keyed(conn, row, false, &StickerBlocks::default()).await
+    expression_json_keyed(conn, row, false, false).await
 }
 /// [`expression_json`], and — only when `agent_keys` — the two optional keys of ADR-0218 §19 Y2.5:
 /// `proposedBy` (the agent that proposed it, card or not) and `selfRegistered: true` (registered without
@@ -380,12 +380,12 @@ pub(crate) async fn expression_json_keyed(
     conn: &mut PgConnection,
     row: &PgRow,
     agent_keys: bool,
-    blocks: &StickerBlocks,
+    blocked: bool,
 ) -> Result<Value, Error> {
     let ws: Uuid = row.try_get("workspace_id")?;
     let id: Uuid = row.try_get("id")?;
     let mut status: String = row.try_get("status")?;
-    if status == "active" && expression_blocked_in_tx(conn, ws, id, blocks).await? {
+    if status == "active" && blocked {
         status = "hidden".into();
     }
     let mut v = serde_json::to_value(metadata(row)?).map_err(|_| Error::Invalid)?;
@@ -910,14 +910,24 @@ pub async fn list_with(
         // even under READ COMMITTED and racing hide/delete/policy operations.
         let (v,policy)=catalog(conn,actor.workspace).await?;
         let mut reset=since.is_none() || since.is_some_and(|s|s>v);
-        let mut rows=sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND version>$2 ORDER BY version,id LIMIT 1001")
-            .bind(actor.workspace).bind(since.unwrap_or(-1)).fetch_all(&mut *conn).await?;
-        if rows.len()>1000 {reset=true;}
-        if reset && blocks.is_empty() {rows=sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND status='active' ORDER BY name,id LIMIT 1000").bind(actor.workspace).fetch_all(&mut *conn).await?;}
-        else if reset {rows=sqlx::query(&format!("SELECT e.* FROM expression e WHERE e.workspace_id=$1 AND e.status='active' AND NOT {} ORDER BY e.name,e.id LIMIT 1000",blocked_expression_sql(2)))
-            .bind(actor.workspace).bind(blocks.keys()).fetch_all(&mut *conn).await?;}
-        let mut items=Vec::with_capacity(rows.len());
-        for row in rows {items.push(expression_json_keyed(conn,&row,agent_keys,&blocks).await?);}
+        let mut rows = Vec::new();
+        if let Some(base) = since.filter(|_| !reset) {
+            rows = sqlx::query(&format!(
+                "SELECT e.*, {} AS blocked FROM expression e WHERE e.workspace_id=$1 AND e.version>$2 \
+                 ORDER BY e.version,e.id LIMIT 1001", blocked_expression_sql(3)))
+                .bind(actor.workspace).bind(base).bind(blocks.keys()).fetch_all(&mut *conn).await?;
+            reset = rows.len() > 1000;
+        }
+        if reset {
+            rows = sqlx::query(&format!(
+                "SELECT e.*, false AS blocked FROM expression e WHERE e.workspace_id=$1 AND e.status='active' \
+                 AND NOT {} ORDER BY e.name,e.id LIMIT 1000", blocked_expression_sql(2)))
+                .bind(actor.workspace).bind(blocks.keys()).fetch_all(&mut *conn).await?;
+        }
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(expression_json_keyed(conn, &row, agent_keys, row.try_get("blocked")?).await?);
+        }
         Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"baseVersion":if reset {None}else{since.map(|s|s.to_string())},"reset":reset,"addPolicy":policy,"items":items}))
     })).await
 }
@@ -937,15 +947,17 @@ async fn locked_expression(
     conn: &mut PgConnection,
     actor: Actor,
     id: Uuid,
+    blocks: &StickerBlocks,
 ) -> Result<(i64, Member, PgRow), Error> {
     let (version, _) = catalog(conn, actor.workspace).await?;
     let member = authorize(conn, actor).await?;
     if !member.human {
         return Err(Error::Role);
     }
-    let row = sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+    let row = sqlx::query(&format!("SELECT e.*, {} AS blocked FROM expression e WHERE e.workspace_id=$1 AND e.id=$2 FOR UPDATE OF e", blocked_expression_sql(3)))
         .bind(actor.workspace)
         .bind(id)
+        .bind(blocks.keys())
         .fetch_optional(&mut *conn)
         .await?
         .ok_or(Error::NotFound)?;
@@ -966,7 +978,8 @@ pub async fn mutate_with(
         p.validate()?;
     }
     transaction(pool,actor,move|conn|Box::pin(async move {
-        let (old_v,member,row)=locked_expression(conn,actor,id).await?;
+        let (old_v,member,row)=locked_expression(conn,actor,id,&blocks).await?;
+        let blocked = row.try_get("blocked")?;
         if row.try_get::<Uuid,_>("created_by")?!=actor.member && !member.admin() {return Err(Error::Role);}
         let status:String=row.try_get("status")?;
         let (row,v)=if let Some(patch)=patch {
@@ -981,7 +994,7 @@ pub async fn mutate_with(
         }else if status!="deleted" {
             delete_locked(conn,actor,id).await?
         }else{(row,old_v)};
-        Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys,&blocks).await?}))
+        Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys,blocked).await?}))
     })).await
 }
 
@@ -1039,7 +1052,7 @@ pub async fn change_from_desk_in_tx(
     id: Uuid,
     change: DeskChange,
 ) -> Result<(), Error> {
-    let (_, member, row) = locked_expression(conn, actor, id).await?;
+    let (_, member, row) = locked_expression(conn, actor, id, &StickerBlocks::default()).await?;
     if !member.admin() {
         return Err(Error::Role);
     }
@@ -1091,7 +1104,8 @@ pub async fn report_in_tx(
     blocks: &StickerBlocks,
 ) -> Result<Reported, Error> {
     report.validate()?;
-    let (mut version, _, mut row) = locked_expression(conn, actor, id).await?;
+    let (mut version, _, mut row) = locked_expression(conn, actor, id, blocks).await?;
+    let blocked = row.try_get("blocked")?;
     let filed = file_report_in_tx(
         conn,
         actor.workspace,
@@ -1123,7 +1137,7 @@ pub async fn report_in_tx(
         .await?;
     }
     Ok(Reported {
-        answer: json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys,blocks).await?}),
+        answer: json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys,blocked).await?}),
         viewers: filed.viewers,
     })
 }
@@ -1153,8 +1167,10 @@ pub async fn image(
             };
             if row.try_get::<String,_>("state")?!="ready" || unexpired(&row).is_err() {return Err(Error::NotFound);}
         }else{
-            sqlx::query("SELECT id FROM expression WHERE workspace_id=$1 AND id=$2 AND status='active' FOR SHARE").bind(actor.workspace).bind(id).fetch_optional(&mut *conn).await?.ok_or(Error::NotFound)?;
-            if expression_blocked_in_tx(conn,actor.workspace,id,&blocks).await? {return Err(Error::NotFound);}
+            sqlx::query(&format!(
+                "SELECT e.id FROM expression e WHERE e.workspace_id=$1 AND e.id=$2 \
+                 AND e.status='active' AND NOT {} FOR SHARE OF e", blocked_expression_sql(3)))
+                .bind(actor.workspace).bind(id).bind(blocks.keys()).fetch_optional(&mut *conn).await?.ok_or(Error::NotFound)?;
         }
         let sql=if draft {"SELECT * FROM expression_draft_image WHERE workspace_id=$1 AND draft_id=$2 AND variant=$3 AND sha256=$4"}
             else {"SELECT * FROM expression_image WHERE workspace_id=$1 AND expression_id=$2 AND variant=$3 AND sha256=$4"};

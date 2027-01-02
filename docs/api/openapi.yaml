@@ -1104,7 +1104,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429':
-          description: '`sticker_sets_busy`: 30 presses an hour for a person, 60 for a workspace, or 20 sets in this server''s line.'
+          description: '`sticker_sets_busy`: 30 presses an hour for a person, 60 for a workspace, or a full line (5 sets per workspace, 20 per server).'
           headers:
             Retry-After: {schema: {type: integer, minimum: 1}}
           content:
@@ -1193,6 +1193,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /v1/workspaces/{ws}/sticker-sets/{set}/preview:
     parameters:
     - $ref: '#/components/parameters/Expressionws'

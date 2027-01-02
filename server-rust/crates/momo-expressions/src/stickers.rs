@@ -221,6 +221,11 @@ impl Stickers {
     /// The same sets with the operator's list joined to the build's own.
     pub fn with_blocks(mut self, more: &StickerBlocks) -> Stickers {
         self.blocks = self.blocks.with(more);
+        self.blocks.warn_unknown(
+            self.sets
+                .iter()
+                .flat_map(|set| set.items.iter().map(|item| sticker_key(&set.id, item.no))),
+        );
         self
     }
 

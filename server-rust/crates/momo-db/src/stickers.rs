@@ -7,9 +7,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sqlx::PgConnection;
-use uuid::Uuid;
-
 /// The blocked pictures, each `<set>/<number>`. Every edition of that number is blocked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StickerBlocks(Arc<Vec<String>>);
@@ -73,6 +70,19 @@ impl StickerBlocks {
         StickerBlocks::of(self.0.iter().chain(other.0.iter()))
     }
 
+    /// 예전에 내려간 그림도 차단할 수 있어요. 목록에 없으면 경고만 남겨요.
+    pub fn warn_unknown(&self, pictures: impl Iterator<Item = String>) {
+        if self.is_empty() {
+            return;
+        }
+        let known: BTreeSet<_> = pictures.collect();
+        for key in self.keys() {
+            if !known.contains(key) {
+                tracing::warn!(picture = %key, "차단할 그림이 이 판의 세트 목록에 없어요");
+            }
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -92,33 +102,15 @@ impl StickerBlocks {
     }
 }
 
-/// SQL: the expression aliased `e` came from a set and its number is in the text array `$n`.
+/// e의 그림 번호가 API 목록이나 이 공간에 마지막으로 맞춘 목록에 있는지 같은 조회에서 봐요.
 pub fn blocked_expression_sql(n: usize) -> String {
     format!(
-        "EXISTS (SELECT 1 FROM expression_pack_item bi WHERE bi.workspace_id = e.workspace_id \
-          AND bi.expression_id = e.id AND bi.pack_id || '/' || bi.item_no = ANY(${n}))"
+        "EXISTS (SELECT 1 FROM expression_pack_item bi \
+          LEFT JOIN expression_catalog bc ON bc.workspace_id = bi.workspace_id \
+          WHERE bi.workspace_id = e.workspace_id AND bi.expression_id = e.id \
+            AND bi.pack_id || '/' || bi.item_no = ANY( \
+                ${n}::text[] || string_to_array(bc.stickers_blocked_rev, ',')))"
     )
-}
-
-/// Is this expression blocked now? With nothing blocked the set tables are not read.
-pub async fn expression_blocked_in_tx(
-    conn: &mut PgConnection,
-    workspace: Uuid,
-    expression: Uuid,
-    blocks: &StickerBlocks,
-) -> Result<bool, sqlx::Error> {
-    if blocks.is_empty() {
-        return Ok(false);
-    }
-    sqlx::query_scalar(&format!(
-        "SELECT EXISTS (SELECT 1 FROM expression e WHERE e.workspace_id = $1 AND e.id = $2 AND {})",
-        blocked_expression_sql(3)
-    ))
-    .bind(workspace)
-    .bind(expression)
-    .bind(blocks.keys())
-    .fetch_one(conn)
-    .await
 }
 
 #[cfg(test)]

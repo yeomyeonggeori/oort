@@ -1551,7 +1551,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/sticker-sets/{set}/picker",
-            put(routes::sticker_sets::picker),
+            put(routes::sticker_sets::picker).route_layer(member_write(rate_limit::MemberWrite::StickerPicker)),
         )
         .route(
             "/v1/workspaces/{ws}/sticker-sets/{set}/preview",

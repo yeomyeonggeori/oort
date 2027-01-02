@@ -44,7 +44,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use momo_db::stickers::{expression_blocked_in_tx, StickerBlocks};
+use momo_db::stickers::{blocked_expression_sql, StickerBlocks};
 use momo_db::DbError;
 use momo_outbox::{emit_outbox, emit_outbox_batch, emit_stream_closed_push_candidate, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
@@ -1783,13 +1783,17 @@ pub async fn set_reaction_in_tx(
         && emoji.ends_with(':')
     {
         let name = &emoji[1..emoji.len() - 1];
-        let active: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM expression WHERE workspace_id=$1 AND name=$2 AND status='active' FOR SHARE",
-        ).bind(workspace_id).bind(name).fetch_optional(&mut *conn).await?;
-        let Some(expression) = active else {
-            return Ok(Err(InteractionRefused::NotFound));
-        };
-        if expression_blocked_in_tx(&mut *conn, workspace_id, expression, blocks).await? {
+        let active = sqlx::query(&format!(
+            "SELECT e.id FROM expression e WHERE e.workspace_id=$1 AND e.name=$2 \
+             AND e.status='active' AND NOT {} FOR SHARE OF e",
+            blocked_expression_sql(3)
+        ))
+        .bind(workspace_id)
+        .bind(name)
+        .bind(blocks.keys())
+        .fetch_optional(&mut *conn)
+        .await?;
+        if active.is_none() {
             return Ok(Err(InteractionRefused::NotFound));
         }
     }

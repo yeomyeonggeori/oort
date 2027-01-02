@@ -5310,7 +5310,8 @@ BEGIN
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
     FOREACH r IN ARRAY ARRAY[
       'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
-      'momo_memory', 'momo_cometto_worker', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+      'momo_memory', 'momo_cometto_worker', 'momo_key_ledger_worker', 'momo_workspace_key_worker',
+      'momo_github_signal_pr_worker'
     ] LOOP
       CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT'] ELSE ARRAY[]::text[] END;

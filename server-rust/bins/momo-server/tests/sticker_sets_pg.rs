@@ -49,6 +49,15 @@ impl Source {
         let last = |url: &String| url.rsplit('/').next().unwrap().to_owned();
         calls.iter().map(|(url, _)| last(url)).collect()
     }
+    async fn wait_for_calls(&self, count: usize) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while self.calls().len() < count {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("그림 요청을 기다리다 시간이 지났어요");
+    }
     fn put(&self, file: &str, answer: Result<Vec<u8>, FetchError>) {
         self.files.lock().unwrap().insert(file.into(), answer);
     }
@@ -108,7 +117,16 @@ fn cats(source: &Source, revs: &[i32]) -> Stickers {
     let lock = json!({"v": 1, "repository": "oort-test/stickers", "blocked": [], "sets": [{
         "id": "cats", "rev": revs.iter().max(), "title": "고양이", "cover": 1, "items": items,
         "rights": {"source": "https://example.com/cats", "holder": "시험", "terms": "CC0-1.0", "notice": "시험 그림"}}]});
-    Stickers::new(Lock::read(&lock.to_string()).unwrap(), previews)
+    let mut lock = Lock::read(&lock.to_string()).unwrap();
+    let mut birds = lock.sets[0].clone();
+    birds.id = "birds".into();
+    birds.items.truncate(1);
+    let first = &mut birds.items[0];
+    first.name = "set_bird_1".into();
+    first.file = "bird.png".into();
+    source.put(&first.file, Ok(picture(1, first.rev)));
+    lock.sets.push(birds);
+    Stickers::new(lock, previews)
 }
 
 // ── the world ───────────────────────────────────────────────────────────────
@@ -128,6 +146,7 @@ struct World {
     member: Person,
     guest: Person,
     source: Arc<Source>,
+    line: StickerSets,
     http: reqwest::Client,
     base: String,
 }
@@ -165,6 +184,7 @@ struct Setting {
     fetches: bool,
     blocked: &'static [&'static str],
     limits: StickerLimits,
+    picker_limit: u32,
 }
 impl Default for Setting {
     fn default() -> Self {
@@ -173,22 +193,37 @@ impl Default for Setting {
             fetches: true,
             blocked: &[],
             limits: StickerLimits::default(),
+            picker_limit: 60,
         }
     }
 }
 
 /// One more server process over the same database: its own line, its own block list.
 async fn serve(api: &PgPool, source: &Arc<Source>, stickers: Stickers, with: Setting) -> String {
+    serve_with_line(api, source, stickers, with).await.0
+}
+
+async fn serve_with_line(
+    api: &PgPool,
+    source: &Arc<Source>,
+    stickers: Stickers,
+    with: Setting,
+) -> (String, StickerSets) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let stickers = stickers.with_blocks(&StickerBlocks::of(with.blocked));
+    let line = StickerSets::new(with.enabled, stickers, with.limits);
     let state = AppState::new(api.clone(), signing_key(), "ws://localhost:1/x".to_string())
         .with_unfurl_http(source.clone())
         .with_unfurl_enabled(with.fetches)
-        .with_sticker_sets(StickerSets::new(with.enabled, stickers, with.limits));
+        .with_rate_limit(momo_server::config::RateLimitConfig {
+            media_write_per_member_limit: with.picker_limit,
+            ..Default::default()
+        })
+        .with_sticker_sets(line.clone());
     let app = build_app(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    base
+    (base, line)
 }
 
 async fn workspace(su: &PgPool) -> Uuid {
@@ -263,7 +298,7 @@ async fn world_with(revs: &[i32], with: Setting) -> World {
         .unwrap();
     let api = role_pool("momo_app").await;
     let source = Arc::new(Source::default());
-    let base = serve(&api, &source, cats(&source, revs), with).await;
+    let (base, line) = serve_with_line(&api, &source, cats(&source, revs), with).await;
     let http = reqwest::Client::new();
     let ws = workspace(&su).await;
     World {
@@ -274,6 +309,7 @@ async fn world_with(revs: &[i32], with: Setting) -> World {
         api,
         ws,
         source,
+        line,
         http,
         base,
     }
@@ -311,6 +347,23 @@ impl World {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+    async fn image_bytes(&self, base: &str, path: &str) -> (String, Vec<u8>) {
+        let response = self
+            .http
+            .get(format!("{base}/v1/workspaces/{}{path}", self.ws))
+            .bearer_auth(&self.owner.token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let mime = response.headers()["content-type"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = response.bytes().await.unwrap();
+        assert!(mime.starts_with("image/") && !bytes.is_empty());
+        (mime, bytes.to_vec())
     }
     async fn get(&self, who: &Person, path: &str) -> Answer {
         self.call(&self.base, &who.token, "GET", path, None).await
@@ -514,13 +567,6 @@ async fn a_set_is_ordinary_registrations_by_the_person_who_pressed() {
 #[ignore = "needs DATABASE_URL"]
 async fn two_servers_adding_the_same_set_at_once_make_one_row_for_each_picture() {
     let w = world(&[1, 1]).await;
-    let second = serve(
-        &w.api,
-        &w.source,
-        cats(&w.source, &[1, 1]),
-        Setting::default(),
-    )
-    .await;
     let gate = w.source.hold();
     assert_eq!(w.press(&w.member).await.0, 202);
     assert_eq!(
@@ -528,6 +574,20 @@ async fn two_servers_adding_the_same_set_at_once_make_one_row_for_each_picture()
         202,
         "a second press joins the first"
     );
+    w.source.wait_for_calls(1).await;
+    assert_eq!(
+        w.line.run_of(w.ws, "cats").id,
+        1,
+        "한 서버에서는 한 번만 시작해요"
+    );
+    assert_eq!(w.source.calls(), ["1-1.png"]);
+    let second = serve(
+        &w.api,
+        &w.source,
+        cats(&w.source, &[1, 1]),
+        Setting::default(),
+    )
+    .await;
     let pressed = w
         .call(
             &second,
@@ -539,9 +599,7 @@ async fn two_servers_adding_the_same_set_at_once_make_one_row_for_each_picture()
         .await;
     assert_eq!(pressed.0, 202);
     // Both servers hold the same picture, decided and not yet registered.
-    while w.source.calls().len() < 2 {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    w.source.wait_for_calls(2).await;
     gate.add_permits(100);
     for base in [&w.base, &second] {
         let end = w.ended(base).await;
@@ -558,6 +616,37 @@ async fn two_servers_adding_the_same_set_at_once_make_one_row_for_each_picture()
     }
     assert_eq!(w.source.calls()[..2], ["1-1.png", "1-1.png"]);
     assert_eq!(w.rows().await, (2, 2, 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_first_registration_shows_the_pack_and_picture_together() {
+    let w = world(&[1]).await;
+    let gate = w.source.hold();
+    assert_eq!(w.press(&w.member).await.0, 202);
+    w.source.wait_for_calls(1).await;
+    let read = || async {
+        let (status, body) = w.get(&w.owner, "/sticker-sets").await;
+        assert_eq!(status, 200);
+        let set = &body["sets"][0];
+        let added = set["added"].as_u64().unwrap();
+        assert_eq!(
+            set["inPicker"],
+            if added == 0 { Value::Null } else { json!(true) },
+            "{set}"
+        );
+        added
+    };
+    assert_eq!(read().await, 0);
+    gate.add_permits(1);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while read().await == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(read().await, 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -585,14 +674,12 @@ async fn pressing_again_brings_only_what_is_missing() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs DATABASE_URL"]
-async fn a_right_lost_while_waiting_ends_the_run_with_no_request_and_no_row() {
+async fn a_right_lost_during_a_fetch_stops_registration() {
     for lost in ["signed out", "left", "guest", "admins only"] {
         let w = world(&[1, 1]).await;
         let gate = w.source.hold();
         assert_eq!(w.press(&w.member).await.0, 202);
-        while w.source.calls().is_empty() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        w.source.wait_for_calls(1).await;
         let sql = match lost {
             "signed out" => {
                 let response = w
@@ -638,8 +725,128 @@ async fn a_right_lost_while_waiting_ends_the_run_with_no_request_and_no_row() {
     }
 }
 
-/// The line itself: a set waiting behind another one in the same workspace asks nothing of anyone until its turn, and then
-/// asks again whether it may.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_session_ended_in_the_line_makes_no_picture_request() {
+    let w = world(&[1]).await;
+    let gate = w.source.hold();
+    assert_eq!(
+        w.call(
+            &w.base,
+            &w.owner.token,
+            "POST",
+            "/sticker-sets/birds/add",
+            None
+        )
+        .await
+        .0,
+        202
+    );
+    w.source.wait_for_calls(1).await;
+    let (status, queued) = w.press(&w.member).await;
+    assert_eq!((status, &queued["state"]), (202, &json!("waiting")));
+    let logout = w
+        .http
+        .post(format!("{}/v1/auth/logout", w.base))
+        .bearer_auth(&w.member.token)
+        .json(&json!({"refreshToken": w.member.refresh}))
+        .send()
+        .await
+        .unwrap();
+    assert!(logout.status().is_success());
+    gate.add_permits(10);
+    let end = w.ended(&w.base).await;
+    assert_eq!(w.source.calls(), ["bird.png"]);
+    assert_eq!(end["reason"], "not_allowed");
+    assert_eq!(end["added"], 0);
+    assert_eq!(w.rows().await, (1, 1, 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs DATABASE_URL"]
+async fn two_sets_in_one_workspace_share_the_first_picture_deadline() {
+    let w = world_with(
+        &[1],
+        Setting {
+            limits: StickerLimits {
+                at_once: 1,
+                wait: Duration::from_secs(2),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    )
+    .await;
+    let ws = workspace(&w.su).await;
+    let other = person(&w.su, ws, "owner", &w.http, &w.base).await;
+    let gate = w.source.hold();
+    assert_eq!(
+        w.call(
+            &w.base,
+            &w.owner.token,
+            "POST",
+            "/sticker-sets/birds/add",
+            None
+        )
+        .await
+        .0,
+        202
+    );
+    w.source.wait_for_calls(1).await;
+    let (_, queued) = w.press(&w.member).await;
+    assert_eq!(queued["state"], "waiting");
+    let start = tokio::time::Instant::now();
+    // 첫 세트가 자리를 놓으면 다른 공간이 먼저 받아 가요.
+    let response = w
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/sticker-sets/cats/add",
+            w.base
+        ))
+        .bearer_auth(&other.token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 202);
+    tokio::time::sleep_until(start + Duration::from_millis(1200)).await;
+    gate.add_permits(1);
+    w.source.wait_for_calls(2).await;
+    let progress = || w.get(&w.owner, "/sticker-sets/cats/progress");
+    assert_eq!(progress().await.1["state"], "running");
+    tokio::time::sleep_until(start + Duration::from_millis(2500)).await;
+    let (_, end) = progress().await;
+    assert_eq!(end["reason"], "waited_too_long", "{end}");
+    assert_eq!(w.source.calls(), ["bird.png", "1-1.png"]);
+    gate.add_permits(1);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while w.line.run_of(ws, "cats").state == momo_server::sticker_sets::RunState::Running {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs DATABASE_URL"]
+async fn picker_changes_spend_one_member_budget_in_both_directions() {
+    let w = world_with(
+        &[1],
+        Setting {
+            picker_limit: 2,
+            ..Default::default()
+        },
+    )
+    .await;
+    w.add().await;
+    assert_eq!(w.show(&w.member, false).await.0, 200);
+    assert_eq!(w.show(&w.member, true).await.0, 200);
+    let version = w.version().await;
+    assert_eq!(w.show(&w.member, false).await.0, 429);
+    assert_eq!(w.version().await, version);
+    assert_eq!(w.show(&w.owner, false).await.0, 200);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs DATABASE_URL"]
 async fn a_set_that_waits_too_long_is_let_go_without_a_request() {
@@ -658,9 +865,7 @@ async fn a_set_that_waits_too_long_is_let_go_without_a_request() {
     .await;
     let gate = w.source.hold();
     assert_eq!(w.press(&w.member).await.0, 202);
-    while w.source.calls().is_empty() {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    w.source.wait_for_calls(1).await;
     // The one place of the server is taken; a set of another workspace waits for it.
     let ws = workspace(&w.su).await;
     let stranger = person(&w.su, ws, "owner", &w.http, &w.base).await;
@@ -1093,6 +1298,47 @@ async fn a_blocked_picture_is_gone_from_every_workspace_and_open_apps_hear_it_on
     assert_eq!(w.version().await, at + 1);
     sync_blocks(&read, &write, &blocks).await.unwrap();
     assert_eq!(w.version().await, at + 1, "told once");
+    // notifier만 먼저 새 목록을 알아도 기존 API가 같은 그림을 막아요.
+    assert_eq!(
+        names(&w.get(&w.owner, "/expressions").await.1),
+        ["set_cat_2_1"]
+    );
+    let (_, delta) = w.get(&w.owner, &format!("/expressions?since={at}")).await;
+    assert_eq!(delta["items"][0]["status"], "hidden");
+    assert_eq!(delta["items"][0]["media"], Value::Null);
+    let sha = media["large"]["sha256"].as_str().unwrap();
+    for path in [
+        &format!("/expressions/{one}/image?size=large&v={sha}"),
+        "/sticker-sets/cats/preview",
+        "/sticker-sets/cats/preview?item=1",
+    ] {
+        assert_eq!(w.get(&w.owner, path).await.0, 404, "{path}");
+    }
+    assert_eq!(
+        w.call(&w.base, &w.owner.token, "PUT", &reaction, None)
+            .await
+            .0,
+        404
+    );
+    let (_, shelf) = w.get(&w.owner, "/sticker-sets").await;
+    assert_eq!(shelf["sets"][0]["items"][0]["state"], "blocked");
+    assert_eq!(shelf["sets"][0]["added"], 1);
+    assert_eq!(w.add().await["blocked"], 1);
+    let mixed = serve(
+        &w.api,
+        &w.source,
+        cats(&w.source, &[1, 1]),
+        Setting {
+            blocked: &["cats/2"],
+            ..Default::default()
+        },
+    )
+    .await;
+    let (status, list) = w
+        .call(&mixed, &w.owner.token, "GET", "/expressions", None)
+        .await;
+    assert_eq!(status, 200);
+    assert!(names(&list).is_empty());
     let quiet: i64 =
         sqlx::query_scalar("SELECT version FROM expression_catalog WHERE workspace_id=$1")
             .bind(other)
@@ -1139,6 +1385,7 @@ async fn a_blocked_picture_is_gone_from_every_workspace_and_open_apps_hear_it_on
         .await
         .unwrap();
     assert_eq!(w.notices(at).await, pair("edited"));
+    assert!(names(&get("/expressions".into()).await.1).is_empty());
     assert_eq!(
         names(&w.get(&w.owner, "/expressions").await.1),
         ["set_cat_1_1"]
@@ -1171,6 +1418,14 @@ async fn a_blocked_picture_is_not_added() {
 async fn with_the_switch_off_the_doors_are_gone_and_the_pictures_are_not() {
     let w = world(&[1]).await;
     w.add().await;
+    let id = w.expression_of(1, 1).await;
+    let (_, before) = w.get(&w.owner, "/expressions").await;
+    let sha = before["items"][0]["media"]["large"]["sha256"]
+        .as_str()
+        .unwrap();
+    let path = format!("/expressions/{id}/image?size=large&v={sha}");
+    let original = w.image_bytes(&w.base, &path).await;
+    assert_eq!(momo_wire::signing::sha256_hex(&original.1), sha);
     let with = Setting {
         enabled: false,
         ..Setting::default()
@@ -1194,7 +1449,8 @@ async fn with_the_switch_off_the_doors_are_gone_and_the_pictures_are_not() {
         .call(&off, &w.owner.token, "GET", "/expressions", None)
         .await;
     assert_eq!(names(&list), ["set_cat_1_1"]);
-    let id = w.expression_of(1, 1).await;
+    assert_eq!(list["items"][0]["media"], before["items"][0]["media"]);
+    assert_eq!(w.image_bytes(&off, &path).await, original);
     let report = Some(json!({"reason": "copyright"}));
     let (status, said) = w
         .call(

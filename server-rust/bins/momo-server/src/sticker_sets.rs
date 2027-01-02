@@ -23,6 +23,9 @@ use crate::AppState;
 const DECODER_WAIT: Duration = Duration::from_secs(60);
 /// Fetches that fail one after another before the run gives up on the source.
 const FAILED_IN_A_ROW: u32 = 3;
+const WORKSPACE_PLACES: usize = 5;
+// 직접 올리는 그림도 공용 디코더를 쓸 수 있게 세트는 한 번에 한 장만 맡겨요.
+static SET_DECODER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Clone)]
 pub struct StickerLimits {
@@ -79,6 +82,8 @@ pub enum Reason {
 #[derive(Debug, Clone, Copy, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
+    #[serde(skip)]
+    pub id: u64,
     pub state: RunState,
     pub reason: Option<Reason>,
     /// Left out because the name is another picture's.
@@ -102,6 +107,7 @@ type Key = (Uuid, String);
 
 #[derive(Default)]
 struct Book {
+    started: u64,
     runs: HashMap<Key, Run>,
     turns: HashMap<Uuid, Arc<tokio::sync::Mutex<()>>>,
     /// By workspace, and by person in it.
@@ -205,8 +211,13 @@ impl StickerSets {
         }
         let key = (actor.workspace, set.to_owned());
         let going = book.runs.get(&key).is_some_and(Run::live);
-        if !going && book.runs.values().filter(|run| run.live()).count() >= limits.queue {
-            return Err(60);
+        if !going {
+            let live = book.runs.iter().filter(|(_, run)| run.live());
+            if live.clone().count() >= limits.queue
+                || live.filter(|((ws, _), _)| *ws == actor.workspace).count() >= WORKSPACE_PLACES
+            {
+                return Err(60);
+            }
         }
         for (who, _) in counted {
             book.presses.entry(who).or_default().push_back(now);
@@ -214,15 +225,20 @@ impl StickerSets {
         if going {
             return Ok(Pressed::Going);
         }
+        book.started += 1;
+        let id = book.started;
         book.runs.insert(
             key.clone(),
             Run {
+                id,
                 state: RunState::Waiting,
                 ..Run::default()
             },
         );
         let turn = book.turns.entry(actor.workspace).or_default().clone();
         Ok(Pressed::Started(Turn {
+            id,
+            deadline: (now + limits.wait).into(),
             sets: self.clone(),
             key,
             turn,
@@ -232,6 +248,8 @@ impl StickerSets {
 
 /// One place in the line. Dropped before the run ended, it gives the place back.
 pub struct Turn {
+    id: u64,
+    deadline: tokio::time::Instant,
     sets: StickerSets,
     key: Key,
     turn: Arc<tokio::sync::Mutex<()>>,
@@ -239,7 +257,13 @@ pub struct Turn {
 
 impl Turn {
     fn note(&self, change: impl FnOnce(&mut Run)) {
-        if let Some(run) = self.sets.book().runs.get_mut(&self.key) {
+        if let Some(run) = self
+            .sets
+            .book()
+            .runs
+            .get_mut(&self.key)
+            .filter(|run| run.id == self.id)
+        {
             change(run);
         }
     }
@@ -282,16 +306,25 @@ pub async fn add_set(state: AppState, presser: Presser, set: Set, turn: Turn) {
 async fn go(state: &AppState, presser: Presser, set: &Set, turn: &Turn) -> Result<(), Reason> {
     let wait = state.sticker_sets.0.limits.wait;
     let slots = &state.sticker_sets.0.slots;
-    let _mine = tokio::time::timeout(wait, turn.turn.lock())
+    let _mine = tokio::time::timeout_at(turn.deadline, turn.turn.lock())
         .await
         .map_err(|_| Reason::WaitedTooLong)?;
     turn.note(|run| run.state = RunState::Running);
     let mut failed_in_a_row = 0;
-    for item in &set.items {
-        let _place = tokio::time::timeout(wait, slots.acquire())
+    for (index, item) in set.items.iter().enumerate() {
+        let deadline = if index == 0 {
+            turn.deadline
+        } else {
+            tokio::time::Instant::now() + wait
+        };
+        let _place = tokio::time::timeout_at(deadline, slots.acquire())
             .await
             .map_err(|_| Reason::WaitedTooLong)?
             .map_err(|_| Reason::Failed)?;
+        // 마감이 지난 뒤 바로 자리가 나면 timeout_at도 성공할 수 있어요.
+        if tokio::time::Instant::now() >= deadline {
+            return Err(Reason::WaitedTooLong);
+        }
         let mut standing = standing(state, presser, set, item).await?;
         if standing == Standing::Open {
             match picture(state, set, item).await {
@@ -299,6 +332,7 @@ async fn go(state: &AppState, presser: Presser, set: &Set, turn: &Turn) -> Resul
                     failed_in_a_row = 0;
                     standing = register(state, presser, set, item, media).await?;
                 }
+                Err(Lost::Busy) => return Err(Reason::WaitedTooLong),
                 Err(lost) => {
                     turn.note(|run| run.failed += 1);
                     if lost == Lost::Source {
@@ -389,6 +423,7 @@ async fn register(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lost {
+    Busy,
     /// Nothing came.
     Source,
     /// Something came and it is not this picture.
@@ -419,9 +454,20 @@ async fn picture(state: &AppState, set: &Set, item: &Item) -> Result<Processed, 
     if !item.is(&bytes) {
         return Err(lost(Lost::Picture, "not the picture on the list"));
     }
-    media::process_waiting(bytes, DECODER_WAIT, state.expression_rendition_table)
+    let deadline = Instant::now() + DECODER_WAIT;
+    let _decoder = tokio::time::timeout_at(deadline.into(), SET_DECODER.lock())
         .await
-        .map_err(|_| lost(Lost::Picture, "not decoded"))
+        .map_err(|_| Lost::Busy)?;
+    media::process_waiting_patiently(
+        bytes,
+        deadline.saturating_duration_since(Instant::now()),
+        state.expression_rendition_table,
+    )
+    .await
+    .map_err(|error| match error {
+        media::Rejected::Busy => Lost::Busy,
+        _ => lost(Lost::Picture, "not decoded"),
+    })
 }
 
 #[cfg(test)]
@@ -468,6 +514,32 @@ mod tests {
             RunState::Stopped
         );
         started(sets.press(actor(1, 1), "aa"));
+    }
+
+    #[test]
+    fn dropping_the_finished_run_leaves_the_next_press_waiting() {
+        let sets = sets(StickerLimits::default());
+        let who = actor(1, 1);
+        let first = started(sets.press(who, "aa"));
+        first.end(None);
+        let next = started(sets.press(who, "aa"));
+        assert_ne!(first.id, next.id);
+        drop(first);
+        let run = sets.run_of(who.workspace, "aa");
+        assert_eq!((run.state, run.reason), (RunState::Waiting, None));
+    }
+
+    #[test]
+    fn one_workspace_can_take_five_places_and_join_one_of_them() {
+        let sets = sets(StickerLimits::default());
+        let mut line: Vec<_> = (0..5)
+            .map(|i| started(sets.press(actor(1, 1), &format!("s{i}"))))
+            .collect();
+        assert!(matches!(sets.press(actor(1, 2), "s5"), Err(60)));
+        assert!(matches!(sets.press(actor(1, 2), "s1"), Ok(Pressed::Going)));
+        let _other = started(sets.press(actor(2, 1), "s5"));
+        line.pop();
+        started(sets.press(actor(1, 2), "s5"));
     }
 
     #[test]
