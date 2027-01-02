@@ -877,6 +877,7 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         "emit_message_edited_in_tx",
         "emit_message_edited_batch_in_tx",
         "stream_message_body_in_tx",
+        "close_stream_with_masked_body_in_tx",
         "stop_stream_in_tx",
         "stop_stream_of_run_in_tx",
         "settle_approval_card_in_tx",
@@ -981,7 +982,7 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         ("bins/momo-server/src/routes/messages.rs", "stream_edit", "stream_message_body_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         // momo-agent-worker (momo_worker BYPASSRLS role — no message_ref SELECT)
         ("bins/momo-agent-worker/src/lib.rs", "close_run_for_shut_dm_in_tx", "stop_stream_of_run_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
-        ("bins/momo-agent-worker/src/lib.rs", "commit_turn", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        ("bins/momo-agent-worker/src/lib.rs", "commit_turn", "close_stream_with_masked_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
         ("bins/momo-agent-worker/src/stream.rs", "grow", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
         ("bins/momo-agent-worker/src/stream.rs", "close_open_stream_of_run", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
         // momo-notifier (momo_notifier BYPASSRLS role + huddle_sweep without switch)

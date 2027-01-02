@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "repository": "yeomyeonggeori/oort",
+  "blocked": [],
+  "sets": [
+    {
+      "id": "sample",
+      "rev": 1,
+      "title": "시험 네모",
+      "rights": {
+        "source": "https://github.com/yeomyeonggeori/oort",
+        "holder": "oort",
+        "terms": "Apache-2.0",
+        "notice": "시험에서 만든 단색 그림이에요."
+      },
+      "cover": 3,
+      "items": [
+        {
+          "no": 1,
+          "rev": 1,
+          "name": "sample_blue",
+          "displayName": "파란 네모",
+          "tags": [
+            "파랑",
+            "네모"
+          ],
+          "file": "1-blue.png",
+          "bytes": 199,
+          "sha256": "c4fb3ff8cff388e08aa186b5085adc458747bab075951d2bb18e3636b23cf76c",
+          "face": false
+        },
+        {
+          "no": 2,
+          "rev": 1,
+          "name": "sample_green",
+          "displayName": "초록 네모",
+          "tags": [
+            "초록",
+            "네모"
+          ],
+          "file": "2-green.png",
+          "bytes": 199,
+          "sha256": "eefafc9270b5aaa65bc1604776843e49a9e4dd4d55df1e62433b6430f11864ba",
+          "face": false
+        },
+        {
+          "no": 3,
+          "rev": 1,
+          "name": "sample_blink",
+          "displayName": "깜빡 네모",
+          "tags": [
+            "깜빡",
+            "네모"
+          ],
+          "file": "3-blink.gif",
+          "bytes": 4715,
+          "sha256": "04bfc3376c840d471183995711cd78b793643254042714377d539a103eca6a52",
+          "face": false
+        }
+      ]
+    }
+  ]
+}

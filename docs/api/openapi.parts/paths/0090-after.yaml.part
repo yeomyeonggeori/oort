@@ -1819,6 +1819,7 @@
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "503":
           description: >
             `error.code` instance_id_unconfigured — no `MOMO_INSTANCE_ID`.
@@ -5170,6 +5171,7 @@
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [messages]
@@ -5378,6 +5380,7 @@
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "413":
           description: Request body over 16 KiB.
         "429": {$ref: "#/components/responses/RateLimited"}
@@ -6136,6 +6139,7 @@
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "413":
           description: >
             A developer token's request body is over 2 MiB. Nothing is stored.
@@ -7584,6 +7588,7 @@
             application/json:
               schema:
                 $ref: "#/components/schemas/ApprovalDecisionReceipt"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":

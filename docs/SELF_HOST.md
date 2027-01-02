@@ -825,6 +825,33 @@ row and bytes stay). On the Google Drive backend the notifier does the cleanup
 instead of the api; the compose notifier services do not receive these keys, so
 on a compose stack it runs only on the local volume.
 
+## Sticker sets
+
+People pick a set and add its pictures at once (ADR-0218 §23). **Default is off.** To turn it on, put one line in
+env and restart `api`:
+
+```sh
+MOMO_STICKER_SETS_ENABLED=true
+```
+
+The pictures come from this project's public releases, so `api` needs `MOMO_UNFURL_ENABLED=1` too. Without it the sets
+can be looked at and adding one says it is not available now. A request carries no name of a workspace, a person or
+your server. Default Compose does not pass this setting to the API, so you can browse and preview sets but cannot download them.
+
+To block pictures that were added, in every workspace and at once, write `<set>/<number>`. It holds with the switch off:
+
+```sh
+MOMO_STICKERS_BLOCKED=cats/3,cats/12
+```
+
+Restart `api` and every running notifier (including `huddle-notifier`) with the same list, in either order.
+The API applies both its own list and the last list synced to the workspace. A synced block stays in effect until
+a notifier updates that workspace. Without a notifier, apps drop blocked pictures on the next full read.
+`oort doctor` checks the format (`env.stickers_blocked`). Startup logs warn about unknown entries.
+
+**Before rolling back to an image predating migration 361, delete or hide every blocked picture in each workspace.
+If you cannot do that, do not roll back.**
+
 ## Link previews (unfurl)
 
 The server fetches title · description · image of http(s) links on a

@@ -853,6 +853,11 @@ impl Notifier {
                                 "tool message retention sweep disabled (MOMO_TOOL_MESSAGE_RETENTION_DAYS=0)"
                             );
                         }
+                        // ADR-0218 §23.4 (#8090): this build's blocked sticker pictures and the operator's.
+                        let sticker_blocks = momo_expressions::stickers::Stickers::built_in()
+                            .with_blocks(&momo_db::stickers::StickerBlocks::from_env())
+                            .blocks()
+                            .clone();
                         Some(tokio::spawn(async move {
                             backoff::supervise(
                                 "share retention sweep",
@@ -902,6 +907,25 @@ impl Notifier {
                                     // using this tick's existing NOBYPASSRLS pool.
                                     if let Err(error) = momo_expressions::sweep_expired(&shares.pool, &write_pool).await {
                                         tracing::error!(%error, "expression draft reclamation failed");
+                                    }
+                                    // ADR-0218 §23.4: tell the open apps once when the block list
+                                    // changed. The first tick is at start-up, which is also when
+                                    // this process reads a changed list.
+                                    match momo_expressions::sticker_packs::sync_blocks(
+                                        &shares.pool,
+                                        &write_pool,
+                                        &sticker_blocks,
+                                    )
+                                    .await
+                                    {
+                                        Ok(synced) => {
+                                            for (workspace, error) in synced.failed {
+                                                tracing::error!(%workspace, %error, "sticker block list not applied here; the next tick tries again");
+                                            }
+                                        }
+                                        Err(error) => {
+                                            tracing::error!(%error, "sticker block list sweep failed");
+                                        }
                                     }
                                     // ADR-0200 D2 (#3744): the run event ledger, 30 days after
                                     // the run finished. Same tick, same RLS-bound pool, and it

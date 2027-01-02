@@ -65,6 +65,7 @@ pub mod routes;
 pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
+pub mod sticker_sets;
 mod unstored;
 pub mod work_host_auth;
 /// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
@@ -604,6 +605,10 @@ pub struct AppState {
     /// team's apps can read it (Z2-7). The agent-worker reads this api state's value through the private
     /// `agent-media` config door; it does not read an independent copy of the variable (#6117).
     pub expression_rendition_table: momo_expressions::media::RenditionTable,
+    /// ADR-0218 §23 (#8090) — the sticker sets of this build, the line for adding them
+    /// (`MOMO_STICKER_SETS_ENABLED`, default off) and the pictures nobody may see (the build's own list and
+    /// `MOMO_STICKERS_BLOCKED`). The list holds with the switch off.
+    pub sticker_sets: sticker_sets::StickerSets,
 }
 
 impl AppState {
@@ -744,7 +749,18 @@ impl AppState {
             team_ai_caps: momo_workspace_actions::team_ai_limits::OperatorCaps::default(),
             team_ai_hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             expression_rendition_table: momo_expressions::media::RenditionTable::Legacy,
+            sticker_sets: sticker_sets::StickerSets::new(
+                false,
+                momo_expressions::stickers::Stickers::built_in(),
+                sticker_sets::StickerLimits::default(),
+            ),
         }
+    }
+
+    /// ADR-0218 §23 (#8090) — from the environment in `main.rs`, explicit in a test.
+    pub fn with_sticker_sets(mut self, sets: sticker_sets::StickerSets) -> Self {
+        self.sticker_sets = sets;
+        self
     }
 
     /// ADR-0218 §20 (#6071) — the size table pictures are stored at (`main.rs` from the env, a test
@@ -1519,6 +1535,27 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/expressions/{id}/report",
             post(routes::expressions::report),
+        )
+        // ADR-0218 §23 (#8090): a person's full app session only, and only while the switch is on.
+        .route(
+            "/v1/workspaces/{ws}/sticker-sets",
+            get(routes::sticker_sets::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/sticker-sets/{set}/add",
+            post(routes::sticker_sets::add),
+        )
+        .route(
+            "/v1/workspaces/{ws}/sticker-sets/{set}/progress",
+            get(routes::sticker_sets::progress),
+        )
+        .route(
+            "/v1/workspaces/{ws}/sticker-sets/{set}/picker",
+            put(routes::sticker_sets::picker).route_layer(member_write(rate_limit::MemberWrite::StickerPicker)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/sticker-sets/{set}/preview",
+            get(routes::sticker_sets::preview),
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/messages",

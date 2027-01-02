@@ -330,6 +330,19 @@ pass "--strict promotes major to exit 2"
   fail "unfurl=yes should fail"
 pass "hosted_delivery True, work_item_handoff True, and unfurl=yes also fail"
 
+# Sticker sets (#8090): the switch takes only lowercase true, and a block entry that blocks nothing is a failure.
+STICKERS="$SANDBOX/stickers.env"
+for row in 'True|cats/3|fail|pass' 'true|cats/3, dog-s/12|pass|pass' 'true|cats/3,cats-4|pass|fail' 'true|Cats/3|pass|fail' 'true|cats/03|pass|fail' '||pass|pass'; do
+  IFS='|' read -r switch blocked want_switch want_blocked <<<"$row"
+  cp "$VALID" "$STICKERS"
+  printf '\nMOMO_STICKER_SETS_ENABLED=%s\nMOMO_STICKERS_BLOCKED=%s\n' "$switch" "$blocked" >>"$STICKERS"
+  chmod 600 "$STICKERS"
+  run_doctor "$STICKERS" "$SANDBOX/stickers.json" "$SANDBOX/stickers.err" --json >/dev/null
+  [ "$(check_field "$SANDBOX/stickers.json" env.bool.sticker_sets status)" = "$want_switch" ] || fail "sticker switch: $row"
+  [ "$(check_field "$SANDBOX/stickers.json" env.stickers_blocked status)" = "$want_blocked" ] || fail "sticker blocks: $row"
+done
+pass "sticker switch and block list are read the way the server reads them"
+
 # Positive control: lowercase MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true passes (#6564)
 HANDOFF_ON="$SANDBOX/handoff-on.env"
 cp "$VALID" "$HANDOFF_ON"
@@ -591,12 +604,12 @@ validate_schema "$OUT" || fail "unknown platform JSON schema: $(head -c 400 "$OU
 [ "$(check_field "$OUT" env.platform status)" = "fail" ] || \
   fail "unknown platform env.platform status=$(check_field "$OUT" env.platform status) detail=$(check_field "$OUT" env.platform detail)"
 UNK_COUNT="$(jq -r '.checks[].id' "$OUT" | wc -l | tr -d '[:space:]')"
-[ "$UNK_COUNT" = "43" ] || \
-  fail "unknown platform check id count ${UNK_COUNT} != 43 (env.platform extra on the normal 42)"
+[ "$UNK_COUNT" = "45" ] || \
+  fail "unknown platform check id count ${UNK_COUNT} != 45 (env.platform extra on the normal 44)"
 if grep -F -- "$TOKEN_PG" "$OUT" "$ERR" >/dev/null; then
   fail "unknown platform leaked password"
 fi
-pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 42 ids"
+pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 44 ids"
 
 # -----------------------------------------------------------------------------
 # 5. outbox oracle: push_candidate|pending is non-failing without a push relay
@@ -716,12 +729,12 @@ printf '%s' "$SQL_FN" | grep -Eq '^SELECT 1;?$' && \
 T1_IDS="$SANDBOX/t1.ids"
 jq -r '.checks[].id' "$SANDBOX/status.out" | sort >"$T1_IDS"
 # status --json includes the same checks as doctor plus image; ids come from doctor.
-# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key, #8071 env.bool.work_item_from_run + stack.work_item_follow brought it to 40, #4253 stack.join_page + public.join_page to 42). 43 is not the happy path:
+# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key, #8071 env.bool.work_item_from_run + stack.work_item_follow brought it to 40, #4253 stack.join_page + public.join_page to 42, #8090 env.bool.sticker_sets + env.stickers_blocked to 44). 45 is not the happy path:
 #   - stack.migrate_files (info) when server/Migrations and /opt/momo/migrations
 #     are both missing (see the missing-dir probe above)
 #   - env.platform (fail) when MOMO_SELF_HOST_PLATFORM is not a platform_profiles row
 T1_COUNT="$(wc -l <"$T1_IDS" | tr -d '[:space:]')"
-[ "$T1_COUNT" = "42" ] || fail "T1 check id count ${T1_COUNT} != 42 (normal case)"
+[ "$T1_COUNT" = "44" ] || fail "T1 check id count ${T1_COUNT} != 44 (normal case)"
 
 # #5623: Docker assigns the postgres host port at `docker run` and the mock
 # binds port 0 below. Both used to be picked here by probing, seconds before the
@@ -1028,7 +1041,7 @@ validate_schema "$OUT" || fail "T2 doctor JSON schema: $(head -c 400 "$OUT")"
 T2_IDS="$SANDBOX/t2.ids"
 jq -r '.checks[].id' "$OUT" | sort >"$T2_IDS"
 T2_COUNT="$(wc -l <"$T2_IDS" | tr -d '[:space:]')"
-[ "$T2_COUNT" = "42" ] || fail "T2 check id count ${T2_COUNT} != 42 (normal case)"
+[ "$T2_COUNT" = "44" ] || fail "T2 check id count ${T2_COUNT} != 44 (normal case)"
 [ "$T1_COUNT" = "$T2_COUNT" ] || \
   fail "T2 check id count ${T2_COUNT} != T1 ${T1_COUNT}"
 cmp -s "$T1_IDS" "$T2_IDS" || \
