@@ -204,8 +204,8 @@ describe("보내는 것", () => {
     await saveAgentModel("w", "g", { model: "gpt-5.6" });
     expect(calls[1]!.body).toEqual({ instructions: "", enabledTools: [], triggers: { mention: true }, modelPref: "gpt-5.6", modelSource: "agent" });
   });
-  it("허락되지 않은 모델의 400은 이 공간의 설정이라고 말한다", () => {
-    expect(ko(agentModelErrorKey(new ApiError(400, "modelPref is not allowed")) as never)).toBe("이 공간에서 쓸 수 없게 정해 둔 모델이에요.");
+  it("받지 않는 모델의 400은 다른 모델을 고르라고 말한다", () => {
+    expect(ko(agentModelErrorKey(new ApiError(400, "modelPref is not allowed")) as never)).toBe("이 에이전트에게는 쓸 수 없는 모델이에요. 다른 모델을 골라 주세요.");
     expect(agentModelErrorKey(new ApiError(400, "effortPref is not supported by the model"))).toBe("aiHub.keyList.agentEffort");
   });
 });
