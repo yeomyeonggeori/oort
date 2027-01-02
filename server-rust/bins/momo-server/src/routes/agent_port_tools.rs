@@ -6959,6 +6959,7 @@ async fn reaction_set(
         })
     })?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let blocks = state.sticker_sets.blocks().clone();
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -6984,20 +6985,22 @@ async fn reaction_set(
                 choice,
                 action,
             };
-            Ok(match set_agent_reaction_in_tx(conn, &write).await? {
-                Ok(written) => Ok(written),
-                Err(AgentReactionRefused::Target) => Err(ToolFailure::Unavailable),
-                Err(AgentReactionRefused::ExpressionUnavailable) => Err(
-                    ToolFailure::ReactionRefused(ReactionRefusal::ExpressionUnavailable),
-                ),
-                Err(AgentReactionRefused::MessageLimit) => {
-                    Err(ToolFailure::ReactionRefused(ReactionRefusal::MessageLimit))
-                }
-                Err(AgentReactionRefused::RunLimit) => {
-                    Err(ToolFailure::ReactionRefused(ReactionRefusal::RunLimit))
-                }
-                Err(AgentReactionRefused::MessageFull) => Err(ToolFailure::Conflict),
-            })
+            Ok(
+                match set_agent_reaction_in_tx(conn, &write, &blocks).await? {
+                    Ok(written) => Ok(written),
+                    Err(AgentReactionRefused::Target) => Err(ToolFailure::Unavailable),
+                    Err(AgentReactionRefused::ExpressionUnavailable) => Err(
+                        ToolFailure::ReactionRefused(ReactionRefusal::ExpressionUnavailable),
+                    ),
+                    Err(AgentReactionRefused::MessageLimit) => {
+                        Err(ToolFailure::ReactionRefused(ReactionRefusal::MessageLimit))
+                    }
+                    Err(AgentReactionRefused::RunLimit) => {
+                        Err(ToolFailure::ReactionRefused(ReactionRefusal::RunLimit))
+                    }
+                    Err(AgentReactionRefused::MessageFull) => Err(ToolFailure::Conflict),
+                },
+            )
         })
     })
     .await

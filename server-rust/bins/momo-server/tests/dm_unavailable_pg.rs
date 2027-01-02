@@ -191,6 +191,7 @@ impl Rig {
                             agent,
                             "+1",
                             momo_messaging::ReactionAction::Added,
+                            &momo_db::stickers::StickerBlocks::default(),
                         )
                         .await
                     })

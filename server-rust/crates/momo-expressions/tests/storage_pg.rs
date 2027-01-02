@@ -141,9 +141,18 @@ async fn report(
     };
     let filed = e::transaction(api, who, move |conn| {
         Box::pin(async move {
-            Ok(e::report_in_tx(conn, who, id, &report, &[], false, false)
-                .await?
-                .answer)
+            Ok(e::report_in_tx(
+                conn,
+                who,
+                id,
+                &report,
+                &[],
+                false,
+                false,
+                &momo_db::stickers::StickerBlocks::default(),
+            )
+            .await?
+            .answer)
         })
     });
     REQUEST_HUMAN_MEMBER.scope(who.member, filed).await
@@ -250,13 +259,23 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
                 .as_str()
                 .unwrap()
                 .into(),
-            false
+            false,
+            &momo_db::stickers::StickerBlocks::default()
         )
         .await,
         Err(Error::NotFound)
     ));
     assert!(matches!(
-        e::image(&api, owner, id, "large".into(), "0".repeat(64), false).await,
+        e::image(
+            &api,
+            owner,
+            id,
+            "large".into(),
+            "0".repeat(64),
+            false,
+            &momo_db::stickers::StickerBlocks::default()
+        )
+        .await,
         Err(Error::NotFound)
     ));
     assert!(matches!(
@@ -468,7 +487,16 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
         "WITH CHECK must reject another tenant's catalog"
     );
     assert!(matches!(
-        e::image(&api, owner, id, "large".into(), choice(&d).sha256, false).await,
+        e::image(
+            &api,
+            owner,
+            id,
+            "large".into(),
+            choice(&d).sha256,
+            false,
+            &momo_db::stickers::StickerBlocks::default()
+        )
+        .await,
         Err(Error::NotFound)
     ));
     let outbox: Value = sqlx::query_scalar(
@@ -1504,34 +1532,97 @@ async fn the_database_alone_holds_the_wide_caps_and_still_is_one_more_guarded_si
         .clone();
     assert_eq!(row["media"]["still"]["sha256"], still_sha.as_str());
     assert_eq!(row["media"]["still"]["width"], 768);
-    let got = e::image(&api, member, id, "still".into(), still_sha.clone(), false)
-        .await
-        .unwrap();
+    let got = e::image(
+        &api,
+        member,
+        id,
+        "still".into(),
+        still_sha.clone(),
+        false,
+        &momo_db::stickers::StickerBlocks::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         (got.info.mime.as_str(), got.data.len()),
         ("image/png", 2_097_151)
     );
     let not_found = |r: Result<e::media::Rendition, Error>| matches!(r, Err(Error::NotFound));
     assert!(
-        not_found(e::image(&api, member, id, "still".into(), "0".repeat(64), false).await),
+        not_found(
+            e::image(
+                &api,
+                member,
+                id,
+                "still".into(),
+                "0".repeat(64),
+                false,
+                &momo_db::stickers::StickerBlocks::default()
+            )
+            .await
+        ),
         "wrong sha"
     );
     assert!(
-        not_found(e::image(&api, foreign, id, "still".into(), still_sha.clone(), false).await),
+        not_found(
+            e::image(
+                &api,
+                foreign,
+                id,
+                "still".into(),
+                still_sha.clone(),
+                false,
+                &momo_db::stickers::StickerBlocks::default()
+            )
+            .await
+        ),
         "another workspace"
     );
     let old_large = old_media["large"]["sha256"].as_str().unwrap().to_string();
     assert!(
-        not_found(e::image(&api, member, old_id, "still".into(), old_large, false).await),
+        not_found(
+            e::image(
+                &api,
+                member,
+                old_id,
+                "still".into(),
+                old_large,
+                false,
+                &momo_db::stickers::StickerBlocks::default()
+            )
+            .await
+        ),
         "no still"
     );
     assert!(
-        not_found(e::image(&api, member, id, "poster".into(), still_sha.clone(), false).await),
+        not_found(
+            e::image(
+                &api,
+                member,
+                id,
+                "poster".into(),
+                still_sha.clone(),
+                false,
+                &momo_db::stickers::StickerBlocks::default()
+            )
+            .await
+        ),
         "not a size"
     );
     report(&api, member, id, "other", None).await.unwrap();
     assert!(
-        not_found(e::image(&api, owner, id, "still".into(), still_sha.clone(), false).await),
+        not_found(
+            e::image(
+                &api,
+                owner,
+                id,
+                "still".into(),
+                still_sha.clone(),
+                false,
+                &momo_db::stickers::StickerBlocks::default()
+            )
+            .await
+        ),
         "hidden"
     );
     let gone = make(wide_at_caps(), "rt-gone").await.unwrap();
@@ -1547,13 +1638,25 @@ async fn the_database_alone_holds_the_wide_caps_and_still_is_one_more_guarded_si
         gone_id,
         "still".into(),
         gone_sha.clone(),
-        false
+        false,
+        &momo_db::stickers::StickerBlocks::default()
     )
     .await
     .is_ok());
     e::mutate(&api, owner, gone_id, None).await.unwrap();
     assert!(
-        not_found(e::image(&api, owner, gone_id, "still".into(), gone_sha, false).await),
+        not_found(
+            e::image(
+                &api,
+                owner,
+                gone_id,
+                "still".into(),
+                gone_sha,
+                false,
+                &momo_db::stickers::StickerBlocks::default()
+            )
+            .await
+        ),
         "deleted"
     );
     // ZA10: the set store keeps 158's old caps (its own copies of the constraints, untouched).

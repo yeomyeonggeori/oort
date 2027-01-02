@@ -156,6 +156,8 @@ services:
       # empty.
       MOMO_HUDDLE_SWEEP_LIVEKIT_URL: http://livekit:7880
       MOMO_HUDDLE_SWEEP_DATABASE_URL: ${MOMO_APP_DATABASE_URL:-}
+      # Tells the open apps when a sticker picture was blocked or let go (ADR-0218 §23.4). Same value as the api.
+      MOMO_STICKERS_BLOCKED: ${MOMO_STICKERS_BLOCKED:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - type: bind
