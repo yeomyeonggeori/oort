@@ -709,10 +709,10 @@ async fn a_slice_that_asks_for_an_open_answer_is_refused_by_one_that_has_ended()
     })
     .await
     .expect("six slices");
-    let ended = Err(InteractionRefused::StreamClosed);
+    let ended = || Err(InteractionRefused::StreamClosed);
     assert_eq!(
         taken,
-        [Ok(true), Ok(true), Ok(true), ended, ended, Ok(true)]
+        [Ok(true), Ok(true), Ok(true), ended(), ended(), Ok(true)]
     );
 }
 

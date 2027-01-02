@@ -1622,6 +1622,11 @@
           properties:
             message:
               type: string
+            words:
+              type: array
+              maxItems: 10
+              items: {type: string}
+              description: 'Only with `message_word_blocked`, and with the 400 codes of a word in `message_word_filter`: the pieces of what the caller sent that are refused, as they were written (ADR-0241 D8).'
             heldBySession:
               type: string
               description: 'Only on the 409 `work_item_held` of `takeWorkItem`: what the caller''s own session that holds the item called itself (ADR-0236 D8).'
@@ -1747,7 +1752,11 @@
                 ADR-0231 증보 #6249 (#6702, `…/file-vault/originals*`): 404
                 `file_collections_disabled`, 404 `vault_original_not_found`, 403
                 `vault_original_delete_forbidden`, 403
-                `vault_original_delete_primary_present`.
+                `vault_original_delete_primary_present`; ADR-0241 D8 (#8175): 422
+                `message_word_blocked` (a message with a word the workspace does not
+                allow) and, on `PATCH …/settings`, 400 `message_word_too_many`,
+                `message_word_too_long`, `message_word_too_short` and
+                `message_word_duplicate`.
                 The approval receipt status `dev_cannot_decide` is a receipt's
                 `status`, not an `error.code`.
 

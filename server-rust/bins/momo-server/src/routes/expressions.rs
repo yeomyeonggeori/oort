@@ -285,7 +285,15 @@ async fn replace_candidate(
                 )
                 .bind(actor.workspace)
                 .bind(message_id)
-                .bind(&replaced.card)
+                // ADR-0241 D8 (#8175): 후보에서 다시 만든 카드도 처음 세울 때처럼 가려요.
+                .bind(
+                    momo_messaging::masked_card_in_tx(
+                        conn,
+                        actor.workspace,
+                        replaced.card.clone(),
+                    )
+                    .await?,
+                )
                 .execute(&mut *conn)
                 .await?;
                 momo_messaging::emit_message_edited_in_tx(

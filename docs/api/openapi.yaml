@@ -2844,6 +2844,10 @@ paths:
         operator's env `TEAM_AI_DAILY_TOKEN_CAP` / `TEAM_AI_DAILY_SEARCH_CAP`
         is a ceiling no workspace value gets past: empty = none, a positive
         number = the ceiling, `0` = off).
+        `message_word_filter` (array of strings, ADR-0241 D8 / #8175: words kept
+        out of messages, up to 100 of 2 to 20 characters) is replaced whole; `[]`
+        and `null` remove it. Written only from a workspace owner/admin's full app
+        session, never an agent proposal. Messages already there are not touched.
         `team_ai_roles_notice` (object, ADR-0201 증보 v3 B3 / #5040) is the one
         key of the body that is **not a setting**: the consent record of the line
         saying which content goes to the team's AI provider, sent by the screen
@@ -2897,7 +2901,9 @@ paths:
             cannot read (an unlisted `noticeVersion`, a `via` other than `onboarding`/`settings`, a bundle that
             carries no notice, an extra field), inactive welcome agent, an unknown
             `include`, or non-object body. A `monthlyUsd` limit the server cannot price is 400
-            `team_ai_usd_limit_unavailable` (nothing written).
+            `team_ai_usd_limit_unavailable` (nothing written). A `message_word_filter` that cannot be kept is
+            400 `message_word_too_many`, `message_word_too_long`, `message_word_too_short` or
+            `message_word_duplicate`; the last three name the word in `error.words`.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -13426,6 +13432,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -13578,6 +13585,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -18497,6 +18505,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "503":
           description: >
             `error.code` instance_id_unconfigured — no `MOMO_INSTANCE_ID`.
@@ -21848,6 +21857,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [messages]
@@ -22056,6 +22066,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "413":
           description: Request body over 16 KiB.
         "429": {$ref: "#/components/responses/RateLimited"}
@@ -22814,6 +22825,7 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/ErrorResponse"
                   - $ref: "#/components/schemas/AiConsentRequired"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "413":
           description: >
             A developer token's request body is over 2 MiB. Nothing is stored.
@@ -24262,6 +24274,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApprovalDecisionReceipt"
+        "422": {$ref: "#/components/responses/MessageWordBlocked"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -28356,6 +28369,28 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    MessageWordBlocked:
+      description: >
+        `message_word_blocked` (ADR-0241 D8, #8175): the text, or a word on the
+        card it carries, holds a word this workspace's owners and admins do not
+        allow. Only a person's own text is refused; nothing is stored and no
+        sequence number is spent. `error.words` carries the matched pieces as
+        they were written, at most 10, and nothing says which or how many words
+        the list has. A message already sent is answered as before when its
+        `clientMsgId` is sent again. A scheduled message that comes due is
+        refused with the reason `not_allowed` instead; moving only its time asks
+        nothing. An agent's text is not refused: each letter of the word is
+        stored and sent as `○`. Text that carries a signature is refused,
+        whoever wrote it.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: message_word_blocked
+              message: this message has a word that is not allowed here
+              words: ["월급 도둑"]
     RateLimited:
       description: >
         Per-IP or per-member sliding-window rate limit exceeded (MOMO-300).
@@ -30146,6 +30181,11 @@ components:
           properties:
             message:
               type: string
+            words:
+              type: array
+              maxItems: 10
+              items: {type: string}
+              description: 'Only with `message_word_blocked`, and with the 400 codes of a word in `message_word_filter`: the pieces of what the caller sent that are refused, as they were written (ADR-0241 D8).'
             heldBySession:
               type: string
               description: 'Only on the 409 `work_item_held` of `takeWorkItem`: what the caller''s own session that holds the item called itself (ADR-0236 D8).'
@@ -30271,7 +30311,11 @@ components:
                 ADR-0231 증보 #6249 (#6702, `…/file-vault/originals*`): 404
                 `file_collections_disabled`, 404 `vault_original_not_found`, 403
                 `vault_original_delete_forbidden`, 403
-                `vault_original_delete_primary_present`.
+                `vault_original_delete_primary_present`; ADR-0241 D8 (#8175): 422
+                `message_word_blocked` (a message with a word the workspace does not
+                allow) and, on `PATCH …/settings`, 400 `message_word_too_many`,
+                `message_word_too_long`, `message_word_too_short` and
+                `message_word_duplicate`.
                 The approval receipt status `dev_cannot_decide` is a receipt's
                 `status`, not an `error.code`.
 
@@ -43146,6 +43190,17 @@ components:
           description: >
             ADR-0200 증보 8 L10 (#6067): the agents' status-reaction switch.
             Absent = status; a stored value outside the three words reads as off.
+        message_word_filter:
+          type: array
+          maxItems: 100
+          items: {type: string, maxLength: 20}
+          description: >
+            ADR-0241 D8 (#8175): words this workspace does not let into its
+            messages. Each has 2 to 20 characters, at least two of them letters
+            or marks other than spaces; two words that read the same once case,
+            width and invisible characters are set aside are refused. Absent =
+            none. Only an owner or admin of the workspace sees it: it is
+            left out for an installation operator.
         file_collections:
           type: boolean
           description: >
@@ -43287,6 +43342,19 @@ components:
             (자유롭게). null deletes the key (status). Any other value is 400.
             Written only from a person's full app session (a developer or
             narrow token is 403), and no agent proposal can name it.
+        message_word_filter:
+          nullable: true
+          type: array
+          maxItems: 100
+          items: {type: string, maxLength: 20}
+          description: >
+            ADR-0241 D8 (#8175): words this workspace does not let into its
+            messages. Each has 2 to 20 characters, at least two of them letters
+            or marks other than spaces; two words that read the same once case,
+            width and invisible characters are set aside are refused. Absent =
+            none. Replaced whole; `[]` and `null` remove it. Written only from a
+            workspace owner/admin's full app session (a developer or narrow
+            token is 403), and no agent proposal can name it.
         file_collections:
           nullable: true
           type: boolean

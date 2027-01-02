@@ -45,8 +45,45 @@ fn rejection(error: WorkspaceSettingsInvalid) -> ApiError {
     if error.is_payload_too_large() {
         ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, error.to_string())
     } else {
-        ApiError::bad_request(error.to_string())
+        let refusal = match error.code() {
+            Some(code) => ApiError::coded(StatusCode::BAD_REQUEST, code, error.to_string()),
+            None => ApiError::bad_request(error.to_string()),
+        };
+        // ADR-0241 D8 (#8175): 안 들어간 금칙어를 넣으려던 사람에게 돌려줘서, 칸에 남기고 까닭을 말할 수 있어요.
+        match error.words() {
+            Some(words) => refusal.with_words(words.clone()),
+            None => refusal,
+        }
     }
+}
+
+/// ADR-0241 D8 (#8175): 금칙어는 그 공간의 소유자와 관리자만 봐요. 설정의 나머지를 열 수 있는 설치 운영자의 세션에는 열쇠가
+/// 없는 것과 같아요. 금칙어가 없으면 더 묻지 않아요.
+async fn without_word_filter_for_outsiders(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    mut bag: Value,
+) -> Result<Value, momo_db::DbError> {
+    if bag
+        .get(momo_settings::MESSAGE_WORD_FILTER_SETTING)
+        .is_some()
+        && !is_workspace_admin_in_tx(conn, workspace_id, member_id).await?
+    {
+        if let Value::Object(map) = &mut bag {
+            map.remove(momo_settings::MESSAGE_WORD_FILTER_SETTING);
+        }
+    }
+    Ok(bag)
+}
+
+async fn is_workspace_admin_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, momo_db::DbError> {
+    let role = momo_auth::active_workspace_role(conn, workspace_id, member_id).await?;
+    Ok(role.is_some_and(|role| role.is_admin()))
 }
 
 fn as_object(settings: Option<Value>) -> Value {
@@ -140,11 +177,14 @@ pub async fn get(
     let include_status = wants_limits_status(&query)?;
     let caps = state.team_ai_caps;
     let process = delegation_process_facts(&state);
+    let member_id = principal.member_id;
     let outcome: DbRejectable<Value> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             match read_workspace_settings(conn, workspace_id).await? {
                 Some(settings) => {
                     let bag = as_object(Some(settings));
+                    let bag = without_word_filter_for_outsiders(conn, workspace_id, member_id, bag)
+                        .await?;
                     if include_status {
                         Ok(Ok(with_limits_status(
                             conn,
@@ -221,6 +261,16 @@ pub async fn patch(
             "member_personal_hosted_connections can only be changed from a person's app session",
         ));
     }
+    // ADR-0241 D8 · D9 (#8175): 금칙어도 앱의 온전한 사람 세션에서만 고쳐요.
+    if request
+        .get(momo_settings::MESSAGE_WORD_FILTER_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "message_word_filter can only be changed from a person's app session",
+        ));
+    }
     let include_status = wants_limits_status(&query)?;
     // ADR-0201 증보 v3 B3 (#5040): a screen may carry the consent record of the 「공급자로 가는
     // 내용」 line on the PATCH it already sends. It is a record, not a setting — so it is taken out
@@ -252,6 +302,16 @@ pub async fn patch(
             {
                 return Ok(Err(ApiError::forbidden(
                     "member_personal_hosted_connections is changed by a workspace owner or admin",
+                )));
+            }
+            // ADR-0229 R136 (#8175): 금칙어도 같아요. 설치 운영자의 자격만으로는 못 정해요.
+            if request
+                .get(momo_settings::MESSAGE_WORD_FILTER_SETTING)
+                .is_some()
+                && !is_workspace_admin_in_tx(conn, workspace_id, member_id).await?
+            {
+                return Ok(Err(ApiError::forbidden(
+                    "message_word_filter is changed by a workspace owner or admin",
                 )));
             }
             let existing = match read_workspace_settings_for_update(conn, workspace_id).await? {
@@ -386,6 +446,7 @@ pub async fn patch(
                     .unwrap_or(stored);
             }
             let bag = as_object(Some(stored));
+            let bag = without_word_filter_for_outsiders(conn, workspace_id, member_id, bag).await?;
             if include_status {
                 Ok(Ok(with_limits_status(
                     conn,

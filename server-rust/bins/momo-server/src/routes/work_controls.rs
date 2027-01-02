@@ -773,7 +773,8 @@ async fn create_spawn_approval_in_tx(
     );
     let body = momo_agent::approval_sentence::spawn_request_body(&tool);
 
-    let card = send_message_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         input.workspace_id,
         NewMessage {
@@ -791,8 +792,10 @@ async fn create_spawn_approval_in_tx(
             hlc_count: None,
         },
     )
-    .await
-    .map_err(T3Error::from)?;
+    .await?;
+    let card = send_message_in_tx(conn, input.workspace_id, line)
+        .await
+        .map_err(T3Error::from)?;
 
     attach_request_message_in_tx(conn, input.workspace_id, approval_id, card.message.id)
         .await

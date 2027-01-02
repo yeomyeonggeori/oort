@@ -2889,6 +2889,9 @@ impl AgentWorker {
                         hlc_ts: None,
                         hlc_count: None,
                     };
+                    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+                    let answer =
+                        momo_messaging::mask_agent_line_in_tx(conn, workspace_id, answer).await?;
                     let sent = if picture_expected {
                         // the pictures are not named here: they are the ones this run's write recorded
                         let posted = crate::agent_picture::send_answer_with_run_pictures_in_tx(
