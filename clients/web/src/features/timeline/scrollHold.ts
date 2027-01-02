@@ -82,6 +82,8 @@ export const HAND_SCROLL_MS = SCROLLING_QUIET_MS * 2;
 export const SCRIPTED_WINDOW_MS = 1000;
 /** `expectScripted("bottom")` 의 마무리(와 접힘이 멎기)를 기다리는 가장 긴 시간. 그때까지 스크롤이 조용해지지 않으면(아래로 이어지는 관성) 그때 마무리한다. */
 export const BOTTOM_LANDING_DEADLINE_MS = SCRIPTED_WINDOW_MS * 2;
+/** 멎은 뒤의 바닥 확인(`owe`)을 이어서 하는 가장 많은 수. 한 번이면 줄이 재어져 끝난다. */
+export const OWED_TRIES = 5;
 
 interface Anchor {
   /** 줄의 이름(`rowAttribute` 의 값). 가상 목록은 앞에 붙어도 그대로인 번호, 스레드는 메시지 id. */
@@ -298,6 +300,38 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   let placed: number | null = null;
   /** 스크롤 이벤트에서 「곧 올 ResizeObserver 에게 맡긴」 내용 높이. 다음 스크롤 이벤트까지 그대로면 관찰자는 오지 않는다. */
   let deferredContent: number | null = null;
+  /**
+   * 바닥에 붙은 채 관찰자에게 맡긴 것이 있으면, 목록이 멎은 뒤 한 번 확인한다 (#8448). 가상 목록은 바닥에 선 순간 아직 재지 않은 줄을 걷어 어림 높이로 세고,
+   * 브라우저가 짧아진 바닥으로 당기면 같은 프레임에 그 줄을 다시 그린다. 상자의 크기는 그대로라 관찰자가 오지 않아, 줄어든 만큼 위에 굳었다(리눅스 WebKit
+   * 을 막 켠 첫 열기, 137px). **프레임마다 다시 붙이면 안 된다**: 그 줄을 재기 전에 또 걷혀 끝없이 되풀이되고 화면이 멎는다(같은 자리에서 실측).
+   */
+  let owedTimer = 0;
+  /** 맡긴 동안 본 가장 큰 높이 차이(px). 이보다 멀리 있으면 목록이 미끄러진 것이 아니라 누가 옮긴 것이다. */
+  let owedMost = 0;
+  let owedTries = 0;
+  const forgetOwed = () => {
+    if (owedTimer !== 0) window.clearTimeout(owedTimer);
+    owedTimer = 0;
+    owedMost = 0;
+    owedTries = 0;
+  };
+  const payOwed = () => {
+    owedTimer = 0;
+    const off = distanceToBottom(scroller);
+    if (off <= 0.5 || off > owedMost + 1 || owedTries >= OWED_TRIES) {
+      forgetOwed();
+      return;
+    }
+    owedTries += 1;
+    place(scroller.scrollHeight);
+    remember();
+  };
+  const owe = (content: number) => {
+    if (!wasAtBottom) return;
+    owedMost = Math.max(owedMost, Math.abs(content - lastContent));
+    if (owedTimer !== 0) window.clearTimeout(owedTimer);
+    owedTimer = window.setTimeout(payOwed, SCROLLING_QUIET_MS);
+  };
 
   /** 휠 · 터치가 마지막으로 온 때. 사람의 손이 움직인 스크롤과 스크립트가 옮긴 스크롤을 가른다. */
   let lastHandInputAt = Number.NEGATIVE_INFINITY;
@@ -433,6 +467,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     // 위로 굴린 휠 · 터치는 사람이 이동을 넘겨받은 것이다: 바닥 마무리를 걷는다(아래로 굴린 휠은 같은 방향이라 그대로 둔다).
     if (event.type === "touchmove" || (event as WheelEvent).deltaY < 0) {
       endLanding();
+      forgetOwed();
       if (foldingAtBottom) stopFold();
     }
   };
@@ -441,12 +476,14 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     lastHandInputAt = Number.NEGATIVE_INFINITY;
     skipped.by = 0;
     endLanding();
+    forgetOwed();
     // Enter · 스페이스는 단추를 누른 키일 수 있다. 나머지(화살표 · End · Tab)는 사람이 대화를 옮기려는 것이다.
     if (event.key !== "Enter" && event.key !== " ") stopFold();
   };
   /** 상자 안을 누름(스크롤 막대 끌기 포함): 사람이 넘겨받았다 — 바닥 마무리를 걷는다. */
   const onPointerDown = (event: PointerEvent) => {
     endLanding();
+    forgetOwed();
     if (event.target === scroller) stopFold();
   };
   const handScrolling = () => performance.now() > scriptedUntil && performance.now() - lastHandInputAt <= HAND_SCROLL_MS;
@@ -573,6 +610,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const stillAtBottom = wasAtBottom && (Math.abs(top - lastTop) < 1 || pulled || (grown < lastContent && options.atBottom(scroller)));
     if ((own || stillAtBottom) && grown !== lastContent && deferredContent !== grown) {
       deferredContent = grown;
+      owe(grown);
       return;
     }
     if (own) {
@@ -728,6 +766,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
       stopPrepend();
       scriptedUntil = performance.now() + SCRIPTED_WINDOW_MS;
       endLanding();
+      forgetOwed();
       if (destination === "bottom") {
         bottomLanding = true;
         landingDeadline = window.setTimeout(land, BOTTOM_LANDING_DEADLINE_MS);
@@ -751,6 +790,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
       cancelAnimationFrame(prependFrame);
       prepending = false;
       endLanding();
+      forgetOwed();
       stopFold();
       if (heldScrollers.get(scroller) === activity) heldScrollers.delete(scroller);
       scroller.removeEventListener("scroll", onScroll);
