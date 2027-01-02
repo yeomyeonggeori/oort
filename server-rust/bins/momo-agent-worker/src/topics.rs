@@ -20,6 +20,8 @@
 //! for oort. See `NOTICE` and `legal/THIRD_PARTY_NOTICES.md` (ADR-0196 D2).
 
 use std::collections::HashSet;
+use std::future::Future;
+use std::pin::Pin;
 
 use momo_agent::memory::{self as mem, looks_like_secret, ApplyFailure};
 use momo_agent::memory_cons as cons;
@@ -272,6 +274,7 @@ impl AgentWorker {
         &self,
         ws: Uuid,
         ch: Uuid,
+        to: Option<&str>,
         prompt: Vec<ChatMessage>,
         calls: &mut usize,
         stats: &mut ConsolidateStats,
@@ -300,8 +303,12 @@ impl AgentWorker {
         }
         *calls += 1;
         stats.llm_calls += 1;
-        let ready = self.model_to_ask(ws).await;
-        match self.call_model(ready, prompt, max_output).await {
+        let ready = self.model_of(ws, to).await;
+        let again = || -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+            Box::pin(self.channel_still_eligible(ws, ch))
+        };
+        let asked = self.call_model(ws, ready, prompt, max_output, &again);
+        match asked.await {
             Ok(reply) => {
                 let lease_held = self.renew_consolidate_lease(ws, ch).await;
                 self.settle_tokens(ws, charged(reply.tokens, estimate) - estimate)
@@ -311,6 +318,10 @@ impl AgentWorker {
                     return Ask::Stop;
                 }
                 Ask::Text(reply.text, reply.model)
+            }
+            Err(CallError::Moved) => {
+                self.settle_tokens(ws, -estimate).await;
+                Ask::Stop
             }
             Err(CallError::NotConfigured { reason, .. }) => {
                 self.settle_tokens(ws, -estimate).await;
@@ -332,10 +343,11 @@ impl AgentWorker {
         &self,
         ws: Uuid,
         ch: Uuid,
+        to: Option<&str>,
         stats: &mut ConsolidateStats,
         calls: &mut usize,
     ) -> JudgeEnd {
-        let end = self.assign_items(ws, ch, stats, calls).await;
+        let end = self.assign_items(ws, ch, to, stats, calls).await;
         if end != JudgeEnd::Finished {
             return end;
         }
@@ -344,17 +356,18 @@ impl AgentWorker {
             Box::pin(async move { cons::topic_gc(conn, ch).await })
         })
         .await;
-        let end = self.split_topics(ws, ch, stats, calls).await;
+        let end = self.split_topics(ws, ch, to, stats, calls).await;
         if end != JudgeEnd::Finished {
             return end;
         }
-        self.summarise_topics(ws, ch, stats, calls).await
+        self.summarise_topics(ws, ch, to, stats, calls).await
     }
 
     async fn assign_items(
         &self,
         ws: Uuid,
         ch: Uuid,
+        to: Option<&str>,
         stats: &mut ConsolidateStats,
         calls: &mut usize,
     ) -> JudgeEnd {
@@ -390,7 +403,7 @@ impl AgentWorker {
             known_labels.extend(labels.iter().map(|l| l.to_lowercase()));
             let bodies: Vec<String> = items.iter().map(|i| i.body.clone()).collect();
             let text = match self
-                .ask_budgeted(ws, ch, assign_prompt(&labels, &bodies), calls, stats)
+                .ask_budgeted(ws, ch, to, assign_prompt(&labels, &bodies), calls, stats)
                 .await
             {
                 Ask::Text(text, _) => text,
@@ -452,6 +465,7 @@ impl AgentWorker {
         &self,
         ws: Uuid,
         ch: Uuid,
+        to: Option<&str>,
         stats: &mut ConsolidateStats,
         calls: &mut usize,
     ) -> JudgeEnd {
@@ -480,6 +494,7 @@ impl AgentWorker {
                     .ask_budgeted(
                         ws,
                         ch,
+                        to,
                         split_prompt(&candidate.label, &bodies),
                         calls,
                         stats,
@@ -530,6 +545,7 @@ impl AgentWorker {
         &self,
         ws: Uuid,
         ch: Uuid,
+        to: Option<&str>,
         stats: &mut ConsolidateStats,
         calls: &mut usize,
     ) -> JudgeEnd {
@@ -552,7 +568,14 @@ impl AgentWorker {
         for job in work {
             let bodies: Vec<String> = job.items.iter().map(|(_, b)| b.clone()).collect();
             let (text, model) = match self
-                .ask_budgeted(ws, ch, summary_prompt(&job.label, &bodies), calls, stats)
+                .ask_budgeted(
+                    ws,
+                    ch,
+                    to,
+                    summary_prompt(&job.label, &bodies),
+                    calls,
+                    stats,
+                )
                 .await
             {
                 Ask::Text(text, model) => (text, model),

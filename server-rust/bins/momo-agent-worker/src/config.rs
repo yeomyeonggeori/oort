@@ -251,6 +251,10 @@ pub struct WorkerConfig {
     /// `"true"` opens it. While off, the worker's outbound transport path stays identical to
     /// pre-#7443 behaviour with 0 ledger reservations.
     pub live_key_failover_enabled: bool,
+    /// `OORT_KEY_RELAY_ENABLED` (ADR-0135 증보 2027-01-02 KR1, #8099) — the team's keys as one list: the next one takes over,
+    /// a model that cannot answer now has its company's next one answer, and the lists of models are read by themselves.
+    /// **Default off**; only an exact `"true"` opens it, and never beside `live_key_failover_enabled`.
+    pub key_relay_enabled: bool,
     /// Team key limit mode (`Free` by default, ADR-0228 D3; `PerMember` blocks human team-credit
     /// sends until a caller-share reservation is confirmed — #7790).
     pub team_limit_mode: momo_settings::TeamLimitMode,
@@ -1238,6 +1242,21 @@ impl WorkerConfig {
             env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
         );
 
+        let key_relay = env(momo_settings::key_relay::KEY_RELAY_ENV);
+        let key_relay_enabled = momo_settings::key_relay::key_relay_switch_on(
+            key_relay.as_deref(),
+            live_key_failover_enabled,
+        );
+        if live_key_failover_enabled
+            && momo_settings::key_relay::key_relay_switch_on(key_relay.as_deref(), false)
+        {
+            tracing::warn!(
+                "{} is ignored while {} is on",
+                momo_settings::key_relay::KEY_RELAY_ENV,
+                momo_settings::LIVE_KEY_FAILOVER_ENV
+            );
+        }
+
         Ok(WorkerConfig {
             database_url,
             max_connections: env_number(
@@ -1318,6 +1337,7 @@ impl WorkerConfig {
             hermes_calls_max: env_positive_usize("HERMES_CALLS_MAX", 1)?,
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled,
+            key_relay_enabled,
             team_limit_mode: momo_settings::TeamLimitMode::Free,
             model_key_issuance_enabled: momo_settings::model_key_issuance_switch_on(
                 env(momo_settings::MODEL_KEY_ISSUANCE_ENV).as_deref(),
@@ -1395,6 +1415,7 @@ impl WorkerConfig {
             hermes_calls_max: 1,
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
+            key_relay_enabled: false,
             team_limit_mode: momo_settings::TeamLimitMode::Free,
             model_key_issuance_enabled: false,
             live_key_failover_meta: std::collections::HashMap::new(),

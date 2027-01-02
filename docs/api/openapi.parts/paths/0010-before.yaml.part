@@ -10180,7 +10180,11 @@ paths:
         and the agent's own model is the evidence of which upstream this
         instance reaches. A workspace that HAS configured the key, including an
         explicit empty list, gets exactly agent.model plus what it configured;
-        a gateway-handle model (hermes-*) is never widened.
+        a gateway-handle model (hermes-*) is not widened this way.
+
+        With the key absent, an agent that answers on the installation's team
+        keys also gets the names on the complete model lists of the keys in use
+        (ADR-0135 증보 2027-01-02 KR10, #8099).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10290,7 +10294,10 @@ paths:
         enabledTools only narrows existing grants. mention=true is fixed and
         schedule is reserved data with no v0 executor. modelPref must be inside
         workspace.settings.allowed_agent_models or equal to the agent's own model
-        (ADR-0131 D2); an explicit write of anything else is a 400, while a value
+        (ADR-0131 D2), or, where that key is absent, on the model list of a team
+        key the agent answers on (ADR-0135 증보 2027-01-02 KR10); a name that
+        left the list may be written again only by the agent that holds it.
+        An explicit write of anything else is a 400, while a value
         stored before the allow-list narrowed is still read back unchanged and
         stays a silent run-time ignore.
       security: [{bearerAuth: []}]

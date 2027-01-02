@@ -57,6 +57,9 @@ pub struct AgentJobPayload {
     /// the job asked for, wherever the link points by then.
     #[serde(skip)]
     pub sent_model: Option<String>,
+    /// Another model than the one that was picked is answering (#8099): what its answer says of it. Never on the wire.
+    #[serde(skip)]
+    pub model_swap: Option<serde_json::Value>,
     /// ADR-0134 D2 reasoning effort, recorded on `usage_ledger.effort`.
     #[serde(default)]
     pub effort: Option<String>,

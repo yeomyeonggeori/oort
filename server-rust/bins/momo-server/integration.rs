@@ -397,6 +397,8 @@ mod projects_pg;
 mod props_kind_forgery_conformance_pg;
 #[path = "tests/props_provenance_forgery_conformance_pg.rs"]
 mod props_provenance_forgery_conformance_pg;
+#[path = "tests/provider_keys_pg.rs"]
+mod provider_keys_pg;
 #[path = "tests/provider_limits_conformance_pg.rs"]
 mod provider_limits_conformance_pg;
 #[path = "tests/provider_probe_conformance_pg.rs"]

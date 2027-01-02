@@ -1,6 +1,7 @@
 # Explicit methods, including optional mounts. Layers are listed from inner to outer.
 # method	path	handler	router route_layer(s)	method route_layer(s)
 DELETE	/v1/auth/devices/{id}	routes::device_link::revoke_device	auth::require_principal	-
+DELETE	/v1/provider/keys/{key}	routes::provider_keys::remove	auth::require_principal	-
 DELETE	/v1/provider/link	routes::provider_link::delete	auth::require_principal	-
 DELETE	/v1/provider/link/chain	routes::provider_link::delete_chain	auth::require_principal	-
 DELETE	/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}	routes::dm_agents::remove	auth::require_principal	-
@@ -71,6 +72,7 @@ GET	/v1/integrations/github/setup	routes::github_ingress::setup	-	rate_limit::pe
 GET	/v1/oauth/authorize	routes::agent_port_oauth::authorize	-	-
 GET	/v1/provider/default-ai	routes::provider_default_ai::get	auth::require_principal	-
 GET	/v1/provider/effort-table	routes::provider_settings::get_effort_table	auth::require_principal	-
+GET	/v1/provider/keys	routes::provider_keys::list	auth::require_principal	-
 GET	/v1/provider/limits	routes::provider_limits::get	auth::require_principal	-
 GET	/v1/provider/link	routes::provider_link::get	auth::require_principal	-
 GET	/v1/provider/link/chain	routes::provider_link::get_chain	auth::require_principal	-
@@ -331,6 +333,8 @@ POST	/v1/mcp/agent-port	routes::agent_port::post	-	-
 POST	/v1/mcp/me	routes::human_mcp::post	routes::human_mcp::door	-
 POST	/v1/oauth/revoke	routes::agent_port_oauth::revoke	-	-
 POST	/v1/oauth/token	routes::agent_port_oauth::token	-	-
+POST	/v1/provider/keys	routes::provider_keys::add	auth::require_principal	-
+POST	/v1/provider/keys/check	routes::provider_keys::check	auth::require_principal	-
 POST	/v1/provider/link/test	routes::provider_link::test	auth::require_principal	-
 POST	/v1/webhooks/{ws}/{installation}	routes::webhook_ingress::receive_native	-	-
 POST	/v1/workspaces	routes::workspaces::create	auth::require_principal	-
@@ -532,6 +536,8 @@ PUT	/v1/agent-media/{ws}/{token}	routes::agent_media::write	-	rate_limit::per_ip
 PUT	/v1/agent-uploads/{ws}/{token}	routes::agent_uploads::upload	-	rate_limit::per_ip_agent_uploads+rate_limit::agent_uploads_ceiling
 PUT	/v1/integrations/github/app	routes::github_app::paste	auth::require_principal	-
 PUT	/v1/provider/default-ai	routes::provider_default_ai::put	auth::require_principal	-
+PUT	/v1/provider/keys/order	routes::provider_keys::set_order	auth::require_principal	-
+PUT	/v1/provider/keys/{key}	routes::provider_keys::replace	auth::require_principal	-
 PUT	/v1/provider/limits/budget	routes::provider_limits::put_budget	auth::require_principal	-
 PUT	/v1/provider/link	routes::provider_link::put	auth::require_principal	-
 PUT	/v1/provider/link/chain	routes::provider_link::put_chain	auth::require_principal	-

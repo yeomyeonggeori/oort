@@ -937,6 +937,8 @@ pub(crate) async fn post_json(
     body: &serde_json::Value,
 ) -> Result<String, ProviderError> {
     let response = post(client, endpoint, body, None).await?;
+    // What has begun here is an answer, or an error that did not come as one.
+    crate::key_relay::note_began();
     read_body_capped(response, RESPONSE_BODY_MAX_BYTES).await
 }
 
@@ -1065,6 +1067,7 @@ async fn post(
         // fact B5.4c is built on.
         let retry_after = retry_after(response.headers(), chrono::Utc::now());
         let body = read_error_body(response).await;
+        crate::key_relay::note_refusal(&body);
         let text: String = body.chars().take(300).collect();
         return Err(ProviderError::HttpStatus(
             status,
