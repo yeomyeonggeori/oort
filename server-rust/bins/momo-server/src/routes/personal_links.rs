@@ -185,6 +185,7 @@ pub async fn issue(
     let installation_id = require_seal_installation_id(&state)?;
     let seal_request = ModelVaultSealRequest {
         installation_id: installation_id.to_string(),
+        list: None,
         purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
         workspace_id: Some(workspace_id),
         owner_member_id: Some(request.owner_member_id),
@@ -340,6 +341,7 @@ pub async fn revoke(
     let installation_id = require_seal_installation_id(&state)?;
     let revoke_request = ModelVaultRevokeRequest {
         installation_id: installation_id.to_string(),
+        list: None,
         audit: SealAuditContext {
             audit_workspace_id: workspace_id,
             actor_member_id: actor,

@@ -531,6 +531,9 @@ services:
       # #8097 (ADR-0147 증보 2026-12-28): the name agent-worker sends for whoever picked no model. api asks no model for
       # anything; it names the same one in `GET /v1/provider/default-ai`. EMPTY = not set. Same value on api and agent-worker.
       AGENT_MODEL: ${AGENT_MODEL:-}
+      # #8099 (ADR-0135 증보 2027-01-02): the team's AI keys as one list, where the next takes over. OFF by default; only
+      # lowercase `true` turns it on, and only a week after the apps that show which model answered (KR1). Same value on agent-worker.
+      OORT_KEY_RELAY_ENABLED: ${OORT_KEY_RELAY_ENABLED:-}
       HERMES_APP_LOGIN_GOOGLE_PUBLISHING: ${HERMES_APP_LOGIN_GOOGLE_PUBLISHING:-}
       # MOMO-605 / DESK-1. Empty (the default) means the CORS layer is not
       # mounted at all, which is exactly the web deployment's same-origin case.
@@ -826,6 +829,8 @@ services:
       MEMORY_SUMMARY_ENABLED: ${MEMORY_SUMMARY_ENABLED:-}
       MEMORY_DAILY_TOKEN_CAP: ${MEMORY_DAILY_TOKEN_CAP:-}
       AGENT_MODEL: ${AGENT_MODEL:-}
+      # #8099: the same switch as on api (above). This is the process that asks the companies.
+      OORT_KEY_RELAY_ENABLED: ${OORT_KEY_RELAY_ENABLED:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:

@@ -1,0 +1,9 @@
+# provider-key-state-lockdown (#8099; ADR-0135 증보 2027-01-02 KR): the order, the state and the model names of the
+# installation's team keys. momo_app reads and writes them in an operator's transaction alone (RLS), momo_worker in its own;
+# every other login role holds nothing.
+provider_key_state
+provider_model_seen
+allow provider_key_state momo_app SELECT,INSERT,UPDATE,DELETE
+allow provider_key_state momo_worker SELECT,INSERT,UPDATE,DELETE
+allow provider_model_seen momo_app SELECT,INSERT,UPDATE,DELETE
+allow provider_model_seen momo_worker SELECT,INSERT,UPDATE,DELETE

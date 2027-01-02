@@ -76,6 +76,7 @@ pub mod join;
 pub mod key_budget;
 pub mod key_expiry;
 pub mod key_mask;
+pub mod key_relay;
 pub mod link;
 pub mod membership_lifecycle;
 pub mod model_key_ledger;

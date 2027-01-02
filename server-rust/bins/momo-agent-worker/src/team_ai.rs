@@ -84,6 +84,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::job_tx::{with_result_tx, JobTxError};
+use crate::key_relay::{self, Signs, Standing};
 use crate::payload::AgentJobPayload;
 use crate::provider::{
     ChatCompletion, ChatMessage, ChatRequest, ChatUsage, ModelImage, ProviderError,
@@ -294,9 +295,17 @@ struct TurnTrace {
     /// read-tool time for pre-publish revocation recheck (not written to audit JSON).
     requester_member_id: Option<Uuid>,
     read_floors: Vec<(Uuid, crate::read_floor::ReadFloorSnapshot)>,
+    /// #8099: another model than the one that was picked is answering, for the props of the answer.
+    model_swap: Option<Value>,
 }
 
 impl TurnTrace {
+    fn goes_on(&mut self, transport: &ResolvedTransport, model: &str) {
+        self.model = model.to_string();
+        self.wire = transport.endpoint.wire.as_str();
+        self.model_swap = transport.model_swap();
+    }
+
     fn record_read_tool_result(
         &mut self,
         outcome: &ToolOutcome,
@@ -852,7 +861,7 @@ impl AgentWorker {
             return Box::pin(self.run_team_ai_turn(job, payload, run_id, transport)).await;
         }
 
-        let model = payload.model_or(&self.config.default_model).to_string();
+        let mut model = payload.model_or(&self.config.default_model).to_string();
         let wire = transport.endpoint.wire;
         // ADR-0201 증보 v4 P2 (#5369): one reading of "may this request search", shared with the task
         // steps. The administrator's switch and the operator's `0` come BEFORE the wire, so a wire that
@@ -891,7 +900,14 @@ impl AgentWorker {
             model: model.clone(),
             wire: wire.as_str(),
             requester_member_id: Some(requester.member_id),
+            model_swap: transport.model_swap(),
             ..TurnTrace::default()
+        };
+        // #8099: the key that takes over may be one that cannot search.
+        let cannot_search = AtomicBool::new(false);
+        let web = || match cannot_search.load(Ordering::SeqCst) {
+            true if web == WebSearch::Available => WebSearch::NotSupported,
+            _ => web,
         };
         // ADR-0201 증보 v3 B3: the workspace's role bundles, as this request read them. What the
         // model is offered (the tool's `actionId` enum, the tool list, the prompt) is built from
@@ -929,7 +945,7 @@ impl AgentWorker {
             };
             ChatMessage::system(team_ai::system_prompt_within(
                 &gathered.roster,
-                web,
+                web(),
                 &roles.advertised_action_ids(tainted),
                 &card_commands,
                 &withheld,
@@ -1129,7 +1145,7 @@ impl AgentWorker {
                 momo_tools.push(team_ai_quiet::stay_quiet_definition());
             }
             let mut tools: Vec<Value> = Vec::new();
-            if web == WebSearch::Available && !read_used {
+            if web() == WebSearch::Available && !read_used {
                 tools.push(crate::anthropic::web_search_tool(
                     &model,
                     &transport.endpoint.base_url,
@@ -1155,10 +1171,11 @@ impl AgentWorker {
                 .sum();
             let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
             let limit = OutputLimit::default();
+            let signs = Signs::of(transport);
             let ask = || {
                 let left = deadline.saturating_sub(started.elapsed());
                 let cut = self.config.team_ai_model_timeout.min(left);
-                tokio::time::timeout(cut, async {
+                let asking = async {
                     if attached.is_empty() {
                         self.provider
                             .complete_streaming(&transport.endpoint, &request, &limit)
@@ -1168,7 +1185,8 @@ impl AgentWorker {
                             .complete_with_images(&transport.endpoint, &request, &attached)
                             .await
                     }
-                })
+                };
+                tokio::time::timeout(cut, key_relay::watched(&signs, asking))
             };
             let call_started = Instant::now();
             let attempt = ask().await;
@@ -1176,7 +1194,11 @@ impl AgentWorker {
             // request, if an answer still fits behind it. It is the same call, so it is counted once, and the
             // refusal cost nothing.
             let left = deadline.saturating_sub(started.elapsed());
-            if let Some(wait) = wait_that_fits(&attempt, left).filter(|_| !waited) {
+            let wait = match &attempt {
+                Ok(Err(error)) => wait_that_fits(error, left),
+                _ => None,
+            };
+            if let Some(wait) = wait.filter(|_| !waited) {
                 waited = true;
                 tracing::warn!(
                     run_id = %run_id,
@@ -1188,11 +1210,44 @@ impl AgentWorker {
                 tokio::time::sleep(wait).await;
                 // Long enough for the person to have stopped it.
                 let live = self.check_run_liveness(workspace_id, run_id).await;
-                if matches!(live, Ok(crate::RunLiveness::Live)) {
+                let here = &transport.endpoint.base_url;
+                let may_hear = transport.relay.is_none()
+                    || self
+                        .may_hear_it(workspace_id, Some(requester.member_id), here, here)
+                        .await;
+                if matches!(live, Ok(crate::RunLiveness::Live)) && may_hear {
                     // …and to have taken a message back, or for somebody to have sat down: the call is made anew
                     // from the top, and what it carries and offers is judged there (CV4, #8097).
                     continue;
                 }
+            }
+            // #8099: the same request on the team's next key, or to the company's next model. Made anew from the top, as
+            // after a wait.
+            let left = deadline.saturating_sub(started.elapsed());
+            let standing = Standing {
+                workspace_id,
+                run_id: Some(run_id),
+                requester: Some(requester.member_id),
+                left,
+                images: !attached.is_empty(),
+                first_try: job.attempts <= 1,
+                waited,
+                same_company: false,
+                again: None,
+            };
+            if let Some((next, paid)) = self
+                .relay_goes_on(transport, &attempt, &signs, standing)
+                .await
+            {
+                if paid {
+                    trace.model_calls += 1;
+                    spend = Spend::add(spend, Spend::of(None, prompt_chars, ceiling));
+                    self.note_request_spend(job, payload, run_id, spend, &next, trace.web_searches);
+                }
+                trace.goes_on(transport, &next);
+                model = next;
+                cannot_search.fetch_or(!wire_searches(transport.endpoint.wire), Ordering::SeqCst);
+                continue;
             }
             trace.model_calls += 1;
             let call_ms = millis(call_started);
@@ -2554,12 +2609,18 @@ impl AgentWorker {
         payload: &AgentJobPayload,
         run_id: Uuid,
         body: Option<String>,
-        props: Value,
+        mut props: Value,
         usage: Option<Spend>,
         ending: Ending,
         trace: Option<TurnTrace>,
     ) -> Settlement {
         let workspace_id = job.workspace_id;
+        let swap = trace.as_ref().and_then(|trace| trace.model_swap.clone());
+        if let (Some(swap), Some(props), Ending::Answered | Ending::Suggested(_)) =
+            (swap, props.as_object_mut(), &ending)
+        {
+            props.insert("model_swap".into(), swap);
+        }
         let agent = payload.agent_member_id;
         let channel_id = payload.channel_id;
         let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
@@ -3377,13 +3438,10 @@ const ANSWER_ROOM: std::time::Duration = std::time::Duration::from_secs(5);
 const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The wait the provider asked for, if this call ended in one and `left` holds it with room for the answer.
-fn wait_that_fits<E>(
-    attempt: &Result<Result<crate::provider::ChatCompletion, ProviderError>, E>,
+pub(crate) fn wait_that_fits(
+    error: &ProviderError,
     left: std::time::Duration,
 ) -> Option<std::time::Duration> {
-    let Ok(Err(error)) = attempt else {
-        return None;
-    };
     let wait = error.wait_asked()?;
     let fits = left.checked_sub(ANSWER_ROOM)?.min(LONGEST_WAIT);
     (wait <= fits).then_some(wait)
@@ -3528,9 +3586,8 @@ mod profile_tests_4791 {
                 text: String::new(),
                 retry_after: Some(Duration::from_secs(asked)),
             };
-            let attempt: Result<Result<ChatCompletion, ProviderError>, ()> =
-                Ok(Err(ProviderError::HttpStatus(429, refused)));
-            let wait = wait_that_fits(&attempt, Duration::from_secs(left));
+            let refused = ProviderError::HttpStatus(429, refused);
+            let wait = wait_that_fits(&refused, Duration::from_secs(left));
             assert_eq!(wait.is_some(), waits, "{asked} s of the {left} left");
         }
     }
@@ -3668,6 +3725,7 @@ mod audit_row_size_tests_5873 {
             carried: conversation::Carried::the_most(),
             requester_member_id: None,
             read_floors: Vec::new(),
+            model_swap: None,
         };
         let spend = Spend {
             usage: ChatUsage {
@@ -3718,6 +3776,7 @@ mod suggested_card_gate_tests_6570 {
             carried: conversation::Carried::default(),
             requester_member_id: None,
             read_floors: Vec::new(),
+            model_swap: None,
         }
     }
 

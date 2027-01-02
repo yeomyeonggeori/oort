@@ -6599,6 +6599,10 @@ pub struct AgentProfileInput {
         deserialize_with = "present_or_null"
     )]
     pub agent_reactions: Option<Option<String>>,
+    /// #8099 (ADR-0135 증보 2027-01-02 KR6): on a profile PUT, whether the agent answers on its chosen model only; absent
+    /// leaves it unchanged. Ignored on create (a new agent starts with the column's default, off).
+    #[serde(default, alias = "model_only")]
+    pub model_only: Option<bool>,
 }
 
 /// A field that tells "absent" (`None`, via `#[serde(default)]`) from "explicitly null"
@@ -7436,6 +7440,8 @@ pub struct AgentProfileDto {
     /// ADR-0200 증보 8 L10 (#6067): the agent's own reaction switch as stored — `"off"` ·
     /// `"status"` · `"free"`, or `null` = follows the workspace. Always present.
     pub agent_reactions: Option<String>,
+    /// #8099: `true` = no other model answers in place of the chosen one.
+    pub model_only: bool,
 }
 
 /// Swift `AgentProfileResponse` (:577-579).
@@ -7450,7 +7456,7 @@ pub struct AgentProfileResponse {
 /// stopping, lifting, or retrying a personal agent). Carries only identity and
 /// pause state so owner-only fields (`instructions`, `modelPref`,
 /// `effortPref`, `enabledTools`, `triggers`, `modelSource`, `threadReplyWake`,
-/// `agentReactions`) are absent from the serialized JSON.
+/// `agentReactions`, `modelOnly`) are absent from the serialized JSON.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RedactedAgentPauseProfileDto {

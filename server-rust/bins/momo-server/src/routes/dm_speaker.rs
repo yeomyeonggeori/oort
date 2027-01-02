@@ -76,13 +76,13 @@ fn said<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Uuid>, D::Error> {
 
 /// What this server brings to the question, where it does this at all.
 pub(super) struct Server {
-    env_link: Option<String>,
+    links: memory::ServerLinks,
 }
 
 impl Server {
     pub(super) fn of(state: &AppState) -> Option<Server> {
         state.listens().then(|| Server {
-            env_link: memory::env_link(state),
+            links: memory::server_links(state),
         })
     }
 }
@@ -104,7 +104,7 @@ pub(super) async fn shown_in_tx(
     if candidates.is_empty() {
         return Ok(None);
     }
-    let address = memory::unasked_work_address_in_tx(conn, workspace_id, me, server.env_link);
+    let address = memory::unasked_work_address_in_tx(conn, workspace_id, me, server.links);
     let Some(address) = address.await? else {
         return Ok(None);
     };

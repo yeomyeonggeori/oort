@@ -788,7 +788,10 @@ impl AgentWorker {
             self.record_unknown_shortfall_alert(outbox_id, req).await;
         }
     }
-    fn open_primary_for_failover(&self, stored: &StoredProviderLink) -> Option<ResolvedTransport> {
+    pub(crate) fn open_primary_for_failover(
+        &self,
+        stored: &StoredProviderLink,
+    ) -> Option<ResolvedTransport> {
         let master_key = self.config.provider_link_master_key.as_deref()?;
         let decrypted = if stored.is_confirmed_unmigrated() {
             if !self.config.model_vault_legacy_read_enabled {
@@ -832,10 +835,14 @@ impl AgentWorker {
                     .and_then(|v| u32::try_from(v).ok()),
             })),
             key_ref_id: Some(stored.credential_id),
+            relay: None,
         })
     }
 
-    fn open_chain_entry_for_failover(&self, entry: &StoredChainEntry) -> Option<ResolvedTransport> {
+    pub(crate) fn open_chain_entry_for_failover(
+        &self,
+        entry: &StoredChainEntry,
+    ) -> Option<ResolvedTransport> {
         if !entry.enabled {
             return None;
         }
@@ -855,7 +862,10 @@ impl AgentWorker {
         {
             return None;
         }
-        let credential = LinkCredential::parse(&decrypted.bearer);
+        let credential = match decrypted.credential {
+            LinkCredential::AnthropicKey(key) => LinkCredential::AnthropicKey(key),
+            _ => LinkCredential::parse(&decrypted.bearer),
+        };
         if credential.as_openai_oauth().is_some() || !credential.is_present() {
             return None;
         }
@@ -883,6 +893,7 @@ impl AgentWorker {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: Some(entry.id),
+            relay: None,
         })
     }
 
@@ -916,6 +927,7 @@ impl AgentWorker {
             link_updated_at_ms: Some(stored.meta.updated_at.timestamp_millis()),
             link_vault_meta: None,
             key_ref_id: Some(stored.meta.id),
+            relay: None,
         })
     }
 
@@ -983,7 +995,7 @@ impl AgentWorker {
         Ok(db_caps)
     }
 
-    async fn detect_app_content_read(
+    pub(crate) async fn detect_app_content_read(
         &self,
         workspace_id: Uuid,
         payload: &AgentJobPayload,
@@ -1034,6 +1046,7 @@ impl AgentWorker {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: Some(stored.link_id),
+            relay: None,
         })
     }
 
@@ -3349,6 +3362,7 @@ mod tests {
             link_updated_at_ms: Some(1),
             link_vault_meta: None,
             key_ref_id: Some(Uuid::new_v4()),
+            relay: None,
         };
         let request = ChatRequest {
             model: "gpt-4o-mini".to_string(),
@@ -3446,6 +3460,7 @@ mod tests {
                 link_updated_at_ms: None,
                 link_vault_meta: None,
                 key_ref_id: None,
+                relay: None,
             };
             let mut loaded = LoadedTeamCandidates {
                 stored_ws_keys: Vec::new(),

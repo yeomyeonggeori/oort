@@ -133,7 +133,7 @@ impl AgentWorker {
         heard: Heard,
         payload: &AgentJobPayload,
     ) -> Result<Result<Line, WhyNot>, DbError> {
-        if let Err(why) = self.listen_model(heard.workspace_id).await {
+        if let Err(why) = self.listen_model(heard.workspace_id, false).await {
             return Ok(Err(why));
         }
         let may = with_tenant_tx(&self.pool, heard.workspace_id, move |conn| {
@@ -176,7 +176,10 @@ impl AgentWorker {
             .await;
         trace.latency_ms = millis(started);
         let written = match written {
-            Ok(text) => self.listen_model(heard.workspace_id).await.map(|_| text),
+            Ok(text) => self
+                .listen_model(heard.workspace_id, false)
+                .await
+                .map(|_| text),
             err => err,
         };
         match written {
@@ -232,7 +235,7 @@ impl AgentWorker {
         {
             return Err(WhyNot::NoModel);
         }
-        let model = payload.model_or(&self.config.default_model).to_string();
+        let mut model = payload.model_or(&self.config.default_model).to_string();
         let wire = transport.endpoint.wire;
         let web = WebSearch::judge(
             state.web_search,
@@ -242,6 +245,7 @@ impl AgentWorker {
                 .is_some_and(|cap| gathered.searches_today >= cap),
         );
         trace.model = model.clone();
+        trace.model_swap = transport.model_swap();
         trace.wire = wire.as_str();
         trace.requester_member_id = Some(requester.member_id);
 
@@ -280,7 +284,8 @@ impl AgentWorker {
             if !matches!(talk.prompt(), ConversationPrompt::On) {
                 return Err(WhyNot::LineGone);
             }
-            let searches = web == WebSearch::Available && !read_used;
+            let searches =
+                web == WebSearch::Available && !read_used && wire_searches(transport.endpoint.wire);
             let told = team_ai_listen::answer_prompt(name, searches, gathered.persona);
             messages[0] = ChatMessage::system(told);
             talk.write(&mut messages, &words);
@@ -312,8 +317,41 @@ impl AgentWorker {
             let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
             let left = deadline.saturating_sub(started.elapsed());
             let cut = self.config.team_ai_model_timeout.min(left);
+            let signs = Signs::of(transport);
             let asking = self.provider.complete(&transport.endpoint, &request);
-            let attempt = tokio::time::timeout(cut, asking).await;
+            let attempt = tokio::time::timeout(cut, key_relay::watched(&signs, asking)).await;
+            // #8099: the next key, or the next model, from the top.
+            let standing = Standing {
+                workspace_id: heard.workspace_id,
+                run_id: Some(run_id),
+                requester: Some(requester.member_id),
+                left: deadline.saturating_sub(started.elapsed()),
+                images: false,
+                first_try: job.attempts <= 1,
+                waited: false,
+                same_company: false,
+                again: None,
+            };
+            if let Some((next, paid)) = self
+                .relay_goes_on(transport, &attempt, &signs, standing)
+                .await
+            {
+                if paid {
+                    trace.model_calls += 1;
+                    *spend = Spend::add(*spend, Spend::of(None, prompt_chars, ceiling));
+                    self.note_request_spend(
+                        job,
+                        payload,
+                        run_id,
+                        *spend,
+                        &next,
+                        trace.web_searches,
+                    );
+                }
+                trace.goes_on(transport, &next);
+                model = next;
+                continue;
+            }
             trace.model_calls += 1;
             let (used, searched) = match &attempt {
                 Ok(Ok(answer)) => (answer.usage, answer.web_search_requests.max(0)),

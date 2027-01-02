@@ -36,6 +36,10 @@ pub struct ModelVaultProbeRequest {
     pub workspace_id: Option<Uuid>,
     /// Cascade positions the API decided need a live check (`0` = primary/env, `>= 1` = chain).
     pub positions: Vec<i32>,
+    /// Read each key's list of models and write down what it said of the key, in place of the connection check (#8099).
+    /// The answer then holds no entry: the API reads the tables.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub list: bool,
 }
 
 /// Symbolic validation errors for [`ModelVaultProbeRequest`].
@@ -273,6 +277,7 @@ mod tests {
             installation_id: "inst-7436".to_string(),
             workspace_id: None,
             positions: vec![0, 1],
+            list: false,
         };
         assert_eq!(valid.validate("inst-7436"), Ok(()));
 

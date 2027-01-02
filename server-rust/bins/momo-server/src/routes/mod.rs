@@ -167,6 +167,7 @@ pub mod project_news;
 pub mod project_panes;
 pub mod projects;
 pub mod provider_default_ai;
+pub mod provider_keys;
 pub mod provider_limits;
 pub mod provider_link;
 pub mod provider_settings;

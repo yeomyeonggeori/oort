@@ -328,6 +328,7 @@ mod tests {
             config: json!({}),
             max_run_steps: 50,
             workspace_settings: json!({}),
+            team_key_models: None,
             paused: false,
             hosted_delivery_disabled: false,
             hosted_active_connection_id: None,

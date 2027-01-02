@@ -75,12 +75,20 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "instance-wide per-company budget; RLS keyed on app.provider_link_admin (137)",
     ),
     (
+        "public.provider_key_state",
+        "the order, state and model names of the installation's team keys (363, #8099), no key and no tenant data; RLS keyed on app.provider_link_admin, plus a read of the order and the model names for the NOLOGIN definer (provider-key-state-lockdown)",
+    ),
+    (
         "public.provider_link",
         "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.provider_link_chain",
         "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
+    ),
+    (
+        "public.provider_model_seen",
+        "when each model name of a company was first listed (363, #8099), no tenant data; RLS keyed on app.provider_link_admin, plus a read of the names for the NOLOGIN definer",
     ),
     (
         "public.quota_snapshot",
@@ -202,6 +210,15 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
         "public.provider_key_budget",
         "687e90fd8ddfd6fe3ab71d9cb066144b",
     ),
+    // #8099 (ADR-0135 증보 2027-01-02 KR7): `momo_vault_ref_definer` reads the id, the order and the model names.
+    (
+        "public.provider_key_state",
+        "595f0e7fbdcb565127854490f5e1eefe",
+    ),
+    (
+        "public.provider_model_seen",
+        "1b6eae45404534b17c63bce5819ce4c3",
+    ),
     // #6517 (ADR-0228 D5): adds SELECT-only policies for NOLOGIN NOBYPASSRLS
     // role `momo_vault_ref_definer` (id / enabled rows, reference columns only).
     // #6510 (ADR-0147 증보 2026-12-02): adds SELECT-only policies for NOLOGIN
@@ -224,6 +241,10 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.ai_consent_start(boolean)",
     "public.ai_consent_phase(uuid)",
     "momo_vault_private.ai_consent_origins()",
+    // #8099 (ADR-0135 증보 2027-01-02 KR7): the same origins with the place of each in the order they are asked.
+    "momo_vault_private.provider_key_order()",
+    // KR10: the model names an agent on the team's keys may hold where the workspace set no list. Names only, of no key.
+    "public.team_key_models()",
     "public.ai_consent_allows(uuid, uuid, text, integer)",
     "public.ai_consent_answered(uuid, text[], integer[])",
     // #8174 (ADR-0238 D6): installation-wide app run counts: add a batch, purge the old, sum one finished week.
