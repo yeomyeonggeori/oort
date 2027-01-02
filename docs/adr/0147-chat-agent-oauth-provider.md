@@ -6,7 +6,7 @@
 - 증보: 2026-12-13 [응답을 잃은 예약을 불명 예약으로 옮기는 장부 함수 — 장부 워커 역할의 함수 넷 → 다섯](#model-key-ledger-unknown) (#7119, **Accepted** 2026-12-13 owner 승인)
 - 증보: 2026-12-14 [청구 근거를 확인한 사람이 불명 시도를 한 번 닫는 장부 함수 — API 역할이 부르는 정의자 함수 하나](#model-key-ledger-unknown-close) (#7252, **Accepted** 2026-12-14 owner 승인)
 - 증보: 2026-12-28 [모델을 고르지 않아도 그 회사의 진짜 이름이 나간다](#company-default-model) (#8097, **Accepted** 2026-12-28 owner 지시) — 9월 28일 증보의 「에이전트 자신의 모델 > 팀 행 `modelId` > `AGENT_MODEL`」에 아는 회사의 기본 모델을 더한다
-- [ADR-0135 증보 2027-01-02](0135-provider-cascade-quota-probe.md#key-relay) (#8099, **Proposed**) — 설치의 팀 키를 한 목록으로 쓸 때 「기본 AI」 줄은 모델만 정하고, 보낼 키는 목록의 차례가 정해요
+- [ADR-0135 증보 2027-01-02](0135-provider-cascade-quota-probe.md#key-relay) (#8099, **Accepted**) — 설치의 팀 키를 한 목록으로 쓸 때 「기본 AI」 줄은 모델만 정하고, 보낼 키는 목록의 차례가 정해요
 - [설치 팀 키 만료 확인](#team-key-expiry) · **Accepted** (2026-12-31, 독립 검수 반영 · #8591)
 - 관련: ADR-0004(+증보 1 — provider_link 봉인 계약이 이 결정의 그릇), ADR-0144(코딩 에이전트=sandbox-internal login — **무변경 유지**), ADR-0113(커넥터 경계 — 참조), ADR-0146(provenance), B5.1(agent-worker)·B4.2(provider link REST)
 - 증보: 2026-09-26 온보딩 2.0(ADR-0193 Q2) — 구독 OAuth 서버 금고를 확장하지 않는다. 팀 에이전트는 API 키가 기본이다. 파일 끝 「증보 2026-09-26 — 온보딩 2.0」 절
