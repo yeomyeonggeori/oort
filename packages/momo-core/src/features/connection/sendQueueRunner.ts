@@ -1,3 +1,4 @@
+import { blockedWords } from "../moderation/wordFilter";
 import { subscribeRestOutcome as subscribeRealRestOutcome, type RestOutcome } from "../../lib/http";
 import { isConsentConflict } from "../aiConsent/api";
 import type { PendingMessage } from "../timeline/model";
@@ -107,6 +108,7 @@ export interface SendRunnerDeps {
   /** REST 결과 구독. 없으면 `lib/http.ts`의 실제 구독이다. */
   readonly subscribeRestOutcome?: (observer: (outcome: RestOutcome) => void) => () => void;
   /** Opt in only when the host can restore the composer snapshot for these rows. */
+  readonly onWordBlocked?: (rows: readonly PendingMessage[], error: unknown) => void;
   readonly onConsentRequired?: (rows: readonly PendingMessage[], error: unknown) => void;
   readonly onEvent?: (event: SendRunnerEvent) => void;
 }
@@ -350,7 +352,9 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
       (result) => settle(clientMsgId, { ok: true }, result),
       (error: unknown) => {
         if (stopped) return;
-        if (deps.onConsentRequired && isConsentConflict(error, "required")) {
+        const restore = blockedWords(error) ? deps.onWordBlocked
+          : isConsentConflict(error, "required") ? deps.onConsentRequired : undefined;
+        if (restore) {
           // Detach the entire unsent chain before tick can post the next part.
           const ids = [clientMsgId, ...bundleFollowers(queue, clientMsgId).map(entry => entry.clientMsgId)];
           const pending = ids.flatMap(id => rows.get(id) ?? []);
@@ -360,7 +364,7 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
             release(id);
           }
           try {
-            deps.onConsentRequired(pending, error);
+            restore(pending, error);
           } finally {
             for (const id of ids) emit({ type: "dropped", clientMsgId: id });
             tick();

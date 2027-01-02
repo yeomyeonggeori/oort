@@ -5,7 +5,6 @@ import {
   centrifugoChannelName,
   centrifugoTypingChannelName,
 } from '@momo/core/lib/realtimeEvents';
-import {RECOVERY_MARKER_TTL_MS} from '@momo/core/features/timeline/divider';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -16,6 +15,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
+import * as runStore from '../src/features/agents/agentRunProgressStore';
 import NetInfo from '@react-native-community/netinfo';
 import {fetchWithDeadline} from '@momo/core/lib/http';
 import React from 'react';
@@ -71,16 +71,15 @@ import {
 // 줄었다 돌아왔고, 목록은 그 변화를 한 프레임 늦게 알아채 끝으로 따라가므로 그 한 프레임 동안 맨 아래 줄이 36.7pt 밀렸다 돌아왔다
 // (시뮬레이터 실측). 지금은 띠가 목록 위에 **뜬다** — 아래 마지막 묶음이 그 구조(흐름 밖 층 + 머리 뿌리 `zIndex`)를 잠근다. 제스트에는
 // 레이아웃이 없어 높이 자체는 못 잰다: 「높이 변화 0」의 증거는 PR 본문의 시뮬레이터 표(`measure/steady.tsx`)이고, 이 시험은 그 0 을
-// 만드는 **메커니즘**이 사라지면 빨개진다. **정직한** 표지가 12초 뒤 걷히며 목록이 30pt 한 프레임 보정되는 것(#4016 의 설계)은
-// 여기서 잠그지 않는다.
+// 만드는 **메커니즘**이 사라지면 빨개진다. 그 표지 행은 #8092(owner 2027-01-02)에서 아예 없앴다: 놓친 글만 들어온다.
 //
 // ## 이 파일이 재는 것
 //
 // 제스트에는 레이아웃이 없다. 그래서 **원인이 목록에 닿는 길**을 센다 — 메시지가 오지 않는 동안:
-//   (a) 목록에 행이 붙은 적이 있는가(= 콘텐츠 길이가 바뀐 횟수, 표지가 **한 번이라도 섰는가**),
+//   (a) 목록에 행이 붙은 적이 있는가(= 콘텐츠 길이가 바뀐 횟수),
 //   (b) 그 때문에 목록이 낸 스크롤 보정 수(`scrollToEnd` + `scrollToOffset`),
 //   (c) 셀이 다시 그려진 횟수.
-// 세 수가 전부 0 이어야 한다. 반대쪽도 잠근다: 정말로 놓쳤다가 되찾으면 표지는 서고(복구가 일어났다는 말은 참일 때 한다), 그때
+// 세 수가 전부 0 이어야 한다. 반대쪽도 잠근다: 정말로 놓쳤다가 되찾으면 **그 글만** 들어오고, 그때
 // 보정 수는 0 이 아니다 — 그래야 위의 0 이 「못 세서 0」이 아니다.
 //
 // **시계**: 이 파일의 시험은 마운트 뒤 가짜 시계로 60초를 넘기지 않는다. `useNow` 가 분 단위로 `nowMs` 를 바꾸면 목록의 모든
@@ -283,10 +282,8 @@ const ROW_PT = 60;
 const VIEWPORT_PT = 640;
 
 interface Probe {
-  /** 지금 목록에 서 있는 행의 수(날짜 구분선·표지 포함). */
+  /** 지금 목록에 서 있는 행의 수(날짜 구분선 포함). */
   items: () => number;
-  /** 훑는 동안 표지 행이 **한 번이라도** 서 있던 최대 수. 「끝에 없다」가 아니라 「온 적이 없다」를 묻는다. */
-  maxRecoveryRows: () => number;
   /** 지금까지 콘텐츠 길이가 바뀌어 네이티브가 알린 횟수(열기 뒤). */
   contentChanges: () => number;
   /** 지금까지 목록이 낸 스크롤 보정(`scrollToEnd` + `scrollToOffset`) 수. */
@@ -300,15 +297,10 @@ function startProbe(): Probe {
   const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
   let lastItems = -1;
   let changes = 0;
-  let maxRecovery = 0;
   const list = () => screen.getByTestId('timeline-list');
   const data = () => (list().props.data ?? []) as {kind: string}[];
   const look = () => {
     const rows = data().length;
-    maxRecovery = Math.max(
-      maxRecovery,
-      data().filter(item => item.kind === 'recovery').length,
-    );
     if (rows !== lastItems) {
       if (lastItems >= 0) changes += 1;
       lastItems = rows;
@@ -317,7 +309,6 @@ function startProbe(): Probe {
   };
   return {
     items: () => data().length,
-    maxRecoveryRows: () => maxRecovery,
     contentChanges: () => changes,
     corrections: () => toEnd.mock.calls.length + toOffset.mock.calls.length,
     look,
@@ -418,7 +409,7 @@ async function reconnect(
       if (other !== sub) other.__subscribed({recovered: options.recovered});
     }
   });
-  // 표지가 선다면 꼬리 읽기가 돌아오는 즉시 선다. 서는지 두 박자 지켜본다.
+  // 꼬리 읽기가 돌아온 뒤까지 지켜본다.
   for (let look = 0; look < 4; look += 1) {
     await settle(500);
     probe.look();
@@ -453,8 +444,7 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
 
     // 되쏘기에 실패한 두 번은 REST 꼬리를 **실제로 읽었다** — 이 시험이 그 길을 타지 않은 채 0 을 말하고 있지 않다.
     expect(tailReads() - tailReadsAtRest).toBeGreaterThanOrEqual(2);
-    // (a) 행이 붙은 적도 걷힌 적도 없다. 표지는 한 번도 서지 않았다.
-    expect(probe.maxRecoveryRows()).toBe(0);
+    // (a) 행이 붙은 적도 걷힌 적도 없다.
     expect(probe.items()).toBe(rowsAtRest);
     expect(probe.contentChanges() - changesAtRest).toBe(0);
     // (b) 그래서 목록은 스크롤을 보정할 일이 없었다.
@@ -523,7 +513,6 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
       probe.look();
     }
 
-    expect(probe.maxRecoveryRows()).toBe(0);
     // 「쓰는 중」은 목록의 마지막 칸이라(#8126) 처음 설 때 한 번 바뀐다. 3초마다 되풀이되는 신호에는 그대로다.
     expect(probe.contentChanges() - changesAtRest).toBe(1);
     // 그 한 번만 끝을 따라 내려간다. 되풀이되는 신호에는 스크롤을 보정하지 않는다.
@@ -533,79 +522,41 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
   });
 });
 
-describe('정말로 놓쳤다가 되찾으면 표지는 선다', () => {
-  it('끊긴 사이 온 메시지를 REST 꼬리로 되찾으면 「복구」 표지가 서고 12초 뒤 걷힌다', async () => {
+describe('정말로 놓쳤다가 되찾으면 그 글만 들어온다 (#8092)', () => {
+  it.each([
+    ['꼬리를 다시 읽어', {outageMs: DISPLAY_GRACE_MS + 1_000, recovered: false}],
+    ['레일이 되쏘아', {outageMs: 1_000, recovered: true, publications: [frame(HISTORY_COUNT + 1)]}],
+  ] as const)('%s 되찾은 글 말고는 어떤 줄도 서지 않는다', async (_how, outage) => {
     const probe = await openDm();
     const rowsBefore = probe.items();
     const correctionsBefore = probe.corrections();
-
-    // 끊긴 사이 상대가 한 줄을 보냈다(소켓은 못 받았고 서버만 안다).
+    // 끊긴 사이 상대가 한 줄을 보냈다.
     serverMessages = [...serverMessages, restMessage(HISTORY_COUNT + 1)];
-    await reconnect(probe, {outageMs: DISPLAY_GRACE_MS + 1_000, recovered: false});
-
-    // 새 줄 하나 + 표지 하나.
-    expect(probe.items()).toBe(rowsBefore + 2);
-    expect(probe.maxRecoveryRows()).toBe(1);
+    await reconnect(probe, outage as Parameters<typeof reconnect>[1]);
+    expect(probe.items()).toBe(rowsBefore + 1);
+    expect(screen.queryByText(/복구/)).toBeNull();
     // 목록은 그것을 알아채고 끝으로 따라갔다 — 위 시험의 0 이 「못 세서 0」이 아니라는 증거다.
     expect(probe.corrections() - correctionsBefore).toBeGreaterThan(0);
-
-    for (let left = RECOVERY_MARKER_TTL_MS; left > 0; left -= 1_000) {
-      await settle(1_000);
-      probe.look();
-    }
-    // 표지만 걷혔다. 되찾은 줄은 남는다.
-    expect(probe.items()).toBe(rowsBefore + 1);
-  });
-
-  it('레일이 끊긴 구간을 되쏘아 주면(recovered) 되쏜 메시지가 있을 때만 표지가 선다', async () => {
-    const probe = await openDm();
-    const rowsBefore = probe.items();
-
-    // 되쏘기에 메시지가 하나 실려 온다.
-    await reconnect(probe, {
-      outageMs: 1_000,
-      recovered: true,
-      publications: [frame(HISTORY_COUNT + 1)],
-    });
-
-    expect(probe.maxRecoveryRows()).toBe(1);
-    expect(probe.items()).toBe(rowsBefore + 2);
   });
 });
 
-describe('내가 방금 보낸 줄은 복구한 것이 아니다 (실기 사례 2026-10-24)', () => {
-  it('앱을 다시 열자마자 보낸 내 두 줄이 되쏘기·꼬리 읽기로 돌아와도 표지가 서지 않는다 — 줄은 한 번씩 들어온다', async () => {
-    // 백그라운드에서 돌아와 소켓이 다시 붙는 중에 사람이 두 줄을 보냈다. 재구독이 복구되자 **내가 보낸 두 줄 아래에** 「재연결됨, 여기까지
-    // 복구」 표지가 붙었다(운영 로그에는 그 시간대 오류 0건). 복구가 들여온 것이 내 줄뿐이면 복구한 것이 없다.
-    const probe = await openDm();
-    const rowsBefore = probe.items();
-
-    // (a) 되쏘기: 레일이 끊긴 구간의 내 두 줄을 돌려준다.
-    await reconnect(probe, {
-      outageMs: 1_000,
-      recovered: true,
-      publications: [frame(HISTORY_COUNT + 1, SELF_ID), frame(HISTORY_COUNT + 2, SELF_ID)],
-    });
-    expect(probe.items()).toBe(rowsBefore + 2);
-    expect(probe.maxRecoveryRows()).toBe(0);
-
-    // (b) 꼬리 읽기: 되쏘기가 실패했고, 서버가 가진 내 두 줄을 REST 가 가져온다(띠가 서는 끊김).
-    serverMessages = [
-      ...serverMessages,
-      restMessage(HISTORY_COUNT + 3, SELF_ID),
-      restMessage(HISTORY_COUNT + 4, SELF_ID),
-    ];
-    await reconnect(probe, {outageMs: DISPLAY_GRACE_MS + 1_000, recovered: false});
-    expect(probe.items()).toBe(rowsBefore + 4);
-    expect(probe.maxRecoveryRows()).toBe(0);
-
-    // 반대쪽: 같은 자리에서 **남의** 줄이 오면 표지가 선다 — 위의 0 이 「못 세서 0」이 아니다.
-    await reconnect(probe, {
-      outageMs: 1_000,
-      recovered: true,
-      publications: [frame(HISTORY_COUNT + 5, PEER_ID)],
-    });
-    expect(probe.maxRecoveryRows()).toBe(1);
+describe('부른 일이 열려 있을 때 남의 새 글이 오면 바로 다시 읽는다 (#8092)', () => {
+  it('끝났다는 글이 서면 진행을 한 번 다시 읽고, 열린 일이 없으면 읽지 않는다', async () => {
+    const nudge = jest.spyOn(runStore, 'nudgeRunProgress');
+    await openDm();
+    nudge.mockClear();
+    const say = (seq: number, author?: string) => act(async () => channelSubscription().__emit('publication', {data: frame(seq, author)}));
+    await say(HISTORY_COUNT + 1);
+    expect(nudge).not.toHaveBeenCalled();
+    act(() => markAgentWorking({
+      channelId: DM, memberId: PEER_ID, source: 'run', runId: 'run-open', state: 'queued', headlines: [], lastActivityAtMs: Date.now(),
+      server: {phase: 'queued', leaseState: 'none', queuedAtMs: Date.now() - 60_000},
+    }));
+    nudge.mockClear();
+    await say(HISTORY_COUNT + 2);
+    expect(nudge).toHaveBeenCalledTimes(1);
+    expect(nudge).toHaveBeenCalledWith(DM);
+    nudge.mockRestore();
   });
 });
 

@@ -9,6 +9,7 @@ import {
 } from "./headerReserveStore";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
 import { dmMembershipRevision } from "@momo/core/features/agents/dmAdmission";
+import { useFreshCalls } from "@/features/agents/agentRunProgressStore";
 import { useGroupConversations } from "@/features/directory/groupConversations";
 import { ConversationInfo } from "./ConversationInfo";
 import { railAssistantBrand } from "@momo/core/features/workspace/avatar";
@@ -465,6 +466,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     dmAgent,
   });
   const messages = stressCount > 0 ? stressMessages : timeline.state.messages;
+  const newest = messages.at(-1);
+  useFreshCalls(stressCount > 0 ? null : channelId, newest && !uuidEq(newest.authorMemberId, session.member.id) ? newest.id : undefined);
   // 첫 대화의 시작 카드 묶음(#6840, ADR-0193 D26): 첫 대화 채널에서만, 글 목록 위. 킥오프 띠와
   // 함께 설 수 있다(차례: 카드 묶음 → 글 → 띠 → 입력창). 「폰에서도」 카드도 이 묶음 안에 선다.
   const startCardsMounted =
@@ -1092,6 +1095,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       }
       quoteJumpRef.current = watchForMessageId(messageId, {
         onExpire: () => setAnchorMissed(missKind()),
+        tint: false,
       });
     },
     [messages]
@@ -1296,7 +1300,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       stopFindWatch();
       const nudge = () => timelineJump.current?.bringIntoView({ messageId });
       if (nudge() === false) return false;
-      findWatchRef.current = watchForMessageId(messageId, { nudge, onLand: revealFindMatch, tint: false });
+      findWatchRef.current = watchForMessageId(messageId, { nudge, onLand: revealFindMatch });
       return true;
     },
     onClosed: focusComposer,
@@ -1391,7 +1395,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       oldestSeq: timeline.state.oldestSeq,
       connStatus,
       resume: timeline.resume,
-      recoveryMarkers: timeline.recoveryMarkers.length,
       // Local echoes still awaiting a seq. A gate that sees this fall back to 0
       // has watched the optimistic row reconcile into the confirmed stream.
       pending: timeline.pending.length,
@@ -1401,7 +1404,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     messages.length,
     timeline.state,
     timeline.resume,
-    timeline.recoveryMarkers,
     timeline.pending,
     connStatus,
     stressCount,
@@ -2166,7 +2168,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               status={stressCount > 0 ? "ready" : cardsHeld ? "loading" : timeline.status}
               lastReadSeq={timelineUnread.lastReadSeq}
               unreadCount={timelineUnread.unreadCount}
-              recoveryMarkers={timeline.recoveryMarkers}
               pending={stressCount > 0 ? undefined : timeline.pending}
               echoPins={stressCount > 0 ? undefined : timeline.echoPins}
               serverOffsetMs={timeline.serverOffsetMs}

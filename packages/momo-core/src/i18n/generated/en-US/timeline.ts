@@ -3889,30 +3889,6 @@ export const catalog: MessageCatalog = {
       "value": ", yesterday"
     }
   ],
-  "timeline.divider.recovery": [
-    {
-      "type": 0,
-      "value": "Reconnected, recovered up to here"
-    }
-  ],
-  "timeline.divider.recoveryLabel": [
-    {
-      "type": 0,
-      "value": "The connection is back. Everything above this line was recovered."
-    }
-  ],
-  "timeline.divider.recoveryLabelReread": [
-    {
-      "type": 0,
-      "value": "The connection is back. Everything above this line was recovered. Messages you have already seen may arrive again."
-    }
-  ],
-  "timeline.divider.recoveryReread": [
-    {
-      "type": 0,
-      "value": " (read again)"
-    }
-  ],
   "timeline.divider.today": [
     {
       "type": 0,
@@ -4781,6 +4757,144 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sending…"
+    }
+  ],
+  "timeline.modelSwap.answered": [
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 0,
+      "value": " answered"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.company": [
+    {
+      "type": 0,
+      "value": "This answer was sent to "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.elsewhere": [
+    {
+      "type": 0,
+      "value": "This answer was sent somewhere else"
+    }
+  ],
+  "timeline.modelSwap.instead": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "busy": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " is busy right now, so "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " answered"
+            }
+          ]
+        },
+        "gone": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " is no longer available, so "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " answered"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " answered instead of "
+            },
+            {
+              "type": 1,
+              "value": "asked"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "askedJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.notice.outboundPrivateStarted": [
@@ -8373,20 +8487,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "."
-    }
-  ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 0,
-      "value": "Agent "
-    },
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " didn't pick up the request."
     }
   ],
   "timeline.triggerChip.whoOthers": [

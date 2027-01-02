@@ -1095,7 +1095,8 @@ pub async fn propose_in_tx(
     // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the card stands where the run's answer will, on the
     // spine that keeps the thread's rollup.
     let place = momo_agent::run_answer_root_in_tx(conn, workspace_id, run.run_id).await?;
-    let sent = send_thread_notice_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -1114,6 +1115,7 @@ pub async fn propose_in_tx(
         },
     )
     .await?;
+    let sent = send_thread_notice_in_tx(conn, workspace_id, line).await?;
     momo_agent::attach_request_message_in_tx(conn, workspace_id, approval_id, sent.message.id)
         .await?;
     // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx, after the card (ADR-0245 CQ2-7, as in
@@ -1238,7 +1240,8 @@ pub async fn failure_card_in_tx(
     }
     // #4646: the failure card is the run's answer in card form, so it stands with it.
     let place = momo_agent::run_answer_root_in_tx(conn, workspace_id, run.run_id).await?;
-    let sent = send_thread_notice_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let card_line = momo_messaging::mask_agent_line_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -1256,6 +1259,7 @@ pub async fn failure_card_in_tx(
         },
     )
     .await?;
+    let sent = send_thread_notice_in_tx(conn, workspace_id, card_line).await?;
     momo_agent::attach_request_message_in_tx(conn, workspace_id, approval_id, sent.message.id)
         .await?;
     Ok(Some(Raised {

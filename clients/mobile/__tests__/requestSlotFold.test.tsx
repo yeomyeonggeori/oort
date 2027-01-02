@@ -56,6 +56,9 @@ const line = (props: Partial<React.ComponentProps<typeof RequestThinkingLine>>) 
 const slot = () => screen.getByTestId('request-thinking-slot', {includeHiddenElements: true});
 const style = () => (StyleSheet.flatten(slot().props.style) ?? {}) as {height?: number; minHeight?: number};
 
+/** 말한 적 없는 칸은 접히면 줄 사이의 틈까지 비운다(#8092): 보낸 글이 사람끼리의 대화와 같은 자리에 앉는다. */
+const NO_ROOM = {display: 'none'};
+
 describe('칸의 접힘', () => {
   it('말하던 칸은 하던 말과 함께 접힌다. 그동안 눌리지도 읽히지도 않는다', async () => {
     const view = render(line({progress: run(WAITING)}));
@@ -83,7 +86,7 @@ describe('칸의 접힘', () => {
     const view = render(line({}));
     expect(style().minHeight).toBeGreaterThanOrEqual(REQUEST_THINKING_HEIGHT);
     view.rerender(line({quiet: 'folded'}));
-    expect(style()).toEqual({});
+    expect(style()).toEqual(NO_ROOM);
   });
 
   it('「동작 줄이기」면 말하던 칸도 바로 접힌다', async () => {
@@ -96,7 +99,7 @@ describe('칸의 접힘', () => {
 
   it('여는 것은 바로다: 답과 같은 순간에 빈 칸이 서고, 곧 설 한 줄의 숫자를 미리 읽는다', async () => {
     const view = render(line({progress: run({}), quiet: 'folded'}));
-    expect(style()).toEqual({});
+    expect(style()).toEqual(NO_ROOM);
     expect(mockFetchEvents).not.toHaveBeenCalled();
     view.rerender(line({progress: run({}), quiet: 'held'}));
     expect(style()).toEqual({minHeight: expect.any(Number)});

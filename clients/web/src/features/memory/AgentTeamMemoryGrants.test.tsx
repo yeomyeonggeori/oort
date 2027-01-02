@@ -125,7 +125,8 @@ describe("팀 기억", () => {
     expect((await show()).host.textContent).toContain("아직 없어요");
     unmount();
     api.listAgentTeamMemoryGrants.mockRejectedValue(new ApiError(500, "internal"));
-    expect((await show()).host.textContent).toContain("다시 시도");
+    const { host } = await show();
+    await waitUntil(() => host.textContent?.includes("다시 시도") === true, "읽기 실패");
   });
 });
 

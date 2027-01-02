@@ -194,6 +194,8 @@ pub async fn run_partial_pump(
     // sentence to a limit that exists to keep a headline short.
     let mut hint = String::new();
     let mut pending = String::new();
+    // 이미 나간 조각들의 끝이에요. 금칙어가 두 조각에 걸치는지 볼 만큼만 들고 있어요 (ADR-0241 D8, #8175).
+    let mut told = String::new();
     let mut report = PumpReport::default();
     let mut ticker = tokio::time::interval(window);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -214,7 +216,7 @@ pub async fn run_partial_pump(
                 None => break,
             },
             _ = ticker.tick() => {
-                if publish(&pool, address, &mut stream, &mut pending, &mut hint, &mut report).await {
+                if publish(&pool, address, &mut stream, &mut pending, &mut told, &mut hint, &mut report).await {
                     return report;
                 }
             }
@@ -231,6 +233,7 @@ pub async fn run_partial_pump(
         address,
         &mut stream,
         &mut pending,
+        &mut told,
         &mut hint,
         &mut report,
     )
@@ -247,11 +250,12 @@ async fn publish(
     address: AgentRunAddress,
     stream: &mut MessageStream,
     pending: &mut String,
+    told: &mut String,
     hint: &mut String,
     report: &mut PumpReport,
 ) -> bool {
     let shut = match grow(stream, pending, report).await {
-        Grown::On => !flush(pool, address, hint, &mut report.frames).await,
+        Grown::On => !flush(pool, address, told, hint, &mut report.frames).await,
         Grown::Withheld => return true,
         Grown::Shut => true,
     };
@@ -345,6 +349,7 @@ fn append(buffer: &mut String, delta: &str) {
 async fn flush(
     pool: &PgPool,
     address: AgentRunAddress,
+    told: &mut String,
     buffer: &mut String,
     published: &mut u32,
 ) -> bool {
@@ -356,10 +361,9 @@ async fn flush(
         return true;
     }
     let text = std::mem::take(buffer);
+    let (before, raw) = (told.clone(), text.clone());
     let sequence = *published;
     let now = crate::now_ms();
-    let frame =
-        momo_agent::agent_partial_payload(address, &text, now, &format!("stream{sequence}"));
     // The first slice is also the moment the phase becomes `streaming`. It rides
     // the SAME transaction as the partial it accompanies, so the rail can never
     // be told text is arriving without the text, or shown text while it still
@@ -380,6 +384,15 @@ async fn flush(
             if momo_messaging::dm_unavailable_in_tx(conn, workspace_id, channel_id, by).await? {
                 return Ok(false);
             }
+            // ADR-0241 D8 (#8175): 저장하는 답과 같은 글이라 같은 금칙어를 가려요. 앞 조각에서 이어지는 낱말도 봐요.
+            let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+            let text = words.masked_tail(&before, &text).unwrap_or(text);
+            let frame = momo_agent::agent_partial_payload(
+                address,
+                &text,
+                now,
+                &format!("stream{sequence}"),
+            );
             if let Some(opening) = opening {
                 momo_outbox::emit_outbox(
                     &mut *conn,
@@ -405,7 +418,12 @@ async fn flush(
     })
     .await;
     match outcome {
-        Ok(true) => *published += 1,
+        Ok(true) => {
+            *published += 1;
+            // 화면은 나간 조각만 이어 붙여요. 잘려서 안 나간 꼬리나 놓친 조각은 앞말이 아니에요.
+            told.push_str(&raw);
+            *told = momo_settings::word_filter::tail_context(told).to_string();
+        }
         Ok(false) => return false,
         // Logged and dropped — see the module header. The turn's durable record
         // does not come from here.

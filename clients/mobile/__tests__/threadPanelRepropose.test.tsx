@@ -108,7 +108,6 @@ function renderThread() {
     state: {messages: [ROOT, EXPIRED_CARD], oldestSeq: ROOT.seq, newestSeq: EXPIRED_CARD.seq},
     status: 'ready',
     resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-    recoveryMarkers: [],
     pending: [],
     send: async () => {},
     resend: async () => {},

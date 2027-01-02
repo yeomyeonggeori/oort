@@ -69,6 +69,140 @@ export const catalog: MessageCatalog = {
       "value": "Rechazo registrado."
     }
   ],
+  "inbox.keyAttention.many": [
+    {
+      "type": 0,
+      "value": "Hay "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cosa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cosas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " por revisar en la IA del equipo"
+    }
+  ],
+  "inbox.keyAttention.manyKeys": [
+    {
+      "type": 0,
+      "value": "Revisa "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clave de API"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " claves de API"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " del equipo"
+    }
+  ],
+  "inbox.keyAttention.modelGone": [
+    {
+      "type": 0,
+      "value": "El modelo elegido, "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ", ya no existe"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "inbox.keyAttention.noCredit": [
+    {
+      "type": 0,
+      "value": "La clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " no tiene crédito"
+    }
+  ],
+  "inbox.keyAttention.rejected": [
+    {
+      "type": 0,
+      "value": "La clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " fue rechazada"
+    }
+  ],
   "inbox.keyExpiry.expired": [
     {
       "type": 0,

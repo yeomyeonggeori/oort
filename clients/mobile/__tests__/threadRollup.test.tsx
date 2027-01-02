@@ -195,7 +195,6 @@ function panelTimeline(messages: Message[]): UseTimelineResult {
     state: {messages, oldestSeq: ROOT.seq, newestSeq: 30},
     status: 'ready',
     resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-    recoveryMarkers: [],
     pending: [],
     send: async () => {},
     resend: async () => {}, discard: () => null,

@@ -69,6 +69,82 @@ export const catalog: MessageCatalog = {
       "value": "拒否を記録しました。"
     }
   ],
+  "inbox.keyAttention.many": [
+    {
+      "type": 0,
+      "value": "チームの AI に確認が必要なことが"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件あります"
+    }
+  ],
+  "inbox.keyAttention.manyKeys": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を確認してください"
+    }
+  ],
+  "inbox.keyAttention.modelGone": [
+    {
+      "type": 0,
+      "value": "選んだモデル "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": " がなくなりました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "inbox.keyAttention.noCredit": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " のキーのクレジットがなくなりました"
+    }
+  ],
+  "inbox.keyAttention.rejected": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " のキーが拒否されました"
+    }
+  ],
   "inbox.keyExpiry.expired": [
     {
       "type": 1,

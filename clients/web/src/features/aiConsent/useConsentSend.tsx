@@ -1,3 +1,4 @@
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { ApiError, fetchRoster, type RosterMember } from "@momo/core/lib/api";
@@ -23,9 +24,10 @@ interface Prepared {
   confirmedId?: string;
 }
 type Options = {
-  workspaceId: string; channelId: string; rootId?: string; slot: number; trayKey: string;
+  viewerId?: string; workspaceId: string; channelId: string; rootId?: string; slot: number; trayKey: string;
   members: RosterMember[]; dmAgent?: RosterMember | null; offline: boolean;
   draft: EditorDraft;
+  readText?: () => string;
   restore: (draft: EditorDraft) => void;
   enqueue: (line: SendLine, rows: readonly PendingMessage[]) => void;
   focus: () => void;
@@ -36,8 +38,13 @@ export type BeforeSend = (rows: readonly PendingMessage[], line: SendLine, sendN
 export function useConsentSend(options: Options) {
   const consent = useConsent();
   const {workspaceId, channelId, rootId, slot, draft, trayKey, members, dmAgent, offline} = options;
-  const viewer = consent?.id;
+  const viewer = consent?.id ?? options.viewerId;
+  const [refused, setRefused] = useState<{ scope: string; text: string; words: readonly string[] }>();
   const scope = JSON.stringify([workspaceId, viewer, slot, channelId, rootId, dmAgent?.id]);
+  const words = refused?.scope === scope && refused.text === draft.text ? refused.words : undefined;
+  useLayoutEffect(() => {
+    if (refused && !words) setRefused(undefined);
+  }, [words, refused]);
   const signature = JSON.stringify([scope, draft.text, draft.expression?.id, draft.quote?.targetId,
     draft.suppressUnfurl, peekSent(trayKey).attachmentIds, readSurface(trayKey).drafts.map(item => item.localId)]);
   const [held, hold] = useState<{submission: Draft; signature: string; line: SendLine; targets?: readonly Destination[]; required?: boolean}>();
@@ -78,12 +85,12 @@ export function useConsentSend(options: Options) {
   const refetch = consent?.q.refetch;
   const restored = useRef<(Omit<NonNullable<typeof held>, "signature"> & {scope: string}) | null>(null);
   useEffect(() => {
-    if (!viewer || occupied || !refetch) return;
+    if (!viewer || occupied) return;
     const handle = acquireSendLine({workspaceId, memberId: viewer, slot});
     const {line} = handle;
     let consumed = false;
     function recover() {
-      if (consumed) return;
+      if (consumed || current.current !== signature || latest.current.readText?.()) return;
       const saved = line.consent.take(channelId, rootId);
       if (!saved) return;
       consumed = true;
@@ -91,6 +98,11 @@ export function useConsentSend(options: Options) {
       const last = rows[rows.length - 1];
       adoptSentAttachments(trayKey, last.attachments ?? []);
       latest.current.restore(original);
+      const hits = blockedWords(refusal);
+      if (hits) {
+        setRefused({ scope, text: original.text, words: hits });
+        return;
+      }
       const required = refusal instanceof ApiError && refusal.code === "ai_consent_required";
       const targets = required ? refusal.consentTargets : undefined;
       restored.current = {submission: saved, line, targets, required, scope};
@@ -99,7 +111,7 @@ export function useConsentSend(options: Options) {
     const unsubscribe = line.consent.subscribe(recover);
     recover();
     return () => { unsubscribe(); handle.release(); };
-  }, [viewer, workspaceId, channelId, rootId, slot, trayKey, occupied, refetch, scope]);
+  }, [viewer, workspaceId, channelId, rootId, slot, trayKey, occupied, refetch, scope, signature]);
   useEffect(() => {
     const saved = restored.current;
     if (!saved || !occupied) return;
@@ -129,9 +141,15 @@ export function useConsentSend(options: Options) {
   // The inbox keeps an ordinary reply in the editor until confirmation. A server-only
   // destination can still require consent even though there was no explicit mention.
   function recoverRetained(line: SendLine, clientMsgId: string) {
-    if (!consent || current.current !== signature) return false;
+    if (current.current !== signature) return false;
     const returned = line.consent.take(channelId, rootId, clientMsgId);
     if (!returned) return false;
+    const hits = blockedWords(returned.error);
+    if (hits) {
+      setRefused({scope, text: draft.text, words: hits});
+      return true;
+    }
+    if (!consent) return false;
     const targets = returned.error instanceof ApiError ? returned.error.consentTargets : undefined;
     hold({submission: {rows: returned.rows, draft}, signature, line, targets, required: true});
     if (targets?.length !== 0) void consent.q.refetch();
@@ -212,6 +230,10 @@ export function useConsentSend(options: Options) {
       if (result.receipt && attempt.confirmedId) consent.receipt(attempt.confirmedId, result.receipt);
       if (plan.kind === "ask" && plan.card.kind === "device") consent.refreshDevice();
     } else if (result.kind === "required" || result.kind === "sendFailed") {
+      if (blockedWords(result.error)) {
+        line.consent.restore(submission, result.error);
+        return;
+      }
       if (result.kind === "sendFailed" && (!request.targets.length || result.error === LINE_STOPPED)) return;
       for (const row of [...submission.rows].reverse()) line.discard(row.clientMsgId);
       line.consent.restore(submission, result.error);
@@ -285,8 +307,8 @@ export function useConsentSend(options: Options) {
   ) : null;
   // Losing access while a card is open must not submit its held draft.
   const denied = !!consent?.q.denied && !!saved;
-  const editorDraft = consent && (draft.quote || draft.expression || draft.text !== draft.text.trim()) ? draft : undefined;
-  return {beforeSend, editorDraft, recoverRetained, waiting, blocked: !!show || waiting || busy || denied, panel: <>
+  const editorDraft = (draft.quote || draft.expression || draft.text !== draft.text.trim()) ? draft : undefined;
+  return {words, beforeSend, editorDraft, recoverRetained, waiting, blocked: !!show || waiting || busy || denied, panel: <>
     {saved?.required === false && !error && <p role="alert" className="mb-2 text-meta text-danger">{t?.("chat.row.sendFailed")}</p>}
     {error && !consent?.q.denied && !missing && error !== card?.line && <p role="alert" className="mb-2 text-meta text-danger">{error}</p>}
     {panel}

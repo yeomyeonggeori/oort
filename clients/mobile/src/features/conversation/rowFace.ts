@@ -3,7 +3,7 @@ import {contrast, parseHex} from '@momo/core/design/color';
 import {ds2Radius, type Palette} from '../../design/tokens';
 
 // =============================================================================
-// 행 강조 면 (#4300, owner 2026-10-24) — 눌림 · 서 있는 착지 · 물러나는 덮개의 한 모양.
+// 행 강조 면 (#4300, owner 2026-10-24) — 눌림의 모양과 찾아간 글의 색.
 //
 // 옛 규칙은 「강조는 행 전체 폭 사각형」이었다(`rowInner` 가 좌우 `SAFE_GUTTER` 를 문
 // 채 배경을 입었다). 전체 폭 사각형 강조의 각진 인상과 어색한 여백을 해소하기 위해 이 근거를
@@ -16,8 +16,7 @@ import {ds2Radius, type Palette} from '../../design/tokens';
 //                 읽지 않는다** — 말풍선을 키운다고 강조 면까지 부풀면 안 된다(#4307).
 //
 // 관계: `outer + inner = SAFE_GUTTER` — 내용의 x 는 오늘과 같다(`rowAvatarReserve`, 감사
-// H-11). 세 겹은 모두 **그릇 상자**(= 이 면)를 같은 좌표로 채운다: 눌림은 그릇 안의
-// `rowInner`, 착지는 그릇 자신의 배경, 덮개는 그릇을 꽉 채우는 절대 배치.
+// H-11). 눌림은 그릇 안의 `rowInner`를 채우고, 찾아간 글의 면은 말풍선 안에 선다(`LandedTintFade`, #8092).
 //
 // 색(owner 2026-10-31, #4949): 착지 면은 **경고색(`warn`) 10% 이하의 알파 면**이고 테두리가 없다
 // (`landedFace`). 옛 착지는 `warnSurface` + `warnBorder` 1px 였다 — 알림으로 들어올 때 테두리가
@@ -81,5 +80,10 @@ export const LANDED_TINT_MAX_ALPHA = 0.1;
  * 여기서 쓰지 않는다(다크에서 바닥 대비 1.30~1.46:1 로 진했고 라이트에서는 1.02~1.04:1 로 안 보여 테두리가 필요했다).
  */
 export function landedFace(p: Pick<Palette, 'warn'>): string {
-  return p.warn + Math.round(LANDED_TINT_ALPHA * 255).toString(16).padStart(2, '0');
+  return landedOn(p.warn);
+}
+
+/** 신호색 말풍선 위에서는 경고색이 묻힌다: 그 말풍선의 글자색을 같은 옅기로 얹는다(#8092). */
+export function landedOn(ink: string): string {
+  return ink + Math.round(LANDED_TINT_ALPHA * 255).toString(16).padStart(2, '0');
 }

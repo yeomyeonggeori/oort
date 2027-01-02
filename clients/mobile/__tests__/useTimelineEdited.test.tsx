@@ -929,23 +929,15 @@ describe('editedProjection (#4450)', () => {
       expect(threadRollup(rows[2])?.replyCount).toBe(3);
       expect(rows[2].replyTo).toEqual(QUOTE);
       expect(rows[2].attachments).toEqual([PHOTO]);
-      // 버린 편집은 도착 장부에도 흔적을 남기지 않았다 — 이 줄은 이 타임라인에 **처음** 든 남의
-      // 줄이라 복구 표지가 선다. (편집 프레임이 줄 id 를 「이미 든 줄」로 등록했다면 여기서 표지가
-      // 사라진다.)
-      expect(result.current.recoveryMarkers).toHaveLength(1);
-      expect(result.current.recoveryMarkers[0]).toMatchObject({
-        source: 'backfill',
-        seq: 12,
-      });
     });
   });
 
-  describe('복구 재생 구간의 편집은 복구 표지를 올리지 않는다 (#4450 planner 결정 7, 폰)', () => {
+  describe('되쏘기에 실려 온 편집은 줄을 들이지 않는다 (#4450 planner 결정 7, 폰)', () => {
     it.each([
       {seq: 20, label: '이 클라보다 새 줄 — message.new 를 놓쳤다'},
       {seq: 5, label: '이 클라의 창보다 오래된 줄 — 어제 글'},
     ])(
-      '안 본 줄($label)의 message.edited 가 되쏘기로 와도 표지를 세우지 않는다 — 편집은 남이 새로 보낸 줄이 아니다',
+      '안 본 줄($label)의 message.edited 는 끼어들지 않고, 같은 길로 온 새 줄은 들어온다',
       async ({seq}) => {
         installFetch({head: [tailRow(10), tailRow(11)]});
         const {result, subscription} = await openChannel();
@@ -962,13 +954,8 @@ describe('editedProjection (#4450)', () => {
         });
         await tick();
 
-        // 줄도 끼지 않았고 표지도 서지 않았다. (수리 전에는 이 프레임이 「남이 새로 보낸 줄」로
-        // 세어져 반쪽 행과 함께 표지를 올렸다.)
         expect(result.current.state.messages.map(m => m.seq)).toEqual([10, 11]);
-        expect(result.current.recoveryMarkers).toEqual([]);
 
-        // 대조군: 같은 배선이 남의 새 줄에는 표지를 **세운다.** 위의 「없다」가 배선이 죽어서
-        // 없는 것이 아님을 보인다.
         await act(async () => {
           subscription().__subscribed({
             recovered: true,
@@ -976,11 +963,7 @@ describe('editedProjection (#4450)', () => {
           });
         });
         await tick();
-        expect(result.current.recoveryMarkers).toHaveLength(1);
-        expect(result.current.recoveryMarkers[0]).toMatchObject({
-          source: 'replay',
-          seq: 30,
-        });
+        expect(result.current.state.messages.map(m => m.seq)).toEqual([10, 11, 30]);
       },
     );
   });

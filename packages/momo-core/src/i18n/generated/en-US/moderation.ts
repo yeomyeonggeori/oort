@@ -1062,5 +1062,133 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "Add"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "Blocked words: "
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "None"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "” is already on the list"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t save. Please try again."
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "Your message contains a blocked word"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "Messages containing these words can’t be sent. Senders will see which words were blocked."
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "Add a blocked word"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "Use up to 20 characters per word"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "The limit is 100. You’re "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " over."
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "word"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "Use at least 2 characters"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "Blocked words"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support blocked words yet"
+    }
   ]
 };

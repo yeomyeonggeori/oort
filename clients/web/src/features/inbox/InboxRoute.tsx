@@ -713,7 +713,7 @@ export function InboxRoute() {
   });
   const memoryAsk = useAgentAsk(session.member.workspaceId, session.member.id, agentDefaultAsk(confirmations.notices)?.id);
   const showConsent = confirmationsHere && consentCount > 0;
-  const expiry = filter === "all" || filter === "task" ? needs.keyExpiryTitle : undefined;
+  const keyCard = filter === "all" || filter === "task" ? needs.keyCard : undefined;
   const showAsk = canShowTeamMemoryNotices && (filter === "all" || filter === "task") && memoryAsk.visible;
   const visibleTeamMemoryNotices = useMemo(
     () =>
@@ -794,7 +794,7 @@ export function InboxRoute() {
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    showConsent || !!expiry || showAsk || hasAsks || shown.length > 0 ||
+    showConsent || !!keyCard || showAsk || hasAsks || shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
@@ -927,7 +927,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !showConsent && !expiry && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
+              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !showConsent && !keyCard && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -1036,14 +1036,14 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
-                      {expiry && (
+                      {keyCard && (
                         <Card className="mx-2 my-2 flex flex-col gap-3 p-card" data-testid="inbox-key-expiry">
                           <h2 className="flex items-center gap-2 break-keep wrap-anywhere text-body font-semibold">
                             <KeyRound aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
-                            {expiry}
+                            {keyCard.title}
                           </h2>
-                          <Button className="self-end" onClick={() => navigate({ pathname: aiHubSection("teamKeys").path, hash: "#ai-team-keys-card-title" })}>
-                            {formatMessage("aiHub.teamKeys.changeKey")}
+                          <Button className="self-end" onClick={() => navigate({ pathname: aiHubSection("teamKeys").path, hash: `#${keyCard.anchor}` })}>
+                            {formatMessage(keyCard.action)}
                           </Button>
                         </Card>
                       )}

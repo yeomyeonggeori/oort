@@ -39,7 +39,7 @@ describe("bubbleLayout", () => {
     expect(bubbleLayout({ ...base, rows: [current, row(0, { createdAtMs })] })[0]!.shapePosition).toBe("single");
   });
 
-  it.each(["day", "unread", "recovery", "system", "working"] as const)("%s 양쪽을 끊는다", (kind) => {
+  it.each(["day", "unread", "system", "working"] as const)("%s 양쪽을 끊는다", (kind) => {
     const divider = { ...row(1), kind };
     const layouts = bubbleLayout({ ...base, rows: [row(0), divider, row(2)] });
     for (const index of [0, 2]) expect(layouts[index]).toMatchObject({

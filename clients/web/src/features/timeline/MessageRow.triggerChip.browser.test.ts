@@ -141,12 +141,12 @@ function run(extra: Partial<AgentRunProgress> = {}): AgentRunProgress {
   };
 }
 
-// 가장 넓은 낱말(「아직 못 봤어요」, 유예를 넘은 대기)과 가장 짧은 낱말(「받음」)을 모두 훑는다.
+// 표지가 다른 두 낱말(점 · 시계)을 훑는다. 받기 전에는 칩이 없다(#8092).
 const RUNS: { label: string; run: AgentRunProgress }[] = [
   { label: "작업 중", run: run() },
   {
-    label: "아직 못 봤어요",
-    run: run({ status: "queued", phase: "queued", leaseState: "none", startedAtMs: undefined, createdAtMs: T0 - 10 * MIN }),
+    label: "신호 소실",
+    run: run({ status: "timed_out", phase: "timed_out", endReason: "lease_abandoned", finishedAtMs: T0 - MIN }),
   },
 ];
 

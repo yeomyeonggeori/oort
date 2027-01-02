@@ -191,6 +191,7 @@ impl Rig {
                             agent,
                             "+1",
                             momo_messaging::ReactionAction::Added,
+                            &momo_db::stickers::StickerBlocks::default(),
                         )
                         .await
                     })
@@ -453,6 +454,72 @@ async fn what_a_person_asks_of_an_agent_is_something_new() {
     )
     .await;
     assert_eq!(pins, 1);
+}
+
+/// ADR-0241 D8 (#8175): 카드의 그림을 바꾸면 서버가 카드를 다시 만들어요. 그때도 처음 세울 때처럼 가리고, 이모티콘의 이름은
+/// 그대로예요. 되돌리면: 가린 보이는 이름이 적힌 그대로 돌아와 방에 나가요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_picture_that_is_exchanged_leaves_the_card_masked() {
+    require_expression_decoder();
+    let _guard = test_lock().await;
+    let rig = Rig::new().await;
+    let w = &rig.w;
+    let (ws, room, bot) = (w.ws, w.room, w.bot.id);
+    let (run, card, draft) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let line = w.bot_posts(room, "a card", None).await;
+    exec(&w.su, &format!(
+        "UPDATE workspace SET settings = settings || '{{\"message_word_filter\": [\"smile\"]}}' WHERE id = '{ws}'; \
+         INSERT INTO agent_run (id, workspace_id, agent_member_id, channel_id, idempotency_key, status) \
+           VALUES ('{run}', '{ws}', '{bot}', '{room}', 'word:{run}', 'awaiting_approval'); \
+         INSERT INTO approval (id, workspace_id, run_id, channel_id, requested_by, action_type, payload, expires_at, request_message_id) \
+           VALUES ('{card}', '{ws}', '{run}', '{room}', '{bot}', 'workspace_action', \
+                   '{{\"action\": {{\"id\": \"expression.create\"}}}}', now() + interval '1 hour', '{line}'); \
+         UPDATE message SET type = 'approval_request', props = '{{\"action\": {{\"id\": \"expression.create\"}}}}' WHERE id = '{line}'; \
+         INSERT INTO expression_draft (workspace_id, id, name, display_name, tags, origin, creator, approval_id, candidate_index, state, code) \
+           VALUES ('{ws}', '{draft}', 'smile_cat', 'a smile', '[\"smile\"]', '{{\"kind\": \"upload\"}}', '{bot}', '{card}', 0, \
+                   'manual_upload_required', 'source_unavailable')"
+    ))
+    .await;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(8, 8)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("a picture");
+    let form = "--of-a-door";
+    let mut body = format!("{form}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n").into_bytes();
+    body.extend_from_slice(&png.into_inner());
+    body.extend_from_slice(format!("\r\n{form}--\r\n").as_bytes());
+    let answer = w
+        .http
+        .put(format!(
+            "{}/v1/workspaces/{ws}/expression-drafts/{draft}/file",
+            w.base
+        ))
+        .bearer_auth(&w.member.jwt)
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={}", &form[2..]),
+        )
+        .body(body)
+        .send()
+        .await
+        .expect("an answer");
+    let (status, text) = (answer.status(), answer.text().await.expect("a body"));
+    assert_eq!(status, 200, "{text}");
+    for (what, sql) in [
+        ("저장한 카드", format!("SELECT props #> '{{action,expression,candidates,0}}' FROM message WHERE id = '{line}'")),
+        ("나간 카드", format!(
+            "SELECT payload #> '{{data,payload,props,action,expression,candidates,0}}' FROM outbox \
+              WHERE kind = 'broadcast' AND payload #>> '{{data,type}}' = 'message.edited' AND payload::text LIKE '%{draft}%' ORDER BY id DESC LIMIT 1"
+        )),
+    ] {
+        let shown: Value = one(&w.su, &sql).await;
+        assert_eq!(
+            (&shown["name"], &shown["displayName"], &shown["tags"]),
+            (&json!("smile_cat"), &json!("a ○○○○○"), &json!(["○○○○○"])),
+            "{what}: {shown}"
+        );
+    }
 }
 
 /// What was there can still be read, taken back and left, with the same answers as before.

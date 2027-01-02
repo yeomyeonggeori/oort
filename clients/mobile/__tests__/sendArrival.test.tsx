@@ -2431,7 +2431,6 @@ describe('sendArrivalSurface (#4455)', () => {
         state: {messages, oldestSeq: 1, newestSeq: messages[messages.length - 1].seq},
         status: 'ready',
         resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-        recoveryMarkers: [],
         pending: [],
         send: async () => {},
         resend: async () => {},

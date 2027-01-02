@@ -83,7 +83,6 @@ function Harness({echoPins, serverOffsetMs}: {echoPins: EchoPins; serverOffsetMs
         state: {messages: [ROOT, FIRST, BOUNDARY], oldestSeq: ROOT.seq, newestSeq: BOUNDARY.seq},
         status: 'ready',
         resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-        recoveryMarkers: [],
         pending: [],
         echoPins,
         serverOffsetMs,

@@ -139,6 +139,8 @@ export interface TeamKeyFacts {
   configured: boolean;
   /** 서버가 말한 와이어 이름(`anthropic` | `openai`). 모르면 null. */
   format: string | null;
+  /** 지금 손봐야 할 것(거절된 키 · 떨어진 크레딧 · 사라진 모델). 있으면 「연결됨」 대신 이 말이다(#8099). */
+  problem?: string | null;
 }
 
 export function teamKeysCard(
@@ -166,6 +168,7 @@ export function teamKeysCard(
     };
   }
   if (!read.value.configured) return { ...base, chips: [], note: null };
+  if (read.value.problem) return { ...base, chips: [{ text: read.value.problem, tone: "warn" }], note: null };
   const provider =
     read.value.format === "anthropic"
       ? COPY.providerLabel.anthropic

@@ -677,6 +677,18 @@ function jumpTargets(): {messageId: string; token: number}[] {
 }
 
 /**
+ * 점프가 내려앉은 글들. 마지막 글로 간 점프는 물들지 않으므로(#8092) 물든 글이 아니라, 걸린 점프의 글이 그 목록의 데이터에 있고 못 찾았다는 고지가
+ * 없는 것으로 읽는다.
+ */
+function arrivedIds(): string[] {
+  const held = new Set<string>(screen.getAllByTestId('timeline-list', EVEN_HIDDEN).flatMap(
+    (list: Node) => ((list.props?.data ?? []) as {message?: {id: string}}[]).flatMap(item => item.message?.id ?? []),
+  ));
+  if (screen.queryByTestId('jump-missed', EVEN_HIDDEN) !== null) return [];
+  return jumpTargets().map(target => target.messageId).filter(id => held.has(id));
+}
+
+/**
  * 셸이 **자리를 잡은** 상태를 기다리는 예산 (#1268 과 같은 규율 — `inboxApproval`·
  * `actionApprovalCard` 의 `SETTLE`).
  *
@@ -704,7 +716,14 @@ async function tapWhileRunning(payload: unknown): Promise<void> {
   });
 }
 
-/** 착지했다: 헤더가 그 방이고, 그 행이 물들었고, 스레드면 스레드가 열려 있다. */
+/** 한 화면보다 긴 대화라고 목록이 알린다. 짧은 대화에서는 찾아간 글도 물들지 않는다(#8092). */
+function reportLongTalk(): void {
+  act(() => fireEvent.scroll(screen.getAllByTestId('timeline-list', EVEN_HIDDEN)[0], {
+    nativeEvent: {contentOffset: {y: 400}, contentSize: {height: 4000, width: 390}, layoutMeasurement: {height: 700, width: 390}},
+  }));
+}
+
+/** 착지했다: 헤더가 그 방이고, 점프가 그 글에 내려앉았고, 스레드면 스레드가 열려 있다. */
 async function expectLanded(
   title: string,
   landsOn: string,
@@ -723,7 +742,7 @@ async function expectLanded(
   } else {
     expect(screen.queryByTestId('thread-title')).toBeNull();
   }
-  await waitFor(() => expect(landedIds()).toContain(landsOn), SETTLE);
+  await waitFor(() => expect(arrivedIds()).toContain(landsOn), SETTLE);
 }
 
 /**
@@ -1007,7 +1026,8 @@ describe('승인 푸시로 도착한 카드의 도착 강조는 결정되면 곧
       () => screen.getByTestId(`card-approval-${APPROVAL_ID}-approve`),
       SETTLE,
     );
-    expect(landedIds()).toContain(APPROVAL_MSG);
+    reportLongTalk();
+    await waitFor(() => expect(landedIds()).toContain(APPROVAL_MSG), SETTLE);
 
     jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1_000);
     await act(async () => {
@@ -1033,7 +1053,8 @@ describe('승인 푸시로 도착한 카드의 도착 강조는 결정되면 곧
     renderShell();
 
     await expectLanded('general', APPROVAL_MSG, false);
-    expect(landedIds()).toContain(APPROVAL_MSG);
+    reportLongTalk();
+    await waitFor(() => expect(landedIds()).toContain(APPROVAL_MSG), SETTLE);
 
     await act(async () => {
       channelSub(GENERAL)?.__emit('publication', {
@@ -1363,7 +1384,7 @@ describe('갈 수 없으면 한 문장 — 조용히 무시하지 않는다 (#25
 
     await expectSentence('notification-landing-notice', NOTIFICATION_TAP_COPY.messageDeleted);
     expect(announce).toHaveBeenCalledWith(NOTIFICATION_TAP_COPY.messageDeleted);
-    await waitFor(() => expect(landedIds()).toContain(DELETED));
+    await waitFor(() => expect(arrivedIds()).toContain(DELETED));
   });
 
   it('스레드 안의 지워진 답글 — 스레드 안에서도 같은 문장으로 말한다 (#2584 N-2)', async () => {
@@ -1385,7 +1406,7 @@ describe('갈 수 없으면 한 문장 — 조용히 무시하지 않는다 (#25
     );
     expect(screen.getAllByTestId('notification-landing-notice')).toHaveLength(1);
     expect(announce).toHaveBeenCalledWith(NOTIFICATION_TAP_COPY.messageDeleted);
-    await waitFor(() => expect(landedIds()).toContain(DELETED_REPLY));
+    await waitFor(() => expect(arrivedIds()).toContain(DELETED_REPLY));
   });
 
   it('루트가 첫 페이지 밖인 답글 — 채널에서 그 답글에 착지하고 이유를 말한다', async () => {
@@ -2276,7 +2297,7 @@ describe('같은 방 복귀 탭 — 탭 뒤에 읽은 것만으로 없다고 말
     // 같은 방의 다른 스레드(B)의 답글 알림. 스레드 판은 다시 마운트되지 않고 루트만
     // 바뀐다 — 앞 스레드의 'ready' 로 한 번 일찍 쏘면, 'ready' 에서 한 번 더 쏜다.
     await tapWhileRunning(replyIn(RANDOM_ROOT_B, RANDOM_REPLY_B));
-    await waitFor(() => expect(landedIds()).toContain(RANDOM_REPLY_B), SETTLE);
+    await waitFor(() => expect(arrivedIds()).toContain(RANDOM_REPLY_B), SETTLE);
     await sleep(400);
     expect(toIndex.mock.calls.length - before).toBe(1);
   });
@@ -2505,7 +2526,7 @@ describe('「있다」는 언제든, 「없다」는 탭 뒤 읽기로만 (#2632
       () => expect(screen.getByTestId('thread-title')).toBeTruthy(),
       SETTLE,
     );
-    await waitFor(() => expect(landedIds()).toContain(NEW_REPLY_ID), SETTLE);
+    await waitFor(() => expect(arrivedIds()).toContain(NEW_REPLY_ID), SETTLE);
     expect(screen.queryByTestId('jump-missed', EVEN_HIDDEN)).toBeNull();
     expect(missAnnouncements()).toEqual([]);
   });
@@ -2571,7 +2592,7 @@ describe('「있다」는 언제든, 「없다」는 탭 뒤 읽기로만 (#2632
     );
     act(() => emitAppState('active'));
 
-    await waitFor(() => expect(landedIds()).toContain(NEW_REPLY_ID), SETTLE);
+    await waitFor(() => expect(arrivedIds()).toContain(NEW_REPLY_ID), SETTLE);
     expect(screen.getByTestId('thread-title')).toBeTruthy();
     // 채널의 꼬리 읽기(탭 뒤)가 그 답글을 가져왔다.
     expect(afterReadsOf(fetchMock, GENERAL).length).toBeGreaterThan(readsBefore);

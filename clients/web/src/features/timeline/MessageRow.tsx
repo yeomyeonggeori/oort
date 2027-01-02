@@ -1,3 +1,5 @@
+import { WordDraftContext } from "../moderation/wordDrafts";
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
 import { ConsentNote } from "@/features/aiConsent/ConsentNote";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
@@ -47,6 +49,8 @@ import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
 import { CascadeNotice } from "./CascadeNotice";
+import { ModelSwapLine } from "./ModelSwapLine";
+import { modelSwapText } from "@momo/core/features/timeline/modelSwap";
 import { NoticeActionLink } from "./NoticeActionLink";
 import { turnRecordRunId } from "@momo/core/features/timeline/cascadeModel";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
@@ -57,8 +61,6 @@ import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/st
 import {
   dayDividerLabel,
   dayDividerSegments,
-  recoveryDividerLabel,
-  recoveryDividerSegments,
   unreadDividerLabel,
   unreadDividerSegments,
   DIVIDER_LABEL_SIDE,
@@ -195,7 +197,7 @@ import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./co
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { RequestCards } from "@/features/agents/RequestCards";
 import { useReportVisible } from "@/features/agents/useReportVisible";
-import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
+import { GutterTriggerChip, MessageCallingNote, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { canBlockMember } from "@momo/core/features/moderation/blocks";
 import type { HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
@@ -684,9 +686,10 @@ function OpenMessageRow({
   const messageAvatarSize = useMessageAvatarSize();
   const entrance = useConversationEntrance(playEntrance, onEntranceConsumed);
   const [resending, setResending] = useState(false);
+  const wordDrafts = useContext(WordDraftContext);
   const [editing, setEditing] = useState(false);
   const [editPending, setEditPending] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | readonly string[] | null>(null);
   // #5191 — 밖(입력칸의 ↑ 키)에서 온 「고쳐 줘」 요청: 이 행을 가리키면 이 행이 받아 자기 편집기를 연다(`editRequest.ts`).
   const editRequests = useContext(EditRequestContext);
   const reports = useHidden();
@@ -715,7 +718,7 @@ function OpenMessageRow({
   const reminderMutations = useReminderMutations(workspaceId);
   const markUnread = useMarkUnread(workspaceId);
   const formatMessage = useFormatMessage();
-  // 대화 안 찾기(#6676)가 지금 서 있는 글. 앵커 착지와 같은 면이되, 찾기를 닫거나 옮길 때까지 남는다.
+  // 대화 안 찾기(#6676)가 지금 서 있는 글. 찾은 말의 강조가 이 표시를 읽는다. 찾아간 순간 한 번 물드는 것은 `inbox/anchor`가 한다(#8092).
   const foundId = useContext(FindHighlightContext)?.activeMessageId;
   const foundHere = foundId != null && uuidEq(message.id, foundId);
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
@@ -912,6 +915,7 @@ function OpenMessageRow({
   );
   // Hermes에 맡겨 끝낸 답(서버 소유 칩 칸, ADR-0201 v4 P8 · #5375): 칩·쓴 양 줄·그림 자리. 칸이 없으면 null.
   const delegatedAnswer = useMemo(() => teamAiDelegatedAnswerOf(message, authorKind), [message, authorKind]);
+  const modelSwap = authorKind === undefined ? null : modelSwapText(formatMessage, message, authorKind);
   // 앱을 쓰다 막혔을 때의 한 문장(+ 행동 하나). 칸이 없으면 null.
   const appNotice = useAppNotice(message);
   // 서버가 GitHub 앱으로 보낸 알림이면 아랫줄이 「GitHub 알림」이라고 말한다(ADR-0205, #3955).
@@ -999,12 +1003,13 @@ function OpenMessageRow({
     editRequests.consume(request.nonce);
     if (!canEditMessage(message, actions.myMemberId)) return;
     editOpenedBy.current = request.nonce;
-    setEditError(null);
+    setEditError(wordDrafts?.get(message.id)?.words ?? null);
     setEditing(true);
-  }, [editRequests, actions, message]);
+  }, [editRequests, actions, message, wordDrafts]);
 
   /** 편집기를 닫는 문은 하나다: 저장 성공과 취소가 같이 지난다. 요청으로 열린 편집기였다면 요청한 쪽에 끝났다고 알린다. */
   const finishEdit = () => {
+    wordDrafts?.delete(message.id);
     setEditing(false);
     setEditError(null);
     const nonce = editOpenedBy.current;
@@ -1093,7 +1098,7 @@ function OpenMessageRow({
         );
     },
     onEdit: () => {
-      setEditError(null);
+      setEditError(wordDrafts?.get(message.id)?.words ?? null);
       setEditing(true);
     },
     onDelete: () => setConfirmOpen(true),
@@ -1368,7 +1373,7 @@ function OpenMessageRow({
       // selection from yielding the app menu (macOS WebKit, #5192).
       {...contextMenuYield}
       {...(actionable ? longPress : {})}
-      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", foundHere && "landed-surface", entrance.className) : cn(
+      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
         // `group` lets the gutter clock react to a hover anywhere on the row.
         // The hover toolbar is JS-mounted (not group-hover opacity) so a
         // non-hovered row contributes zero toolbar tab stops.
@@ -1387,7 +1392,6 @@ function OpenMessageRow({
         // 행 8px이고, 거기서 한 사람이 연달아 쓴 다섯 발화가 한 문단으로 뭉쳤다.
         // 클래스가 그 숫자와 어긋나면 `spacing.test.ts`가 붉다.
         startsGroup ? ROW_GROUP_START_PAD_CLASS : ROW_CONTINUATION_PAD_CLASS,
-        foundHere && "landed-surface",
         hidden && reveal.isFresh(message.id) && "hidden-clear",
         entrance.className
       )}
@@ -1592,8 +1596,14 @@ function OpenMessageRow({
           ) : editing && actions ? (
             <MessageEditor
               initialBody={message.body ?? ""}
+              restoredBody={wordDrafts?.get(message.id)?.text}
               pending={editPending}
-              error={editError}
+              error={typeof editError === "string" ? editError : null}
+              words={typeof editError === "string" ? undefined : editError ?? undefined}
+              onEditText={text => {
+                if (wordDrafts?.has(message.id)) wordDrafts.set(message.id, {text});
+                if (Array.isArray(editError)) setEditError(null);
+              }}
               onCancel={finishEdit}
               onSave={(body) => {
                 setEditPending(true);
@@ -1601,9 +1611,11 @@ function OpenMessageRow({
                 void actions
                   .onEditMessage(message, body)
                   .then(finishEdit)
-                  .catch((error: unknown) =>
-                    setEditError(formatMessage(editFailureKey(error)))
-                  )
+                  .catch((error: unknown) => {
+                    const words = blockedWords(error);
+                    if (words) wordDrafts?.set(message.id, {text: body, words});
+                    setEditError(words ?? formatMessage(editFailureKey(error)));
+                  })
                   .finally(() => setEditPending(false));
               }}
             />
@@ -1757,7 +1769,7 @@ function OpenMessageRow({
         {/* Provider cascade (ADR-0135 D1). Outside the card/artifact branch on
             purpose: whichever of the two took the slot, a turn served by the
             second provider says so. Renders nothing for every other row. */}
-        <CascadeNotice runId={turnRecordRunId(message, authorKind)} />
+        {modelSwap === null ? <CascadeNotice runId={turnRecordRunId(message, authorKind)} /> : <ModelSwapLine text={modelSwap} />}
         {/* 「기억 n개 참고」(ADR-0196 D12 V2, #3165). 정착한 턴 기록 한 줄에만 단다:
             한 run이 쓴 행은 여럿이라 `run_id`만 보면 같은 칩이 세 번 나온다(위
             CascadeNotice와 같은 좁힘). 영수증이 없으면 칩도 없다. */}
@@ -1847,6 +1859,7 @@ function OpenMessageRow({
         })()}
         {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
             입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
+        {hasRunChip && <MessageCallingNote runs={runStatus} directory={directory} />}
         {runStatus !== undefined && (
           <div className="flex min-w-0 flex-col empty:hidden" data-testid="message-run-status-slot">
             {standingCards !== undefined ? (
@@ -2175,44 +2188,6 @@ export function UnreadDivider({ count }: { count: number }) {
       padClass={MARKER_DIVIDER_PAD_CLASS}
       extra={{
         "aria-label": unreadDividerLabel(formatMessage, count),
-        role: "separator",
-      }}
-    />
-  );
-}
-
-/**
- * Reconnect marker.
- *
- * **C-1: 문장에서 seq가 빠졌다.** 이 표지는 자기가 확인한 것들 **아래**에
- * 앵커되므로 「어디까지」는 이 줄의 위치가 이미 답한다 — 화면의 어느 행도 자기
- * seq를 그리지 않으므로 그 숫자는 대조할 대상이 없었다. 근거 전문은 코어
- * `recoveryDividerSegments` 독스트링에.
- *
- * `data-seq`는 남는다. 그것은 문구가 아니라 **진단 값**이고, seq 게이트가 이
- * 속성으로 복구 지점을 확인한다 (SKILL §4가 여는 예외가 정확히 그 자리다).
- *
- * 낭독은 위치를 볼 수 없으므로 `aria-label`이 「이 줄 위까지」로 그 자리를 말로
- * 되돌려 준다 — 날짜 구분선이 절대 날짜를 함께 말하는 것과 같은 판단이다.
- */
-export function RecoveryDivider({
-  seq,
-  source,
-}: {
-  seq: number;
-  source: "replay" | "backfill";
-}) {
-  const formatMessage = useFormatMessage();
-  return (
-    <DividerRow
-      testId="recovery-divider"
-      segments={recoveryDividerSegments(formatMessage, seq, source)}
-      tone={DIVIDER_TONE.recovery}
-      padClass={MARKER_DIVIDER_PAD_CLASS}
-      extra={{
-        "data-seq": seq,
-        "data-source": source,
-        "aria-label": recoveryDividerLabel(formatMessage, source),
         role: "separator",
       }}
     />

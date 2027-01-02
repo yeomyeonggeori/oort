@@ -229,5 +229,10 @@
   "inbox.keyExpiry.expired": "{company} key has expired",
   "inbox.keyExpiry.many": "{count, number} team API keys expire soon",
   "inbox.keyExpiry.manyExpired": "{count, number} team API keys have expired",
-  "inbox.keyExpiry.mixed": "Team API keys: {expired, number} expired, {soon, number} expiring soon"
+  "inbox.keyExpiry.mixed": "Team API keys: {expired, number} expired, {soon, number} expiring soon",
+  "inbox.keyAttention.rejected": "{company} key was rejected",
+  "inbox.keyAttention.noCredit": "{company} key is out of credit",
+  "inbox.keyAttention.modelGone": "The model you chose, {model}, is gone{josa, select, final {} other {}}",
+  "inbox.keyAttention.many": "{count, plural, one {# thing} other {# things}} to check in the team’s AI",
+  "inbox.keyAttention.manyKeys": "{count, plural, one {# team API key needs} other {# team API keys need}} a look"
 }

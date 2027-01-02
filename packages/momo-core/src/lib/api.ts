@@ -940,6 +940,7 @@ export interface RealtimeTokenResponse {
 
 export class ApiError extends Error {
   /** Only the named 409 can carry routing keys. Never retain the response envelope. */
+  readonly words?: readonly string[];
   readonly consentTargets?: readonly {key: string}[];
   readonly status: number;
   /**
@@ -1262,7 +1263,7 @@ function rawRequest(
 }
 
 function parseError(res: HttpResponse): ApiError {
-  const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown; targets?: unknown } }>();
+  const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown; words?: unknown; targets?: unknown } }>();
   const message = body?.error?.message ?? `HTTP ${res.status}`;
   const code = body?.error?.code;
   const error = new ApiError(
@@ -1271,6 +1272,12 @@ function parseError(res: HttpResponse): ApiError {
     typeof code === "string" && code !== "" ? code : undefined,
     res.retryAfterSeconds
   );
+  const words = body?.error?.words;
+  if (((res.status === 422 && code === "message_word_blocked") ||
+      (res.status === 400 && (code === "message_word_duplicate" || code === "message_word_too_long" || code === "message_word_too_short"))) &&
+      Array.isArray(words)) {
+    return Object.assign(error, {words: words.filter(word => typeof word === "string" && word.length > 0).slice(0, 10)});
+  }
   const targets = body?.error?.targets;
   if (res.status === 409 && code === "ai_consent_required" && Array.isArray(targets) &&
       targets.every(item => typeof item?.key === "string" && item.key.trim())) {
@@ -9257,6 +9264,10 @@ export interface AgentProfile {
    * server does not send the discriminator (never defaulted to `false`).
    */
   pausedByAdmin?: boolean;
+  /** #3147: where the model comes from. Absent on older servers. */
+  modelSource?: "agent" | "instance_default";
+  /** #8099: no other model answers in place of the chosen one. Absent when the server has no such switch. */
+  modelOnly?: boolean;
   version: number;
   updatedBy: string;
   updatedAtMs: number;
@@ -9285,6 +9296,10 @@ export interface AgentProfileInput {
   modelPref?: string;
   effortPref?: string;
   triggers?: AgentProfileTriggers;
+  /** Omitted leaves it as it is, unlike the rest of this body. */
+  modelSource?: "agent" | "instance_default";
+  /** Omitted leaves it as it is. Send it only to a server whose read carried it. */
+  modelOnly?: boolean;
 }
 
 export const PERSONAL_AGENT_ADMIN_PAUSED_CODE = "personal_agent_admin_paused" as const;

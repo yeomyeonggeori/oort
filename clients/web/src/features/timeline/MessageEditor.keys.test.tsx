@@ -33,7 +33,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mountEditor(initialBody = "회의 시간은 3시예요") {
+function mountEditor(initialBody = "회의 시간은 3시예요", words?: readonly string[], restoredBody?: string) {
   const onSave = vi.fn();
   const onCancel = vi.fn();
   host = document.createElement("div");
@@ -41,7 +41,7 @@ function mountEditor(initialBody = "회의 시간은 3시예요") {
   mountedRoot = createRoot(host);
   act(() => {
     mountedRoot?.render(
-      createElement(MessageEditor, { initialBody, pending: false, error: null, onSave, onCancel })
+      createElement(MessageEditor, { initialBody, words, restoredBody, pending: false, error: null, onSave, onCancel })
     );
   });
   const input = host.querySelector("textarea") as HTMLTextAreaElement;
@@ -201,4 +201,14 @@ it("「저장」 곁의 「취소」는 보조 단추의 테두리를 두른다 
   expect(cancel.classList.contains("control-edge")).toBe(true);
   act(() => cancel.click());
   expect(onCancel).toHaveBeenCalledTimes(1);
+});
+
+it("금칙어 때문에 거절된 수정본이 원문과 따로 남아요", () => {
+  const { input, onSave } = mountEditor("첫 글", ["굼벵이"], "굼벵이 맞나요");
+  expect(input.value).toBe("굼벵이 맞나요");
+  expect(host?.querySelector('[role="alert"]')?.textContent).toContain("굼벵이");
+  expect(host?.querySelector(".underline")?.textContent).toBe("굼벵이");
+  edit(input, "수정했어요");
+  key(input, {key: "Enter"});
+  expect(onSave).toHaveBeenCalledWith("수정했어요");
 });

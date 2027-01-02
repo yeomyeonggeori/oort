@@ -43,6 +43,8 @@ const server = {
   linkStatus: 200,
   chainStatus: 200,
   expires: undefined as number | undefined,
+  /** 키 목록의 답. 없으면 그 길을 모르는 옛 서버다. */
+  keys: undefined as unknown,
   workspaceStatus: 200,
   lines: [] as Record<string, unknown>[],
   calls: [] as string[],
@@ -62,6 +64,7 @@ async function answer(input: unknown, init: RequestInit = {}): Promise<Response>
   server.calls.push(`${init.method ?? "GET"} ${path}`);
   const key = { baseUrl: "https://openrouter.ai/api/v1", bearerLast4: "abcd", keyExpiresAtMs: server.expires };
   if (path === "/v1/provider/link") return reply(key, server.linkStatus);
+  if (path === "/v1/provider/keys") return server.keys === undefined ? reply({}, 404) : reply(server.keys);
   if (path === "/v1/provider/link/chain") return reply({ entries: [
     { ...key, enabled: true, position: 0 }, { ...key, enabled: true, position: 1 },
   ] }, server.chainStatus);
@@ -175,7 +178,7 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
-  Object.assign(server, { linkStatus: 200, chainStatus: 200, expires: undefined, enabled: true, role: "owner", notices: [], readStatus: 204, inviteStatus: 200, workspaceStatus: 200, lines: [], calls: [] });
+  Object.assign(server, { linkStatus: 200, chainStatus: 200, expires: undefined, keys: undefined, enabled: true, role: "owner", notices: [], readStatus: 204, inviteStatus: 200, workspaceStatus: 200, lines: [], calls: [] });
   opened.length = 0;
   markAll.mockClear();
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -478,6 +481,29 @@ describe("설치 팀 키 만료 안내", () => {
     if (field === "linkStatus") expect(calls()).toHaveLength(1);
     expect(card()).toBeNull();
     expect(count()).toBeNull();
+  });
+
+  it("거절된 키는 만료보다 먼저, 같은 자리에 한 장이고 누르면 그 키의 줄로 간다 (#8099)", async () => {
+    server.expires = 1;
+    server.keys = {
+      schema: "momo.provider.keys.v0", relayEnabled: false, models: [], attention: [{ kind: "key_rejected", keyId: "k1" }],
+      keys: [{ id: "k1", linkPosition: 0, company: "openrouter", label: "OpenRouter", endpointLabel: "https://openrouter.ai/api/v1", status: "rejected", enabled: true, editable: true, inUse: true }],
+    };
+    await mount();
+    await until(() => card()?.textContent === "OpenRouter 키가 거절됐어요키 바꾸기");
+    expect(document.querySelectorAll('[data-testid="inbox-key-expiry"]')).toHaveLength(1);
+    expect(count()).toBe("1");
+    await act(async () => { card()!.querySelector("button")!.click(); });
+    expect(where).toBe("/ai/team-keys#ai-key-k1");
+  });
+
+  it("운영자가 아니면 키 목록을 묻지도 않는다 (#8099)", async () => {
+    server.linkStatus = 403;
+    await mount();
+    await until(() => calls().length === 1);
+    await settle();
+    expect(server.calls.filter((call) => call.endsWith("/provider/keys"))).toEqual([]);
+    expect(card()).toBeNull();
   });
 
   it("옛 서버는 조용하고 앱으로 돌아오면 다시 읽는다", async () => {

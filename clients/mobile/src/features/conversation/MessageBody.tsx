@@ -31,7 +31,8 @@ import {
   type TextLayoutEventData,
 } from 'react-native';
 import {EASE_OUT, SEND_CORNER_MS} from '../../design/motion';
-import {ReduceMotionRefContext} from './LandedTintFade';
+import {LandedTintFade, ReduceMotionRefContext} from './LandedTintFade';
+import {landedOn} from './rowFace';
 import {BUBBLE_LINK_MIN_CONTRAST} from '@momo/core/design/bubble';
 import {contrast} from '@momo/core/design/color';
 import {headroomLineHeight} from '../../design/lineHeadroom';
@@ -954,6 +955,7 @@ export function MessageBody({
   quoteHead,
   searchMatch,
   searchCurrent = false,
+  landed = false,
   edge,
 }: {
   corners?: PhoneShape['corners'];
@@ -996,6 +998,8 @@ export function MessageBody({
   searchMatch?: string | undefined;
   /** 지금 보고 있는 결과인가(#8126). 말풍선에 고리가 서고 찾은 글자가 진해진다. */
   searchCurrent?: boolean | undefined;
+  /** 검색이나 알림으로 찾아온 글이다: 말풍선이(없는 배치면 글자 바탕이) 한 번 물든다(#8092). */
+  landed?: boolean;
   /** 좌우 배치(#6187 내 글 · #6188 남의 글 `side: 'end'`) — 위 `BubbleEdge`. 안 주면(줄 보기 배치 · 배치를 모르는 표면) 예전 그대로 왼쪽 · 본문 칸 폭이다. */
   edge?: BubbleEdge | undefined;
 }): React.JSX.Element {
@@ -1168,6 +1172,7 @@ export function MessageBody({
             testID="send-bubble-tone"
           />
         ) : null}
+        <LandedTintFade landed={landed} fill={mine ? landedOn(tone.fg) : undefined} shape={[{borderRadius: tokens.radius}, bubbleShape(corners), sendCorner]} />
         {head}
         {head === null ? (
           children

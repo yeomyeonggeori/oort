@@ -107,5 +107,19 @@
   "moderation.block.empty": "No has bloqueado a nadie",
   "moderation.block.left": "Exmiembro",
   "moderation.dm.locked": "Ahora no puedes enviar mensajes",
-  "moderation.dm.unsent": "Mensaje no enviado"
+  "moderation.dm.unsent": "Mensaje no enviado",
+  "moderation.words.title": "Palabras prohibidas",
+  "moderation.words.input": "Agregar una palabra prohibida",
+  "moderation.words.add": "Agregar",
+  "moderation.words.remove": "Quitar «{word}»",
+  "moderation.words.hint": "No se pueden enviar mensajes con estas palabras. Quien intente enviarlos verá qué palabras se bloquearon.",
+  "moderation.words.short": "Usa al menos 2 caracteres",
+  "moderation.words.long": "Usa hasta 20 caracteres por palabra",
+  "moderation.words.duplicate": "«{word}» ya está en la lista",
+  "moderation.words.many": "El límite es 100. Lo superaste por {count, number}.",
+  "moderation.words.unsupported": "Este servidor aún no admite esta función",
+  "moderation.words.failed": "No se pudo guardar. Inténtalo de nuevo.",
+  "moderation.words.blocked": "Hay palabras prohibidas: {words}",
+  "moderation.words.generic": "Hay palabras prohibidas",
+  "moderation.words.count": "{count, plural, =0 {Ninguna} other {#}}"
 }

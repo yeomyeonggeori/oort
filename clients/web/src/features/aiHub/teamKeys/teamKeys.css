@@ -1,0 +1,161 @@
+/* =============================================================================
+ * 팀 AI 키와 모델 (#8099, 시안 A 「한 목록」). 줄은 카드 안의 평평한 줄이고, 폭은 그릇이 정한다: 좁으면 단추가 이름 아래로 간다.
+ * ========================================================================== */
+
+/* 오프라인에 잠긴 단추는 초점과 까닭을 남기려고 `disabled`가 아니라서 흐림을 여기서 준다. */
+.team-keys button[aria-disabled="true"]:not([aria-busy="true"]) {
+  opacity: 0.5;
+}
+
+.team-key {
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-3);
+  border-block-start: 1px solid var(--line);
+  &[draggable="true"] .team-key-line {
+    cursor: grab;
+  }
+  &[data-drop] {
+    box-shadow: inset 0 2px 0 var(--signal);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: -2px;
+    border-radius: var(--radius-lg);
+  }
+}
+.team-key-line {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+.team-key-place {
+  min-inline-size: var(--spacing-4);
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  text-align: center;
+}
+.team-key-who {
+  display: flex;
+  min-inline-size: 0;
+  grid-column: 3;
+  flex-direction: column;
+}
+.team-key-line > [data-tool-mark-kind],
+.team-key-line > [aria-hidden="true"] {
+  grid-column: 2;
+}
+.team-key-state {
+  display: flex;
+  grid-column: 4;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-1);
+  & > span {
+    display: inline-flex;
+  }
+}
+/* 조용한 단추의 글이 회사 표식의 왼쪽 끝에 맞는다. */
+.team-key-credit {
+  min-inline-size: 0;
+  grid-column: 2 / -1;
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+.team-key-actions {
+  display: flex;
+  min-inline-size: 0;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+@container (width >= 600px) {
+  .team-key-line {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  }
+  .team-key-state {
+    flex-direction: row;
+    align-items: center;
+  }
+  .team-key-actions {
+    grid-column: 5;
+  }
+}
+
+/* 「키 추가」: 목록 바로 아래의 넓은 칸. 빈 자리라 점선이다. */
+.team-key-add {
+  inline-size: 100%;
+  block-size: 50px;
+  margin-block-start: var(--spacing-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+
+.team-key-form {
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-muted);
+}
+.team-key-add + .team-key-form,
+.team-key-form:not(.team-key > *) {
+  margin-block-start: var(--spacing-2);
+}
+.team-key-companies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+  gap: var(--spacing-2);
+}
+.team-key-company {
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 56px;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: var(--text-label);
+  font-weight: 600;
+  &[data-selected] {
+    box-shadow: inset 0 0 0 2px var(--signal);
+  }
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+}
+
+/* 모델: 왼쪽에 누가, 오른쪽에 고르는 칸. 좁으면 칸이 아래로 간다. */
+.team-model {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+  padding-block: var(--spacing-3);
+  border-block-start: 1px solid var(--line);
+}
+.team-model-who {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.team-model-pick {
+  display: flex;
+  min-inline-size: 0;
+  flex: 0 1 260px;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}

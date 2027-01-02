@@ -2656,16 +2656,9 @@ async fn message_post(
                     body,
                 )
                 .await?;
-                let mention_body = body.clone();
-                // THE send transaction — the same function `routes::messages::send`
-                // calls, so `channel_seq`, the `client_msg_id` unique index, the
-                // message INSERT and the outbox INSERT are one implementation.
-                // ADR-0226 D3 · D5 · D9 · D10 (#6184 · #6366): record the origin row and its audit
-                // line inside the pre-broadcast hook so `Origin::Limit` rolls the whole send back
-                // before mentions/outbox, and so the realtime `message.new` frame carries only the
-                // non-sensitive stub (`id`, `role`, `kind`) while `MOMO_MESSAGE_REFS_ENABLED` is on
-                // (when off, recording continues and the frame carries no stub).
-                let sent = momo_messaging::send_message_with_mentions_and_refs_in_tx(
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 이 글이 누구를 부르는지도 저장한
+                // 글로 봐요.
+                let line = momo_messaging::mask_agent_line_in_tx(
                     conn,
                     caller.workspace_id,
                     NewMessage {
@@ -2681,6 +2674,21 @@ async fn message_post(
                         hlc_ts: None,
                         hlc_count: None,
                     },
+                )
+                .await?;
+                let mention_body = line.body.clone().unwrap_or_default();
+                // THE send transaction — the same function `routes::messages::send`
+                // calls, so `channel_seq`, the `client_msg_id` unique index, the
+                // message INSERT and the outbox INSERT are one implementation.
+                // ADR-0226 D3 · D5 · D9 · D10 (#6184 · #6366): record the origin row and its audit
+                // line inside the pre-broadcast hook so `Origin::Limit` rolls the whole send back
+                // before mentions/outbox, and so the realtime `message.new` frame carries only the
+                // non-sensitive stub (`id`, `role`, `kind`) while `MOMO_MESSAGE_REFS_ENABLED` is on
+                // (when off, recording continues and the frame carries no stub).
+                let sent = momo_messaging::send_message_with_mentions_and_refs_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    line,
                     SendExtras {
                         signature: None,
                         // Empty unless the caller named pictures it may bind (checked above, P6).
@@ -5023,7 +5031,8 @@ async fn action_propose(
             // — under the request's thread, or under the request itself at a channel's top level —
             // on the spine that keeps the thread's rollup. `run.trigger_root_id` is decided once,
             // in the statement that locked the run.
-            let card = send_thread_notice_in_tx(
+            // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+            let line = momo_messaging::mask_agent_line_in_tx(
                 conn,
                 caller.workspace_id,
                 NewMessage {
@@ -5099,6 +5108,7 @@ async fn action_propose(
                 },
             )
             .await?;
+            let card = send_thread_notice_in_tx(conn, caller.workspace_id, line).await?;
             momo_agent::attach_request_message_in_tx(
                 conn,
                 caller.workspace_id,
@@ -6789,7 +6799,8 @@ async fn card_suggest(
             // the same single send transaction, plus the thread rollup and
             // `thread.updated` when the card is a reply, so it shows up in the
             // thread's count and live view. No mention pass, no inbox fan-out.
-            let sent = send_thread_notice_or_skip_in_tx(
+            // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+            let line = momo_messaging::mask_agent_line_in_tx(
                 conn,
                 caller.workspace_id,
                 NewMessage {
@@ -6809,6 +6820,7 @@ async fn card_suggest(
                 },
             )
             .await?;
+            let sent = send_thread_notice_or_skip_in_tx(conn, caller.workspace_id, line).await?;
             let Some(sent) = sent else {
                 // ADR-0241 D6 (#8175): no card where nothing new is taken, and the run is over. (A card that is up
                 // already is answered as it is, above.)
@@ -6947,6 +6959,7 @@ async fn reaction_set(
         })
     })?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let blocks = state.sticker_sets.blocks().clone();
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -6972,20 +6985,22 @@ async fn reaction_set(
                 choice,
                 action,
             };
-            Ok(match set_agent_reaction_in_tx(conn, &write).await? {
-                Ok(written) => Ok(written),
-                Err(AgentReactionRefused::Target) => Err(ToolFailure::Unavailable),
-                Err(AgentReactionRefused::ExpressionUnavailable) => Err(
-                    ToolFailure::ReactionRefused(ReactionRefusal::ExpressionUnavailable),
-                ),
-                Err(AgentReactionRefused::MessageLimit) => {
-                    Err(ToolFailure::ReactionRefused(ReactionRefusal::MessageLimit))
-                }
-                Err(AgentReactionRefused::RunLimit) => {
-                    Err(ToolFailure::ReactionRefused(ReactionRefusal::RunLimit))
-                }
-                Err(AgentReactionRefused::MessageFull) => Err(ToolFailure::Conflict),
-            })
+            Ok(
+                match set_agent_reaction_in_tx(conn, &write, &blocks).await? {
+                    Ok(written) => Ok(written),
+                    Err(AgentReactionRefused::Target) => Err(ToolFailure::Unavailable),
+                    Err(AgentReactionRefused::ExpressionUnavailable) => Err(
+                        ToolFailure::ReactionRefused(ReactionRefusal::ExpressionUnavailable),
+                    ),
+                    Err(AgentReactionRefused::MessageLimit) => {
+                        Err(ToolFailure::ReactionRefused(ReactionRefusal::MessageLimit))
+                    }
+                    Err(AgentReactionRefused::RunLimit) => {
+                        Err(ToolFailure::ReactionRefused(ReactionRefusal::RunLimit))
+                    }
+                    Err(AgentReactionRefused::MessageFull) => Err(ToolFailure::Conflict),
+                },
+            )
         })
     })
     .await

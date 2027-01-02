@@ -1,3 +1,4 @@
+import { blockedWords } from "../moderation/wordFilter";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { isDmUnavailable } from "../moderation/dmUnavailable";
 import { ApiError, createGroupDm, sendMessage, uuidEq, type Channel, type RosterMember } from "../../lib/api";
@@ -92,6 +93,7 @@ export interface GroupDmDraft {
   readonly body: string;
   readonly channel?: Channel;
   readonly error?: PlainMessageKey;
+  readonly blocked?: readonly string[];
 }
 
 /** 방 번호는 아직 없어요. 재시도 번호는 초안마다 한 번만 받아요. */
@@ -103,7 +105,7 @@ export function newGroupDmDraft(picked: readonly RosterMember[], selfId: string,
 /** 글을 고쳐서 새로 보낼 때도 방을 만드는 번호는 그대로예요. */
 export function editGroupDmDraft(draft: GroupDmDraft, body: string, newId: () => string): GroupDmDraft {
   if (draft.body === body) return draft;
-  return { ...draft, body, error: undefined, clientMsgId: draft.error && draft.channel ? newId() : draft.clientMsgId };
+  return { ...draft, body, blocked: undefined, error: undefined, clientMsgId: draft.error && draft.channel ? newId() : draft.clientMsgId };
 }
 
 /**
@@ -128,6 +130,7 @@ export async function sendFirstGroupMessage(
     const { seq } = await api.sendMessage(workspaceId, channel.id, draft.clientMsgId, draft.body);
     return { sent: true, channel, seq };
   } catch (error) {
-    return { sent: false, draft: { ...draft, channel, error: groupDmError(error, channel ? "send" : "create") } };
+    const blocked = blockedWords(error);
+    return { sent: false, draft: { ...draft, channel, blocked, error: groupDmError(error, channel ? "send" : "create") } };
   }
 }

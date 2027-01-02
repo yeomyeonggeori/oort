@@ -258,9 +258,8 @@ describe("머리 줄의 칩 (B)", () => {
     expect(q(none, "trigger-chip")).toBeNull();
   });
 
-  it("평소의 진행에는 칩만 있고 문장 행은 없다: 부르는 중·가져감·작업 중·승인 대기", () => {
+  it("평소의 진행에는 칩만 있고 문장 행은 없다: 가져감·작업 중·승인 대기", () => {
     const states: [Partial<AgentRunProgress>, string][] = [
-      [{ status: "queued", phase: "queued", leaseState: "none", startedAtMs: undefined, createdAtMs: T0 - 10_000 }, "부르는 중"],
       [{ status: "queued", phase: "claimed", claimedAtMs: T0 - 5_000, startedAtMs: undefined }, "가져감"],
       [{}, "작업 중"],
       // 누를 수 없는 「승인 필요」는 웹에 없다(#8075): 내가 답할 것과 남이 답할 것을 가른다.
@@ -355,8 +354,16 @@ describe("스레드 요약 줄의 「작업 중」 칩 (E)", () => {
   });
 });
 
-describe("한 행의 칩과 예외 줄은 같은 낱말이다 (#4619)", () => {
-  it("유예를 넘어 아무도 가져가지 않은 요청: 칩도 줄도 「아직 못 봤어요」", () => {
+describe("아직 아무도 받지 않은 부름 (#8092)", () => {
+  it.each([true, false])("내 글 옆에는 시간만 서고 화면 읽기에만 「부르는 중」이 남는다 (머리 줄 %s)", (startsGroup) => {
+    const el = mount({ startsGroup, runStatus: [run({ status: "queued", phase: "queued", leaseState: "none", startedAtMs: undefined, createdAtMs: T0 - 10_000 })] });
+    expect(q(el, "trigger-chip")).toBeNull();
+    expect(q(el, "row-time")).not.toBeNull();
+    expect(q(el, "message-calling")?.textContent).toBe("달무리봇: 부르는 중");
+    expect(q(el, "message-run-status-slot")?.childElementCount ?? 0).toBe(0);
+  });
+
+  it("유예를 넘어도 칩은 없고 아래 줄이 「아직 못 봤어요」라고 한다", () => {
     const el = mount({
       startsGroup: true,
       runStatus: [
@@ -370,12 +377,12 @@ describe("한 행의 칩과 예외 줄은 같은 낱말이다 (#4619)", () => {
         }),
       ],
     });
-    expect(q(el, "trigger-chip-word")?.textContent).toBe(UNCOLLECTED_WORD);
+    expect(q(el, "trigger-chip")).toBeNull();
     expect(q(el, "run-exception")?.getAttribute("data-kind")).toBe("uncollected");
     expect(q(el, "run-exception-text")?.textContent).toBe(`달무리봇: ${UNCOLLECTED_WORD}`);
   });
 
-  it("서버가 아무도 가져가지 않아 끝낸 요청(timed_out + woken_not_collected)도 같다 — 시간 초과가 아니다", () => {
+  it("서버가 아무도 가져가지 않아 끝낸 요청(timed_out + woken_not_collected)도 칩이 없고, 까닭은 아래 줄이 말한다", () => {
     const el = mount({
       startsGroup: true,
       runStatus: [
@@ -388,7 +395,7 @@ describe("한 행의 칩과 예외 줄은 같은 낱말이다 (#4619)", () => {
         }),
       ],
     });
-    expect(q(el, "trigger-chip-word")?.textContent).toBe(UNCOLLECTED_WORD);
+    expect(q(el, "trigger-chip")).toBeNull();
     expect(q(el, "run-exception-text")?.textContent).toBe(
       `달무리봇: ${UNCOLLECTED_WORD} · 깨웠지만 가져가지 않아 끝냈어요`
     );
@@ -396,6 +403,8 @@ describe("한 행의 칩과 예외 줄은 같은 낱말이다 (#4619)", () => {
     // 끝난 run에는 되돌릴 행동이 없다.
     expect(q(el, "agent-work-panel-stop-arm")).toBeNull();
     expect(q(el, "run-exception-settings")).toBeNull();
+    // 끝난 뒤에는 「부르는 중」도 걷힌다.
+    expect(q(el, "message-calling")).toBeNull();
   });
 });
 

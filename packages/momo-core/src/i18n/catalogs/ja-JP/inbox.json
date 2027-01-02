@@ -65,5 +65,10 @@
   "inbox.keyExpiry.expired": "{company} キーの期限が切れました",
   "inbox.keyExpiry.many": "チームAPIキー{count, number}件がまもなく期限切れになります",
   "inbox.keyExpiry.manyExpired": "チームAPIキー{count, number}件が期限切れです",
-  "inbox.keyExpiry.mixed": "チームAPIキーは{expired, number}件が期限切れ、{soon, number}件がまもなく期限切れです"
+  "inbox.keyExpiry.mixed": "チームAPIキーは{expired, number}件が期限切れ、{soon, number}件がまもなく期限切れです",
+  "inbox.keyAttention.rejected": "{company} のキーが拒否されました",
+  "inbox.keyAttention.noCredit": "{company} のキーのクレジットがなくなりました",
+  "inbox.keyAttention.modelGone": "選んだモデル {model} がなくなりました{josa, select, final {} other {}}",
+  "inbox.keyAttention.many": "チームの AI に確認が必要なことが{count, number}件あります",
+  "inbox.keyAttention.manyKeys": "チームAPIキー{count, number}件を確認してください"
 }

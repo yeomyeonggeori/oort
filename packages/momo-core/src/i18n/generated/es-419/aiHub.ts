@@ -819,6 +819,646 @@ export const catalog: MessageCatalog = {
       "value": "Inicia sesión en Claude Code y Codex CLI desde la aplicación de escritorio. Solo se usan herramientas oficiales de línea de comandos de Mac para mantener los datos de acceso fuera del navegador."
     }
   ],
+  "aiHub.keyList.add": [
+    {
+      "type": 0,
+      "value": "Agregar clave"
+    }
+  ],
+  "aiHub.keyList.addressLabel": [
+    {
+      "type": 0,
+      "value": "Dirección"
+    }
+  ],
+  "aiHub.keyList.agentEffort": [
+    {
+      "type": 0,
+      "value": "Este modelo no admite el nivel de esfuerzo actual. Cámbialo primero en la página del agente."
+    }
+  ],
+  "aiHub.keyList.agentForbidden": [
+    {
+      "type": 0,
+      "value": "Solo el propietario del agente o un administrador puede cambiarlo."
+    }
+  ],
+  "aiHub.keyList.agentModelNotAllowed": [
+    {
+      "type": 0,
+      "value": "Este agente no puede usar ese modelo. Elige otro."
+    }
+  ],
+  "aiHub.keyList.changeTitle": [
+    {
+      "type": 0,
+      "value": "Cambiar la clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    }
+  ],
+  "aiHub.keyList.checkedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Revisada ahora"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Revisada hoy"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Revisada ayer"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Revisada el "
+            },
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.companyLegend": [
+    {
+      "type": 0,
+      "value": "Empresa de IA"
+    }
+  ],
+  "aiHub.keyList.companyOther": [
+    {
+      "type": 0,
+      "value": "Otro lugar"
+    }
+  ],
+  "aiHub.keyList.createLink": [
+    {
+      "type": 0,
+      "value": "Crear una clave en "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    }
+  ],
+  "aiHub.keyList.credit": [
+    {
+      "type": 0,
+      "value": "Ver el crédito en la consola de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    }
+  ],
+  "aiHub.keyList.errorForbidden": [
+    {
+      "type": 0,
+      "value": "Solo el operador del servidor puede cambiar las claves."
+    }
+  ],
+  "aiHub.keyList.errorFull": [
+    {
+      "type": 0,
+      "value": "Puedes tener hasta nueve claves. Quita una que no uses."
+    }
+  ],
+  "aiHub.keyList.errorNotTaken": [
+    {
+      "type": 0,
+      "value": "El servidor no aceptó esta clave o dirección. Revísala."
+    }
+  ],
+  "aiHub.keyList.errorOffline": [
+    {
+      "type": 0,
+      "value": "No se pudo contactar al servidor. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "aiHub.keyList.errorStale": [
+    {
+      "type": 0,
+      "value": "La lista de claves cambió mientras tanto. Revísala e inténtalo de nuevo."
+    }
+  ],
+  "aiHub.keyList.errorTooOften": [
+    {
+      "type": 0,
+      "value": "Demasiadas revisiones. Inténtalo de nuevo en un minuto."
+    }
+  ],
+  "aiHub.keyList.errorUnknown": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "aiHub.keyList.errorVault": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar: el almacén de claves del servidor no está listo."
+    }
+  ],
+  "aiHub.keyList.followTeam": [
+    {
+      "type": 0,
+      "value": "Usar el predeterminado del equipo"
+    }
+  ],
+  "aiHub.keyList.fromServer": [
+    {
+      "type": 0,
+      "value": "Esta clave viene de la configuración del servidor"
+    }
+  ],
+  "aiHub.keyList.keyLabel": [
+    {
+      "type": 0,
+      "value": "Clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    }
+  ],
+  "aiHub.keyList.keyLabelOther": [
+    {
+      "type": 0,
+      "value": "Clave"
+    }
+  ],
+  "aiHub.keyList.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "Pégala aquí"
+    }
+  ],
+  "aiHub.keyList.keyRequired": [
+    {
+      "type": 0,
+      "value": "Primero pega la clave."
+    }
+  ],
+  "aiHub.keyList.leadEmpty": [
+    {
+      "type": 0,
+      "value": "Aún no hay claves. Agrega una para que los agentes puedan responder."
+    }
+  ],
+  "aiHub.keyList.leadLater": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "rejected": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La primera clave fue rechazada; "
+            }
+          ]
+        },
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La primera clave no tiene crédito; "
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "ahora responde la clave "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "aiHub.keyList.leadOne": [
+    {
+      "type": 0,
+      "value": "Agrega otra clave y tomará el relevo cuando falle la anterior."
+    }
+  ],
+  "aiHub.keyList.leadOrder": [
+    {
+      "type": 0,
+      "value": "Se usan de arriba abajo. Si una falla, sigue la siguiente."
+    }
+  ],
+  "aiHub.keyList.leadStopped": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La clave no tiene crédito y los agentes no pueden responder. Agrega crédito o cambia la clave."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La clave fue rechazada y los agentes no pueden responder. Cambia la clave."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.linkMoved": [
+    {
+      "type": 0,
+      "value": "La clave elegida cambió. Vuelve a elegir el modelo."
+    }
+  ],
+  "aiHub.keyList.look": [
+    {
+      "type": 0,
+      "value": "Revisar"
+    }
+  ],
+  "aiHub.keyList.modelBroad": [
+    {
+      "type": 0,
+      "value": "Bueno para casi todo"
+    }
+  ],
+  "aiHub.keyList.modelDefault": [
+    {
+      "type": 0,
+      "value": "Modelo predeterminado"
+    }
+  ],
+  "aiHub.keyList.modelFast": [
+    {
+      "type": 0,
+      "value": "Rápido y económico"
+    }
+  ],
+  "aiHub.keyList.modelGone": [
+    {
+      "type": 0,
+      "value": "Este modelo ya no existe. Elige otro."
+    }
+  ],
+  "aiHub.keyList.modelKeyNoCredit": [
+    {
+      "type": 0,
+      "value": "No disponible: su clave no tiene crédito"
+    }
+  ],
+  "aiHub.keyList.modelKeyRejected": [
+    {
+      "type": 0,
+      "value": "No disponible: su clave fue rechazada"
+    }
+  ],
+  "aiHub.keyList.modelNew": [
+    {
+      "type": 0,
+      "value": "Nuevo"
+    }
+  ],
+  "aiHub.keyList.modelNoKey": [
+    {
+      "type": 0,
+      "value": "Ninguna clave puede usar este modelo"
+    }
+  ],
+  "aiHub.keyList.modelNotListed": [
+    {
+      "type": 0,
+      "value": "No está en la lista de modelos de las claves actuales"
+    }
+  ],
+  "aiHub.keyList.modelsEmpty": [
+    {
+      "type": 0,
+      "value": "Revisa una clave para ver los modelos disponibles."
+    }
+  ],
+  "aiHub.keyList.modelSmart": [
+    {
+      "type": 0,
+      "value": "El más capaz"
+    }
+  ],
+  "aiHub.keyList.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modelos"
+    }
+  ],
+  "aiHub.keyList.moved": [
+    {
+      "type": 0,
+      "value": "La clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " pasó al lugar "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "aiHub.keyList.moveDown": [
+    {
+      "type": 0,
+      "value": "Bajar la clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    }
+  ],
+  "aiHub.keyList.moveUp": [
+    {
+      "type": 0,
+      "value": "Subir la clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    }
+  ],
+  "aiHub.keyList.only": [
+    {
+      "type": 0,
+      "value": "Responder solo con este modelo"
+    }
+  ],
+  "aiHub.keyList.onlyFirst": [
+    {
+      "type": 0,
+      "value": "Por ahora solo se usa la primera clave"
+    }
+  ],
+  "aiHub.keyList.onlyHint": [
+    {
+      "type": 0,
+      "value": "Si falla por un momento, no responde con otro modelo."
+    }
+  ],
+  "aiHub.keyList.pickModel": [
+    {
+      "type": 0,
+      "value": "Elegir modelo"
+    }
+  ],
+  "aiHub.keyList.reasonAddress": [
+    {
+      "type": 0,
+      "value": "El servidor bloquea esta dirección"
+    }
+  ],
+  "aiHub.keyList.reasonBusy": [
+    {
+      "type": 0,
+      "value": "La empresa de IA está ocupada en este momento"
+    }
+  ],
+  "aiHub.keyList.reasonNoAnswer": [
+    {
+      "type": 0,
+      "value": "No hubo respuesta"
+    }
+  ],
+  "aiHub.keyList.reasonNotChecked": [
+    {
+      "type": 0,
+      "value": "Aún sin revisar"
+    }
+  ],
+  "aiHub.keyList.reasonUnexpected": [
+    {
+      "type": 0,
+      "value": "Respuesta inesperada"
+    }
+  ],
+  "aiHub.keyList.reasonUnreadable": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir la clave guardada"
+    }
+  ],
+  "aiHub.keyList.rejectedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rechazada ahora"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rechazada hoy"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rechazada ayer"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rechazada el "
+            },
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.remove": [
+    {
+      "type": 0,
+      "value": "Quitar esta clave"
+    }
+  ],
+  "aiHub.keyList.removeTitle": [
+    {
+      "type": 0,
+      "value": "¿Quitar la clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "aiHub.keyList.removeUnused": [
+    {
+      "type": 0,
+      "value": "Ningún agente responde con esta clave ahora."
+    }
+  ],
+  "aiHub.keyList.removeUsed": [
+    {
+      "type": 0,
+      "value": "Responden con esta clave: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "last",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": " Sin ella, los agentes no podrán responder."
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.save": [
+    {
+      "type": 0,
+      "value": "Revisar y guardar"
+    }
+  ],
+  "aiHub.keyList.saved": [
+    {
+      "type": 0,
+      "value": "Clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " guardada. "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.keyList.statusNoCredit": [
+    {
+      "type": 0,
+      "value": "Sin crédito"
+    }
+  ],
+  "aiHub.keyList.statusOk": [
+    {
+      "type": 0,
+      "value": "Funciona"
+    }
+  ],
+  "aiHub.keyList.statusRejected": [
+    {
+      "type": 0,
+      "value": "Rechazada"
+    }
+  ],
+  "aiHub.keyList.statusUnknown": [
+    {
+      "type": 0,
+      "value": "Sin confirmar"
+    }
+  ],
+  "aiHub.keyList.summaryRow": [
+    {
+      "type": 0,
+      "value": "Primer saludo y resúmenes de canales"
+    }
+  ],
+  "aiHub.keyList.teamRow": [
+    {
+      "type": 0,
+      "value": "Predeterminado del equipo"
+    }
+  ],
+  "aiHub.keyList.teamRowHint": [
+    {
+      "type": 0,
+      "value": "Cuando responde un agente"
+    }
+  ],
   "aiHub.labels.anyone": [
     {
       "type": 0,

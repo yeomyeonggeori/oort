@@ -8,12 +8,15 @@ import type {AgentRunProgress, RosterMember} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import React from 'react';
-import {Keyboard, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Animated, Keyboard, StyleSheet} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 import {resetRunProgress, startRunProgress, useChannelRuns} from '../src/features/agents/agentRunProgressStore';
 import {AssistantRail, railTextGround} from '../src/features/agents/AssistantRail';
+import {createDockFollow, DockFollowContext} from '../src/features/conversation/dockFollow';
+import {holdArrival} from '../src/features/conversation/sendArrival';
 import {FixedScheme} from '../src/design/theme';
+import {REQUEST_SLOT_FOLD_MS, SEND_ARRIVE_HOLD_SLACK_MS, SEND_ARRIVE_MS} from '../src/design/motion';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {nextRailDeadlineMs} from '../src/features/agents/railClock';
 import {useFormatMessage} from '../src/i18n/useFormatMessage';
@@ -82,19 +85,124 @@ function Example({signal, now = 1, product = 'muse', covered = false, direct = f
   </QueryClientProvider>;
 }
 
-it('가져가기 전 일하는 모습은 0번이고 끝 모습은 성공한 그 실행에 한 번만 선다', async () => {
+/** 줄이 차지하는 키. 다 열리면 안의 키 그대로라 `undefined` 다. */
+const room = () => {
+  const clip = screen.queryByTestId('assistant-rail-clip', HIDDEN);
+  return clip === null ? 0 : (StyleSheet.flatten(clip.props.style)?.height as number | undefined);
+};
+const draw = (mood: string) => fireEvent(screen.getByTestId('assistant-sheet-' + mood, HIDDEN), 'load');
+
+describe('일을 받은 뒤에 등장한다 (#8092, owner 2027-01-02)', () => {
+  it('부르는 동안에는 자리도 말도 없고 그림만 미리 푼다', async () => {
+    const view = render(<Example signal={turn(true)} />);
+    expect(room()).toBe(0);
+    expect(screen.queryByTestId('assistant-rail')).toBeNull();
+    expect(screen.queryByText(/부르는 중/)).toBeNull();
+    draw('working');
+    await pass(1000);
+    expect(room()).toBe(0);
+    // 앞의 일을 기다리는 동안도 같다.
+    const waits = turn(true);
+    view.rerender(<Example signal={{...waits, server: {...waits.server!, aheadTotal: 2, turnsAhead: 2}}} />);
+    await pass(1000);
+    expect(room()).toBe(0);
+  });
+
+  it('받은 순간 그림이 풀려 있으면 그림과 한 몸으로 열리고, 그 프레임마다 목록이 따라온다', async () => {
+    const dock = createDockFollow();
+    const follow = jest.fn();
+    dock.register(follow);
+    const ui = (queued: boolean) => <DockFollowContext.Provider value={dock}><Example signal={turn(queued)} /></DockFollowContext.Provider>;
+    const view = render(ui(true));
+    draw('working');
+    view.rerender(ui(false));
+    const seen: number[] = [];
+    for (let at = 0; at < REQUEST_SLOT_FOLD_MS; at += 20) {
+      await pass(20);
+      const now = room();
+      if (now === undefined) break;
+      seen.push(now);
+      // 자리가 조금이라도 생겼으면 그 안에 풀린 그림이 이미 서 있다.
+      expect(StyleSheet.flatten(screen.getByTestId('assistant-sheet-working', HIDDEN).parent!.parent!.props.style)?.opacity ?? 1).toBe(1);
+    }
+    expect(seen.length).toBeGreaterThan(3);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(follow.mock.calls.length).toBeGreaterThan(3);
+    await pass(100);
+    expect(room()).toBeUndefined();
+    expect(screen.getByTestId('assistant-text')).toHaveTextContent('뮤즈 · 일하는 중');
+  });
+
+  it('그림이 늦으면 기다렸다가, 너무 늦으면 정지한 얼굴로 연다', async () => {
+    const view = render(<Example signal={turn(true)} />);
+    view.rerender(<Example signal={turn(false)} />);
+    await pass(600);
+    expect(room()).toBe(0);
+    await pass(300);
+    await pass(60);
+    expect(room()).toBeGreaterThan(0);
+    expect(screen.getByTestId('avatar-agent', HIDDEN)).toBeTruthy();
+  });
+
+  it('보낸 말풍선이 다 오른 뒤에 연다', async () => {
+    const view = render(<Example signal={turn(true)} />);
+    draw('working');
+    act(() => holdArrival({clientMsgId: 'sent', channelId: 'chat'} as never, false));
+    view.rerender(<Example signal={turn(false)} />);
+    await pass(SEND_ARRIVE_MS);
+    expect(room()).toBe(0);
+    await pass(SEND_ARRIVE_HOLD_SLACK_MS + 60);
+    expect(room()).toBeGreaterThan(0);
+  });
+
+  it('답이 끝 소식보다 먼저 와도 접었다 다시 열지 않고, 마지막 모습 뒤에 같은 길로 접힌다', async () => {
+    const view = render(<Example signal={turn(false)} />);
+    draw('working');
+    expect(room()).toBeUndefined();
+    view.rerender(<Example />);
+    await pass(300);
+    expect(room()).toBeUndefined();
+    expect(screen.queryByTestId('assistant-text')).toBeNull();
+    view.rerender(<Example success />);
+    const tall = StyleSheet.flatten(screen.getByTestId('assistant-rail', HIDDEN).props.style).minHeight as number;
+    await pass(3700);
+    await pass(REQUEST_SLOT_FOLD_MS / 2);
+    expect(room()).toBeGreaterThan(0);
+    expect(room()).toBeLessThan(tall);
+    await pass(REQUEST_SLOT_FOLD_MS);
+    expect(room()).toBe(0);
+  });
+
+  it('동작 줄이기면 움직임 없이 바로 선다', async () => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+    const view = render(<Example signal={turn(true)} />);
+    await pass(20);
+    draw('working');
+    const timing = jest.spyOn(Animated, 'timing');
+    view.rerender(<Example signal={turn(false)} />);
+    expect(room()).toBeUndefined();
+    expect(timing.mock.calls.filter(([, how]) => how.duration === REQUEST_SLOT_FOLD_MS)).toHaveLength(0);
+  });
+
+  it('채널에서는 부르는 중도 낭독으로 알린다', async () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    const view = render(<Example />);
+    view.rerender(<Example signal={turn(true)} />);
+    expect(say).toHaveBeenCalledWith(expect.stringContaining('부르는 중'));
+  });
+});
+
+it('가져가기 전 일하는 모습은 보이지 않고 끝 모습은 성공한 그 실행에 한 번만 선다', async () => {
   const view = render(<Example signal={turn(true)} />);
-  expect(screen.queryAllByTestId('assistant-sheet-working', HIDDEN)).toHaveLength(0);
-  expect(screen.getByTestId('assistant-sheet-calling', HIDDEN)).toBeTruthy();
+  expect(screen.queryByTestId('assistant-rail')).toBeNull();
   view.rerender(<Example signal={turn(false)} />);
   expect(screen.getByTestId('assistant-sheet-working', HIDDEN)).toBeTruthy();
   view.rerender(<Example signal={turn(false, '정리하는 중')} />);
   expect(screen.getByTestId('assistant-sheet-making', HIDDEN)).toBeTruthy();
   view.rerender(<Example />);
-  expect(screen.queryByTestId('assistant-rail')).toBeNull();
   view.rerender(<Example success />);
   expect(screen.getByTestId('assistant-sheet-done', HIDDEN)).toBeTruthy();
-  await pass(4000);
+  await pass(4500);
   view.rerender(<Example success />);
   expect(screen.queryByTestId('assistant-rail')).toBeNull();
 });
@@ -137,7 +245,7 @@ it('3분 경계와 신호 주소를 보는 비서', async () => {
   const signal = turn(true);
   expect(nextRailDeadlineMs([signal], 179999)).toBe(180000);
   const view = render(<Example signal={signal} now={179999} />);
-  expect(screen.getByText(/부르는 중/)).toBeTruthy();
+  expect(screen.queryByTestId('assistant-rail')).toBeNull();
   view.rerender(<Example signal={signal} now={180000} />);
   await pass(100);
   expect(screen.getByText('뮤즈가 아직 못 봤어요')).toBeTruthy();

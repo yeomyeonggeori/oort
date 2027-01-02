@@ -51,6 +51,12 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
     testProviderLink: vi.fn(),
   };
 });
+// 키 목록의 길을 모르는 옛 서버(#8099): 이 파일은 그때의 화면을 본다. 새 화면은 `teamKeys/teamKeys.test.tsx`가 본다.
+vi.mock("@momo/core/features/settings/providerKeys", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/settings/providerKeys")>();
+  const { ApiError: Refused } = await import("@momo/core/lib/api");
+  return { ...actual, fetchProviderKeys: () => Promise.reject(new Refused(404, "not found")) };
+});
 vi.mock("@momo/core/features/settings/defaultAi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/settings/defaultAi")>();
   return { ...actual, fetchProviderDefaultAi: vi.fn(), putProviderDefaultAi: vi.fn() };

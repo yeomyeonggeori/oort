@@ -10,7 +10,6 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
-import { UNCOLLECTED_AFTER_MS, UNCOLLECTED_WORD } from "@momo/core/features/agents/runWaiting";
 import {
   TRIGGER_CHIP_FACES,
   TRIGGER_CHIP_KINDS,
@@ -19,6 +18,7 @@ import {
 } from "@momo/core/features/agents/triggerChip";
 import {
   GutterTriggerChip,
+  MessageCallingNote,
   MessageTriggerChip,
   ThreadWorkChip,
   TriggerChipView,
@@ -28,7 +28,7 @@ import { TRIGGER_CHIP_TONE_CLASS } from "./triggerChipClasses";
 // =============================================================================
 // 트리거 메시지의 칩 (#4619 B)과 스레드 요약 줄의 「작업 중」 칩 (E). 칩이 낱말을 갈아 끼워도 폭이 변하지 않는
 // 구조(모든 낱말을 같은 칸에 겹친다), 요청 묶음을 여는 길이 있을 때만 눌리는 단추라는 것, 성공은 칩이 없다는 것(#5382),
-// 「부르는 중」이 유예 마감에 한 번만 다시 그려진다는 것을 잰다. 칩의 **픽셀** 크기는 jsdom이 잴 수 없어 `TriggerChip.browser.test.tsx`가 잰다.
+// 아직 아무도 받지 않은 부름은 칩 없이 낭독 문장만 남긴다는 것(#8092)을 잰다. 칩의 **픽셀** 크기는 jsdom이 잴 수 없어 `TriggerChip.browser.test.tsx`가 잰다.
 // =============================================================================
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -119,13 +119,11 @@ describe("칩의 그림", () => {
   const chipOf = (extra: Partial<AgentRunProgress>, at = now) =>
     triggerChip([run(now, extra)], nameFor, at, { formatMessage: koreanFormatMessage })!;
 
-  it("낱말과 표지: 점(작업 중) · 느낌표(아직 못 봤어요) · 시계(시간 초과·신호 소실) · 가위표(실패) · 표지 없음(부르는 중·가져감·승인 필요)", () => {
-    const cases: [Partial<AgentRunProgress>, number, string, "dot" | "alert" | "clock" | "cross" | "none"][] = [
-      [{}, now, "부르는 중", "none"],
+  it("낱말과 표지: 점(작업 중) · 시계(시간 초과·신호 소실) · 가위표(실패) · 표지 없음(가져감·승인 필요)", () => {
+    const cases: [Partial<AgentRunProgress>, number, string, "dot" | "clock" | "cross" | "none"][] = [
       [{ phase: "claimed", leaseState: "live" }, now, "가져감", "none"],
       [RUNNING(now), now, "작업 중", "dot"],
       [{ phase: "awaiting_approval", status: "awaiting_approval" }, now, "승인 필요", "none"],
-      [{}, now + 10 * MIN, UNCOLLECTED_WORD, "alert"],
       [{ phase: "timed_out", status: "timed_out" }, now, "시간 초과", "clock"],
       [{ phase: "timed_out", status: "timed_out", endReason: "lease_abandoned" }, now, "신호 소실", "clock"],
       [FAILED(now), now, "실패", "cross"],
@@ -136,10 +134,9 @@ describe("칩의 그림", () => {
       expect(visible?.textContent, word).toBe(word);
       // 보이는 낱말 쪽의 표지만 센다(유령 낱말들도 자기 표지를 안고 있다).
       expect(visible?.querySelectorAll("svg").length, `${word} 표지`).toBe(
-        mark === "alert" || mark === "clock" || mark === "cross" ? 1 : 0
+        mark === "clock" || mark === "cross" ? 1 : 0
       );
-      // 아직 못 봤어요(주의)와 실패(오류)는 같은 모양이 아니다: 색을 못 보는 사람에게 둘이 같은 말이 되지 않게.
-      if (mark === "alert") expect(visible?.querySelector("svg")?.getAttribute("class")).toContain("circle-alert");
+      // 시간 초과(주의)와 실패(오류)는 같은 모양이 아니다: 색을 못 보는 사람에게 둘이 같은 말이 되지 않게.
       if (mark === "clock") expect(visible?.querySelector("svg")?.getAttribute("class")).toContain("lucide-clock");
       if (mark === "cross") expect(visible?.querySelector("svg")?.getAttribute("class")).toContain("circle-x");
       expect(visible?.querySelector(".size-1.rounded-full") !== null, `${word} 점`).toBe(mark === "dot");
@@ -186,9 +183,9 @@ describe("칩의 그림", () => {
     expect(q(el, "trigger-chip")?.className).toContain("inline-grid");
   });
 
-  it("낱말이 바뀌어도 유령의 집합은 같다(부르는 중 → 작업 중 → 실패)", () => {
+  it("낱말이 바뀌어도 유령의 집합은 같다(가져감 → 작업 중 → 실패)", () => {
     const sets: string[] = [];
-    for (const extra of [{}, RUNNING(now), FAILED(now)] as Partial<AgentRunProgress>[]) {
+    for (const extra of [{ phase: "claimed", leaseState: "live" }, RUNNING(now), FAILED(now)] as Partial<AgentRunProgress>[]) {
       const el = render(createElement(TriggerChipView, { chip: chipOf(extra) }));
       const all = [
         q(el, "trigger-chip-word")?.textContent,
@@ -266,19 +263,24 @@ describe("메시지가 일으킨 run → 칩", () => {
     expect(q(working, "trigger-chip")?.getAttribute("data-kind")).toBe("working");
   });
 
-  it("「부르는 중」은 유예 마감에 한 번 다시 그려져 「아직 못 봤어요」가 된다 — 매초 도는 시계 없이", () => {
-    const waiting = run(now, { createdAtMs: now - (UNCOLLECTED_AFTER_MS - 5 * SEC) });
-    const el = render(createElement(MessageTriggerChip, { runs: [waiting], directory }));
-    expect(q(el, "trigger-chip-word")?.textContent).toBe("부르는 중");
-    act(() => {
-      vi.advanceTimersByTime(4 * SEC);
-    });
-    expect(q(el, "trigger-chip-word")?.textContent).toBe("부르는 중");
-    act(() => {
-      vi.advanceTimersByTime(2 * SEC);
-    });
-    expect(q(el, "trigger-chip-word")?.textContent).toBe(UNCOLLECTED_WORD);
-    expect(q(el, "trigger-chip")?.getAttribute("data-kind")).toBe("uncollected");
+  it("아직 아무도 받지 않은 부름은 얼마나 기다렸든 칩이 없고, 화면 읽기에만 「부르는 중」이 남는다 (#8092)", () => {
+    for (const waited of [20 * SEC, 10 * MIN]) {
+      const runs = [run(now, { createdAtMs: now - waited })];
+      const el = render(createElement("div", null,
+        createElement(MessageTriggerChip, { runs, directory }),
+        createElement(GutterTriggerChip, { runs, directory }),
+        createElement(MessageCallingNote, { runs, directory })));
+      expect(q(el, "trigger-chip")).toBeNull();
+      expect(q(el, "message-calling")?.textContent).toBe("달무리봇: 부르는 중");
+      expect(q(el, "message-calling")?.className).toBe("sr-only");
+      unmount();
+    }
+    // 받은 뒤, 그리고 아무도 받지 않은 채 끝난 뒤에는 그 말도 걷힌다.
+    for (const extra of [RUNNING(now), { phase: "timed_out", status: "timed_out", endReason: "unclaimed_expired" }] as Partial<AgentRunProgress>[]) {
+      const el = render(createElement(MessageCallingNote, { runs: [run(now, extra)], directory }));
+      expect(el.childElementCount).toBe(0);
+      unmount();
+    }
   });
 });
 
@@ -329,11 +331,9 @@ describe("아이콘 칩 (#4619 planner 결정 2·6): 좁은 머리 줄과 이어
   const chipOf = (extra: Partial<AgentRunProgress>, at = now) =>
     triggerChip([run(now, extra)], nameFor, at, { formatMessage: koreanFormatMessage })!;
   const STATES: [string, Partial<AgentRunProgress>, number][] = [
-    ["부르는 중", {}, now],
     ["가져감", { phase: "claimed", leaseState: "live" }, now],
     ["작업 중", RUNNING(now), now],
     ["승인 필요", { phase: "awaiting_approval", status: "awaiting_approval" }, now],
-    [UNCOLLECTED_WORD, {}, now + 10 * MIN],
     ["시간 초과", { phase: "timed_out", status: "timed_out" }, now],
     ["실패", FAILED(now), now],
   ];
@@ -344,8 +344,8 @@ describe("아이콘 칩 (#4619 planner 결정 2·6): 좁은 머리 줄과 이어
 
   it("모든 kind는 좁은 머리 줄·거터에서 글리프와 접근성 이름을 갖는다", () => {
     const expected = {
-      received: "eye", claimed: "hand", working: "circle-dot",
-      approval: "shield-question", uncollected: "circle-alert",
+      claimed: "hand", working: "circle-dot",
+      approval: "shield-question",
       timed_out: "clock", failed: "circle-x", declined: "ban", expired: "clock",
     } satisfies Record<TriggerChipKind, string>;
     for (const kind of TRIGGER_CHIP_KINDS) {
@@ -391,19 +391,17 @@ describe("아이콘 칩 (#4619 planner 결정 2·6): 좁은 머리 줄과 이어
     expect(mark?.getAttribute("title")).toBe("작업 중");
   });
 
-  it("일곱 상태가 아이콘 모양만으로 갈린다(글자 없이)", () => {
+  it("다섯 상태가 아이콘 모양만으로 갈린다(글자 없이)", () => {
     const glyphs = new Map<string, string>();
     for (const [name, extra, at] of STATES) {
       const el = render(createElement(TriggerChipView, { chip: chipOf(extra, at) }));
       glyphs.set(name, glyphOf(el));
       unmount();
     }
-    expect(glyphs.get("부르는 중")).toContain("lucide-eye");
     expect(glyphs.get("가져감")).toContain("lucide-hand");
     // 손으로 그린 `<svg>`가 아니라 lucide의 원 안의 점이다(ADR-0172 아이콘 경계, design-review r1 H1).
     expect(glyphs.get("작업 중")).toContain("lucide-circle-dot");
     expect(glyphs.get("승인 필요")).toContain("lucide-shield-question");
-    expect(glyphs.get(UNCOLLECTED_WORD)).toContain("lucide-circle-alert");
     expect(glyphs.get("시간 초과")).toContain("lucide-clock");
     expect(glyphs.get("실패")).toContain("lucide-circle-x");
     expect(new Set(glyphs.values()).size).toBe(STATES.length);

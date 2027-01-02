@@ -32,6 +32,7 @@ import {
   fetchProviderLink,
   testProviderLink,
   type ProviderChainEntry,
+  type ProviderLink,
   type ProviderLinkTest,
 } from "@momo/core/features/settings/api";
 import { parseProviderChain } from "@momo/core/features/settings/chainModel";
@@ -74,6 +75,8 @@ import { TeamKeyForm } from "@/features/settings/TeamKeyForm";
 import { TeamUnlinkDialog } from "@/features/settings/TeamUnlinkDialog";
 import { PersonalKeysOperatorSection } from "./PersonalKeysOperatorSection";
 import { KeyConsoleLink } from "./KeyConsoleLink";
+import { KeyListPane } from "./teamKeys/KeyListPane";
+import { useProviderKeys } from "./teamKeys/useProviderKeys";
 import { TeamAiHelperCard } from "./TeamAiHelperCard";
 import { TeamAiNextStepCard } from "./TeamAiNextStepCard";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
@@ -124,8 +127,37 @@ interface PaneProps {
   cohosted?: ReactNode;
 }
 
-export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
-  const navigate = useNavigate();
+/**
+ * 키를 한 목록으로 주는 서버의 운영자는 새 화면(#8099)을, 그 길을 모르는 옛 서버와 운영자가 아닌 사람은 앞의 화면을 본다. 옛 서버인지는
+ * 처음 여는 읽기의 404만 말한다.
+ */
+export function AiTeamKeysPane(props: PaneProps) {
+  const { offline, workspaceId, cohosted = null } = props;
+  const handle = useProviderKeys(offline);
+  const summaryResting = useSummaryResting(workspaceId);
+  const browserTab = myAccountsBrowserTab(useSubscriptionEntryState(), IS_TAURI);
+  if (handle.legacy || isOperatorDenied(handle.query.error)) return <OneKeyPane {...props} />;
+  return (
+    <KeyListPane handle={handle} offline={offline} workspaceId={workspaceId} browserTab={browserTab} summaryResting={summaryResting}>
+      {(link) => (
+        <>
+          {cohosted}
+          <PaneRest offline={offline} workspaceId={workspaceId} link={link} />
+        </>
+      )}
+    </KeyListPane>
+  );
+}
+
+/** 「요약 쉬는 중」(시안 10 H4): 기억 탭 · 탭의 점과 한 판정. 기억을 싣지 않는 서버에서는 서지 않는다. */
+function useSummaryResting(workspaceId: string): boolean {
+  const provided = isSurfaceProvided("teamMemory");
+  const notice = useMemoryNotice(workspaceId, provided);
+  return provided && !serverSaysAbsent(notice.error) && notice.data !== undefined && judgeAiMemoryStatus(notice.data).summaryPaused;
+}
+
+/** 앞의 화면: 맨 위 키 하나와 예비 키. */
+function OneKeyPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
   const { hash } = useLocation();
   useEffect(() => {
     if (hash !== "#ai-team-keys-card-title") return;
@@ -139,14 +171,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
   const localeService = useLocaleService();
   const { formatMessage } = localeService;
   const keysEntry = glossaryEntry(aiHubSection("teamKeys").glossaryId);
-  // 「요약 쉬는 중」(시안 10 H4): 기억 탭 · 탭의 점과 한 판정. 기억을 싣지 않는 서버에서는 서지 않는다.
-  const memoryProvided = isSurfaceProvided("teamMemory");
-  const memoryNotice = useMemoryNotice(workspaceId, memoryProvided);
-  const summaryResting =
-    memoryProvided &&
-    !serverSaysAbsent(memoryNotice.error) &&
-    memoryNotice.data !== undefined &&
-    judgeAiMemoryStatus(memoryNotice.data).summaryPaused;
+  const summaryResting = useSummaryResting(workspaceId);
   const browserTab = myAccountsBrowserTab(useSubscriptionEntryState(), IS_TAURI);
   const linkQuery = useQuery({ queryKey: ["settings", "provider-link"], queryFn: fetchProviderLink, retry: false });
   const operator = linkQuery.isSuccess;
@@ -632,12 +657,22 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
       {/* ③ 같은 서버의 Hermes — 라우트가 이 탭에 넘긴 자리. */}
       {cohosted}
 
-      {/* ④ 나머지: 속은 그대로, 면만 구획 카드. */}
+      <PaneRest offline={offline} workspaceId={workspaceId} link={!denied && !linkQuery.isError && !linkQuery.isPending ? link : undefined} />
+    </div>
+  );
+}
+
+/** ④ 나머지: 속은 그대로, 면만 구획 카드. 두 화면이 함께 쓴다. */
+function PaneRest({ offline, workspaceId, link }: { offline: boolean; workspaceId: string; link: ProviderLink | undefined }) {
+  const navigate = useNavigate();
+  const formatMessage = useFormatMessage();
+  return (
+    <>
       <TeamAiNextStepCard workspaceId={workspaceId} offline={offline} />
       <TeamAiHelperCard workspaceId={workspaceId} />
       <TeamAiLimitsSection workspaceId={workspaceId} offline={offline} />
 
-      {link && !denied && !linkQuery.isError && !linkQuery.isPending && (
+      {link && (
         <PersonalKeysOperatorSection workspaceId={workspaceId} offline={offline} link={link} />
       )}
 
@@ -658,7 +693,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
           <ArrowUpRight aria-hidden="true" />
         </Button>
       </Card>
-    </div>
+    </>
   );
 }
 

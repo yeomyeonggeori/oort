@@ -368,6 +368,8 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("apns_token_purpose", &["SELECT", "INSERT"], "#7520"),
     ("dedicated_cometto", &["SELECT", "INSERT"], "#8097"),
     ("event_subscription_notice", &["SELECT", "INSERT", "UPDATE"], "#7733"),
+    ("expression_pack", &["SELECT", "INSERT"], "#8090"),
+    ("expression_pack_item", &["SELECT", "INSERT"], "#8090"),
     ("hosted_quick_add_preview_consumption", &["SELECT", "INSERT", "DELETE"], "#7505"),
     ("live_activity_registration", &["SELECT", "INSERT", "UPDATE", "DELETE"], "#7520"),
     ("pane_stop", &["SELECT", "INSERT", "UPDATE"], "#8091"),

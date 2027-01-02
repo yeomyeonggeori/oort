@@ -1054,5 +1054,141 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "追加"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "禁止ワードがあります: "
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "なし"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」はすでにあります"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "保存できませんでした。もう一度お試しください"
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "禁止ワードがあります"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "この言葉を含むメッセージは送れません。送信者には該当する言葉が表示されます。"
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "禁止ワードを追加"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "1語につき20文字までです"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "100件までです。"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件超えています"
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」を削除"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "2文字以上で入力してください"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "禁止ワード"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーではまだ使えません"
+    }
   ]
 };

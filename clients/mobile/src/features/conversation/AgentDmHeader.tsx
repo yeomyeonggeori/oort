@@ -181,10 +181,12 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
   const own = record && (record.ours === 'mine' || messages.some(m => uuidEq(m.id, record?.triggerMessageId) && uuidEq(m.authorMemberId, member.id)));
   // A short answer has no record, only the run its signal names. That run stops from here too, as it does in a channel.
   const stopRun = active ?? (busy && related ? lead?.runId : undefined);
+  // 아무도 받지 않은 부름은 여기서 거둔다(#8092): 입력창 위에는 받은 뒤에야 줄이 선다.
+  const uncalled = !ask && (lead?.phase === 'received' || lead?.phase === 'woken');
   const canStop = live && !!stopRun && (record ? isOpenRunPhase(record.phase) && (own || role === 'owner' || role === 'admin') : uuidEq(lead?.runId, stopRun));
   // Nothing to show means nothing to unfold: the name then opens the conversation details.
   const expandable = !!(ahead || ((ask || done) && (target || record)) ||
-    (!ask && lead && !lead.needsHuman && lead.phase !== 'received' && (record || stage || canStop)));
+    (!ask && lead && !lead.needsHuman && (canStop || (lead.phase !== 'received' && (record || stage)))));
   const open = expandable && view.open;
   useEffect(() => { if (!expandable) expand(false); }, [expandable, expand]);
   const phase = ask ? 'ask' : done ? 'done' : state?.kind ?? lead?.phase;
@@ -276,8 +278,8 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
             {record ? <OutlineButton size="small" testID="agent-dm-record" onPress={() => { expand(false); onRecord(record); }}
               label={t('chat.agentDm.record')} /> : null}
             {target ? <JumpButton size="small" testID="agent-dm-jump" onPress={jump} label={action} /> : null}
-            {canStop && stopRun && !target ? <StopTurnControl key={stopRun} runId={stopRun} agentName={title} runCount={turn?.runCount}
-              wording={stopWords(t, !!ahead)} testIDPrefix={'turn-stop-' + peer.id}
+            {canStop && stopRun && !target ? <StopTurnControl key={stopRun + String(uncalled)} runId={stopRun} agentName={title} runCount={turn?.runCount}
+              wording={stopWords(t, !!ahead || uncalled)} testIDPrefix={'turn-stop-' + peer.id}
               onOutcome={outcome => { expand(false); onOutcome(stopRun, outcome); }} /> : null}
           </View>
         </ScrollView> : null}

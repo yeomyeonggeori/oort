@@ -73,7 +73,6 @@ import {
   dayKey,
   type EchoPins,
   type PendingMessage,
-  type RecoveryMarker,
   type TimelineItem,
 } from "@momo/core/features/timeline/model";
 import {
@@ -108,7 +107,6 @@ import {
   DayDivider,
   TypingRow,
   MessageRow,
-  RecoveryDivider,
   UnreadDivider,
   type MessageRowActions,
   type MessageRowRemindRequest,
@@ -187,7 +185,7 @@ import {
 
 // =============================================================================
 // Timeline (R-1 §3). Virtualised by react-virtuoso, ordered by seq only, with
-// the derived render stream (day / unread / recovery markers) folded in by
+// the derived render stream (day / unread) folded in by
 // buildTimelineItems. The four states live here so the surface is never a bare
 // blank area; offline is one banner above, owned by the shell.
 // =============================================================================
@@ -372,7 +370,6 @@ export function Timeline({
   onReadingUp,
   lastReadSeq,
   unreadCount,
-  recoveryMarkers,
   pending,
   echoPins,
   serverOffsetMs,
@@ -481,7 +478,6 @@ export function Timeline({
   onReadingUp?: (reading: boolean) => void;
   lastReadSeq?: number | null;
   unreadCount?: number;
-  recoveryMarkers?: RecoveryMarker[];
   /** Local echoes awaiting their seq; folded in at the tail (M10). */
   pending?: PendingMessage[];
   /**
@@ -738,7 +734,6 @@ export function Timeline({
         buildTimelineItems(presentableRows(mainMessages), {
           lastReadSeq,
           unreadCount,
-          recoveryMarkers,
           pending,
           echoPins,
           serverOffsetMs,
@@ -766,7 +761,6 @@ export function Timeline({
     mainMessages,
     lastReadSeq,
     unreadCount,
-    recoveryMarkers,
     pending,
     echoPins,
     serverOffsetMs,
@@ -1609,9 +1603,6 @@ export function Timeline({
                 <UnreadDivider count={item.count} />
               </div>
             );
-          }
-          if (item.kind === "recovery") {
-            return inLane(<RecoveryDivider seq={item.seq} source={item.source} />);
           }
           if (item.kind === "pending") {
             return (

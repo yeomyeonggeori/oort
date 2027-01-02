@@ -229,5 +229,10 @@
   "inbox.keyExpiry.expired": "{company} 키가 끝났어요",
   "inbox.keyExpiry.many": "팀 API 키 {count, number}개가 곧 끝나요",
   "inbox.keyExpiry.manyExpired": "팀 API 키 {count, number}개가 끝났어요",
-  "inbox.keyExpiry.mixed": "팀 API 키 {expired, number}개가 끝났고 {soon, number}개가 곧 끝나요"
+  "inbox.keyExpiry.mixed": "팀 API 키 {expired, number}개가 끝났고 {soon, number}개가 곧 끝나요",
+  "inbox.keyAttention.rejected": "{company} 키가 거절됐어요",
+  "inbox.keyAttention.noCredit": "{company} 키의 크레딧이 떨어졌어요",
+  "inbox.keyAttention.modelGone": "고른 모델 {model}{josa, select, final {이} other {가}} 없어졌어요",
+  "inbox.keyAttention.many": "팀의 AI에 확인할 것이 {count, number}개 있어요",
+  "inbox.keyAttention.manyKeys": "팀 API 키 {count, number}개를 확인해 주세요"
 }

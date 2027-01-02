@@ -221,9 +221,11 @@ export interface PickerProps extends PickerListProps {
   /** `md` 340 · `sm` 232. 옆말이 없는 짧은 목록이 `sm`이다. */
   width?: "sm" | "md";
   align?: "start" | "center" | "end";
+  /** 목록 아래에 늘 서는 칸(고른 값에 붙는 스위치). Tab이 찾기 칸에서 여기로 온 뒤에 창을 닫는다. */
+  foot?: React.ReactNode;
 }
 
-export function Picker({ trigger, open, onOpenChange, width = "md", align = "start", ...list }: PickerProps) {
+export function Picker({ trigger, open, onOpenChange, width = "md", align = "start", foot, ...list }: PickerProps) {
   const [own, setOwn] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
@@ -255,6 +257,15 @@ export function Picker({ trigger, open, onOpenChange, width = "md", align = "sta
         }}
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
+          const stops = foot ? [...(contentRef.current?.querySelectorAll<HTMLElement>("input, button:not([disabled])") ?? [])] : [];
+          const at = stops.indexOf(document.activeElement as HTMLElement);
+          const inside = at < 0 ? undefined : stops[at + (event.shiftKey ? -1 : 1)];
+          if (inside) {
+            // Radix의 초점 울타리가 같은 키를 이어 받아 처음으로 되돌리므로, 그 뒤에 옮긴다.
+            event.preventDefault();
+            queueMicrotask(() => inside.focus());
+            return;
+          }
           // 포털은 문서 끝에 붙어 탭 차례가 끊긴다. 닫고, 여는 단추의 앞뒤로 직접 옮긴다.
           event.preventDefault();
           setOpen(false);
@@ -276,6 +287,7 @@ export function Picker({ trigger, open, onOpenChange, width = "md", align = "sta
           clear={clear && { label: clear.label, onClear: () => { if (value.length > 0) clear.onClear(); setOpen(false); } }}
           onCreate={onCreate && ((name) => { onCreate(name); setOpen(false); })}
         />
+        {foot}
       </PopoverContent>
     </Popover>
   );

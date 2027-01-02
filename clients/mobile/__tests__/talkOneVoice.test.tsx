@@ -304,7 +304,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     expect(slots()).toEqual(['folded']);
   });
 
-  it('보내는 중인 글의 칸도 일이 시작되면 접힌다', async () => {
+  it('보낸 글 아래에 빈칸을 잡지 않는다: 보내는 중에도, 부르는 동안에도, 일이 시작돼도 여느 대화와 같은 자리다 (#8092)', async () => {
     await openTalk(TALK);
     let confirm = () => {};
     const held = new Promise<void>(resolve => { confirm = resolve; });
@@ -318,11 +318,12 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     fireEvent.changeText(screen.getByTestId('composer-input'), '표지도 골라 주세요');
     fireEvent.press(screen.getByTestId('composer-send'));
     await pass(50);
-    expect(slots()).toEqual(['open', 'open']);
-    await frame(TALK, COMETTO, 'running');
-    expect(slots()).toEqual(['folded', 'folded']);
+    expect(slots()).toEqual(['folded']);
     await act(async () => confirm());
     await pass(400);
+    expect(slots()).toEqual(['folded', 'folded']);
+    await frame(TALK, COMETTO, 'running');
+    expect(slots()).toEqual(['folded', 'folded']);
   });
 
   it('오래된 실행 신호만으로는 연결 상태를 단정하지 않고 점이 멎는다', async () => {
@@ -349,6 +350,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     await act(async () => socket().connect());
     await pass(400);
     expect(header().props.accessibilityLabel).toBe('코메토, 일하는 중');
+    await pass(1_000);
     expect(dock()).toBeTruthy();
     // 국면은 그대로다: 끊겼다 붙었다고 같은 말을 또 읽지 않는다.
     expect(heard.mock.calls).toEqual([]);
@@ -361,6 +363,7 @@ describe('비서의 줄 뒤로 지나가는 글 (#8092)', () => {
     expect([dock() !== null, wiped()]).toEqual([false, false]);
     await frame(TALK, COMETTO, 'running');
     await read([work(TALK, COMETTO)]);
+    await pass(1_000);
     expect([dock() !== null, wiped()]).toEqual([true, true]);
     world.runs = [];
     await frame(TALK, COMETTO, 'succeeded');
@@ -542,7 +545,7 @@ describe('채널', () => {
     await openTalk(GENERAL, 'channel');
     await frame(GENERAL, HERMES, 'queued');
     await pass(400);
-    expect(dock()).toHaveTextContent(/부르는 중/);
+    expect(dock()).toBeNull();
     await pass(2000);
     expect(dock()).toHaveTextContent(/아직 못 봤어요/);
     expect(screen.queryByTestId('assistant-recall')).toBeNull();
@@ -753,7 +756,7 @@ describe('승인이 필요해진 순간', () => {
     await pass(1_000);
     expect([dots(), slots()]).toEqual([null, ['folded']]);
     await pass(5_000);
-    await pass(1_000);
+    await pass(2_000);
     expect([dock() !== null, slots(), chip()]).toEqual([true, ['folded'], null]);
   });
 
@@ -819,6 +822,7 @@ describe('끝나는 순간', () => {
     await openTalk(TALK);
     await frame(TALK, COMETTO, 'running');
     await read([work(TALK, COMETTO)]);
+    await pass(1_000);
     expect(dock()).toBeTruthy();
     await read([work(TALK, COMETTO, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()})]);
     await answer(TALK, COMETTO, 2);

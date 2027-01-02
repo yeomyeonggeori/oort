@@ -3869,30 +3869,6 @@ export const catalog: MessageCatalog = {
       "value": ", 어제"
     }
   ],
-  "timeline.divider.recovery": [
-    {
-      "type": 0,
-      "value": "재연결됨, 여기까지 복구"
-    }
-  ],
-  "timeline.divider.recoveryLabel": [
-    {
-      "type": 0,
-      "value": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요."
-    }
-  ],
-  "timeline.divider.recoveryLabelReread": [
-    {
-      "type": 0,
-      "value": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요. 이미 본 메시지가 다시 올 수 있어요."
-    }
-  ],
-  "timeline.divider.recoveryReread": [
-    {
-      "type": 0,
-      "value": " (다시 읽음)"
-    }
-  ],
   "timeline.divider.today": [
     {
       "type": 0,
@@ -4720,6 +4696,202 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "보내는 중…"
+    }
+  ],
+  "timeline.modelSwap.answered": [
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답했어요"
+    }
+  ],
+  "timeline.modelSwap.company": [
+    {
+      "type": 0,
+      "value": "이 답은 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": [
+            {
+              "type": 0,
+              "value": "으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 보냈어요"
+    }
+  ],
+  "timeline.modelSwap.elsewhere": [
+    {
+      "type": 0,
+      "value": "이 답은 다른 곳으로 보냈어요"
+    }
+  ],
+  "timeline.modelSwap.instead": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "busy": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 5,
+              "value": "askedJosa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "이"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "가"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " 지금 바빠서"
+            }
+          ]
+        },
+        "gone": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 5,
+              "value": "askedJosa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "을"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "를"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " 이제 쓸 수 없어서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " 대신"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답했어요"
     }
   ],
   "timeline.notice.outboundPrivateStarted": [
@@ -7879,16 +8051,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "로 끝났어요."
-    }
-  ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " 에이전트가 요청을 가져가지 않았어요."
     }
   ],
   "timeline.triggerChip.whoOthers": [

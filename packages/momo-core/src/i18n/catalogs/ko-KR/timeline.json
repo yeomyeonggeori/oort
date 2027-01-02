@@ -560,10 +560,6 @@
   "timeline.divider.labelToday": "{date}, 오늘",
   "timeline.divider.labelYesterday": "{date}, 어제",
   "timeline.divider.unread": "{count, plural, other {새 메시지 {figure}개, 여기까지 읽음}}",
-  "timeline.divider.recovery": "재연결됨, 여기까지 복구",
-  "timeline.divider.recoveryReread": " (다시 읽음)",
-  "timeline.divider.recoveryLabel": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요.",
-  "timeline.divider.recoveryLabelReread": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요. 이미 본 메시지가 다시 올 수 있어요.",
   "timeline.pins.stamp": "{date}에 고정",
   "timeline.pins.listCount": "고정 {count, number}개",
   "timeline.pins.listNone": "고정한 메시지",
@@ -869,7 +865,6 @@
   "timeline.triggerChip.whoOthers": "{name} 외 {count, number}명",
   "timeline.triggerChip.labelDeclined": "{who} 에이전트의 요청이 거부됐어요.",
   "timeline.triggerChip.labelExpired": "{who} 에이전트의 요청이 만료됐어요.",
-  "timeline.triggerChip.labelUncollected": "{who} 에이전트가 요청을 가져가지 않았어요.",
   "timeline.triggerChip.labelTimedOut": "{who} 에이전트의 실행이 {status}로 끝났어요.",
   "timeline.triggerChip.labelFailed": "{who} 에이전트의 실행이 실패했어요.",
   "timeline.sentVia.dev": "명령줄에서",
@@ -1003,5 +998,9 @@
   "timeline.agentCall.againLabel": "{agent} 다시 요청",
   "timeline.agentCall.againFailed": "{reason, select, declined {거절됐어요. 하루 뒤에 다시 요청할 수 있어요.} limit {다시 요청할 수 있는 횟수를 다 썼어요. 내일 다시 해 주세요.} deleted {부른 글이 지워져서 다시 요청할 수 없어요.} full {이 대화에는 더 들어올 자리가 없어요.} agent {지금은 이 에이전트를 부를 수 없어요.} room {지금은 이 대화에서 요청할 수 없어요.} other {다시 요청하지 못했어요. 잠시 뒤에 다시 해 주세요.}}",
   "timeline.agentCall.someAgent": "에이전트",
-  "timeline.agentCall.notDeliveredAwaitingConsent": "허락을 기다리는 중이라 이 글은 아직 전해지지 않아요"
+  "timeline.agentCall.notDeliveredAwaitingConsent": "허락을 기다리는 중이라 이 글은 아직 전해지지 않아요",
+  "timeline.modelSwap.instead": "{why, select, busy {{asked}{askedJosa, select, final {이} other {가}} 지금 바빠서} gone {{asked}{askedJosa, select, final {을} other {를}} 이제 쓸 수 없어서} other {{asked} 대신}} {answered}{answeredJosa, select, final {이} other {가}} 답했어요",
+  "timeline.modelSwap.company": "이 답은 {company}{josa, select, euro {으로} other {로}} 보냈어요",
+  "timeline.modelSwap.elsewhere": "이 답은 다른 곳으로 보냈어요",
+  "timeline.modelSwap.answered": "{answered}{answeredJosa, select, final {이} other {가}} 답했어요"
 }

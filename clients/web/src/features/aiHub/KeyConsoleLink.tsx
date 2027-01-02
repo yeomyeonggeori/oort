@@ -12,14 +12,14 @@ import { CONSOLE_BILLING, limitsCompanyOf } from "@momo/core/features/settings/k
 // 모양은 밑줄 글이 아니라 조용한 단추(`ghost`) + 바깥 표시 아이콘이다(시안 10 H4, #6741). 가는 곳 · 글은 그대로다.
 // =============================================================================
 
-export function KeyConsoleLink({ testId, baseUrl }: { testId: string; baseUrl: string }) {
+export function KeyConsoleLink({ testId, baseUrl, label }: { testId: string; baseUrl: string; label?: string }) {
   const company = limitsCompanyOf(baseUrl);
   if (company === null) return null;
   const link = CONSOLE_BILLING[company];
   return (
     <Button asChild variant="ghost" size="sm" className="tap-target w-max">
       <a href={link.url} target="_blank" rel="noopener noreferrer" data-testid={testId}>
-        {link.label}
+        {label ?? link.label}
         <ExternalLink aria-hidden="true" />
       </a>
     </Button>

@@ -17,7 +17,6 @@ export function idleTimelineMock(
     status: "ready" as const,
     loadCause: null,
     resume: { lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 },
-    recoveryMarkers: [],
     pending: [],
     echoPins: new Map(),
     serverOffsetMs: 0,

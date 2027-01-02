@@ -111,7 +111,6 @@ function renderThread(pins: PinMap, replyOver: Partial<Message> = {}) {
     state: {messages: [ROOT, reply], oldestSeq: ROOT.seq, newestSeq: reply.seq},
     status: 'ready',
     resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-    recoveryMarkers: [],
     pending: [],
     send: async () => {},
     resend: async () => {},

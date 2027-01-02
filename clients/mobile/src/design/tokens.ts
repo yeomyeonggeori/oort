@@ -255,8 +255,7 @@ export interface Palette {
    */
   warn: string;
   /**
-   * 앰버의 가장 부드러운 단. 상태 칩(대기)의 채움이자 **인용 점프 착지 틴트**다
-   * (#1076 — 색 선택 근거는 `MessageRow.tsx` 의 `rowLanded` 주석).
+   * 앰버의 가장 부드러운 단. 상태 칩(대기)의 채움이다.
    */
   warnSurface: string;
   /** `warnSurface` 채움의 테두리. */

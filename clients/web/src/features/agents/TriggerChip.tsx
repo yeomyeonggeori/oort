@@ -1,9 +1,9 @@
 import { useContext } from "react";
-import { Ban, CircleAlert, CircleDot, CircleX, Clock, Eye, Hand, ShieldQuestion, type LucideIcon } from "lucide-react";
+import { Ban, CircleDot, CircleX, Clock, Hand, ShieldQuestion, type LucideIcon } from "lucide-react";
 import { uuidEq, type AgentRunProgress } from "@momo/core/lib/api";
-import { nextUncollectedDeadlineMs } from "@momo/core/features/agents/runException";
 import { unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import {
+  callingSentence,
   triggerChipFaces,
   triggerChip,
   type TriggerChip,
@@ -16,13 +16,15 @@ import { CHIP_CLASS } from "@/features/common/chip";
 import { TRIGGER_CHIP_CLASS, TRIGGER_CHIP_TONE_CLASS } from "./triggerChipClasses";
 import { memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
 import { RequestCardAsks } from "./requestCardStore";
-import { useRerenderAt } from "./useRerenderAt";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 
 // =============================================================================
 // 에이전트를 부른 메시지의 상태 칩 (#4619, #4577 권장 B).
 //
-//   이도현 오후 3:07  [받음]  →  [가져감]  →  [● 작업 중]     [! 아직 못 봤어요]  [◷ 시간 초과]  [✕ 실패]
+//   이도현 오후 3:07  →  [가져감]  →  [● 작업 중]     [◷ 시간 초과]  [✕ 실패]
+//
+// **아직 아무도 받지 않은 동안에는 칩이 없다**(#8092, owner 2027-01-02): 내 글 옆에는 시간만 선다. 부르는 중인 것은 화면을 못 보는 사람에게만 글 안의
+// 문장으로 남긴다(`MessageCallingNote`).
 //
 // 에이전트를 부른 사람의 메시지 머리 줄(시각 옆)에 **크기가 고정된** 칩 하나가 선다. 예전의 문장 행
 // (「받았어요 → 깨우는 신호 보냄 → 가져감 → …」)을 대신한다. 누가 불렀든 선다(planner 결정 2). 한 낱말이라
@@ -53,7 +55,7 @@ import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 // ## 낱말과 모양
 //
 // 낱말과 상태 판정은 코어 `triggerChip`이 정한다(레일과 같은 낱말). 모양은 색에만 기대지 않는다:
-// 점(작업 중)·느낌표(아직 못 봤어요)·시계(시간 초과·신호 소실)·가위표(실패, 위험 톤). 느낌표와 시계는 경고
+// 점(작업 중)·시계(시간 초과·신호 소실)·가위표(실패, 위험 톤). 시계는 경고
 // 톤이다. 서버가 일을 끝내지
 // 못한 것은 오류가 아니라서(ADR-0132) 위험 톤·가위표는 서버가 `failed`로 끝낸 것에만 쓴다. 그릇은 칩 그릇 규칙
 // (`chipVessel.test`)의 셋(`muted/warn/danger-soft`)만 쓴다(초록 `ok` 그릇은 성공의 칩이 없어져 이 칩에서 쓰지 않는다).
@@ -69,7 +71,6 @@ function Face({ word, mark }: { word: string; mark: TriggerChipMark }) {
   return (
     <span className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
       {mark === "dot" && <span aria-hidden="true" className="size-1 rounded-full bg-warn" />}
-      {mark === "alert" && <CircleAlert aria-hidden="true" className="size-3" />}
       {mark === "clock" && <Clock aria-hidden="true" className="size-3" />}
       {mark === "cross" && <CircleX aria-hidden="true" className="size-3" />}
       {mark === "ban" && <Ban aria-hidden="true" className="size-3" />}
@@ -79,19 +80,16 @@ function Face({ word, mark }: { word: string; mark: TriggerChipMark }) {
 }
 
 /**
- * 아이콘 칩의 글리프: 상태가 **모양으로** 갈린다. 낱말 칩에서 표지가 없던 셋(받음·가져감·승인 대기)도 여기서는
- * 하나씩 갖는다 — 글자 없는 빈 칩은 상태를 말하지 못하므로. 받음은 눈(요청이 닿아 눈에 띔, Buzz의 👀와 같은 뜻),
- * 가져감은 손, 승인 대기는 사람에게 묻는 방패(작업 카드가 쓰는 그것), 작업 중은 속이 찬 원(원 안의 점).
- * 모두 lucide다(§2.8: 손으로 그린 `<svg>`는 예외 목록 밖이면 `iconSystem.test`가 붉다). 상태 원 셋(작업 중·주의·오류)은
+ * 아이콘 칩의 글리프: 상태가 **모양으로** 갈린다. 낱말 칩에서 표지가 없던 둘(가져감·승인 대기)도 여기서는
+ * 하나씩 갖는다 — 글자 없는 빈 칩은 상태를 말하지 못하므로. 가져감은 손, 승인 대기는 사람에게 묻는 방패(작업 카드가 쓰는 그것), 작업 중은 속이 찬 원(원 안의 점).
+ * 모두 lucide다(§2.8: 손으로 그린 `<svg>`는 예외 목록 밖이면 `iconSystem.test`가 붉다). 상태 원 둘(작업 중·오류)은
  * 같은 원 계열이라 한 가족으로 읽힌다.
  */
 const MARK_GLYPH: Record<TriggerChipKind, LucideIcon> = {
-  received: Eye,
   claimed: Hand,
   // SVG 대체 요소가 다른 글리프와 같은 기준선·줄 높이를 지켜요.
   working: CircleDot,
   approval: ShieldQuestion,
-  uncollected: CircleAlert,
   timed_out: Clock,
   failed: CircleX,
   declined: Ban,
@@ -212,26 +210,28 @@ export function TriggerChipView({
   );
 }
 
-/**
- * 한 메시지가 일으킨 run들 → 칩. 칩에 올릴 run이 없으면 null이다.
- *
- * 「받음」이 「아직 못 봤어요」로 넘어가는 유예 마감에 **한 번만** 다시 그린다(`useRerenderAt`): 칩은
- * 경과를 말하지 않으므로 매초 도는 시계가 필요 없다.
- */
+/** 한 메시지가 일으킨 run들 → 칩. 칩에 올릴 run이 없으면 null이다. 칩은 경과를 말하지 않으므로 도는 시계가 필요 없다. */
 function useTriggerChip(runs: readonly AgentRunProgress[], directory: Directory): TriggerChip | null {
   const formatMessage = useFormatMessage();
-  const nowMs = useRerenderAt(nextUncollectedDeadlineMs(runs, Date.now()));
   const fallbackName = unknownAgentName(formatMessage);
   return triggerChip(
     runs,
     (memberId) => memberNameParts(directory, memberId, fallbackName),
-    nowMs,
+    Date.now(),
     {
       formatMessage,
       // 「승인 필요」는 누를 수 없는 말이라 웹에서 걷었다(#8066 · #8075): 내가 답할 것과 남을 기다리는 것을 가른다.
       approvalWordFor: (run) => formatMessage(APPROVAL_WORD_KEYS[runBundleSnapshot(run)?.canDecide === true ? 0 : 1]),
     }
   );
+}
+
+/** 아직 아무도 받지 않은 부름을 화면 읽기에만 남긴다(#8092). 눈으로 읽는 사람에게는 이름 알약이 말한다. */
+export function MessageCallingNote({ runs, directory }: { runs: readonly AgentRunProgress[]; directory: Directory }) {
+  const formatMessage = useFormatMessage();
+  const fallbackName = unknownAgentName(formatMessage);
+  const said = callingSentence(runs, (memberId) => memberNameParts(directory, memberId, fallbackName), formatMessage);
+  return said === undefined ? null : <span className="sr-only" data-testid="message-calling">{said}</span>;
 }
 
 /** 머리 줄(이름 · 시각 옆)의 칩. 좁은 줄에서는 아이콘만 남는다. 모든 run이 성공이면 칩이 없다(null). */

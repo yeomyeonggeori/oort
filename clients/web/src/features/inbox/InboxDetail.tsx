@@ -1,3 +1,7 @@
+import { WordDraftContext } from "../moderation/wordDrafts";
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
+import { WordNotice } from "@/features/moderation/WordNotice";
+import { ComposerTextArea } from "@/features/chat/ComposerTextArea";
 import { useArrivalGuard } from "@/features/common/arrivalGuard";
 import { decideHostedAgentSeat } from "@momo/core/features/hostedAgents/api";
 import { seatWords, type HostedSeatInboxRow } from "@momo/core/features/inbox/serverInbox";
@@ -5,7 +9,7 @@ import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { ButtonRow } from "@/design/ui/button-row";
 import { currentAccountKey } from "@/app/queryClient";
 import { actorToken } from "@momo/core/features/inbox/model";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
@@ -246,7 +250,10 @@ function ReplyBox({
 }) {
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
-  const [draft, setDraft] = useState("");
+  const drafts = useContext(WordDraftContext);
+  const key = `inbox:${entry.key}`;
+  const [draft, setDraft] = useState(() => drafts?.get(key)?.text ?? "");
+  const [words, setWords] = useState(() => drafts?.get(key)?.words);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const body = draft.trim();
@@ -267,14 +274,20 @@ function ReplyBox({
           ? { replyToId: entry.messageId }
           : undefined
       );
+      drafts?.delete(key);
       setDraft("");
       onSent();
     } catch (err) {
-      setError(formatMessage(replyFailureKey(err)));
+      const hits = blockedWords(err);
+      if (hits) {
+        drafts?.set(key, {text: draft, words: hits});
+        setWords(hits);
+      }
+      else setError(formatMessage(replyFailureKey(err)));
     } finally {
       setSending(false);
     }
-  }, [body, sending, workspaceId, entry, onSent, formatMessage]);
+  }, [body, sending, workspaceId, entry, onSent, formatMessage, drafts, draft, key]);
 
   // 새 말을 할 수 없는 1:1이다(ADR-0241 D6). 거절된 답장은 칸에 그대로 있었으므로 「보내지 못한 글」로 남는다.
   if (door.locked) return <LockedDock surface="thread-composer" directory={directory} blockedPeerId={door.blockedPeerId} releasing={door.releasing} unsent={draft} />;
@@ -284,10 +297,15 @@ function ReplyBox({
       {error && (
         <InlineBanner message={error} tone="error" testId="inbox-reply-error" />
       )}
+      <WordNotice words={words} />
       <div className="flex items-end gap-2">
-        <textarea
+        <ComposerTextArea words={words} readOnly={sending}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            if (drafts?.has(key)) drafts.set(key, {text: event.target.value});
+            setWords(undefined);
+            setDraft(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey) return;
             if (isComposingEvent(event.nativeEvent)) return;
@@ -304,7 +322,7 @@ function ReplyBox({
               : formatMessage("inbox.reply.channelPlaceholder", { channel: mailboxRecipient(entry) })
           }
           data-testid="inbox-reply-input"
-          className="min-h-control max-h-scroll-box flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"
+          className="block w-full min-h-control max-h-scroll-box resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"
         />
         <Button
           size="sm"
@@ -761,7 +779,7 @@ export function InboxDetail({
           <BlockedReason frame="inboxReply" />
         </p>
       ) : (
-        <ReplyBox entry={entry} directory={directory} onSent={refresh} />
+        <ReplyBox key={entry.key} entry={entry} directory={directory} onSent={refresh} />
       )}
       </RoomDoorContext.Provider>
     </section>

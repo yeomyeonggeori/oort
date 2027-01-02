@@ -441,10 +441,6 @@ export const messageKeys = [
   "timeline.divider.dateMonthDay",
   "timeline.divider.labelToday",
   "timeline.divider.labelYesterday",
-  "timeline.divider.recovery",
-  "timeline.divider.recoveryLabel",
-  "timeline.divider.recoveryLabelReread",
-  "timeline.divider.recoveryReread",
   "timeline.divider.today",
   "timeline.divider.unread",
   "timeline.divider.yesterday",
@@ -551,6 +547,10 @@ export const messageKeys = [
   "timeline.message.openProfile",
   "timeline.message.pausedRepeat",
   "timeline.message.resending",
+  "timeline.modelSwap.answered",
+  "timeline.modelSwap.company",
+  "timeline.modelSwap.elsewhere",
+  "timeline.modelSwap.instead",
   "timeline.notice.outboundPrivateStarted",
   "timeline.notice.outboundPrivateStartedUnknownHost",
   "timeline.notice.outboundPrivateStopped",
@@ -873,7 +873,6 @@ export const messageKeys = [
   "timeline.triggerChip.labelExpired",
   "timeline.triggerChip.labelFailed",
   "timeline.triggerChip.labelTimedOut",
-  "timeline.triggerChip.labelUncollected",
   "timeline.triggerChip.whoOthers",
   "timeline.typing.many",
   "timeline.typing.one",
@@ -1675,10 +1674,6 @@ export const argumentSpecs = {
   "timeline.divider.labelYesterday": {
     "date": "string"
   },
-  "timeline.divider.recovery": {},
-  "timeline.divider.recoveryLabel": {},
-  "timeline.divider.recoveryLabelReread": {},
-  "timeline.divider.recoveryReread": {},
   "timeline.divider.today": {},
   "timeline.divider.unread": {
     "count": "number",
@@ -1839,6 +1834,22 @@ export const argumentSpecs = {
     "count": "string"
   },
   "timeline.message.resending": {},
+  "timeline.modelSwap.answered": {
+    "answered": "string",
+    "answeredJosa": "string"
+  },
+  "timeline.modelSwap.company": {
+    "company": "string",
+    "josa": "string"
+  },
+  "timeline.modelSwap.elsewhere": {},
+  "timeline.modelSwap.instead": {
+    "answered": "string",
+    "answeredJosa": "string",
+    "asked": "string",
+    "askedJosa": "string",
+    "why": "string"
+  },
   "timeline.notice.outboundPrivateStarted": {
     "actor": "string",
     "host": "string"
@@ -2461,9 +2472,6 @@ export const argumentSpecs = {
   },
   "timeline.triggerChip.labelTimedOut": {
     "status": "string",
-    "who": "string"
-  },
-  "timeline.triggerChip.labelUncollected": {
     "who": "string"
   },
   "timeline.triggerChip.whoOthers": {
@@ -3128,10 +3136,6 @@ export interface MessageArgs {
   "timeline.divider.dateMonthDay": { day: string; month: string };
   "timeline.divider.labelToday": { date: string };
   "timeline.divider.labelYesterday": { date: string };
-  "timeline.divider.recovery": Record<string, never>;
-  "timeline.divider.recoveryLabel": Record<string, never>;
-  "timeline.divider.recoveryLabelReread": Record<string, never>;
-  "timeline.divider.recoveryReread": Record<string, never>;
   "timeline.divider.today": Record<string, never>;
   "timeline.divider.unread": { count: number; figure: string };
   "timeline.divider.yesterday": Record<string, never>;
@@ -3238,6 +3242,10 @@ export interface MessageArgs {
   "timeline.message.openProfile": { name: string };
   "timeline.message.pausedRepeat": { count: string };
   "timeline.message.resending": Record<string, never>;
+  "timeline.modelSwap.answered": { answered: string; answeredJosa: string };
+  "timeline.modelSwap.company": { company: string; josa: string };
+  "timeline.modelSwap.elsewhere": Record<string, never>;
+  "timeline.modelSwap.instead": { answered: string; answeredJosa: string; asked: string; askedJosa: string; why: string };
   "timeline.notice.outboundPrivateStarted": { actor: string; host: string };
   "timeline.notice.outboundPrivateStartedUnknownHost": { actor: string };
   "timeline.notice.outboundPrivateStopped": { actor: string };
@@ -3560,7 +3568,6 @@ export interface MessageArgs {
   "timeline.triggerChip.labelExpired": { who: string };
   "timeline.triggerChip.labelFailed": { who: string };
   "timeline.triggerChip.labelTimedOut": { status: string; who: string };
-  "timeline.triggerChip.labelUncollected": { who: string };
   "timeline.triggerChip.whoOthers": { count: number; name: string };
   "timeline.typing.many": { count: number; name: string };
   "timeline.typing.one": { name: string };

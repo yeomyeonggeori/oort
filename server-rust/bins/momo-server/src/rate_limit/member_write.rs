@@ -38,6 +38,8 @@ pub enum MemberWrite {
     /// by the uploads they have started, or the other way round. Refused requests count too — the
     /// gate runs before the body is read.
     MediaWrite,
+    /// 세트 빼기와 다시 보이기는 미디어 쓰기와 같은 한도를 따로 세요.
+    StickerPicker,
     /// `GET …/unfurls/{id}/image` and `GET …/unfurls/{id}/icon`: reads, but reads that can make
     /// this server GET a site the caller's card names. Spent in the handler, **not** by a route
     /// layer, and only by a request that really would fetch (no cached picture, no recent failure
@@ -119,11 +121,12 @@ pub enum MemberWrite {
 impl MemberWrite {
     /// Every member-write budget surface, kept exhaustive by unit tests.
     #[cfg(test)]
-    pub(crate) const ALL: [MemberWrite; 20] = [
+    pub(crate) const ALL: [MemberWrite; 21] = [
         MemberWrite::MessageSend,
         MemberWrite::ScheduledWrite,
         MemberWrite::UploadStart,
         MemberWrite::MediaWrite,
+        MemberWrite::StickerPicker,
         MemberWrite::UnfurlProxy,
         MemberWrite::PhotoDraft,
         MemberWrite::PhotoModel,
@@ -163,6 +166,11 @@ impl MemberWrite {
                 label: "upload_start",
                 key_prefix: "write:upload",
                 limit: |config, _| config.upload_start_per_member_limit,
+            },
+            MemberWrite::StickerPicker => MemberWriteSpec {
+                label: "sticker_picker",
+                key_prefix: "write:sticker_picker",
+                limit: |config, _| config.media_write_per_member_limit,
             },
             MemberWrite::MediaWrite => MemberWriteSpec {
                 label: "media_write",
@@ -442,6 +450,7 @@ mod tests {
             (MemberWrite::PhotoDraft, "photo_draft"),
             (MemberWrite::UnfurlPreview, "unfurl_preview"),
             (MemberWrite::MediaWrite, "media_write"),
+            (MemberWrite::StickerPicker, "sticker_picker"),
             (MemberWrite::ThreadReadAll, "thread_read_all"),
             (MemberWrite::ChannelJoin, "channel_join"),
             (MemberWrite::ChannelEdit, "channel_edit"),
@@ -490,6 +499,7 @@ mod tests {
                 MemberWrite::ScheduledWrite => ("scheduled_write", "write:schedule", 60, 60),
                 MemberWrite::UploadStart => ("upload_start", "write:upload", 60, 60),
                 MemberWrite::MediaWrite => ("media_write", "write:media", 60, 60),
+                MemberWrite::StickerPicker => ("sticker_picker", "write:sticker_picker", 60, 60),
                 MemberWrite::UnfurlProxy => ("unfurl_proxy", "write:unfurl", 240, 240),
                 MemberWrite::PhotoDraft => ("photo_draft", "write:photo", 10, 10),
                 MemberWrite::PhotoModel => ("photo_model", "read:photo_model", 30, 30),

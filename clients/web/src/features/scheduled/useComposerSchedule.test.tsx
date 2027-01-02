@@ -383,3 +383,15 @@ describe("요청 한 번의 규칙", () => {
     expect(hook().statusText).toBeNull();
   });
 });
+
+it("금칙어로 예약이 거절되면 시각 고르기를 닫고 원문을 남겨요", async () => {
+  scheduledApi.createScheduledMessage.mockRejectedValue(Object.assign(new ApiError(422, "", "message_word_blocked"), {words: [text]}));
+  await mount(optionsOf());
+  await act(async () => hook().menuProps.onOpen(null));
+  await act(async () => hook().menuProps.onPickPreset(hook().menuProps.presets[0]!));
+  await settle();
+  expect(hook().words).toEqual([text]);
+  expect(hook().dialogProps.open).toBe(false);
+  expect(scheduledCalls).toEqual([]);
+  expect(focusCalls).toBeGreaterThan(0);
+});

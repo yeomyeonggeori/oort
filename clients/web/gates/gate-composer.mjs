@@ -62,7 +62,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
-import { landingClass } from "./landing-class.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { assertLayout, openLayout } from "./message-layout.mjs";
 import { readSharedTokensCss } from "../scripts/lib/cssSource.mjs";
@@ -160,7 +159,6 @@ const AVATAR_SIZE = avatarSizePx();
 const BUBBLE_AVATAR_SIZE = bubbleAvatarSizePx();
 const COMPOSER_OFFLINE_LINE = composerOfflineCopy();
 const EMPTY_ACTIONS = emptyActionLabels();
-const LANDING_CLASS = landingClass(webRoot);
 
 const port = Number(process.env.COMPOSER_GATE_PORT || 5198);
 const engines = (process.env.COMPOSER_GATE_ENGINES || "chromium,webkit").split(",").map((name) => name.trim()).filter(Boolean);
@@ -1192,12 +1190,9 @@ async function exerciseTimeline(browser, layout) {
   await rowLocator(page, QUOTING_MSG).getByTestId("quote-block").click();
   await wait(800);
   const missed = await page.getByTestId("anchor-missed").count();
-  const tinted = await headRow.evaluate(
-    (node, landing) => node.classList.contains(landing),
-    LANDING_CLASS
-  );
-  console.log(`[standin] 착지 틴트 ${tinted} · 「못 찾음」 고지 ${missed}건`);
-  if (!tinted || missed !== 0) {
+  const landed = await headRow.evaluate((node) => node.hasAttribute("data-landed"));
+  console.log(`[standin] 착지 ${landed} · 「못 찾음」 고지 ${missed}건`);
+  if (!landed || missed !== 0) {
     throw new Error(
       "a quote into a folded tombstone lands nowhere: 삭제 원본을 가리킨 인용을 " +
         "눌렀는데 화면이 「위로 올려 이전 대화를 더 불러오세요」라고 말한다. 그 " +
@@ -1276,34 +1271,11 @@ async function exerciseTimeline(browser, layout) {
     throw new Error(`안읽음 구분선의 라벨이 왼쪽, 선이 오른쪽이 아니다: ${JSON.stringify(sides)}`);
   }
 
-  // ---- 7. 복구 표지는 남의 새 줄에만 서고, 내부 어휘를 쓰지 않는다 ------------
-  //     (design-review C-1 · #4328)
+  // ---- 7. 다시 이어졌다는 줄은 없다 (#8092, owner 2027-01-02) -----------------
   //
-  // 표지는 레일이 한 번 끊겼다 붙어야 생긴다. 소켓을 비정상 종료로 닫으면
-  // centrifuge가 다시 붙고, 이 판의 스텁은 `recovered: true`로 답하며 큐에 둔 줄을
-  // 구독 응답의 `publications`로 되쏜다 — 실제 경로 그대로다. 「복구했다」는 말이
-  // 참이려면 복구가 **남의 새 줄**을 들였어야 한다(`judgeRecoveryMarker`):
-  //
-  //   7a 되쏠 것이 없다 (백그라운드에서 돌아와 재구독만 했다)      → 표지 없음
-  //   7b 되쏘기에 내 줄만 있다 (내가 방금 보낸 직후의 재연결)       → 줄은 들어오고 표지 없음
-  //   7c 되쏘기에 남의 새 줄이 있다                               → 표지가 선다 (아래 문구 검사)
-  //
-  // 7a·7b의 「표지 없음」이 헛돌지 않게 두 가지가 받친다: 재구독 응답이 실제로
-  // 나갔고(응답 횟수), 7b는 되쏜 줄이 화면에 섰다(되쏘기가 훅의 병합 문을 지났다).
-  // 7c가 같은 흐름에서 표지가 서는 대조군이다.
-  const recovery = page.getByTestId("recovery-divider");
+  // 소켓을 비정상 종료로 닫으면 centrifuge가 다시 붙고, 이 판의 스텁은 `recovered: true`로 답하며 큐에 둔 줄을
+  // 구독 응답의 `publications`로 되쏜다 — 실제 경로 그대로다. 놓친 글은 들어오고, 그 밖의 줄은 서지 않는다.
   const settle = 1_500;
-
-  await dropAndWaitResubscribe(page, channelA);
-  await wait(settle);
-  if ((await recovery.count()) !== 0) {
-    throw new Error(
-      "재구독이 아무것도 되쏘지 않았는데 복구 표지가 섰다: 메운 것이 없는 복구는 " +
-        "「여기까지 복구」라고 말할 거리가 없고, 행 하나가 붙었다 걷히며 목록이 " +
-        "미끄러진다 (#4328)"
-    );
-  }
-  console.log("[recovery] 7a 되쏠 것 없는 재구독 -> 표지 0");
 
   await queueReplay(
     page,
@@ -1315,21 +1287,6 @@ async function exerciseTimeline(browser, layout) {
       body: "시안 확인했어요. 오후 리뷰에서 이어서 얘기해요.",
     })
   );
-  await dropAndWaitResubscribe(page, channelA);
-  await rowLocator(page, REPLAYED_OWN_MSG).waitFor({
-    state: "attached",
-    timeout: 10_000,
-  });
-  await wait(settle);
-  if ((await recovery.count()) !== 0) {
-    throw new Error(
-      "되쏘기에 내가 쓴 줄만 있었는데 복구 표지가 섰다: 내가 방금 보낸 줄 아래에 " +
-        "「여기까지 복구」가 서면 아무것도 놓치지 않았는데 놓친 것을 되찾았다고 " +
-        "말하는 셈이다 (#4328, owner 10-24 실기)"
-    );
-  }
-  console.log("[recovery] 7b 내 줄만 되쏜 재연결 -> 줄 들어옴, 표지 0");
-
   await queueReplay(
     page,
     channelA,
@@ -1341,32 +1298,12 @@ async function exerciseTimeline(browser, layout) {
     })
   );
   await dropAndWaitResubscribe(page, channelA);
-  await recovery.first().waitFor({ timeout: 20_000 });
-  {
-    const text = ((await recovery.first().textContent()) ?? "").trim();
-    const label = await recovery.first().getAttribute("aria-label");
-    const seq = await recovery.first().getAttribute("data-seq");
-    console.log(
-      `[recovery] 7c 남의 새 줄을 되쏜 재연결 -> 표지 ${await recovery.count()} · 화면 "${text}" · 낭독 "${label}" · 진단 seq=${seq}`
-    );
-    if (text.includes("seq") || /\d/.test(text)) {
-      throw new Error(
-        `복구 구분선이 내부 어휘를 화면에 쓴다 ("${text}"): 읽는 사람에게 seq가 ` +
-          "무엇인지에 대한 모델이 없고, 어느 행도 자기 seq를 그리지 않으므로 그 " +
-          "숫자는 대조할 대상조차 없다 (SKILL §4)"
-      );
-    }
-    if (label === null || !label.includes("이 줄 위까지")) {
-      throw new Error(
-        `낭독이 위치를 잃었다 ("${label}"): 화면의 「여기까지」는 이 줄이 서 있는 ` +
-          "자리가 답을 마저 해서 성립하는 말인데, 듣는 사람에게 「여기」는 가리킬 " +
-          "곳이 없다"
-      );
-    }
-    if (seq === null) {
-      throw new Error("진단 값(data-seq)까지 사라졌다: 검사 도구가 볼 곳이 없다");
-    }
+  await rowLocator(page, REPLAYED_PEER_MSG).waitFor({ state: "attached", timeout: 20_000 });
+  await wait(settle);
+  if ((await page.getByTestId("recovery-divider").count()) !== 0 || (await page.getByText("여기까지 복구").count()) !== 0) {
+    throw new Error("다시 이어진 뒤 놓친 글 말고 다른 줄이 섰다: 끊긴 동안의 표시면 충분하다 (#8092)");
   }
+  console.log("[reconnect] 남의 새 줄을 되쏜 재연결 -> 줄 들어옴, 다른 줄 0");
 
   // ---- 5a. 되돌릴 수 있는지 모르는 요청은 바로 승인하지 않는다 (#8567) ------------
   //     카드에는 「열어서 결정」 하나만 서고, 누르면 값과 근거를 보여 주는 결정 화면이 열린다.

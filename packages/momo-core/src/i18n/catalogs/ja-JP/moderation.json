@@ -107,5 +107,19 @@
   "moderation.block.empty": "ブロックした人はいません",
   "moderation.block.left": "退出したメンバー",
   "moderation.dm.locked": "今はメッセージを送信できません",
-  "moderation.dm.unsent": "送信できなかったメッセージ"
+  "moderation.dm.unsent": "送信できなかったメッセージ",
+  "moderation.words.title": "禁止ワード",
+  "moderation.words.input": "禁止ワードを追加",
+  "moderation.words.add": "追加",
+  "moderation.words.remove": "「{word}」を削除",
+  "moderation.words.hint": "この言葉を含むメッセージは送れません。送信者には該当する言葉が表示されます。",
+  "moderation.words.short": "2文字以上で入力してください",
+  "moderation.words.long": "1語につき20文字までです",
+  "moderation.words.duplicate": "「{word}」はすでにあります",
+  "moderation.words.many": "100件までです。{count, number}件超えています",
+  "moderation.words.unsupported": "このサーバーではまだ使えません",
+  "moderation.words.failed": "保存できませんでした。もう一度お試しください",
+  "moderation.words.blocked": "禁止ワードがあります: {words}",
+  "moderation.words.generic": "禁止ワードがあります",
+  "moderation.words.count": "{count, plural, =0 {なし} other {#件}}"
 }
