@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   fetchAgentRunProgress,
   resetRunLedgerIncludeProbe,
@@ -99,6 +99,18 @@ let nudgeChannel: ((channelId: string) => void) | null = null;
 
 export function nudgeRunProgress(channelId: string): void {
   nudgeChannel?.(channelId.toLowerCase());
+}
+
+/**
+ * 아직 아무도 받지 않은 부름이 있는 대화는, 다시 열 때와 남의 새 글이 올 때 한 번 다시 읽는다(#8092). 24시간이 지나 서버가 끝낸 부름에는 프레임이 없을 수
+ * 있어서, 끝났다는 글을 보면서도 「부르는 중」이 남았다.
+ */
+export function useFreshCalls(channelId: string | null, lastFromOthers: string | undefined): void {
+  useEffect(() => {
+    if (channelId === null) return;
+    const rows = byChannel.get(channelId.toLowerCase()) ?? EMPTY_ROWS;
+    if (rows.some((row) => row.phase === "queued")) nudgeRunProgress(channelId);
+  }, [channelId, lastFromOthers]);
 }
 
 /** 레일이 에이전트 토픽의 프레임을 넘겨준다. 우리 워커의 run은 줄에 섰다 · 시작했다를 이것으로만 안다. */

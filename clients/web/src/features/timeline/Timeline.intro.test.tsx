@@ -64,7 +64,6 @@ vi.mock("./MessageRow", async (importOriginal) => {
   return {
     ...actual,
     DayDivider: () => createElement("div", { "data-testid": "day-divider" }),
-    RecoveryDivider: () => createElement("div", { "data-testid": "recovery-divider" }),
     UnreadDivider: () => createElement("div", { "data-testid": "unread-divider" }),
     MessageRow: ({ message }: { message: { seq: number } }) =>
       createElement("div", {

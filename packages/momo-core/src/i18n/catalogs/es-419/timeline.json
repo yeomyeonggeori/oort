@@ -163,7 +163,6 @@
   "timeline.triggerChip.whoOthers": "{name} y {count, plural, one {# más} other {# más}}",
   "timeline.triggerChip.labelDeclined": "Se rechazó la solicitud del agente {who}.",
   "timeline.triggerChip.labelExpired": "La solicitud del agente {who} venció.",
-  "timeline.triggerChip.labelUncollected": "El agente {who} no tomó la solicitud.",
   "timeline.triggerChip.labelTimedOut": "La ejecución del agente {who} terminó como {status}.",
   "timeline.triggerChip.labelFailed": "Falló la ejecución del agente {who}.",
   "timeline.sentVia.dev": "Desde la línea de comandos",

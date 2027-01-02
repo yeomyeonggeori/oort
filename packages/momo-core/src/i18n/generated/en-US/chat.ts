@@ -2607,12 +2607,6 @@ export const catalog: MessageCatalog = {
       "value": "meta"
     }
   ],
-  "chat.row.chipShortUncollected": [
-    {
-      "type": 0,
-      "value": "Not yet"
-    }
-  ],
   "chat.row.copyFailed": [
     {
       "type": 0,

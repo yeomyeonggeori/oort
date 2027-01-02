@@ -10,7 +10,7 @@ import {ConversationLayout} from '../src/features/conversation/ConversationLayou
 import {clearDraft} from '../src/features/conversation/drafts';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {MessageRow} from '../src/features/conversation/MessageRow';
-import {CHIP_WORD_UNCOLLECTED} from '@momo/core/features/agents/triggerChip';
+import {CHIP_WORD_TIMED_OUT} from '@momo/core/features/agents/triggerChip';
 import {FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID} from '@momo/core/features/expressions/fixtures';
 import {createExpressionFixtureServer} from '@momo/core/features/expressions/fixtureServer';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
@@ -350,7 +350,7 @@ const DRAFT_KEY = 'measure:side-layout';
 const CHIP_ROWS = [
   {
     m: message(31, SELF, '@kometo 이번 주 배포 목록을 표로 정리해 주고 막힌 칸이 있으면 알려 줘요', at(10, 0)),
-    chip: {kind: 'uncollected', word: CHIP_WORD_UNCOLLECTED, mark: 'clock', tone: 'warn', label: CHIP_WORD_UNCOLLECTED, runIds: ['r1']},
+    chip: {kind: 'timed_out', word: CHIP_WORD_TIMED_OUT, mark: 'clock', tone: 'warn', label: CHIP_WORD_TIMED_OUT, runIds: ['r1']},
     head: true,
     end: true,
   },

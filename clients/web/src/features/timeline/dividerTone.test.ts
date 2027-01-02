@@ -116,9 +116,8 @@ describe("경계를 그리는 색은 무엇이 아닌가", () => {
 });
 
 describe("어느 구분선이 경계인가", () => {
-  it("안읽음 하나뿐이다: 날짜와 복구는 조용한 표지다", () => {
+  it("안읽음 하나뿐이다: 날짜는 조용한 표지다", () => {
     expect(DIVIDER_TONE.unread).toBe("boundary");
     expect(DIVIDER_TONE.day).toBe("quiet");
-    expect(DIVIDER_TONE.recovery).toBe("quiet");
   });
 });

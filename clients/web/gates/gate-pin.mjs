@@ -77,13 +77,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as playwright from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
-import { landingClass } from "./landing-class.mjs";
 import { startPageClockAt } from "./page-clock.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// 착지 행 클래스: 정본은 제품 소스(`inbox/anchor.ts`)다. 값을 베끼지 않는다(gates/landing-class.mjs, #5048).
-const LANDING_CLASS = landingClass(webRoot);
 
 /**
  * 고정 액션의 두 낱말. 한국어 사전에서 읽는다(#6044 — 그전에는 코어 소스에서 읽었다. gate-quote가 `QUOTE_ACTION_LABEL`에
@@ -921,13 +918,14 @@ async function exercise(browser) {
     .locator(`[data-testid="pin-list-item"][data-message-id="${PLAIN_MSG}"]`)
     .click();
   await page.waitForFunction(
-    ([id, landingClass]) => {
+    (id) => {
       const article = document.querySelector(
         `[data-testid="timeline-message"][data-message-id="${id}"]`
       );
-      return article?.classList.contains(landingClass) === true;
+      // 고정 목록에서 옮겨 간 글은 물들지 않는다(#8092). 내려앉았다는 표식만 읽는다.
+      return article?.hasAttribute("data-landed") === true;
     },
-    [PLAIN_MSG, LANDING_CLASS],
+    PLAIN_MSG,
     { timeout: 5_000 }
   );
   if (await page.getByTestId("chat-anchor-missed").isVisible()) {

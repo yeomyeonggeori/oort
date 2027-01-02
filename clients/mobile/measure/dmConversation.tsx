@@ -25,7 +25,6 @@ import {Timeline} from '../src/features/conversation/Timeline';
 //
 //   down        키보드 내려감 — 홈 인디케이터 safe-area 를 지키는지
 //   up          키보드 올림(입력창에 포커스) — 컴포저가 키보드 바로 위에 붙는지
-//   up-recovery up 에 「재연결됨」 구분선이 서 있는 상태(걷히는 규칙은 jest 가 잰다)
 //
 // #4179 알약 상태 — 키보드는 내려간 채, 입력창에 **초안**을 심는다(앱이 실제로 쓰는 경로):
 //   typed   한 줄 글
@@ -185,9 +184,6 @@ export function DmConversationSurface({which}: {which: string}): React.JSX.Eleme
             channelKind="dm"
             myMemberId={SELF}
             nowMs={NOW}
-            recoveryMarkers={
-              which === 'up-recovery' ? [{id: 'r1', seq: 3, source: 'replay'}] : undefined
-            }
           />
           </BubbleProbeContext.Provider>
         }

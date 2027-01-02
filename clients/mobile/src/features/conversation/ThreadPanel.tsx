@@ -389,9 +389,9 @@ export function ThreadPanel({
       landingMessageId !== undefined &&
       landingToken !== undefined &&
       ready
-        ? {messageId: landingMessageId, seq: null, token: landingToken}
+        ? {messageId: landingMessageId, seq: null, token: landingToken, sought: evidenceLanding === null}
         : undefined,
-    [landingMessageId, landingToken, ready],
+    [landingMessageId, landingToken, ready, evidenceLanding],
   );
 
   const {toggleReaction, editBody, removeMessage, removeUnfurls, togglePin} = timeline;

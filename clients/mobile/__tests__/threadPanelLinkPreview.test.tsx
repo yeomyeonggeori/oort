@@ -73,7 +73,6 @@ function timeline(sendReply: jest.Mock): UseTimelineResult {
     state: {messages: [ROOT], oldestSeq: ROOT.seq, newestSeq: 10},
     status: 'ready',
     resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-    recoveryMarkers: [],
     pending: [],
     send: async () => {},
     resend: async () => {}, discard: () => null,

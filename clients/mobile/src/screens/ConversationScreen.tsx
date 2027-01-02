@@ -105,7 +105,7 @@ import {ConversationActivityRail, type OpenWork} from '../features/agents/Activi
 import {railRepeats, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
-import {activityRail} from '@momo/core/features/agents/activityRail';
+import {activityRail, composerRail} from '@momo/core/features/agents/activityRail';
 import {
   agentTurnsInChannel,
   useAgentWorkingSignals,
@@ -765,6 +765,16 @@ function Conversation({
   );
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
   useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
+
+  // 아직 아무도 받지 않은 부름이 있는 대화는 들어올 때와 남의 글이 새로 설 때 다시 읽는다(#8092): 끝났다는 글이 선 뒤에도 「부르는 중」이 남지 않게.
+  const openCalls = turns.some(turn => turn.server?.phase === 'queued');
+  const newestOther = timeline.state.messages.at(-1);
+  const newestOtherId = newestOther && !uuidEq(newestOther.authorMemberId, member.id) ? newestOther.id : undefined;
+  const openCallsRef = useRef(openCalls);
+  openCallsRef.current = openCalls;
+  useEffect(() => {
+    if (openCallsRef.current) nudgeRunProgress(channelId);
+  }, [channelId, newestOtherId]);
 
   // 짧은 답의 점 셋(#8565)은 목록에, 맡긴 일(#8092)은 입력창 위에 한 번만 선다.
   const docked = railLive && turns.some(turn => turn.server !== undefined && turn.state !== 'awaiting_approval');
@@ -1641,7 +1651,7 @@ function Conversation({
         messageId,
         seq,
         token: (current?.token ?? 0) + 1,
-        ...(found === undefined ? null : {search: true, landing: found.landing}),
+        ...(found === undefined ? {sought: subject === 'search' || subject === 'notification'} : {search: true, landing: found.landing}),
       }));
     },
     [cancelSeek],
@@ -2930,7 +2940,8 @@ function Conversation({
   const railQuiet = docked || dmSight !== undefined || (railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   // 비서의 줄(docked)도 입력창 위에 글자로 선다: 지나가는 글을 똑같이 지운다(#8092).
-  const railStands = docked ? assistantRail !== null : workRail !== null && !railQuiet;
+  const activeRail = useMemo(() => composerRail(docked ? assistantRail : workRail, formatMessage), [docked, assistantRail, workRail, formatMessage]);
+  const railStands = activeRail !== null && (docked || !railQuiet);
   const railFloor = railStands ? floor : undefined;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
@@ -3072,7 +3083,6 @@ function Conversation({
               dmGroup={dmGroup}
               lastReadSeq={boundary?.lastReadSeq ?? null}
               unreadCount={boundary?.unreadCount ?? 0}
-              recoveryMarkers={timeline.recoveryMarkers}
               pending={timeline.pending}
               echoPins={timeline.echoPins}
               serverOffsetMs={timeline.serverOffsetMs}
@@ -3244,7 +3254,7 @@ function Conversation({
             ) : null}
             {/* 승인 대기와 연결 안내. */}
             <ConversationActivityRail
-              rail={docked ? null : workRail}
+              rail={docked ? null : activeRail}
               turns={railTurns}
               runs={requestRuns}
               requesterIdByRunId={requesterIdByRunId}

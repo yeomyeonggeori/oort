@@ -1,5 +1,6 @@
 import type {Member} from '@momo/core/lib/api';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
+import * as runStore from '../src/features/agents/agentRunProgressStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -517,7 +518,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     await waitFor(() => expect(screen.getByTestId('conversation-title')).toBeTruthy());
     return log;
   }
-  /** 막 대기에 든 요청(3분 안): 입력창 위 줄이 「부르는 중」으로 말하고 작은 창에 「취소」가 선다. */
+  /** 막 대기에 든 요청(3분 안): 입력창 위에는 아직 아무것도 서지 않는다(#8092). */
   const justSent = (over: Partial<AgentWorkingSignal> = {}) => waiting(over, 60_000);
   async function openWindow(): Promise<void> {
     fireEvent.press(await waitFor(() => screen.getByTestId('assistant-open')));
@@ -538,16 +539,15 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
         return {lines: text.props.numberOfLines, minHeight};
       };
       act(() => markAgentWorking(justSent()));
-      await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent('달무리봇 · 부르는 중'));
-      const called = box();
-      expect(called).toEqual({lines: 1, minHeight: Math.max(48, 2 * line.label * Math.min(scale, BAR_CONTROL_MAX_SCALE))});
+      expect(screen.queryByTestId('assistant-text')).toBeNull();
       act(() =>
         markAgentWorking(
           justSent({server: {phase: 'claimed', leaseState: 'live', claimedAtMs: Date.now(), queuedAtMs: Date.now() - 60_000}}),
         ),
       );
       await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/일하는 중/));
-      expect(box()).toEqual(called);
+      const called = box();
+      expect(called).toEqual({lines: 1, minHeight: Math.max(48, 2 * line.label * Math.min(scale, BAR_CONTROL_MAX_SCALE))});
       // 긴 단계도 한 줄이다.
       act(() =>
         markAgentWorking(
@@ -588,10 +588,21 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     interval.mockRestore();
   });
 
+  it('아직 열려 있는 부름이 있는 대화를 다시 열면 바로 다시 읽는다: 24시간이 지나 끝난 부름이 남아 보이지 않게 (#8092)', async () => {
+    const nudge = jest.spyOn(runStore, 'nudgeRunProgress');
+    await mountHome();
+    act(() => markAgentWorking(waiting()));
+    nudge.mockClear();
+    fireEvent.press(screen.getByTestId('sidebar-row-channel:ch-general'));
+    await waitFor(() => expect(screen.getByTestId('conversation-title')).toBeTruthy());
+    await waitFor(() => expect(nudge).toHaveBeenCalledWith('ch-general'));
+    nudge.mockRestore();
+  });
+
   it('3분 넘게 가져가지 않은 요청은 아직 못 봤다고 한다', async () => {
     await openGeneral();
     act(() => markAgentWorking(justSent()));
-    await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/부르는 중/));
+    expect(screen.queryByTestId('assistant-text')).toBeNull();
     // 같은 요청의 나이가 바뀌면 문구도 바뀐다.
     act(() => markAgentWorking(waiting()));
     await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/아직 못 봤어요/));
@@ -599,7 +610,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
 
   it('H1 작은 창의 컨트롤도 글자 배율 상한(1.6)을 지킨다 — 단추가 꺾이지 않고, 확인 문장은 끝까지 자란다', async () => {
     await openGeneral();
-    act(() => markAgentWorking(justSent()));
+    act(() => markAgentWorking(waiting()));
     await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     expect(within(arm).getByText('취소').props.maxFontSizeMultiplier).toBe(1.6);
@@ -615,11 +626,11 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     ).toBeUndefined();
   });
 
-  it('아직 아무도 가져가지 않은 요청(유예 안): 줄은 「부르는 중」, 작은 창의 멈추는 컨트롤은 「취소」 한 벌이다', async () => {
+  it('3분 넘게 아무도 가져가지 않은 요청: 작은 창의 멈추는 컨트롤은 「취소」 한 벌이다', async () => {
     await openGeneral();
-    act(() => markAgentWorking(justSent()));
+    act(() => markAgentWorking(waiting()));
     await openWindow();
-    expect(screen.getByTestId('assistant-text')).toHaveTextContent('달무리봇 · 부르는 중');
+    expect(screen.getByTestId('assistant-text')).toHaveTextContent(/아직 못 봤어요/);
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     expect(arm).toHaveTextContent('취소');
     expect(arm.props.accessibilityLabel).toBe('이 요청을 취소할까요?');
@@ -649,7 +660,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
 
   it('작은 창에서 취소를 확정하면 같은 취소 호출이 나간다', async () => {
     const log = await openGeneral();
-    act(() => markAgentWorking(justSent()));
+    act(() => markAgentWorking(waiting()));
     await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     fireEvent.press(arm);
@@ -669,7 +680,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => {});
     const log = await openGeneral();
-    act(() => markAgentWorking(justSent()));
+    act(() => markAgentWorking(waiting()));
     await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     fireEvent.press(arm);

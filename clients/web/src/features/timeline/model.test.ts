@@ -195,23 +195,6 @@ describe("timeline item stream", () => {
     expect(kinds(items)).not.toContain("unread");
   });
 
-  it("anchors a recovery marker after the seq it recovered up to", () => {
-    const items = buildTimelineItems(messages, {
-      recoveryMarkers: [{ id: "r1", seq: 11, source: "backfill" }],
-    });
-    const index = items.findIndex((item) => item.kind === "recovery");
-    const before = items[index - 1];
-    expect(before.kind === "message" && before.message.seq).toBe(11);
-    expect(items[index].kind === "recovery" && items[index].seq).toBe(11);
-  });
-
-  it("drops a recovery marker whose seq is below everything loaded", () => {
-    const items = buildTimelineItems(messages, {
-      recoveryMarkers: [{ id: "r1", seq: 1, source: "replay" }],
-    });
-    expect(kinds(items)).not.toContain("recovery");
-  });
-
   it("re-introduces the author on the row directly under the unread divider", () => {
     // seq 10 and 11 are the same author in the same minute, so without the
     // divider rule seq 11 renders anonymous right below "새 메시지 2개".
@@ -221,16 +204,6 @@ describe("timeline item stream", () => {
       unreadCount: 2,
     });
     const index = items.findIndex((item) => item.kind === "unread");
-    const under = items[index + 1];
-    expect(under.kind === "message" && under.message.seq).toBe(11);
-    expect(under.kind === "message" && under.startsGroup).toBe(true);
-  });
-
-  it("re-introduces the author on the row directly under a recovery divider", () => {
-    const items = buildTimelineItems(messages, {
-      recoveryMarkers: [{ id: "r1", seq: 10, source: "backfill" }],
-    });
-    const index = items.findIndex((item) => item.kind === "recovery");
     const under = items[index + 1];
     expect(under.kind === "message" && under.message.seq).toBe(11);
     expect(under.kind === "message" && under.startsGroup).toBe(true);

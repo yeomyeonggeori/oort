@@ -356,7 +356,6 @@ Required.
 | agent ownership | {owner} 님이 관리 |
 | cancelled stream | 중단됨 |
 | cut off stream | 응답이 끊김 |
-| recovery marker | 재연결됨, 여기까지 복구 |
 
 ### Locale: ko (supported)
 

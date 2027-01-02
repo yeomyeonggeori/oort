@@ -643,7 +643,6 @@ describe('Phone signal message UI (#7468 wh-U1)', () => {
       state: {messages: [firstSignal, secondSignal], oldestSeq: 50, newestSeq: 51},
       status: 'ready',
       resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-      recoveryMarkers: [],
       pending: [],
       send: async () => {},
       resend: async () => {},

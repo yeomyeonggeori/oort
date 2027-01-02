@@ -2742,20 +2742,6 @@ export const catalog: MessageCatalog = {
       "value": "”结束。"
     }
   ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 0,
-      "value": "智能体 "
-    },
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " 未领取请求。"
-    }
-  ],
   "timeline.triggerChip.whoOthers": [
     {
       "type": 1,

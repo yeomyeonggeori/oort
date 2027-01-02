@@ -75,7 +75,6 @@ function timelineOf(messages: Message[]): UseTimelineResult {
     status: 'ready',
     loadedChannelId: CHANNEL,
     resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-    recoveryMarkers: [],
     pending: [],
     send: async () => {},
     resend: async () => {}, discard: () => null,

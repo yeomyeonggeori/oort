@@ -163,7 +163,6 @@
   "timeline.triggerChip.whoOthers": "{name}等{count, number}位",
   "timeline.triggerChip.labelDeclined": "代理 {who} 的請求已被拒絕。",
   "timeline.triggerChip.labelExpired": "代理 {who} 的請求已過期。",
-  "timeline.triggerChip.labelUncollected": "代理 {who} 未領取請求。",
   "timeline.triggerChip.labelTimedOut": "代理 {who} 的執行以「{status}」結束。",
   "timeline.triggerChip.labelFailed": "代理 {who} 的執行失敗。",
   "timeline.sentVia.dev": "來自命令列",

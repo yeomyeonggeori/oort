@@ -16,7 +16,7 @@ import { nextUncollectedDeadlineMs, runException } from "./runException";
 import { queuedAhead, runPhaseLabel, serverFactsOf, signalFromProgress } from "./runPhase";
 import { runsByTriggerMessage } from "./runStatusLine";
 import { isUncollected, queuedWaitCopy, UNCOLLECTED_AFTER_MS } from "./runWaiting";
-import { triggerChip } from "./triggerChip";
+import { callingSentence, triggerChip } from "./triggerChip";
 import { agentTurnBadgeCopy, type AgentNameLookup } from "./turnCopy";
 import { mergeAgentWorkingSignals, resolveAgentWorkingSignals, type AgentWorkingSignal } from "./workingSignal";
 
@@ -112,9 +112,9 @@ describe("서버의 답을 읽는다", () => {
 });
 
 describe("「앞에 N건」", () => {
-  it("수가 있으면 입력칸 위의 줄 · 칩 · 사이드바가 같은 수를 말한다", () => {
+  it("수가 있으면 낭독 · 사이드바가 같은 수를 말하고 내 글 옆에는 칩이 없다 (#8092)", () => {
     expect(railOf(mine())?.text).toBe("코메토 · 앞의 일을 하는 중");
-    expect(chipOf(mine())).toMatchObject({ kind: "received", word: "앞에 2건" });
+    expect(chipOf(mine())).toBeNull();
     expect(agentTurnBadgeCopy([signal(mine())], nameFor, ko)?.text).toBe("앞에 2건");
     // 일하는 중이 아니다: 점이 돌지 않는다.
     expect(railOf(mine())?.active).toBe(false);
@@ -122,7 +122,7 @@ describe("「앞에 N건」", () => {
 
   it("읽어 주는 말도 그 수다: 「아직 가져가지 않았어요」라고 하지 않는다", () => {
     expect(railOf(mine())?.label).toBe("코메토 · 앞의 일을 하는 중");
-    expect(chipOf(mine())?.label).toBe("코메토: 앞에 2건");
+    expect(callingSentence([mine()], nameFor, ko)).toBe("코메토: 앞에 2건");
   });
 
   it("0이거나 없으면 숫자 없이 지금 말 그대로다", () => {
@@ -136,7 +136,7 @@ describe("「앞에 N건」", () => {
     expect(queuedAhead(serverFactsOf(hosted()))).toBe(2);
     expect(runPhaseLabel(serverFactsOf(hosted()), ko)).toBe("앞에 2건");
     expect(railOf(hosted())?.text).toBe("그록봇 · 앞의 일을 하는 중");
-    expect(chipOf(hosted())?.word).toBe("부르는 중");
+    expect(callingSentence([hosted()], nameFor, ko)).toMatch(/: 부르는 중$/);
   });
 
   it("같은 방에서 동료의 일이 함께 기다려도 내 수를 말한다", () => {

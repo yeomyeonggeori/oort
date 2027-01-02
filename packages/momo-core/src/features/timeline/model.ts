@@ -22,8 +22,7 @@ import { signalGroupingKey } from "./signal";
 // proving the same ordering the user sees.
 //
 // R-1 §3 adds the render-side derivation on top of that fold: author grouping,
-// day separators, the unread boundary, and the reconnect recovery marker. All
-// of it is pure and keyed by seq, so tests assert it without mounting a DOM.
+// day separators and the unread boundary. All of it is pure and keyed by seq, so tests assert it without mounting a DOM.
 // =============================================================================
 
 export interface TimelineState {
@@ -896,20 +895,6 @@ export function foldPausedNotices(messages: Message[]): PausedNoticeFold {
   return fold;
 }
 
-/**
- * A reconnect that healed a gap. `seq` is the newest seq confirmed present
- * after the heal, which is exactly what the marker states to the user: no
- * clock skew, no "since 5 seconds ago" guess (R-1 §3, momo 우위).
- */
-export interface RecoveryMarker {
-  /** Stable key, monotonic per session. */
-  id: string;
-  /** Newest seq confirmed present after the resubscribe healed the gap. */
-  seq: number;
-  /** Whether the transport replayed the gap, or REST `?after` backfill did. */
-  source: "replay" | "backfill";
-}
-
 // ---- optimistic insert (M10, R-1 §3 "로컬 echo → seq 도착 시 reconcile") -----
 //
 // A message the user just sent has no seq yet: the server mints it inside the
@@ -1229,7 +1214,6 @@ export function discardPending(
 export type TimelineItem =
   | { kind: "day"; key: string; atMs: number }
   | { kind: "unread"; key: string; count: number }
-  | { kind: "recovery"; key: string; seq: number; source: "replay" | "backfill" }
   | {
       kind: "message";
       key: string;
@@ -1248,8 +1232,6 @@ export interface BuildItemsOptions {
   lastReadSeq?: number | null;
   /** Server unread count for the channel; rendered on the divider. */
   unreadCount?: number;
-  /** Reconnect markers, each anchored after the seq it recovered up to. */
-  recoveryMarkers?: RecoveryMarker[];
   /** Local echoes of messages this client sent, still awaiting their seq. */
   pending?: PendingMessage[];
   /**
@@ -1277,7 +1259,7 @@ export interface BuildItemsOptions {
 
 /**
  * Fold the ascending message array into the render stream: day separators, the
- * unread boundary, reconnect markers, and author-group flags.
+ * unread boundary, and author-group flags.
  */
 export function buildTimelineItems(
   messages: Message[],
@@ -1286,7 +1268,6 @@ export function buildTimelineItems(
   const {
     lastReadSeq = null,
     unreadCount = 0,
-    recoveryMarkers = [],
     pending = [],
     echoPins,
     serverOffsetMs = 0,
@@ -1317,26 +1298,11 @@ export function buildTimelineItems(
   let unreadPlaced = false;
   // A divider cuts the visual thread of an author group, so the row on the far
   // side of it must re-introduce its author. Without this the first row under
-  // "새 메시지 3개" or "재연결됨" is anonymous whenever the same author happens
+  // "새 메시지 3개" is anonymous whenever the same author happens
   // to continue across the line, which is exactly when the reader is least able
   // to infer who is speaking. Day dividers need no flag: a day boundary already
   // forces a group through startsAuthorGroup.
   let dividerAbove = false;
-
-  // Markers anchor AFTER the newest loaded message at or below their seq, so
-  // "seq N까지 복구" reads as a line drawn under everything it confirmed.
-  const markersBySeq = new Map<number, RecoveryMarker[]>();
-  for (const marker of recoveryMarkers) {
-    let anchor: number | null = null;
-    for (const message of messages) {
-      if (message.seq <= marker.seq) anchor = message.seq;
-      else break;
-    }
-    if (anchor === null) continue; // nothing loaded at or below it yet
-    const list = markersBySeq.get(anchor);
-    if (list) list.push(marker);
-    else markersBySeq.set(anchor, [marker]);
-  }
 
   // 반복된 「일시정지」 알림은 마지막 하나만 그린다. 배열이 아니라 이 스트림에서만
   // 빠지므로 seq도, 커서도, 재연결 복구도 접기를 모른다.
@@ -1381,15 +1347,6 @@ export function buildTimelineItems(
       pausedRepeat: pausedFold.repeats.get(message.seq),
     });
     dividerAbove = false;
-    for (const marker of markersBySeq.get(message.seq) ?? []) {
-      items.push({
-        kind: "recovery",
-        key: `r-${marker.id}`,
-        seq: marker.seq,
-        source: marker.source,
-      });
-      dividerAbove = true;
-    }
     previous = message;
     latestMs =
       latestMs === undefined

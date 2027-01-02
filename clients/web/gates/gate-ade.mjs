@@ -1545,7 +1545,7 @@ async function exerciseAnchor(browser) {
       const look = () => {
         if (window.__adeAnchorLandedSeq !== null) return;
         const hit = document.querySelector(
-          '[data-testid="timeline-message"].landed-surface'
+          '[data-testid="timeline-message"][data-landed]'
         );
         if (hit !== null) {
           window.__adeAnchorLandedSeq = Number(hit.getAttribute("data-seq"));
@@ -1556,7 +1556,7 @@ async function exerciseAnchor(browser) {
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ["class"],
+        attributeFilter: ["data-landed"],
       });
     });
 

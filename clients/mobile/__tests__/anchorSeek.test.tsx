@@ -370,6 +370,10 @@ describe('#5383 — 범위 밖 결과는 그 자리까지 읽어서 착지한다
     const server = installServer();
     server.pageRows = 30; // 서버가 한 쪽에 30줄까지만 준다.
     await openFromSearch();
+    // 제스트에는 배치가 없다: 한 화면을 넘는 대화라고 목록이 알린다. 한 화면에 다 들어오는 대화는 물들지 않는다(#8092).
+    act(() => fireEvent.scroll(screen.getAllByTestId('timeline-list', {includeHiddenElements: true})[0], {
+      nativeEvent: {contentOffset: {y: 400}, contentSize: {height: 4000, width: 390}, layoutMeasurement: {height: 700, width: 390}},
+    }));
 
     await waitFor(() => expect(holdsHit()).toBe(true));
     // 100 → 70 → 40(여기서 42 를 덮는다). 건너뛰거나 겹치지 않는다.

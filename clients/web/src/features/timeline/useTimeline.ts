@@ -5,10 +5,6 @@ import { type ProjectNews } from "@momo/core/features/projects/news";
 import { useExpressions } from "@/features/expressions/context";
 import { clearTyping } from "@/features/chat/typingStore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  pruneRecoveryMarkers,
-  RECOVERY_MARKER_TTL_MS,
-} from "@momo/core/features/timeline/divider";
 import { isSignalMessage } from "@momo/core/features/timeline/signal";
 import {
   deleteMessage as deleteMessageRequest,
@@ -52,7 +48,6 @@ import {
   unsettledPending,
   type EchoPins,
   type PendingMessage,
-  type RecoveryMarker,
   type TimelineState,
 } from "@momo/core/features/timeline/model";
 import { observeServerClock, serverClockOffsetNowMs } from "@momo/core/features/timeline/serverClock";
@@ -76,12 +71,6 @@ import {
   type MessageArrivalProvenance,
 } from "@momo/core/features/timeline/arrival";
 import { createReplayGate } from "@momo/core/lib/realtimeEvents";
-import {
-  judgeRecoveryMarker,
-  messageIdKey,
-  NO_RECOVERY,
-  type RecoveryMarkerVerdict,
-} from "@momo/core/features/timeline/recoveryMarker";
 import type { PersonalCallSpec } from "@/features/work/personalAgentCalling";
 import { prefersReducedMotion } from "@/app/sidebarPane";
 import { grantBigEmojiPop } from "./bigEmojiPop";
@@ -136,7 +125,6 @@ export type LoadUntilMessageOutcome =
 
 /** 대화를 바꾼 첫 렌더가 내주는 빈 상태(#5678). 렌더마다 새 객체를 만들지 않는다. */
 const SWITCHING_STATE: TimelineState = emptyTimeline();
-const NO_MARKERS: RecoveryMarker[] = [];
 const NO_PENDING: PendingMessage[] = [];
 const NO_FAILURE_KINDS: ReadonlyMap<string, SendFailureKind> = new Map();
 
@@ -216,8 +204,6 @@ export interface UseTimelineResult {
    */
   loadCause: ConnectionCause | null;
   resume: ResumeInfo;
-  /** Reconnect markers, rendered inline as "재연결됨, 여기까지 복구" — one per recovery that brought in someone else's new messages (#4328). */
-  recoveryMarkers: RecoveryMarker[];
   /** Local echoes awaiting their server seq (M10). Never inside `state`. */
   pending: PendingMessage[];
   /** #5624 — 에코였던 확정본이 이 화면에서 이어 쓰는 에코의 시각. `buildTimelineItems`의 `echoPins`로 넘긴다. */
@@ -333,15 +319,6 @@ export interface UseTimelineResult {
  * Loads channel history head, subscribes the realtime rail, heals gaps via REST
  * `?after` backfill on a non-recovered resubscribe, and owns the send path.
  * `seq` is the sole ordering authority throughout (reconcileMessages).
- *
- * A heal that brought in other people's (or agents') new messages also records
- * a RecoveryMarker so the timeline can state exactly how far it was restored,
- * which is only possible because the server issues a monotonic seq (R-1 §3).
- * A heal that brought in nothing new from anyone else — an empty gap, only my
- * own lines, or lines the timeline already held — records no marker: there is
- * nothing to state, and the marker row would slide the list for 12 seconds and
- * back. The judgement is core's (`judgeRecoveryMarker`, #4328), shared with the
- * phone; this hook only keeps the ids it has held and the replay window.
  */
 export interface UseTimelineOptions {
   /**
@@ -389,7 +366,6 @@ export function useTimeline(
     lastBackfillCount: 0,
     resubscribeCount: 0,
   });
-  const [recoveryMarkers, setRecoveryMarkers] = useState<RecoveryMarker[]>([]);
   const [pending, setPending] = useState<PendingMessage[]>([]);
   // #5624 — 에코였던 확정본이 묶음에 이어 쓸 에코의 시각(코어 `pinSettledEchoes`). 확정본이 들어오는 문(`applyBatch`)에서 적는다.
   const [echoPins, setEchoPins] = useState<EchoPins>(() => new Map());
@@ -513,15 +489,9 @@ export function useTimeline(
   // 유지」가 다시 시도를 누르는 순간 깨진다.
   const keepOnReloadRef = useRef(false);
   const firstSubscribeRef = useRef(true);
-  const markerCounterRef = useRef(0);
-  // 이 채널 방문에서 타임라인에 든 줄 id(접은 열쇠, `messageIdKey`). 줄을 들이는 길은 `applyBatch` 하나라
-  // 위로 더 읽은 쪽·내 전송 확정·실시간·꼬리 읽기가 전부 여기에 등록된다. 도착 연출(`alreadyHeld`)과 복구
-  // 표지의 「이미 든 줄」(#4328)이 같은 집합을 쓴다.
+  // 이 채널 방문에서 타임라인에 든 줄 id(소문자로 접은 열쇠). 줄을 들이는 길은 `applyBatch` 하나라
+  // 위로 더 읽은 쪽·내 전송 확정·실시간·꼬리 읽기가 전부 여기에 등록된다. 도착 연출(`alreadyHeld`)이 쓴다.
   const heldIdsRef = useRef(new Set<string>());
-  // 복구 표지는 「복구가 **남의 새 메시지**를 들였다」는 말이다(#4328, 폰 #4292). 레일이 끊긴 구간을 되쏘는 동안
-  // (`subscribed` 직후 동기 flush ~ 그 뒤 마이크로태스크)에는 되쏜 줄도 실시간 줄과 같은 문(`applyBatch`)을
-  // 지나므로, 그 문이 코어 판정(`judgeRecoveryMarker`)을 이어 받는다. null 이면 세지 않는다.
-  const replayWatchRef = useRef<{ verdict: RecoveryMarkerVerdict } | null>(null);
   const consumedArrivalIdsRef = useRef(new Set<string>());
   const playOnMountRef = useRef(new Set<string>());
   const pendingRef = useRef<PendingMessage[]>([]);
@@ -549,17 +519,6 @@ export function useTimeline(
       } = { provenance: "rest", eventType: "rest" }
     ) => {
       if (batch.length === 0) return;
-      // 복구 표지의 판정은 **병합 전에** 묻는다 — 아래 루프가 이 줄들의 id 를 든 줄로 등록하면 「새것」이
-      // 사라진다.
-      const watch = replayWatchRef.current;
-      if (watch !== null) {
-        watch.verdict = judgeRecoveryMarker(
-          batch,
-          heldIdsRef.current,
-          authorMemberId,
-          watch.verdict
-        );
-      }
       const reducedMotion = prefersReducedMotion();
       for (const message of batch) {
         if (
@@ -568,7 +527,7 @@ export function useTimeline(
         ) {
           newestSeqRef.current = message.seq;
         }
-        const key = messageIdKey(message.id);
+        const key = message.id.toLowerCase();
         const play = takeArrivalPlay(consumedArrivalIdsRef.current, {
           messageId: message.id,
           authorMemberId: message.authorMemberId,
@@ -631,42 +590,18 @@ export function useTimeline(
       // 장부 ref 는 updater 밖에서 맞춘다 (`updatePending` 과 같은 이유:
       // React 는 updater 를 돌리고 결과를 버릴 수 있다).
       setState((s) => reconcileMessages(s, batch));
-      // 복구 표지는 더 새로운 메시지가 오면 걷힌다(#4016). 표지는 배치 **뒤**에 서므로 방금 선 표지는 남는다.
-      setRecoveryMarkers((markers) => pruneRecoveryMarkers(markers, batch));
     },
     [authorMemberId]
   );
 
   // 편집 투영(`message.edited` 프레임·PATCH 응답)은 도착이 아니다(#4450). 이미 든 줄을 다시
   // 투영할 뿐 줄을 들이지 않으므로 `applyBatch` 의 도착 장부(`newestSeqRef` 커서·든 줄 id·도착
-  // 연출·복구 표지 판정)를 지나지 않는다. 지나면 못 찾은 줄의 편집이 꼬리 커서를 앞세우고 「든
+  // 연출)를 지나지 않는다. 지나면 못 찾은 줄의 편집이 꼬리 커서를 앞세우고 「든
   // 줄」로 등록된다. 든 줄에 대한 장부는 모두 이미 되어 있다. 판정은 코어 한 곳이다.
   const applyEdited = useCallback((edited: Message) => {
     touchResync(edited.id);
     setState((s) => applyEditedMessage(s, edited));
   }, [touchResync]);
-
-  const markerTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
-  const addMarker = useCallback((source: RecoveryMarker["source"]) => {
-    const seq = newestSeqRef.current;
-    if (seq === null) return;
-    markerCounterRef.current += 1;
-    const id = `recovery-${markerCounterRef.current}`;
-    setRecoveryMarkers((markers) => [...markers, { id, seq, source }]);
-    // 새 메시지가 오지 않아도 일정 시간 뒤 스스로 걷힌다(#4016).
-    const timer = setTimeout(() => {
-      markerTimersRef.current.delete(timer);
-      setRecoveryMarkers((markers) => markers.filter((m) => m.id !== id));
-    }, RECOVERY_MARKER_TTL_MS);
-    markerTimersRef.current.add(timer);
-  }, []);
-  useEffect(() => {
-    const timers = markerTimersRef.current;
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-      timers.clear();
-    };
-  }, []);
 
   // ---- optimistic send (M10) ------------------------------------------------
   // 보내기 · 다시 보내기 · 모두 다시 보내기 · 지우기는 세션의 보내기 줄(`sendLine.ts` → 코어 실행기 #6720) 하나를 지난다(#6804). 다시 보낼지 ·
@@ -869,9 +804,6 @@ export function useTimeline(
     async (channel: string, stillCurrent: () => boolean) => {
       let after = newestSeqRef.current ?? 0;
       let total = 0;
-      // 이 읽기가 **새로** 들인 남의 줄에 대한 코어 판정(#4328). 읽는 사이 이미 들어온 줄(내 REST 응답,
-      // 레일)과 내 줄은 복구한 것이 아니다 — 페이지마다 **병합 전에** 묻는다.
-      let verdict = NO_RECOVERY;
       // Loop ascending pages until the server returns fewer than requested.
       for (;;) {
         const page = await fetchMessages(workspaceId, channel, {
@@ -886,12 +818,6 @@ export function useTimeline(
         if (!stillCurrent()) break;
         if (page.messages.length === 0) break;
         total += page.messages.length;
-        verdict = judgeRecoveryMarker(
-          page.messages,
-          heldIdsRef.current,
-          authorMemberId,
-          verdict
-        );
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channel);
         const maxSeq = page.messages.reduce((m, x) => Math.max(m, x.seq), after);
@@ -899,9 +825,9 @@ export function useTimeline(
         after = maxSeq;
         if (page.messages.length < PAGE_LIMIT) break;
       }
-      return { fetched: total, verdict };
+      return total;
     },
-    [workspaceId, applyBatch, hydrateUnfurls, authorMemberId]
+    [workspaceId, applyBatch, hydrateUnfurls]
   );
 
   useEffect(() => {
@@ -964,9 +890,7 @@ export function useTimeline(
       setLoadCause(null);
       firstSubscribeRef.current = true;
       newestSeqRef.current = null;
-      markerCounterRef.current = 0;
       heldIdsRef.current = new Set();
-      replayWatchRef.current = null;
       consumedArrivalIdsRef.current = new Set();
       playOnMountRef.current = new Set();
       if (!keepLoaded) {
@@ -978,7 +902,6 @@ export function useTimeline(
         olderVisitRef.current += 1;
         olderCursorRef.current = null;
       }
-      setRecoveryMarkers([]);
       setResume({ lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 });
       reactionsRef.current = emptyReactions();
       setReactions(reactionsRef.current);
@@ -1128,27 +1051,9 @@ export function useTimeline(
         if (!recovered) {
           // A non-recovered (re)subscribe may have missed publications: pull
           // the authoritative tail from PG. (Also safe on first subscribe.)
-          backfillAfter(channelId, () => !cancelled).then(({ fetched, verdict }) => {
+          backfillAfter(channelId, () => !cancelled).then((fetched) => {
             if (cancelled || isFirst) return;
             setResume((r) => ({ ...r, lastBackfillCount: fetched }));
-            // 표지는 「끊겼던 구간이 있었고, 다른 사람(또는 에이전트)의 새 메시지로 그것을 메웠다」는 말이다
-            // (#4328). 꼬리를 읽었더니 빈손이거나 온 것이 전부 이미 든 줄·내 줄이면 메운 것이 없으므로 할 말도
-            // 없다 — 읽어 온 수(`lastBackfillCount`)는 그대로 센다.
-            if (verdict.show) addMarker("backfill");
-          });
-        } else if (!isFirst) {
-          // The transport replayed the gap. Let the recovered publications
-          // land, then state how far the timeline was restored.
-          //
-          // 되쏜 것이 **다른 사람(또는 에이전트)의 새 메시지**를 들여왔을 때만 선다(#4328). `recovered: true` 는
-          // 「끊긴 구간을 이을 수 있었다」일 뿐 그 구간에 무엇이 있었다는 말이 아니다 — 비어 있던 구간의 복구에도
-          // 참이다. centrifuge-js 는 되쏜 publication 을 `subscribed` 직후 **동기로** 흘리므로(`createReplayGate`
-          // 와 같은 근거) 창은 다음 마이크로태스크까지다: 되쏜 줄만 덮고, 그 뒤에 닿는 실시간 줄은 덮지 않는다.
-          const watch = { verdict: NO_RECOVERY };
-          replayWatchRef.current = watch;
-          queueMicrotask(() => {
-            if (replayWatchRef.current === watch) replayWatchRef.current = null;
-            if (!cancelled && watch.verdict.show) addMarker("replay");
           });
         }
       },
@@ -1265,7 +1170,6 @@ export function useTimeline(
     applyUnfurls,
     hydrateUnfurls,
     loadPins,
-    addMarker,
     syncPending,
     authorMemberId,
     reloadNonce,
@@ -1572,7 +1476,6 @@ export function useTimeline(
     status: switching ? "loading" : status,
     loadCause: switching ? null : loadCause,
     resume,
-    recoveryMarkers: switching ? NO_MARKERS : recoveryMarkers,
     pending: switching ? pending.filter((row) => row.channelId === channelId) : pending,
     echoPins,
     serverOffsetMs,

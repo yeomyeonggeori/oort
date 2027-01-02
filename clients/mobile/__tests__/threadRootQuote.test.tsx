@@ -103,7 +103,6 @@ function renderThread(replies: Message[]) {
     state: {messages: all, oldestSeq: ROOT.seq, newestSeq: all[all.length - 1].seq},
     status: 'ready',
     resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-    recoveryMarkers: [],
     pending: [],
     send: async () => {},
     resend: async () => {},

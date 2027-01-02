@@ -55,13 +55,14 @@ describe("요청 스레드의 카드와 착지", () => {
     act(() => handlers.onSubscribed({} as never));
     await waitFor(() => expect(screen.getByText("승인 카드 rejected")).toBeTruthy());
   });
-  it("다음 페이지의 화면 밖 카드를 먼저 스크롤하고 같은 행에 도착 강조를 붙인다", async () => {
+  it("다음 페이지의 화면 밖 카드를 먼저 스크롤하고 같은 행에 내린다. 단추로 간 자리라 물들지 않는다 (#8092)", async () => {
     api.fetch.mockImplementation(async (_ws, _ch, _root, cursor) => cursor === undefined ? { messages: [{ ...root, id: "first-reply", rootId: root.id }], nextCursor: 10 } : { messages: [card] });
     const scroll = vi.fn(function(this: HTMLElement) { this.dataset.scrolled = "true"; });
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { value: scroll, configurable: true, writable: true });
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) { const top = this.dataset.scrolled ? 100 : 2000; return { top, bottom: top + 24, height: 24, x: 0, y: top, width: 100, left: 0, right: 100, toJSON() {} }; });
     mount(true);
-    await waitFor(() => expect(document.querySelector('[data-message-id="card"]')?.classList.contains("landed-surface")).toBe(true));
+    await waitFor(() => expect(document.querySelector('[data-message-id="card"]')?.hasAttribute("data-landed")).toBe(true));
+    expect(document.querySelector(".landed-surface")).toBeNull();
     expect(api.fetch).toHaveBeenCalledWith("workspace", "channel", "request", 10, 200);
     expect(scroll).toHaveBeenCalled();
   });

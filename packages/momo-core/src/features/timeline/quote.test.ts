@@ -848,7 +848,6 @@ describe("#5357 — messageAboveIds", () => {
       row(a),
       { kind: "day" },
       { kind: "unread" },
-      { kind: "recovery" },
       row(b),
     ]);
     expect(above.get(b.id.toLowerCase())).toBe(a.id.toLowerCase());

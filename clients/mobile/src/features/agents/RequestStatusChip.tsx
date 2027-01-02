@@ -76,8 +76,8 @@ export function RequestStatusChip({
    */
   reserve?: boolean;
   /**
-   * 내 글의 말풍선 옆 칸(`BubbleSideMeta`)에 서는가(#6187, owner 2026-12-03 결정 2). 칸은 좁아서 **칸 전용 짧은 낱말**을 입고, 그래도 칸의 폭
-   * (`SideMetaRoom`)에 안 들어가면(좁은 폰 · 큰 글자 · 긴 번역) **아이콘만** 남긴다. 어느 경우에도 칩은 칸 밖(화면 여백 16 바깥)으로 나가지
+   * 내 글의 말풍선 옆 칸(`BubbleSideMeta`)에 서는가(#6187, owner 2026-12-03 결정 2). 칸의 폭(`SideMetaRoom`)에
+   * 안 들어가면(좁은 폰 · 큰 글자 · 긴 번역) **아이콘만** 남긴다. 어느 경우에도 칩은 칸 밖(화면 여백 16 바깥)으로 나가지
    * 않는다. 낭독 라벨은 긴 문장 그대로다.
    */
   inSlot?: boolean;
@@ -95,7 +95,7 @@ export function RequestStatusChip({
     styles.chip,
     {
       height,
-      // 칩의 폭은 **어떤 낱말이 서 있든** 코어가 말하는 가장 긴 낱말(`triggerChipFaces`)의 폭이다 — 낱말이 바뀌어도(받음 → 가져감 →
+      // 칩의 폭은 **어떤 낱말이 서 있든** 코어가 말하는 가장 긴 낱말(`triggerChipFaces`)의 폭이다 — 낱말이 바뀌어도(가져감 →
       // 작업 중) 머리 줄의 이름·시각 자리가 움직이지 않는다. 낱말이 번역으로 길어져도 코어 목록이 따라간다. 성공으로 끝나면
       // 이 칩 자체가 서지 않는다(#5382, 코어 `triggerChip` → null).
       ...(reserve ? {width: font.meta * scale * chipLongestWord + line.meta + space.sm} : {}),
@@ -113,12 +113,10 @@ export function RequestStatusChip({
       : chip.kind === 'approval'
       ? 'ShieldQuestion'
       : 'CircleDot';
-  // 칸 전용 짧은 낱말: 긴 낱말만 사전의 짧은 낱말로 바꾼다(나머지는 이미 한두 낱말이라 그대로).
-  const word = inSlot && chip.kind === 'uncollected' ? formatMessage('chat.row.chipShortUncollected') : chip.word;
   // 칸의 폭에 낱말이 안 들어가면 아이콘만. 글자 폭은 어림이다(한글 ≈ 글자 크기, 로마자 · 숫자 ≈ 0.6, 띄어쓰기 ≈ 0.3) — 빗나가도 칩은 칸 밖으로
   // 나가지 않는다(아래 `chipInSlot`).
   const iconOnly =
-    inSlot === true && room !== undefined && room < line.meta + space.xs + font.meta * scale * wordEms(word);
+    inSlot === true && room !== undefined && room < line.meta + space.xs + font.meta * scale * wordEms(chip.word);
   const content = (
     <>
       <Image
@@ -133,7 +131,7 @@ export function RequestStatusChip({
           style={[styles.word, inSlot && styles.wordInSlot]}
           testID={inSlot ? `${testID}-word` : undefined}
         >
-          {word}
+          {chip.word}
         </Text>
       )}
     </>

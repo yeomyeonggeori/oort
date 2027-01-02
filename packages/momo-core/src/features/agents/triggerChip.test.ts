@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import { agentRunProgressFromWire, type AgentRunBundle, type AgentRunProgress } from "../../lib/api";
-import { UNCOLLECTED_AFTER_MS, UNCOLLECTED_WORD } from "./runWaiting";
+import { UNCOLLECTED_AFTER_MS } from "./runWaiting";
 import type { AgentNameLookup, AgentNameParts } from "./turnCopy";
 import {
+  callingSentence,
   CHIP_WORD_FAILED,
-  CHIP_WORD_UNCOLLECTED,
   TRIGGER_CHIP_FACES,
   TRIGGER_CHIP_KINDS,
   triggerChip as rawTriggerChip,
@@ -77,13 +77,11 @@ describe("run 하나 → 칩", () => {
   const cases: {
     name: string;
     extra: Partial<AgentRunProgress>;
-    now?: number;
     kind: string;
     word: string;
     mark: string;
     tone: string;
   }[] = [
-    { name: "대기(유예 안)", extra: {}, kind: "received", word: "부르는 중", mark: "none", tone: "muted" },
     { name: "가져감", extra: { phase: "claimed", leaseState: "live" }, kind: "claimed", word: "가져감", mark: "none", tone: "muted" },
     { name: "작업 중", extra: RUNNING, kind: "working", word: "작업 중", mark: "dot", tone: "working" },
     {
@@ -128,50 +126,35 @@ describe("run 하나 → 칩", () => {
       mark: "clock",
       tone: "warn",
     },
-    {
-      name: "유예를 넘은 대기",
-      extra: {},
-      now: T + UNCOLLECTED_AFTER_MS,
-      kind: "uncollected",
-      word: CHIP_WORD_UNCOLLECTED,
-      mark: "alert",
-      tone: "warn",
-    },
-    {
-      name: "아무도 가져가지 않아 끝남",
-      extra: { phase: "timed_out", status: "timed_out", endReason: "unclaimed_expired" },
-      kind: "uncollected",
-      word: UNCOLLECTED_WORD,
-      mark: "alert",
-      tone: "warn",
-    },
-    {
-      name: "깨웠지만 가져가지 않아 끝남",
-      extra: { phase: "timed_out", status: "timed_out", endReason: "woken_not_collected" },
-      kind: "uncollected",
-      word: UNCOLLECTED_WORD,
-      mark: "alert",
-      tone: "warn",
-    },
   ];
 
   for (const c of cases) {
     it(c.name, () => {
-      const chip = triggerChip([run(c.extra)], nameFor, c.now ?? NOW);
+      const chip = triggerChip([run(c.extra)], nameFor, NOW);
       expect(chip).toMatchObject({ kind: c.kind, word: c.word, mark: c.mark, tone: c.tone });
     });
   }
 
-  it("유예 경계 ±1ms: 마감 1ms 전은 「부르는 중」, 마감부터 「아직 못 봤어요」", () => {
-    expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS - 1)?.word).toBe("부르는 중");
-    expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS)?.word).toBe(UNCOLLECTED_WORD);
-    expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS + 1)?.word).toBe(UNCOLLECTED_WORD);
+  it("아직 아무도 받지 않은 부름은 얼마나 기다렸든 칩이 없다 (#8092)", () => {
+    for (const waited of [0, MIN, UNCOLLECTED_AFTER_MS - 1, UNCOLLECTED_AFTER_MS, 23 * HOUR])
+      expect(triggerChip([run()], nameFor, T + waited), String(waited)).toBeNull();
   });
 
-  it("루틴 박자를 알면 예상 확인 시각 전에는 「부르는 중」으로 남는다", () => {
-    const routineFor = () => ({ typicalMinutes: 15, expectedCheckAtMs: T + 14 * MIN });
-    expect(triggerChip([run()], nameFor, T + 10 * MIN, { routineFor })?.word).toBe("부르는 중");
-    expect(triggerChip([run()], nameFor, T + 14 * MIN, { routineFor })?.word).toBe(UNCOLLECTED_WORD);
+  it("아무도 받지 않은 채 끝난 일도 칩이 없다: 24시간이 지나 끝난 뒤에 「받기 전」이 남지 않는다 (#8092)", () => {
+    for (const endReason of ["unclaimed_expired", "woken_not_collected"]) {
+      const over = run({ phase: "timed_out", status: "timed_out", endReason, finishedAtMs: T + 24 * HOUR });
+      expect(triggerChip([over], nameFor, T + 24 * HOUR), endReason).toBeNull();
+      expect(callingSentence([over], nameFor, ko), endReason).toBeUndefined();
+    }
+  });
+
+  it("부르는 중이라는 말은 낭독 문장에 남는다: 아직 받지 않은 이만 센다 (#8092)", () => {
+    expect(callingSentence([run()], nameFor, ko)).toBe("달무리봇: 부르는 중");
+    expect(callingSentence([run({ turnsAhead: 2 })], nameFor, ko)).toMatch(/^달무리봇: 앞/);
+    expect(callingSentence([run(RUNNING), run({ agentMemberId: B })], nameFor, ko)).toBe("모래시계봇: 부르는 중");
+    expect(callingSentence([run(), run({ agentMemberId: B })], nameFor, ko)).toBe("달무리봇 외 1명: 부르는 중");
+    expect(callingSentence([run(RUNNING)], nameFor, ko)).toBeUndefined();
+    expect(callingSentence([], nameFor, ko)).toBeUndefined();
   });
 
   it("성공으로 끝난 run은 칩이 없다 — 「답함 ✓」은 서지 않는다 (#5382)", () => {
@@ -196,20 +179,20 @@ describe("한 메시지가 여러 에이전트를 불렀을 때: 가장 급한 �
   const NOW = T + 30 * SEC;
   const pick = (runs: AgentRunProgress[], now = NOW) => triggerChip(runs, nameFor, now);
 
-  it("실패 > 시간 초과 > 아직 못 봤어요 > 승인 필요 > 작업 중 > 가져감 > 부르는 중", () => {
+  it("실패 > 시간 초과 > 승인 필요 > 작업 중 > 가져감. 아직 받지 않은 것은 세지 않는다", () => {
     expect(pick([run(DONE), run(FAILED)])?.kind).toBe("failed");
     expect(pick([run(FAILED), run({ agentMemberId: B })], T + 10 * MIN)?.kind).toBe("failed");
-    // 시간 초과(가져간 뒤 서버가 끝냄)는 실패보다 약하고 아직 못 봤어요보다 강하다.
+    // 시간 초과(가져간 뒤 서버가 끝냄)는 실패보다 약하다.
     const TIMED = { phase: "timed_out", status: "timed_out", endReason: "lease_abandoned" } as const;
     expect(pick([run(TIMED), run({ ...FAILED, agentMemberId: B })])?.kind).toBe("failed");
     expect(pick([run(TIMED), run({ agentMemberId: B })], T + 10 * MIN)?.kind).toBe("timed_out");
-    expect(pick([run(RUNNING), run({ agentMemberId: B })], T + 10 * MIN)?.kind).toBe("uncollected");
+    expect(pick([run(RUNNING), run({ agentMemberId: B })], T + 10 * MIN)?.kind).toBe("working");
     expect(
       pick([run(RUNNING), run({ phase: "awaiting_approval", status: "awaiting_approval", agentMemberId: B })])?.kind
     ).toBe("approval");
     expect(pick([run(DONE), run(RUNNING)])?.kind).toBe("working");
     expect(pick([run({ phase: "claimed", leaseState: "live" }), run({ agentMemberId: B })])?.kind).toBe("claimed");
-    expect(pick([run(), run(DONE)])?.kind).toBe("received");
+    expect(pick([run(), run(DONE)])).toBeNull();
   });
 
   it("성공은 칩에 세지 않는다: 전부 성공이면 칩이 없고, 하나라도 다른 상태면 그 상태의 칩이다 (#5382)", () => {
@@ -237,7 +220,6 @@ describe("한 메시지가 여러 에이전트를 불렀을 때: 가장 급한 �
       "달무리봇 외 1명 에이전트가 작업 중이에요."
     );
     expect(pick([run(FAILED)])?.label).toBe("달무리봇 에이전트의 실행이 실패했어요.");
-    expect(pick([run()], T + 10 * MIN)?.label).toBe("달무리봇 에이전트가 요청을 가져가지 않았어요.");
     expect(pick([run({ phase: "claimed", leaseState: "live" })])?.label).toBe(
       "달무리봇 에이전트가 일을 가져갔어요. 아직 보고는 없어요."
     );
@@ -247,7 +229,6 @@ describe("한 메시지가 여러 에이전트를 불렀을 때: 가장 급한 �
 describe("칩이 입을 수 있는 낱말 전부(폭을 고정하는 표면이 읽는다)", () => {
   it("모든 칩 상태의 낱말·표지가 목록에 있다", () => {
     const states: Partial<AgentRunProgress>[] = [
-      {},
       { phase: "claimed", leaseState: "live" },
       RUNNING,
       { phase: "awaiting_approval", status: "awaiting_approval" },
@@ -259,9 +240,8 @@ describe("칩이 입을 수 있는 낱말 전부(폭을 고정하는 표면이 �
       const chip = triggerChip([run(extra)], nameFor, T + 30 * SEC);
       expect(faces, JSON.stringify(extra)).toContain(`${chip!.word}|${chip!.mark}`);
     }
-    // 「아직 못 봤어요」도 같은 목록에 있다.
-    const stuck = triggerChip([run()], nameFor, T + 10 * MIN);
-    expect(faces).toContain(`${stuck!.word}|${stuck!.mark}`);
+    // 받기 전의 낱말은 폭에 세지 않는다.
+    for (const word of ["부르는 중", "아직 못 봤어요"]) expect(TRIGGER_CHIP_FACES.map((f) => f.word)).not.toContain(word);
     expect(new Set(faces).size).toBe(faces.length);
   });
 
@@ -296,7 +276,7 @@ describe("초 단위 숫자가 없다", () => {
         );
       }
     }
-    expect(seen).toBeGreaterThanOrEqual(30);
+    expect(seen).toBeGreaterThanOrEqual(25);
   });
 });
 
