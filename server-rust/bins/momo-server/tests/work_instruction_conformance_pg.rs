@@ -24,6 +24,8 @@
 //! ```
 
 mod common;
+#[path = "common/sql_log.rs"]
+mod sql_log;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
@@ -932,7 +934,17 @@ async fn a_blocked_word_is_told_before_the_nonce_is_spent() {
     let said = "SELECT count(*) FROM message WHERE workspace_id = $1";
     let before = s.count(said).await;
     let path = s.instructions_path(session);
+    // 긴 지시를 견주는 동안 방의 순번을 잡고 있지 않아요.
+    let log = sql_log::Log::default();
+    let capture = {
+        use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+        tracing_subscriber::registry()
+            .with(log.clone())
+            .set_default()
+    };
     let (status, refused) = s.post(&path, &s.access, body.clone()).await;
+    log.assert_words_come_before_the_counter("작업 지시");
+    drop(capture);
     assert_eq!(
         (status, code(&refused), &refused["error"]["words"]),
         (422, Some("message_word_blocked"), &json!(["월급도둑"])),

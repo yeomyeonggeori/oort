@@ -1619,13 +1619,16 @@ pub(crate) async fn publish_session_event_in_tx(
 }
 
 /// 작업 사건에서 사람이 읽는 말이에요: 카드의 말과, 답이 자라는 조각(`text_delta`).
+///
+/// 조각은 저마다 안에서만 봐요. 이 길에는 다 쓴 글의 사건이 따로 없고([`validated_acp_event`]의 다섯뿐이에요) 조각이 곧 방에
+/// 남는 글이라서, 조각을 안 내보내면 답이 통째로 없어져요. 그래서 두 조각에 나뉜 낱말은 못 가려요 (ADR-0241 10절).
 fn mask_event_words(words: &momo_settings::WordFilter, event: Option<&mut Value>) {
     let Some(event) = event else {
         return;
     };
     momo_messaging::mask_card(words, event);
     if let Some(Value::String(text)) = event.get_mut("text_delta") {
-        if let Some(masked) = words.masked(text) {
+        if let Some(masked) = words.masked_body(text) {
             *text = masked;
         }
     }

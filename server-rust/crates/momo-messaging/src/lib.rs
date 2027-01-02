@@ -354,16 +354,17 @@ pub use inbox::{
 };
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
-    build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
-    edit_message_in_tx, emit_message_edited_batch_in_tx, emit_message_edited_in_tx,
-    is_own_live_message_in_tx, lock_message_in_tx, open_stream_message_for_run_in_tx,
-    open_stream_run_id, opening_stream_props, set_pin_in_tx, set_reaction_in_tx,
-    set_reaction_within_in_tx, stop_stream_in_tx, stop_stream_of_run_in_tx,
-    stream_message_body_in_tx, take_down_message_in_tx, validate_reaction_emoji, DeletedMessage,
-    EditedFrameRefs, InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage,
-    PinAction, PinDelta, PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid,
-    ReactionSnapshot, StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT,
-    MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
+    build_reaction_payload, channel_pins, channel_reaction_snapshot,
+    close_stream_with_masked_body_in_tx, delete_message_in_tx, edit_message_in_tx,
+    emit_message_edited_batch_in_tx, emit_message_edited_in_tx, is_own_live_message_in_tx,
+    lock_message_in_tx, open_stream_message_for_run_in_tx, open_stream_run_id,
+    opening_stream_props, set_pin_in_tx, set_reaction_in_tx, set_reaction_within_in_tx,
+    stop_stream_in_tx, stop_stream_of_run_in_tx, stream_message_body_in_tx,
+    take_down_message_in_tx, validate_reaction_emoji, DeletedMessage, EditedFrameRefs,
+    InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta,
+    PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot,
+    StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT,
+    OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
 pub use main_agent::{main_agent_in_tx, set_main_agent_in_tx};
 pub use member_activity::{
@@ -562,7 +563,8 @@ pub use tool_message_retention::{
     TOOL_ORIGINAL_OUTPUT_LENGTH_KEY, TOOL_PAYLOAD_EXPIRED_KEY,
 };
 pub use word_filter::{
-    blocked_words_in_tx, mask_agent_line_in_tx, mask_card, mask_line, word_filter_in_tx,
+    blocked_words_in_tx, mask_agent_line_in_tx, mask_card, mask_line, mask_proposal,
+    masked_card_in_tx, word_filter_in_tx,
 };
 pub use workspace_avatar::{
     create_pending_avatar_upload_in_tx, load_avatar_media_in_tx, read_current_avatar_media_in_tx,

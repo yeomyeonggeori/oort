@@ -937,10 +937,18 @@ pub(crate) async fn record_gateway_event_in_tx(
         }
     }
 
-    // ADR-0241 D8 (#8175): 답이 자라는 조각도 에이전트의 글이라 금칙어를 가려요. 앞 조각은 여기 없어서 조각 안에서만 봐요.
-    let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
-    let [detail, text_delta] =
-        [detail, text_delta].map(|told| told.map(|told| words.masked(&told).unwrap_or(told)));
+    // ADR-0241 D8 (#8175): 금칙어가 있는 공간에는 답이 자라는 조각을 내보내지 않아요. 앞 조각이 여기 없어서, 두 조각에 나뉘어 온
+    // 낱말을 화면이 이어 붙이면 그대로 보여요. 다 쓴 글은 가려서 저장되어 나가고, 걸음과 「쓰는 중」은 그대로 나가요. 목록이 비어
+    // 있으면 아무것도 달라지지 않아요.
+    let text_delta_bytes = text_delta.as_ref().map(|value| value.len());
+    let (mut detail, mut text_delta) = (detail, text_delta);
+    if detail.is_some() || text_delta.is_some() {
+        let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+        if !words.is_empty() {
+            detail = detail.map(|told| words.masked(&told).unwrap_or(told));
+            text_delta = None;
+        }
+    }
 
     if matches!(status, "running" | "thinking" | "streaming") {
         mark_run_started_in_tx(conn, run_id).await?;
@@ -1044,7 +1052,7 @@ pub(crate) async fn record_gateway_event_in_tx(
         "status": status,
         "detail": detail,
         "event_id": event_id.to_string(),
-        "text_delta_bytes": text_delta.as_ref().map(|value| value.len()),
+        "text_delta_bytes": text_delta_bytes,
         "run_id": run_id.to_string(),
         "agent_member_id": run.agent_member_id.to_string(),
         "source": "hermes_gateway",
@@ -1397,6 +1405,12 @@ pub(crate) async fn complete_gateway_run_in_tx(
         });
     }
 
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. DM에서는 바로 아래에서 방의 순번을 잡으니 그 앞에서 한 번만
+    // 견주고, 가린 글 하나를 방과 실행과 일감의 기록이 함께 써요.
+    let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+    let body = body.map(|text| words.masked_body(&text).unwrap_or(text));
+    let safe_error = safe_error.map(|why| words.masked(&why).unwrap_or(why));
+
     // ADR-0241 D6 (#8175): no answer, and none of its words kept — but what it cost is on the bill.
     if let Some(over) = ended_in_shut_dm_in_tx(
         conn,
@@ -1451,9 +1465,6 @@ pub(crate) async fn complete_gateway_run_in_tx(
     //    rollup, because the answer to a request made inside a thread belongs in that
     //    thread (`run.trigger_root_id`) — and a reply that skipped the rollup would sit
     //    under the root without the root's 「답글 N개」 ever moving.
-    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 실행에 남는 답의 사본도 같은 글이에요.
-    let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
-    let body = body.map(|body| words.masked(&body).unwrap_or(body));
     let body_text = timeline_body(body.as_deref(), succeeded, safe_error.as_deref());
     let message = match body_text {
         Some(body_text) => {
@@ -1496,7 +1507,7 @@ pub(crate) async fn complete_gateway_run_in_tx(
                 hlc_ts: None,
                 hlc_count: None,
             };
-            momo_messaging::mask_line(&words, &mut line);
+            momo_messaging::mask_card(&words, &mut line.props);
             Some(send_thread_notice_in_tx(conn, workspace_id, line).await?)
         }
         None => None,

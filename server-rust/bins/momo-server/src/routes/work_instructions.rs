@@ -427,6 +427,10 @@ async fn send_in_tx(
         )));
     }
 
+    // ADR-0241 D8 (#8175): 지시는 방에 그 사람의 글로 남아요. 긴 지시를 견주는 동안 방의 순번을 잡고 있지 않게 먼저 견주고, 말하는
+    // 것은 방이 닫혔는지 본 뒤예요.
+    let caught = momo_messaging::blocked_words_in_tx(conn, workspace_id, &instruction.text).await?;
+
     // ADR-0241 D6 (#8175): the instruction is a message in the room, so it goes where a message goes, and is asked about as
     // one: the counter first, as the send below takes it.
     momo_messaging::lock_channel_counter_in_tx(conn, session.channel_id).await?;
@@ -436,12 +440,9 @@ async fn send_in_tx(
     {
         return Ok(Err(refusal));
     }
-    // ADR-0241 D8 (#8175): 지시는 방에 그 사람의 글로 남아요. 걸리면 서명 번호를 쓰기 전에 돌려줘서, 고쳐서 다시 보낼 수 있어요.
-    if let Err(refusal) =
-        crate::routes::messages::refuse_blocked_words_in_tx(conn, workspace_id, &instruction.text)
-            .await?
-    {
-        return Ok(Err(refusal));
+    // 걸리면 서명 번호를 쓰기 전에 돌려줘서, 고쳐서 다시 보낼 수 있어요.
+    if let Some(words) = caught {
+        return Ok(Err(crate::routes::messages::word_blocked_refusal(words)));
     }
 
     // ADR-0251 5절: 이어서 쓰는 글도 기기에 넘기기 전에 허락을 봐요. 거절하면 서명 번호도 쓰지 않아요.

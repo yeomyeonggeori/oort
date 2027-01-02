@@ -6994,12 +6994,11 @@ async fn r136_word_filter_matrix() {
             allowed,
             "{role}: {body}"
         );
-        // 개발자 연결은 공간 관리자의 것이라 읽기는 그 사람의 몫이고, 나머지 답에는 낱말이 없어요.
+        // 읽는 것도 같아요. 공간 관리자의 개발자 연결에도 설정의 문은 닫혀 있어요.
         let (status, body) = call_json(&rig.http, Method::GET, url.clone(), token, None).await;
-        let reads = allowed || role == "developer";
+        assert_eq!(status, if allowed { 200 } else { 403 }, "{role}: {body}");
         let shown = body.to_string().contains("숨길낱말");
-        assert!(!shown || (status == 200 && reads), "{role}: {body}");
-        assert!(shown || !allowed, "{role}: {body}");
+        assert_eq!(shown, allowed, "{role}: {body}");
         let kept: serde_json::Value = sqlx::query_scalar(
             "SELECT settings -> 'message_word_filter' FROM workspace WHERE id = $1",
         )
@@ -7009,7 +7008,7 @@ async fn r136_word_filter_matrix() {
         .unwrap();
         assert_eq!(kept, json!(["숨길낱말"]), "{role}");
     }
-    assert_all_seven_roles_measured("R134", &tested);
+    assert_all_seven_roles_measured("R136", &tested);
 }
 
 #[tokio::test]

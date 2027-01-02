@@ -299,6 +299,8 @@ impl ToolTx {
                 return Ok(ResultLine::ToWrite(line));
             };
             if stands.created_at >= job.created_at {
+                // 방에 남은 줄이 결과의 유일한 기록이라(실행과 승인에는 결과가 없어요) 금칙어가 있는 공간에서는 다시 시작한
+                // 일감이 가린 글을 받아요. 처음에 이어서 받는 결과는 적힌 그대로예요 (ADR-0241 10절, #8175).
                 return Ok(ResultLine::Stands(match stands.body {
                     Some(output) => ToolResult {
                         call_id: self.call_id.clone(),

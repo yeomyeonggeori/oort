@@ -28193,8 +28193,10 @@ components:
         they were written, at most 10, and nothing says which or how many words
         the list has. A message already sent is answered as before when its
         `clientMsgId` is sent again. A scheduled message that comes due is
-        refused with the reason `not_allowed` instead. An agent's text is not
-        refused: each letter of the word is stored and sent as `○`.
+        refused with the reason `not_allowed` instead; moving only its time asks
+        nothing. An agent's text is not refused: each letter of the word is
+        stored and sent as `○`. Text that carries a signature is refused,
+        whoever wrote it.
       content:
         application/json:
           schema:

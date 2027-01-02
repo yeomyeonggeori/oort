@@ -1290,6 +1290,51 @@ pub async fn stream_message_body_in_tx(
     edit: StreamEdit,
     refs_policy: EditedFrameRefs,
 ) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
+    grow_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        actor_member_id,
+        (body, false),
+        edit,
+        refs_policy,
+    )
+    .await
+}
+
+/// [`stream_message_body_in_tx`]로 답을 닫는데, 본문의 금칙어를 부르는 쪽이 이미 가렸을 때예요 (ADR-0241 D8, #8175). 그 거래는
+/// 방의 순번을 잡고 있어서, 긴 답을 여기서 다시 훑으면 같은 방의 다음 글이 그만큼 기다려요.
+pub async fn close_stream_with_masked_body_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+    body: &str,
+    edit: StreamEdit,
+    refs_policy: EditedFrameRefs,
+) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
+    grow_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        actor_member_id,
+        (body, true),
+        edit,
+        refs_policy,
+    )
+    .await
+}
+
+/// The one write behind both. `masked`: the words are as they may be stored.
+async fn grow_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+    (body, masked): (&str, bool),
+    edit: StreamEdit,
+    refs_policy: EditedFrameRefs,
+) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
     if edit.rev < 1 {
         return Ok(Err(InteractionRefused::StreamRevInvalid));
     }
@@ -1307,8 +1352,11 @@ pub async fn stream_message_body_in_tx(
         };
     // ADR-0241 D8 (#8175): 쓰고 있는 답은 조각마다 본문 전체가 와서 조각마다 가려요. 사람이 이 길로 고쳐도 사람의 글이라
     // 거절이고, 아래의 다른 거절들 뒤에 말해요. 있는 본문과 견주는 것도 가린 본문으로 해요.
-    let to_store =
-        body_to_store_in_tx(&mut *conn, workspace_id, message_id, actor_member_id, body).await?;
+    let to_store = if masked {
+        Ok(body.into())
+    } else {
+        body_to_store_in_tx(&mut *conn, workspace_id, message_id, actor_member_id, body).await?
+    };
     let (body, blocked) = match to_store {
         Ok(body) => (body, None),
         Err(words) => (body.into(), Some(words)),

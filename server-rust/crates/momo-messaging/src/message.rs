@@ -698,7 +698,7 @@ pub struct SendExtras<'a> {
     /// ADR-0241 D6 (#8175) — a person says this. Only a 1:1 whose other side left makes a difference of it: a person's words
     /// are refused there, and what an agent or the server still has to write is taken ([`DmWriter`]).
     ///
-    /// A person's words are also held against the word filter (D8) and refused. An agent's are masked by whoever sends them
+    /// A person's words are also held against the word filter (D8) and refused, and so is whatever carries a signature. An agent's are masked by whoever sends them
     /// ([`crate::word_filter::mask_agent_line_in_tx`]), and the server's are not read.
     pub by_person: bool,
     /// Read the chosen agent alongside a new top-level DM by a person (ADR-0217 증보 3).
@@ -1695,7 +1695,8 @@ where
         DmWriter::AgentOrServer
     };
     // ADR-0241 D8 (#8175): 채널의 순번을 잡기 전에 읽고 견줘요. 긴 글이 다른 사람의 보내기를 기다리게 하지 않아요.
-    let blocked = if by_person {
+    // 서명한 글은 누가 썼든 거절이에요: 가리면 서명한 그 글이 아니고, 서명을 빼고 저장하면 보낸 쪽이 모르게 돼요.
+    let blocked = if by_person || signature.is_some() {
         let filter = crate::word_filter::word_filter_in_tx(conn, workspace_id).await?;
         crate::word_filter::blocked_words(&filter, input.body.as_deref(), &input.props)
     } else {

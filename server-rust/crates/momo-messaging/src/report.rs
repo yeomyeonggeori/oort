@@ -167,46 +167,91 @@ fn collect_card_words(value: &Value, printed: bool, words: &mut Vec<String>) {
     }
 }
 
-/// What a card is, in the words of the server. A client judges the card by them, so they are no sender's words either.
-const SERVER_KINDS: [&str; 3] = ["tool_call", "work.spawn", "question"];
+/// 기계가 읽는 이름이 적히는 칸이에요: 이모티콘의 이름처럼 꼴을 검사받는 것과 도구의 이름이에요. 이름은 금칙어의 밖이라서
+/// (ADR-0241 10절) 보지도 가리지도 않아요. 가리면 앱이 카드를 읽지 못해요.
+const MACHINE_NAME_KEYS: [&str; 3] = ["name", "tool_name", "tool"];
 
-/// Gives every string [`card_words`] reads to `rewrite`, and puts back what it answers (#8175, the word filter of D8).
-pub(crate) fn rewrite_card_words(
+/// 서버가 정한 값만 들어가는 칸과 그 값이에요. 앱이 이 값으로 카드를 가르고 사람에게는 옮긴 말을 보여 줘요. 같은 낱말이라도
+/// 제목 같은 다른 칸에 있으면 쓴 사람의 말이에요.
+const SERVER_VALUES: [(&str, &[&str]); 2] = [
+    ("tier", &["read_only", "workspace_write", "network_write"]),
+    (
+        "action_type",
+        &["workspace_action", "tool_call", "work.spawn", "question"],
+    ),
+];
+
+/// 금칙어에 대 볼 말인지예요 (ADR-0241 D8, #8175). 사람의 글을 읽을 때와 에이전트의 글을 가릴 때가 같은 이 하나로 정해요.
+fn is_filtered(key: &str, text: &str) -> bool {
+    CARD_TEXT_KEYS.contains(&key)
+        && !MACHINE_NAME_KEYS.contains(&key)
+        && !SERVER_VALUES
+            .iter()
+            .any(|(of, values)| *of == key && values.contains(&text))
+}
+
+/// 카드에서 금칙어에 대 볼 말을 읽는 순서대로 `read`에 넘겨요.
+pub(crate) fn read_filtered_words(props: &Value, read: &mut impl FnMut(&str)) {
+    fn walk(value: &Value, key: &str, read: &mut impl FnMut(&str)) {
+        match value {
+            Value::String(text) if is_filtered(key, text) => read(text),
+            Value::Array(items) => {
+                for item in items {
+                    walk(item, key, read);
+                }
+            }
+            Value::Object(fields) => {
+                let mut fields: Vec<_> = fields
+                    .iter()
+                    .filter(|(key, _)| !NOT_THE_SENDERS_WORDS.contains(&key.as_str()))
+                    .collect();
+                fields.sort_by_key(|(key, _)| {
+                    let place = CARD_TEXT_KEYS.iter().position(|known| known == key);
+                    (place.unwrap_or(CARD_TEXT_KEYS.len()), key.as_str())
+                });
+                for (key, field) in fields {
+                    walk(field, key, read);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(props, "", read);
+}
+
+/// [`read_filtered_words`]가 읽는 말마다 `rewrite`가 답한 것을 도로 넣어요.
+pub(crate) fn rewrite_filtered_words(
     props: &mut Value,
     rewrite: &mut impl FnMut(&str) -> Option<String>,
 ) {
-    rewrite_printed(props, false, rewrite);
-}
-
-fn rewrite_printed(
-    value: &mut Value,
-    printed: bool,
-    rewrite: &mut impl FnMut(&str) -> Option<String>,
-) {
-    match value {
-        Value::String(text)
-            if printed
-                && !SERVER_WORDS.contains(&text.as_str())
-                && !SERVER_KINDS.contains(&text.as_str()) =>
-        {
-            if let Some(other) = rewrite(text) {
-                *text = other;
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                rewrite_printed(item, printed, rewrite);
-            }
-        }
-        Value::Object(fields) => {
-            for (key, field) in fields.iter_mut() {
-                if !NOT_THE_SENDERS_WORDS.contains(&key.as_str()) {
-                    rewrite_printed(field, CARD_TEXT_KEYS.contains(&key.as_str()), rewrite);
+    fn walk(value: &mut Value, key: &str, rewrite: &mut impl FnMut(&str) -> Option<String>) {
+        match value {
+            Value::String(text) if is_filtered(key, text) => {
+                if let Some(other) = rewrite(text) {
+                    *text = other;
                 }
             }
+            Value::Array(items) => {
+                for item in items.iter_mut() {
+                    walk(item, key, rewrite);
+                }
+                // 꼬리표는 서로 달라야 앱이 카드를 읽어요. 가려서 같아진 것은 하나만 둬요.
+                if key == "tags" {
+                    let mut known = std::collections::HashSet::new();
+                    items.retain(|tag| known.insert(tag.to_string()));
+                }
+            }
+            Value::Object(fields) => {
+                for (key, field) in fields.iter_mut() {
+                    if !NOT_THE_SENDERS_WORDS.contains(&key.as_str()) {
+                        walk(field, key, rewrite);
+                    }
+                }
+            }
+            _ => {}
         }
-        _ => {}
     }
+    walk(props, "", rewrite);
 }
 
 #[cfg(test)]
@@ -296,24 +341,52 @@ mod tests {
         assert!(words(json!({"title": "  "})).is_empty());
     }
 
-    /// Revert: walk one key more or one less than [`card_words`] does, and a word that is shown is not filtered.
+    /// 되돌리면: 읽는 쪽과 가리는 쪽이 칸 하나라도 다르게 보면, 보이는데 안 걸리는 말이 생겨요.
     #[test]
-    fn what_is_rewritten_is_what_is_read() {
+    fn what_is_masked_is_what_is_read() {
         let mut card = json!({
-            "title": "제목", "run_id": "번호", "arguments": {"title": "안 보여요"}, "tier": "read_only",
+            "title": "제목", "run_id": "번호", "arguments": {"title": "안 보여요"}, "tier": "read_only", "name": "search_docs",
             "proposed_via": {"label": "부탁한 사람"}, "gates": [{"surface": "웹", "checks": [{"detail": "3개", "outcome": "pass"}]}],
-            "tags": ["하나", "둘"], "action": {"rows": [{"before": "옛", "after": "새"}]},
+            "tags": ["하나", "둘"], "action": {"rows": [{"before": "옛", "after": "새"}]}, "tool_name": "x", "action_type": "question",
         });
-        let read: std::collections::BTreeSet<_> = card_words(&card).into_iter().collect();
+        let read = |card: &Value| {
+            let mut read = std::collections::BTreeSet::new();
+            read_filtered_words(card, &mut |text| {
+                read.insert(text.to_string());
+            });
+            read
+        };
+        let before = read(&card);
+        assert_eq!(
+            before,
+            ["3개", "둘", "새", "옛", "웹", "제목", "하나"]
+                .map(String::from)
+                .into()
+        );
         let mut given = std::collections::BTreeSet::new();
-        rewrite_card_words(&mut card, &mut |text| {
+        rewrite_filtered_words(&mut card, &mut |text| {
             given.insert(text.to_string());
             Some(format!("{text}!"))
         });
-        assert_eq!(given, read);
-        let after: std::collections::BTreeSet<_> = card_words(&card).into_iter().collect();
-        assert_eq!(after, read.iter().map(|text| format!("{text}!")).collect());
+        assert_eq!(given, before);
+        assert_eq!(
+            read(&card),
+            before.iter().map(|text| format!("{text}!")).collect()
+        );
         assert_eq!(card["arguments"]["title"], "안 보여요");
+    }
+
+    /// 되돌리면: 서버가 정한 값을 어느 칸에서나 빼면, 제목이 마침 그 값인 글이 안 걸려요.
+    #[test]
+    fn a_value_of_the_server_is_one_in_its_own_place_only() {
+        for (key, values) in SERVER_VALUES {
+            for value in values {
+                let mut read = Vec::new();
+                let card = json!({key: value, "title": value, "rows": [{"value": value}]});
+                read_filtered_words(&card, &mut |text| read.push(text.to_string()));
+                assert_eq!(read, [*value, *value], "{key}: {value}");
+            }
+        }
     }
 
     /// The server's words are left out by what they say, not by their key: an agent may write anything under `tier`, and

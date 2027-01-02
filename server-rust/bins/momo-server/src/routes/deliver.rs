@@ -364,16 +364,8 @@ pub(crate) async fn deliver_message_via_in_tx(
     }
     // ADR-0241 D6 (#8175): the server's own template carries a person's name and not their words.
     let by_server = sent_via == Some(SentVia::ServerTemplate);
-    // ADR-0241 D8 (#8175): 사람의 글은 보내기의 길목이 묻고, 그 밖의 자격이 보낸 글은 여기서 가려요. 가린 글은 서명한 그
-    // 글이 아니라서 서명을 붙이지 않아요: 붙이면 저장한 줄로 다시 확인할 때 틀린 서명이 돼요.
-    let mut masked = false;
-    if !author_is_human && !by_server {
-        let filter = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
-        masked = momo_messaging::mask_line(&filter, &mut message);
-    }
     let signature = match signature_b64 {
         None => None,
-        Some(_) if masked => None,
         Some(signature_b64) => {
             // The key is the server's to resolve, never the request's to assert.
             let Some(signer_pubkey_b64) =
@@ -388,6 +380,11 @@ pub(crate) async fn deliver_message_via_in_tx(
             })
         }
     };
+    // ADR-0241 D8 (#8175): 사람의 글과 서명한 글은 보내기의 길목이 묻고, 그 밖의 자격이 보낸 글은 여기서 가려요.
+    if !author_is_human && !by_server && signature.is_none() {
+        let filter = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+        momo_messaging::mask_line(&filter, &mut message);
+    }
     // Read the roster under the channel counter, on an actual insert only. A retry
     // cannot change whom a call was for, even after a rename or a change of speaker.
     let name_gates = (gates.agent_name_calls

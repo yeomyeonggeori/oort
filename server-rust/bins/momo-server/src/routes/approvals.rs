@@ -1244,7 +1244,11 @@ async fn settle_link_then_decide_in_tx(
         )
         .bind(parts.workspace_id)
         .bind(message_id)
-        .bind(&settled.card)
+        // ADR-0241 D8 (#8175): 후보에서 다시 만든 카드도 처음 세울 때처럼 가려요.
+        .bind(
+            momo_messaging::masked_card_in_tx(conn, parts.workspace_id, settled.card.clone())
+                .await?,
+        )
         .execute(&mut *conn)
         .await?;
         momo_messaging::emit_message_edited_in_tx(
@@ -1283,6 +1287,25 @@ async fn settle_link_then_decide_in_tx(
             now,
         ))),
     }
+}
+
+/// 결정을 방의 모두에게 알리는 방송이에요. 제안한 말의 금칙어는 카드에서처럼 가려요 (ADR-0241 D8, #8175). 결정하는 사람이 보는
+/// 승인 목록([`approval_dto`])은 적힌 그대로예요.
+pub(crate) async fn decision_frame_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    approval: &LockedApproval,
+    status: &str,
+    event: &Value,
+    now: chrono::DateTime<Utc>,
+) -> Result<Value, momo_db::DbError> {
+    let room = cent_channel(workspace_id, approval.channel_id);
+    let mut frame = decision_broadcast_payload(&room, approval, status, event, now);
+    if let Some(proposed) = frame.pointer_mut("/data/payload/payload") {
+        let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+        momo_messaging::mask_proposal(&words, proposed);
+    }
+    Ok(frame)
 }
 
 /// Answer a settled decision: the receipt, the one-time value grafted on when
@@ -1858,18 +1881,14 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         )
         .await?;
         let event = decision_event_payload(&approval, status, decided_by, now, input.reason);
+        let frame =
+            decision_frame_in_tx(conn, input.workspace_id, &approval, status, &event, now).await?;
         emit_outbox(
             &mut *conn,
             input.workspace_id,
             OutboxKind::Broadcast,
             "publish",
-            &decision_broadcast_payload(
-                &cent_channel(input.workspace_id, approval.channel_id),
-                &approval,
-                status,
-                &event,
-                now,
-            ),
+            &frame,
             Some(approval.channel_id),
         )
         .await?;
@@ -2346,18 +2365,21 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await?;
     }
 
+    let frame = decision_frame_in_tx(
+        conn,
+        input.workspace_id,
+        &approval,
+        desired_status,
+        &event,
+        now,
+    )
+    .await?;
     emit_outbox(
         &mut *conn,
         input.workspace_id,
         OutboxKind::Broadcast,
         "publish",
-        &decision_broadcast_payload(
-            &cent_channel(input.workspace_id, approval.channel_id),
-            &approval,
-            desired_status,
-            &event,
-            now,
-        ),
+        &frame,
         Some(approval.channel_id),
     )
     .await
@@ -3805,18 +3827,15 @@ async fn execute_workspace_action(
             input.context_max_messages,
         )
         .await?;
+        let frame =
+            decision_frame_in_tx(conn, input.workspace_id, approval, "approved", &event, now)
+                .await?;
         emit_outbox(
             &mut *conn,
             input.workspace_id,
             OutboxKind::Broadcast,
             "publish",
-            &decision_broadcast_payload(
-                &cent_channel(input.workspace_id, approval.channel_id),
-                approval,
-                "approved",
-                &event,
-                now,
-            ),
+            &frame,
             Some(approval.channel_id),
         )
         .await
@@ -3861,12 +3880,19 @@ async fn execute_workspace_action(
                 _ => None,
             },
         });
+        // ADR-0241 D8 (#8175): 결과의 줄은 제안한 말을 되풀이해요. 요청 카드처럼 가려요.
+        let result = momo_messaging::masked_card_in_tx(
+            conn,
+            input.workspace_id,
+            result["momo.action_result"].take(),
+        )
+        .await?;
         let outcome = approval_card_outcome(
             approval,
             "approved",
             Some(input.member_id),
             now,
-            Some((result["momo.action_result"].take(), executed.result_body)),
+            Some((result, executed.result_body)),
         );
         settle_approval_card_in_tx(
             conn,
@@ -3911,18 +3937,14 @@ async fn execute_workspace_action(
     )
     .await?;
 
+    let frame =
+        decision_frame_in_tx(conn, input.workspace_id, approval, "approved", &event, now).await?;
     emit_outbox(
         &mut *conn,
         input.workspace_id,
         OutboxKind::Broadcast,
         "publish",
-        &decision_broadcast_payload(
-            &cent_channel(input.workspace_id, approval.channel_id),
-            approval,
-            "approved",
-            &event,
-            now,
-        ),
+        &frame,
         Some(approval.channel_id),
     )
     .await
@@ -6455,18 +6477,21 @@ async fn settle_expired(
     )
     .await?;
 
+    let frame = decision_frame_in_tx(
+        conn,
+        approval.workspace_id,
+        approval,
+        "expired",
+        &event,
+        now,
+    )
+    .await?;
     emit_outbox(
         &mut *conn,
         approval.workspace_id,
         OutboxKind::Broadcast,
         "publish",
-        &decision_broadcast_payload(
-            &cent_channel(approval.workspace_id, approval.channel_id),
-            approval,
-            "expired",
-            &event,
-            now,
-        ),
+        &frame,
         Some(approval.channel_id),
     )
     .await?;

@@ -765,10 +765,14 @@ pub async fn update(
             if new_body.as_deref() == Some("") && held.is_empty() {
                 return Err(Refuse::Api(empty_message()));
             }
-            // 때만 옮길 때도 나갈 글을 봐요: 그 사이에 생긴 금칙어에 걸리면 그때 가서 안 나갈 글이에요. 실패한 글의 본문만
-            // 고칠 때는 새 본문이에요.
-            if let Some(body) = new_body.as_deref().or(row.body.as_deref()) {
-                refuse_blocked_words(conn, workspace_id, body).await?;
+            // ADR-0241 D8 (#8175): 새로 적은 말만 봐요. 때만 옮기거나 같은 글로 다시 걸면 여기서는 묻지 않고, 나갈 때 그때의
+            // 목록으로 봐요. 곧 나갈 글을 고치는 것은 늦었다는 답이 먼저예요.
+            let too_late =
+                row.status == ScheduledStatus::Pending && is_edit_locked(row.send_at, now);
+            if let Some(body) = new_body.as_deref().filter(|_| !too_late) {
+                if row.body.as_deref() != Some(body) {
+                    refuse_blocked_words(conn, workspace_id, body).await?;
+                }
             }
             let updated = match row.status {
                 ScheduledStatus::Sent | ScheduledStatus::Cancelled => None,

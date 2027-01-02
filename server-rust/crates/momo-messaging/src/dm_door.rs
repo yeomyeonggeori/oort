@@ -605,7 +605,7 @@ mod tests {
             what.insert(id, filter);
         }
 
-        let masks = ["mask_agent_line_in_tx", "mask_line"].map(String::from);
+        let masks = ["mask_agent_line_in_tx", "mask_line", "mask_card"].map(String::from);
         let lines = ["NewMessage {".to_string()];
         let sites: BTreeMap<String, BTreeMap<String, Vec<String>>> =
             serde_json::from_value(list["scan"]["sites"].clone()).expect("the places");

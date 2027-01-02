@@ -12,7 +12,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::ops::Range;
+use std::ops::{ControlFlow, Range};
 
 use serde_json::Value;
 use unicode_normalization::char::canonical_combining_class;
@@ -38,9 +38,13 @@ pub const MASK: char = '○';
 /// 20자가 다듬은 뒤 이보다 길어지는 낱말(한 글자가 여러 글자로 풀리는 것)은 너무 긴 것이에요. 띄어 쓸 수 있는 자리를
 /// 비트 하나씩으로 들어서 이 수예요.
 const MAX_LETTERS: usize = 64;
-/// 조각을 가릴 때 돌아보는 앞 글이에요. 가장 긴 낱말과 그 사이의 빈칸이 넉넉히 들어가요.
-const MAX_TAIL_CONTEXT_BYTES: usize = 512;
-/// 글을 가리키는 표시(`{{ref:1}}`)예요. 화면에는 카드로 보이고 글자로는 안 보여서 금칙어로 치지 않아요.
+/// 한 번에 들고 있는 다듬은 글자 수예요. 글이 길어도 이만큼씩만 펼쳐요.
+const BATCH_LETTERS: usize = 4096;
+/// 조각을 가릴 때 돌아보는 앞 글의 글자 수예요. 빈칸과 안 보이는 글자는 세지 않아요. 낱자로 풀어 적으면 한 글자가 셋까지라서
+/// 가장 긴 낱말의 세 배예요.
+const MAX_TAIL_LETTERS: usize = 3 * MAX_LETTERS;
+/// 글을 가리키는 표시(`{{ref:1}}`)예요. 에이전트의 본문에서만 화면에 카드로 보여서, 그때만
+/// 글자로 치지 않아요([`Marks`]).
 const REF_MARKER: &str = "{{ref:";
 const REF_MARKER_LEN: usize = 9;
 /// 표시가 있던 자리예요. 금칙어에는 들어갈 수 없는 글자라서(다듬을 때 빠져요) 아무것에도 안 걸려요.
@@ -89,6 +93,15 @@ enum Jamo {
     Apart,
 }
 
+/// `{{ref:1}}`을 어떻게 읽는지예요.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Marks {
+    /// 에이전트의 본문이에요. 카드가 되는 자리라 글자가 아니에요.
+    Cards,
+    /// 사람의 글과 카드의 말이에요. 적힌 글자가 그대로 보여요.
+    Letters,
+}
+
 /// 화면에 아무것도 안 그려지는 글자예요 (유니코드의 `Default_Ignorable_Code_Point`와 제어 글자). 빈칸은 아니에요.
 fn is_invisible(c: char) -> bool {
     (c.is_control() && !c.is_whitespace())
@@ -122,46 +135,58 @@ fn is_ref_marker(rest: &str) -> bool {
         && &bytes[7..REF_MARKER_LEN] == b"}}"
 }
 
+/// 글자를 하나 읽는 자리마다 화면에도 한 글자예요. 안 보이는 글자와 앞 글자에 붙는 글자는 아니에요.
+fn is_seen_alone(c: char) -> bool {
+    !is_invisible(c) && (is_spelled_jamo(c) || opens_a_letter(c))
+}
+
 /// 다듬는 중인 글이에요. 합쳐질 수 있는 글자들을 한 덩어리로 모아 함께 NFKC에 넣고, 나온 글자마다 그 덩어리의 자리를
-/// 달아요. 덩어리는 앞 글자와 합쳐지지 않는 글자에서 시작해서, 이어 붙이면 글 전체를 한 번에 다듬은 것과 같아요.
-struct Polishing {
-    letters: Vec<Letter>,
+/// 달아 `told`에 넘겨요. 덩어리는 앞 글자와 합쳐지지 않는 글자에서 시작해서, 이어 붙이면 글 전체를 한 번에 다듬은 것과 같아요.
+struct Polishing<'f, F> {
+    told: &'f mut F,
     chunk: String,
     from: Range<usize>,
     gap: bool,
 }
 
-impl Polishing {
-    fn close_chunk(&mut self) {
+impl<F: FnMut(Letter) -> ControlFlow<()>> Polishing<'_, F> {
+    fn close_chunk(&mut self) -> ControlFlow<()> {
         if self.chunk.is_empty() {
-            return;
+            return ControlFlow::Continue(());
         }
         let chunk = std::mem::take(&mut self.chunk);
         for c in chunk.nfkc().flat_map(char::to_lowercase) {
             if c.is_whitespace() {
                 self.gap = true;
             } else if !is_invisible(c) {
-                self.push(c, self.from.clone());
+                self.tell(c, self.from.clone())?;
             }
         }
         // 그릇은 다시 써요.
         self.chunk = chunk;
         self.chunk.clear();
+        ControlFlow::Continue(())
     }
 
-    fn push(&mut self, c: char, from: Range<usize>) {
-        self.letters.push(Letter {
+    fn tell(&mut self, c: char, from: Range<usize>) -> ControlFlow<()> {
+        (self.told)(Letter {
             c,
             gap: std::mem::take(&mut self.gap),
             start: from.start,
             end: from.end,
-        });
+        })
     }
 }
 
-fn polish(text: &str, jamo: Jamo) -> Vec<Letter> {
+/// 다듬은 글자를 차례로 `told`에 넘겨요. `told`가 그만하라면 글의 나머지는 읽지 않아요.
+fn polish(
+    text: &str,
+    jamo: Jamo,
+    marks: Marks,
+    told: &mut impl FnMut(Letter) -> ControlFlow<()>,
+) -> ControlFlow<()> {
     let mut out = Polishing {
-        letters: Vec::with_capacity(text.len() / 2),
+        told,
         chunk: String::new(),
         from: 0..0,
         gap: false,
@@ -172,15 +197,15 @@ fn polish(text: &str, jamo: Jamo) -> Vec<Letter> {
         if at < skip_to || is_invisible(c) {
             continue;
         }
-        if c == '{' && is_ref_marker(&text[at..]) {
-            out.close_chunk();
+        if c == '{' && marks == Marks::Cards && is_ref_marker(&text[at..]) {
+            out.close_chunk()?;
             skip_to = at + REF_MARKER_LEN;
-            out.push(NOT_A_LETTER, at..skip_to);
+            out.tell(NOT_A_LETTER, at..skip_to)?;
             continue;
         }
         let apart = jamo == Jamo::Apart && is_spelled_jamo(c);
         if apart || after_apart || opens_a_letter(c) {
-            out.close_chunk();
+            out.close_chunk()?;
         }
         after_apart = apart;
         if out.chunk.is_empty() {
@@ -189,8 +214,41 @@ fn polish(text: &str, jamo: Jamo) -> Vec<Letter> {
         out.chunk.push(c);
         out.from.end = at + c.len_utf8();
     }
-    out.close_chunk();
-    out.letters
+    out.close_chunk()
+}
+
+/// 짧은 글(금칙어 하나)을 통째로 다듬은 것이에요.
+fn polished(text: &str, jamo: Jamo) -> Vec<Letter> {
+    let mut letters = Vec::new();
+    let _ = polish(text, jamo, Marks::Letters, &mut |letter| {
+        letters.push(letter);
+        ControlFlow::Continue(())
+    });
+    letters
+}
+
+/// 이 글을 읽는 법이에요. 낱자가 있으면 둘이에요.
+fn readings(text: &str) -> &'static [Jamo] {
+    if text.contains(is_spelled_jamo) {
+        &[Jamo::Joined, Jamo::Apart]
+    } else {
+        &[Jamo::Joined]
+    }
+}
+
+/// 이미 나간 글 가운데 다음 조각과 이어 봐야 하는 끝이에요 ([`WordFilter::masked_tail`]의 `before`). 띄어쓰기가 아무리 길어도
+/// 가장 긴 낱말이 들어가요.
+pub fn tail_context(before: &str) -> &str {
+    let mut letters = 0;
+    for (at, c) in before.char_indices().rev() {
+        if !c.is_whitespace() && is_seen_alone(c) {
+            letters += 1;
+            if letters == MAX_TAIL_LETTERS {
+                return &before[at..];
+            }
+        }
+    }
+    before
 }
 
 /// 낱말 하나를 다듬은 것이에요. `gaps`의 비트 n은 n번째 글자 앞을 띄어 써도 된다는 뜻이에요.
@@ -201,11 +259,8 @@ struct Pattern {
 }
 
 fn pattern(word: &str, jamo: Jamo) -> Option<Pattern> {
-    let letters = polish(word, jamo);
+    let letters = polished(word, jamo);
     if letters.is_empty() || letters.len() > MAX_LETTERS {
-        return None;
-    }
-    if letters.iter().any(|letter| letter.c == NOT_A_LETTER) {
         return None;
     }
     let gaps = letters
@@ -311,33 +366,72 @@ impl WordFilter {
         longest
     }
 
-    /// 걸린 자리들이에요. 시작한 순서이고 서로 겹칠 수 있어요.
-    fn hits(&self, text: &str) -> Vec<Range<usize>> {
+    /// 걸린 자리를 시작한 순서로 `told`에 넘겨요. 겹칠 수 있어요. 글을 조금씩 펼쳐서 보고, `told`가 그만하라면 거기서 멈춰요.
+    fn scan(
+        &self,
+        text: &str,
+        jamo: Jamo,
+        marks: Marks,
+        told: &mut impl FnMut(Range<usize>) -> ControlFlow<()>,
+    ) {
         if self.is_empty() {
-            return Vec::new();
+            return;
         }
-        let mut hits = Vec::new();
-        let mut look = |jamo| {
-            let letters = polish(text, jamo);
-            for start in 0..letters.len() {
+        let mut look = |letters: &[Letter], starts: usize| {
+            for start in 0..starts {
                 if let Some(long) = self.longest_at(&letters[start..]) {
-                    hits.push(letters[start].start..letters[start + long - 1].end);
+                    told(letters[start].start..letters[start + long - 1].end)?;
                 }
             }
+            ControlFlow::Continue(())
         };
-        look(Jamo::Joined);
-        if text.contains(is_spelled_jamo) {
-            look(Jamo::Apart);
-            hits.sort_by_key(|hit| (hit.start, std::cmp::Reverse(hit.end)));
+        let mut held = Vec::new();
+        let all = polish(text, jamo, marks, &mut |letter| {
+            held.push(letter);
+            // 마지막 자리에서 시작하는 가장 긴 낱말까지 들어와 있어요.
+            if held.len() == BATCH_LETTERS + MAX_LETTERS {
+                look(&held, BATCH_LETTERS)?;
+                held.drain(..BATCH_LETTERS);
+            }
+            ControlFlow::Continue(())
+        });
+        if all.is_continue() {
+            let _ = look(&held, held.len());
         }
-        hits
     }
 
-    /// `text`에서 걸린 조각을 적힌 그대로 `found`에 더해요. 같은 조각은 한 번이고 [`MAX_BLOCKED_FRAGMENTS`]까지예요.
+    /// 사람의 글에서 걸린 조각을 적힌 그대로 `found`에 더해요. 같은 조각은 한 번이고, [`MAX_BLOCKED_FRAGMENTS`]개를 찾으면 글의
+    /// 나머지는 보지 않아요.
     pub fn collect_fragments(&self, text: &str, found: &mut Vec<String>) {
+        let wanted = MAX_BLOCKED_FRAGMENTS.saturating_sub(found.len());
+        if self.is_empty() || wanted == 0 {
+            return;
+        }
+        let mut hits: Vec<Range<usize>> = Vec::new();
+        for &jamo in readings(text) {
+            let (first, mut done) = (hits.len(), 0);
+            self.scan(text, jamo, Marks::Letters, &mut |hit| {
+                if hit.start >= done {
+                    done = hit.end;
+                    let fragment = &text[hit.clone()];
+                    let known = found.iter().any(|known| known == fragment)
+                        || hits[first..]
+                            .iter()
+                            .any(|old| &text[old.clone()] == fragment);
+                    if !known {
+                        hits.push(hit);
+                    }
+                }
+                if hits.len() - first == wanted {
+                    return ControlFlow::Break(());
+                }
+                ControlFlow::Continue(())
+            });
+        }
+        hits.sort_by_key(|hit| (hit.start, std::cmp::Reverse(hit.end)));
         let mut done = 0;
-        for hit in self.hits(text) {
-            if found.len() >= MAX_BLOCKED_FRAGMENTS {
+        for hit in hits {
+            if found.len() == MAX_BLOCKED_FRAGMENTS {
                 return;
             }
             if hit.start < done {
@@ -351,28 +445,45 @@ impl WordFilter {
         }
     }
 
-    /// 금칙어의 글자마다 [`MASK`]를 놓은 글이에요. 띄어쓰기는 그대로 두고, 걸린 것이 없으면 `None`이에요.
+    /// 카드에 보이는 말에서 금칙어의 글자마다 [`MASK`]를 놓은 것이에요. 띄어쓰기는 그대로 두고, 걸린 것이 없으면 `None`이에요.
     pub fn masked(&self, text: &str) -> Option<String> {
-        self.masked_after(text, 0)
+        self.masked_after(text, 0, Marks::Letters)
     }
 
-    /// 이어서 온 조각 `tail`만 따로 나갈 때예요. 앞의 `before`와 이어야 금칙어가 되는 것도 찾아서, 조각에 든 글자만 가려요.
+    /// 에이전트의 본문을 가린 것이에요. 글을 가리키는 표시(`{{ref:1}}`)는 카드가 되는 자리라 그대로 둬요.
+    pub fn masked_body(&self, text: &str) -> Option<String> {
+        self.masked_after(text, 0, Marks::Cards)
+    }
+
+    /// 에이전트의 본문이 이어서 나갈 때, 조각 `tail`을 가린 것이에요. 이미 나간 글의 끝 `before`([`tail_context`])와 이어야 금칙어가
+    /// 되는 것도 찾아서, 조각에 든 글자만 가려요.
     pub fn masked_tail(&self, before: &str, tail: &str) -> Option<String> {
         if self.is_empty() {
             return None;
         }
-        let mut from = before.len().saturating_sub(MAX_TAIL_CONTEXT_BYTES);
-        while !before.is_char_boundary(from) {
-            from += 1;
-        }
-        let context = &before[from..];
-        self.masked_after(&format!("{context}{tail}"), context.len())
+        self.masked_after(&format!("{before}{tail}"), before.len(), Marks::Cards)
     }
 
     /// `text`의 `from`부터를 가린 것이에요.
-    fn masked_after(&self, text: &str, from: usize) -> Option<String> {
-        let mut hits = self.hits(text);
-        hits.retain(|hit| hit.end > from);
+    fn masked_after(&self, text: &str, from: usize, marks: Marks) -> Option<String> {
+        if self.is_empty() {
+            return None;
+        }
+        let mut hits: Vec<Range<usize>> = Vec::new();
+        for &jamo in readings(text) {
+            self.scan(text, jamo, marks, &mut |hit| {
+                match hits.last_mut() {
+                    _ if hit.end <= from => {}
+                    // 이어진 자리는 하나로 들어요.
+                    Some(last) if (last.start..=last.end).contains(&hit.start) => {
+                        last.end = last.end.max(hit.end);
+                    }
+                    _ => hits.push(hit),
+                }
+                ControlFlow::Continue(())
+            });
+        }
+        hits.sort_by_key(|hit| (hit.start, std::cmp::Reverse(hit.end)));
         if hits.is_empty() {
             return None;
         }
@@ -387,7 +498,7 @@ impl WordFilter {
             for c in text[from..hit.end].chars() {
                 if c.is_whitespace() {
                     out.push(c);
-                } else if !is_invisible(c) && (is_spelled_jamo(c) || opens_a_letter(c)) {
+                } else if is_seen_alone(c) {
                     out.push(MASK);
                 }
             }
@@ -419,13 +530,13 @@ pub(crate) fn normalized_filter_words(
         if word.chars().count() > MAX_FILTER_WORD_CHARS {
             return Err(WorkspaceSettingsInvalid::MessageWordTooLong(this()));
         }
-        let letters = polish(&word, Jamo::Joined);
+        let letters = polished(&word, Jamo::Joined);
         if letters.len() > MAX_LETTERS {
             return Err(WorkspaceSettingsInvalid::MessageWordTooLong(this()));
         }
         let whole = letters
             .iter()
-            .filter(|letter| letter.c != NOT_A_LETTER && canonical_combining_class(letter.c) == 0);
+            .filter(|letter| canonical_combining_class(letter.c) == 0);
         if whole.count() < MIN_FILTER_WORD_LETTERS {
             return Err(WorkspaceSettingsInvalid::MessageWordTooShort(this()));
         }
@@ -534,7 +645,7 @@ mod tests {
             "ㅂㅏㅂㅗ 가\u{11A8} \u{AC00}\u{11A8}",
             "\u{9C7}\u{9BE} \u{1025}\u{102E} \u{3046}\u{3099}",
         ] {
-            let pieces: String = polish(text, Jamo::Joined).iter().map(|l| l.c).collect();
+            let pieces: String = polished(text, Jamo::Joined).iter().map(|l| l.c).collect();
             let whole: String = text
                 .nfkc()
                 .flat_map(char::to_lowercase)
@@ -598,19 +709,89 @@ mod tests {
             "앞 조각에서 끝난 낱말이에요"
         );
         assert_eq!(tail("", "월급도둑").as_deref(), Some("○○○○"));
-        let long = "가".repeat(MAX_TAIL_CONTEXT_BYTES);
-        assert_eq!(tail(&format!("{long}월급"), "도둑").as_deref(), Some("○○"));
+        assert_eq!(tail("", "바보{{ref:1}}"), None);
     }
 
+    /// 되돌리면: 앞말을 바이트로 자르면 긴 띄어쓰기 뒤에서 낱말의 앞쪽을 잃어요.
     #[test]
-    fn a_reference_marker_is_not_words() {
-        assert!(caught(&["ref"], "{{ref:1}}").is_empty());
+    fn what_came_before_is_counted_in_letters() {
+        let filter = WordFilter::new(["월급 도둑"]);
+        for gap in [" ".repeat(5_000), " \u{200B}".repeat(3_000), "\n".into()] {
+            let before = format!("{}월급{gap}", "가".repeat(5_000));
+            let context = tail_context(&before);
+            assert!(context.len() < before.len() - 10_000, "앞은 놓아요");
+            assert_eq!(filter.masked_tail(context, "도둑").as_deref(), Some("○○"));
+        }
+        // 스무 글자를 낱자로 풀어 적어도 들어가요.
+        let word = "가".repeat(20);
+        let spelled = "ㄱㅏ".repeat(20);
+        let (before, last) = spelled.split_at(spelled.len() - 3);
+        let before = format!("{}{before}", "나".repeat(500));
+        let filter = WordFilter::new([word.as_str()]);
+        let masked = filter.masked_tail(tail_context(&before), last);
+        assert_eq!(masked.as_deref(), Some("○"));
+    }
+
+    /// 되돌리면: 표시를 어디서나 건너뛰면 사람이 적어 그대로 보이는 글자가 안 걸려요.
+    #[test]
+    fn a_reference_marker_is_a_card_in_an_agents_body_only() {
+        assert_eq!(caught(&["ref"], "{{ref:1}}"), ["ref"]);
         assert_eq!(
-            masked(&["ref", "바보"], "바보{{ref:1}}바보").as_deref(),
+            masked(&["ref"], "{{ref:1}}").as_deref(),
+            Some("{{○○○:1}}"),
+            "카드의 말"
+        );
+        let body =
+            |words: &[&str], text: &str| WordFilter::new(words.iter().copied()).masked_body(text);
+        assert_eq!(
+            body(&["ref", "바보"], "바보{{ref:1}}바보").as_deref(),
             Some("○○{{ref:1}}○○")
         );
-        assert!(caught(&["가나"], "가{{ref:2}}나").is_empty());
-        assert_eq!(caught(&["ref"], "{{ref:9}}"), ["ref"], "표시가 아니에요");
+        assert_eq!(body(&["가나"], "가{{ref:2}}나"), None);
+        assert_eq!(
+            body(&["ref"], "{{ref:9}}").as_deref(),
+            Some("{{○○○:9}}"),
+            "표시가 아니에요"
+        );
+    }
+
+    /// 나눠 펼쳐도 통째로 본 것과 같아요. 되돌리면: 묶음의 끝에 걸친 낱말을 놓쳐요.
+    #[test]
+    fn a_word_across_two_batches_is_found() {
+        let word = "나".repeat(20);
+        for before in BATCH_LETTERS - 25..BATCH_LETTERS + 5 {
+            let text = format!("{}{word}", "가".repeat(before));
+            let hidden = format!("{}{}", "가".repeat(before), "○".repeat(20));
+            assert_eq!(masked(&[&word], &text), Some(hidden), "{before}");
+            assert_eq!(caught(&[&word], &text), [word.as_str()], "{before}");
+        }
+    }
+
+    /// 되돌리면: 걸린 자리를 모두 모은 뒤에 열 개로 줄이면 가장 긴 글을 끝까지 읽어요.
+    #[test]
+    fn ten_fragments_are_enough() {
+        const LONGEST: usize = 2 * 1024 * 1024;
+        // 열 개를 찾은 뒤의 글은 읽지 않아요.
+        let words: Vec<String> = (0..MAX_BLOCKED_FRAGMENTS as u32)
+            .map(|n| char::from_u32(0xAC00 + n).unwrap().to_string().repeat(2))
+            .collect();
+        let filter = WordFilter::new(words.iter().map(String::as_str));
+        let text = format!("{}{}", words.join(" "), " 그리고".repeat(LONGEST / 10));
+        let timed = |text: &str| {
+            let began = std::time::Instant::now();
+            assert_eq!(
+                caught(&words.iter().map(String::as_str).collect::<Vec<_>>(), text),
+                words
+            );
+            began.elapsed()
+        };
+        let (long, whole) = (timed(&text), {
+            let began = std::time::Instant::now();
+            assert!(filter.masked(&text).is_some());
+            began.elapsed()
+        });
+        println!("열 개에서 멈추기 {long:?}, 끝까지 {whole:?}");
+        assert!(long * 3 < whole, "{long:?} / {whole:?}");
     }
 
     fn refused(value: Value) -> WorkspaceSettingsInvalid {
@@ -636,7 +817,6 @@ mod tests {
             "가\u{200B}",
             "e\u{301}\u{302}",
             "ㅂㅏ",
-            "{{ref:1}}",
         ] {
             assert!(
                 matches!(refused(json!([short])), No::MessageWordTooShort(_)),
