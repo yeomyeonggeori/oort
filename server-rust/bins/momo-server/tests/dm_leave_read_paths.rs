@@ -57,6 +57,7 @@ const TRACKED: &[&str] = &[
 /// `(file under server-rust, enclosing item, table, reads, class, why)`.
 #[rustfmt::skip]
 const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
+    ("bins/momo-agent-worker/src/key_relay.rs", "may_hear_it", "message", 1, Machine, "team key takeover: only whether somebody has ever written here; no id, no words (#8099)"),
     ("bins/momo-agent-worker/src/hosted_door.rs", "icon_gate_in_tx", "message", 1, Machine, "app icon door: the words of the run's own trigger, for the agent it was sent to (#8158)"),
     ("bins/momo-relay/src/audience.rs", "APPROVAL_CARD_SEQ_SQL", "message", 1, Machine, "relay: the seq of a room frame's target, never sent (D17)"),
     ("bins/momo-relay/src/audience.rs", "MESSAGE_SEQ_SQL", "message", 1, Machine, "relay: the seq of a room frame's target, never sent (D17)"),
