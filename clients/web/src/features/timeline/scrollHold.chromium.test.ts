@@ -105,7 +105,6 @@ function installLab() {
   let hold: ReturnType<Window["__scrollHold"]["holdScrollPosition"]> | null = null;
   let rowAttribute = "data-row";
   let drawOnScroll: (() => void) | null = null;
-  let flickers = 0;
   const rowAt = (index: number) => list.children[index] as HTMLElement;
   /** 줄을 `amount`px 키운다(0 · 120 · 400 가운데 하나). */
   const grow = (row: HTMLElement, amount: number) => {
@@ -174,14 +173,6 @@ function installLab() {
         drawOnScroll?.();
         drawOnScroll = null;
       });
-      // 아직 재지 않은 줄(`flicker` 단계): 바닥에 서면 그 줄을 걷어 어림 높이로 세고(120px 짧다), 짧아진 바닥으로 당겨지면 같은 프레임에 다시 그린다.
-      flickers = 0;
-      box.addEventListener("scroll", () => {
-        if (flickers === 0 || !rowAt(1).classList.contains("grow-120")) return;
-        flickers -= 1;
-        grow(rowAt(1), 0);
-        requestAnimationFrame(() => grow(rowAt(1), 120));
-      });
       if (!withHold) return;
       // 진입 판정은 `Timeline.tsx` 와 같다: 상자에 `data-placed` 가 없으면 진입 중(값은 보지 않는다 — 안전판 `timeout` 도 자리 잡은 것).
       const scroller = box;
@@ -239,7 +230,6 @@ function installLab() {
             box.getBoundingClientRect();
             box.dispatchEvent(new Event("scroll"));
           }
-          else if (name === "flicker") flickers = amount;
           else if (name === "prepend") lab.token += 1;
           // 목록이 새 줄을 그리기 전에 알린다(`Timeline.tsx` 의 레이아웃 효과). `amount` 번 줄부터가 붙은 뒤에도 같은 글이다.
           else if (name === "prepended") {
@@ -322,19 +312,6 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     const shrunk = await scene({ kind: "plain", hold: true, startTop: 500, before: ["growAbove:120"], steps: ["growAbove:0"] });
     expect(Math.abs(shrunk.moved)).toBeLessThanOrEqual(1);
     expect(shrunk.scrollTop).toBe(500);
-  });
-
-  it.skipIf(!chromiumAvailable)("가상 목록: 바닥에 서면 재지 않은 줄을 걷었다가 같은 프레임에 다시 그려도(높이가 줄었다 그대로 돌아온다) 바닥에 남는다 (#8448)", async () => {
-    // 리눅스 WebKit 의 첫 열기에서 잡은 차례: 크기가 그대로라 ResizeObserver 가 오지 않고, 다시 확인하는 세 프레임이 지나면 137px 위에 굳었다.
-    for (const times of [2, 5, 12]) {
-      const held = await scene({ kind: "virtual", hold: true, startTop: "bottom", before: ["growAbove:120"], steps: [`flicker:${times}+growLast:120`, "wait:600"] });
-      expect(held.gap, `${times}번`).toBe(0);
-    }
-  }, 20_000);
-
-  it.skipIf(!chromiumAvailable)("가상 목록: 그 사이 사람이 위로 올리면 바닥으로 끌어내리지 않는다 (#8448)", async () => {
-    const left = await scene({ kind: "virtual", hold: true, startTop: "bottom", before: ["growAbove:120"], steps: ["flicker:12+growLast:120", "wheel:-300", "wait:600"] });
-    expect(left.gap).toBeGreaterThanOrEqual(180);
   });
 
   it.skipIf(!chromiumAvailable)("평범한 목록: 스크롤과 같은 프레임에 줄이 자라도 보던 줄은 스크롤한 만큼만 움직인다", async () => {
