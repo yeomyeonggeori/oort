@@ -255,8 +255,7 @@ export interface Palette {
    */
   warn: string;
   /**
-   * 앰버의 가장 부드러운 단. 상태 칩(대기)의 채움이자 **인용 점프 착지 틴트**다
-   * (#1076 — 색 선택 근거는 `MessageRow.tsx` 의 `rowLanded` 주석).
+   * 앰버의 가장 부드러운 단. 상태 칩(대기)의 채움이다.
    */
   warnSurface: string;
   /** `warnSurface` 채움의 테두리. */
@@ -865,6 +864,18 @@ export const photoStage = {
     fallback: 'rgba(28, 28, 30, 0.94)',
     opaque: '#2C2C2E',
   },
+} as const;
+
+/**
+ * 고른 이모티콘이 서는 판(#8110, 확정 시안 「떠 있는 판」). 어느 테마에서든 대화와 확실히 갈리는 어두운 반투명 면이고, 어두운 화면에서는 바탕보다 밝다.
+ * `light`·`dark` 는 유리의 톤(`design/glass.tsx` 의 `GlassTone`)이다. 단추는 그 위의 더 어두운 원이라 글리프(흰색)가 그림 위에서도 선다. `on` 은 켜진 즐겨찾기 별이다.
+ */
+export const expressionPlate = {
+  light: {scheme: 'dark', tint: 'rgba(24, 22, 20, 0.5)', fallback: 'rgba(24, 22, 20, 0.66)', opaque: photoStage.glass.opaque},
+  dark: {scheme: 'dark', tint: 'rgba(62, 66, 76, 0.7)', fallback: 'rgba(62, 66, 76, 0.86)', opaque: '#3E424C'},
+  button: 'rgba(20, 18, 16, 0.5)',
+  ink: photoStage.ink,
+  on: '#FF9A62',
 } as const;
 
 /** 사진 위 글자 전용. 흰 사진에서도 보기 화면의 가장 옅은 판과 같은 대비를 지킨다. */

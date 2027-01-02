@@ -171,6 +171,10 @@ export const CONV_ICONS = {
   camera: require('./camera20.png') as ImageSourcePropType,
   photos: require('./images20.png') as ImageSourcePropType,
   alert: require('./circle-alert16.png') as ImageSourcePropType,
+  // 이모티콘 추천 줄과 고른 그림의 판(#8110). Lucide `arrow-left-right`(18pt, 다음 묶음) · `star`(16pt, 즐겨찾기. 켜짐은 같은 경로를 채웠다). 위와 같은 출처 · 같은 레시피.
+  swap: require('./arrow-left-right18.png') as ImageSourcePropType,
+  star: require('./star16.png') as ImageSourcePropType,
+  starOn: require('./star-filled16.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -234,6 +238,9 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   camera: 20,
   photos: 20,
   alert: 16,
+  swap: 18,
+  star: 16,
+  starOn: 16,
 };
 
 // ---- 「시키기」 층의 아이콘 셋 (#8126, 확정 시안 phone-1228 1 A) ---------------------

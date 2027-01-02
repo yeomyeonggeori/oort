@@ -124,15 +124,12 @@ describe('행 강조 면 — 화면 끝에서 띄운 둥근 면', () => {
     // 깨뜨리면: ROW_FACE.radius 를 CONV.bubbleRadius 로 → 위 두 단정이 빨개진다.
   });
 
-  it('세 겹(눌림 · 서 있는 착지 · 물러나는 덮개)이 같은 상자·같은 모서리다', () => {
-    const view = render(row({landed: true}));
+  it('눌림은 그릇과 같은 상자 · 같은 모서리다. 찾아간 글의 면은 그릇에 서지 않는다(#8092)', () => {
+    render(row({landed: true}));
     const bowl = flat(screen.getByTestId('message-row').props.style);
-    // 서 있는 착지 = 그릇의 배경. 그릇이 화면 끝에서 outer 떨어진 둥근 상자다.
     expect(bowl.marginHorizontal).toBe(ROW_FACE.outer);
     expect(bowl.borderRadius).toBe(ROW_FACE.radius);
-    expect(bowl.backgroundColor).toBe(landedFace(color));
-    // 테두리는 없다(owner 2026-10-31, #4949) — 덧그림 뷰도, 그릇의 테두리도.
-    expect(screen.queryByTestId('message-row-landed-edge')).toBeNull();
+    expect(bowl.backgroundColor).toBeUndefined();
     expect(bowl.borderWidth).toBeUndefined();
 
     // 눌림 = 그릇 안쪽 Pressable 이 같은 상자를 꽉 채운다(마진 없음 = 그릇과 같은 경계).
@@ -141,18 +138,6 @@ describe('행 강조 면 — 화면 끝에서 띄운 둥근 면', () => {
     expect(pressed.marginHorizontal).toBeUndefined();
     expect(pressed.paddingHorizontal).toBe(ROW_FACE.inner);
     expect(pressed.backgroundColor).toBe(rowPressedBackground(color));
-
-    // 물러나는 덮개 = 그릇을 네 변 0 으로 꽉 채우는 절대 배치 + 같은 모서리.
-    view.rerender(row({landed: false}));
-    const fade = flat(screen.getByTestId('message-row-landed-fade').props.style);
-    expect(fade).toMatchObject({top: 0, right: 0, bottom: 0, left: 0});
-    expect(fade.borderRadius).toBe(bowl.borderRadius);
-    expect(fade.backgroundColor).toBe(bowl.backgroundColor);
-    // 덮개도 테두리를 들지 않는다 — 서 있던 면과 같은 색·같은 상자로 이어받아 녹는다.
-    expect(fade.borderWidth).toBeUndefined();
-    expect(fade.borderColor).toBeUndefined();
-    // 깨뜨리면(각각): 그릇 borderRadius 제거 · rowInner borderRadius 제거 · 덮개 borderRadius 제거
-    //                 · 덮개를 다른 값으로 → 해당 줄만 빨개진다.
   });
 
   it('아바타·이름·본문이 강조 면 가장자리에 닿지 않고, 본문 x 는 옛 자리 그대로다', () => {

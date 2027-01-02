@@ -1,4 +1,4 @@
-# 온보딩 딥링크 계약 (`oort://join` · `oort://link`) — 정본
+# 온보딩 딥링크 계약 (`oort://join` · `oort://link` · `oort://open`) — 정본
 
 > 온보딩 와우 배치(W-O1, `docs/planning/2026-07-24-onboarding-wow-audit.md`). 이 파일이 딥링크 형식의 **정본**이며, 서버/운영(MOMO-584)과 macOS/iOS 클라이언트(MOMO-585)가 글자 그대로 일치해야 한다.
 
@@ -81,6 +81,21 @@ oort://link?server=<percent-encoded base URL>&token=<base64url>
 - 소비: 폰이 `POST /v1/auth/device-link/redeem` (공개, per-IP 레이트리밋). 공개 오리진 모드에서는 4자리 SAS 를 발급자 확인 후에야 세션이 활성화된다(D4).
 - 목록: `GET /v1/auth/devices` — 이 멤버의 활성 연결 기기. `current` 는 호출 세션. 토큰 원문 없음.
 - 해제: `DELETE /v1/auth/devices/{id}` — 해당 기기의 access+refresh 폐기, 204. 현재 세션은 400 `cannot_revoke_current`(로그아웃 경로). 남의 id 는 404.
+
+## `oort://open` — 보던 대화를 앱에서 열기 (#8092)
+
+웹의 「앱에서 열기」가 만든다. 앱을 앞으로 부르고, 보던 대화를 그 안에서 연다.
+
+```
+oort://open[?ws=<workspace_id>[&channel=<channel_id>]]
+```
+
+- 두 값은 모두 uuid다. 글 · 이름 · 서버 주소 · 열쇠는 싣지 않는다. 순서 · 대소문자 · 모르는 파라미터는 가리지 않는다.
+- `channel`은 보던 것이 대화일 때만 있다. `ws`만 있으면 그 워크스페이스로 가고, 아무것도 없는 `oort://open`은 앱만 앞으로 부른다.
+- uuid가 아닌 값이 하나라도 있거나 `channel`만 있으면 링크를 통째로 버린다.
+- 앱에 그 워크스페이스가 있으면 그리로 옮겨서 연다. 없으면 아직 로그인하지 않았다고만 말하고, 지금 워크스페이스에서 그 id를 찾지 않는다. 볼 수 있는 대화인지는 앱의 목록이 답한다.
+- 로그인 전에 온 링크는 로그인한 뒤에 한 번 쓴다.
+- 스킴 규칙은 `join`·`link`와 같다: 발급은 `oort://`만, 소비는 `oort://`와 `momo://` 둘 다.
 
 ## `oort://work` — 작업 링크 (ADR-0194)
 

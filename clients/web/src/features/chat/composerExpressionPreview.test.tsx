@@ -238,7 +238,7 @@ async function pickCheers() {
 const sendButton = () => q<HTMLButtonElement>("composer-send");
 
 describe("고르면 입력창 위에 그림과 ✕ 만 선다", () => {
-  it("미리 보기에는 그림과 작은 ✕ 뿐이고 보이는 글이 없다 — 이름은 낭독용으로만 있다. 글에는 `:이름:`이 들어가지 않는다", async () => {
+  it("판에는 그림과 작은 단추(☆ · ✕)뿐이고 보이는 글이 없다 — 이름은 낭독용으로만 있다. 글에는 `:이름:`이 들어가지 않는다", async () => {
     await mount();
     expect(q("composer-expression-preview")).toBeNull();
     await pickCheers();
@@ -246,8 +246,8 @@ describe("고르면 입력창 위에 그림과 ✕ 만 선다", () => {
     expect(preview).not.toBeNull();
     // 고른 그림은 글칸으로 들어가지 않는다.
     expect(textarea().value).toBe("");
-    // 보이는 안내 글이 없다: 버튼 하나(✕)와 그림 상자뿐이고, 그림이 오기 전 자리표시(`:이름:`) 말고는 글자가 없다.
-    expect(Array.from(preview!.querySelectorAll("button"))).toHaveLength(1);
+    // 보이는 안내 글이 없다: 단추와 그림 상자뿐이고, 그림이 오기 전 자리표시(`:이름:`) 말고는 글자가 없다. 비슷한 것이 없는 그림이라 돋보기는 서지 않는다.
+    expect(Array.from(preview!.querySelectorAll("button"), (button) => button.getAttribute("aria-label"))).toEqual(["즐겨찾기에 추가", "건배 미리 보기 지우기"]);
     const cancel = q("composer-expression-preview-cancel");
     expect(cancel?.getAttribute("aria-label")).toBe("건배 미리 보기 지우기");
     expect(cancel?.textContent).toBe("");
@@ -256,6 +256,20 @@ describe("고르면 입력창 위에 그림과 ✕ 만 선다", () => {
     expect(visible).toBe("");
     // 입력칸은 그대로 쓸 수 있고 포커스가 거기로 돌아온다.
     expect(document.activeElement).toBe(textarea());
+  });
+
+  it("☆ 는 이모티콘 창과 같은 즐겨찾기다 - 눌러도 그림과 초점은 그대로고 보내지 않는다", async () => {
+    await mount();
+    await pickCheers();
+    const star = () => q("composer-expression-preview-favorite")!;
+    expect(star().getAttribute("aria-pressed")).toBe("false");
+    await click(star());
+    expect(star().getAttribute("aria-pressed")).toBe("true");
+    expect(star().getAttribute("aria-label")).toBe("즐겨찾기에서 빼기");
+    await click(star());
+    expect(star().getAttribute("aria-pressed")).toBe("false");
+    expect(q("composer-expression-preview")).not.toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it("그림이 있으면 글이 비어도 보내기가 열려 있고, 없으면 잠겨 있다", async () => {

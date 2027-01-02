@@ -400,10 +400,13 @@ export const messageKeys = [
   "expressions.suggest.group",
   "expressions.suggest.muted",
   "expressions.suggest.muteSimilar",
+  "expressions.suggest.next",
   "expressions.suggest.pick",
   "expressions.suggest.replaced",
+  "expressions.suggest.sendAgain",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "expressions.suggest.similar",
   "expressions.suggest.unmute"
 ] as const;
 
@@ -929,14 +932,19 @@ export const argumentSpecs = {
     "word": "string"
   },
   "expressions.suggest.muteSimilar": {},
+  "expressions.suggest.next": {},
   "expressions.suggest.pick": {
     "name": "string"
   },
   "expressions.suggest.replaced": {
     "name": "string"
   },
+  "expressions.suggest.sendAgain": {
+    "name": "string"
+  },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "expressions.suggest.similar": {},
   "expressions.suggest.unmute": {}
 } as const;
 
@@ -1341,9 +1349,12 @@ export interface MessageArgs {
   "expressions.suggest.group": Record<string, never>;
   "expressions.suggest.muted": { word: string };
   "expressions.suggest.muteSimilar": Record<string, never>;
+  "expressions.suggest.next": Record<string, never>;
   "expressions.suggest.pick": { name: string };
   "expressions.suggest.replaced": { name: string };
+  "expressions.suggest.sendAgain": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "expressions.suggest.similar": Record<string, never>;
   "expressions.suggest.unmute": Record<string, never>;
 }

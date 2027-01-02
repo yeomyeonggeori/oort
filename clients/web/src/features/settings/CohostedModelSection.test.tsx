@@ -238,13 +238,13 @@ describe("CohostedModelSection", () => {
     const select = await until("ai-cohosted-model-select");
     const row = q("ai-cohosted-model-current");
     const slot = select.parentElement;
-    const perm = q("ai-cohosted-model-permission");
     expect(row?.className.split(/\s+/)).toContain("flex-wrap");
     expect(slot?.className.split(/\s+/)).toEqual(
       expect.arrayContaining(["min-w-0", "grow", "basis-pane-sm", "sm:max-w-sm", "sm:flex-none"])
     );
     expect(slot?.className.split(/\s+/)).not.toContain("flex-1");
-    expect(perm?.getAttribute("data-permission-scope")).toBe("operator");
+    // 이 줄은 운영자에게만 서므로 자물쇠가 없다(#8092).
+    expect(document.querySelector("[data-permission-indicator]")).toBeNull();
 
     act(() => root?.unmount());
     host?.remove();
@@ -258,7 +258,6 @@ describe("CohostedModelSection", () => {
       expect.arrayContaining(["min-w-0", "flex-1", "sm:max-w-sm", "sm:flex-none"])
     );
     expect(defaultSlot?.className.split(/\s+/)).not.toContain("basis-pane-sm");
-    expect(q("ai-cohosted-model-permission")).toBeNull();
   });
 
   it("groups models under provider headers without repeating provider names per row, formats model labels, and has no underlined toggle button (#6590)", async () => {

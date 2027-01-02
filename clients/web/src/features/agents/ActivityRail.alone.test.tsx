@@ -111,8 +111,14 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     runs = [run("queued", { queuePosition: 1, startedAtMs: undefined })];
     await mount(alone, undefined, true);
     expect(aloud()).toBe(`${NAME} · 부르는 중`);
+    expect(line()).toBeNull();
+    // 그림만 보이지 않게 먼저 풀고, 받으면 같은 그림이 그대로 드러난다.
+    const art = screen.getByTestId("assistant-motion");
+    expect(art.closest("[data-coming]")?.className).toContain("invisible");
     await read([run("claimed", { claimedAtMs: T0 })]);
     expect(line()).toBe(`${NAME} · 일하는 중`);
+    expect(screen.getByTestId("assistant-motion")).toBe(art);
+    expect(art.closest("[data-coming]")).toBeNull();
     expect(aloud()).toBe(doing);
     await read([run("running", { latestStage: STAGE })]);
     expect(line()).toBe(showing(STAGE));
@@ -124,7 +130,8 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
   it("앞에 남은 일 · 하는 일 · 끝을 한 번씩만 소리 내어 읽고, 단계가 바뀌어도 끼어들지 않는다", async () => {
     runs = [run("queued", { turnsAhead: 2, startedAtMs: undefined })];
     await mount(true);
-    expect(line()).toBe(`${NAME} · 앞의 일을 하는 중`);
+    // 받기 전에는 줄이 서지 않고 낭독만 한다(#8092).
+    expect(line()).toBeNull();
     expect(aloud()).toBe(`${NAME} · 앞의 일을 하는 중`);
     await read([run("running", { latestStage: STAGE })]);
     expect(line()).toBe(showing(STAGE));
@@ -181,13 +188,13 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     expect(line()).toBe(showing(handed));
   });
 
-  it.each([["running", {}], ["queued", { turnsAhead: 1, startedAtMs: undefined }]] as const)("코메토도 같은 창에서 본다: %s", async (phase, over) => {
-    runs = [run(phase, over)];
+  it("코메토도 같은 창에서 본다", async () => {
+    runs = [run("running")];
     await mount(true);
     vi.useRealTimers();
     fireEvent.click(screen.getByTestId("composer-working-open"));
     const section = await screen.findByTestId("composer-working-agent");
-    expect(section.textContent).toContain(phase === "queued" ? "취소" : "그만하기");
+    expect(section.textContent).toContain("그만하기");
     expect(screen.getByTestId("activity-close")).toBeTruthy();
     expect(panel.open).not.toHaveBeenCalled();
   });

@@ -1,14 +1,9 @@
-// 칩과 예외 줄은 **같은 순간**에 같은 낱말로 바뀐다 (#4620 B·D). 같은 행에 함께 서는 두 자리가 다른 말을 하면 사람이 둘을 다른 상태로 읽는다.
-// 예외 줄(`MessageRunStatus`)은 유예 마감에 서고, 칩은 `Timeline`이 분 단위 시계(`nowMs`)로 계산한다 — 그대로면 칩이 최대 1분 늦는다.
-// 여기서는 예외 줄을 비우고(그 쪽 타이밍은 `runLedgerSheet.test`가 붙든다) 칩만 본다. 그리고 행의 접근성 묶음 규칙을 함께 붙든다.
+// 부름이 아직 닿지 않은 동안 글 옆에는 아무것도 서지 않는다(#8092). 그리고 행의 접근성 묶음 규칙을 함께 붙든다(#4620).
 
 import type {AgentRunProgress, Message, RosterMember} from '@momo/core/lib/api';
-import {UNCOLLECTED_WORD} from '@momo/core/features/agents/runWaiting';
 import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {createMessageService} from '@momo/core/i18n';
-import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
-import {cleanup, render, screen, waitFor} from '@testing-library/react-native';
+import {cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
 import * as progressStore from '../src/features/agents/agentRunProgressStore';
@@ -96,25 +91,29 @@ function mountTimeline(run: AgentRunProgress) {
   );
 }
 
-// 내 글의 칩은 말풍선 옆 칸에 서고 칸 전용 짧은 낱말을 입는다(#6187, owner 2026-12-03 결정 2) — 「아직 못 봤어요」의 칸 낱말.
-const SLOT_UNCOLLECTED = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage('chat.row.chipShortUncollected');
+// 내 글 옆에는 여느 대화처럼 시간만 선다(#8092, owner 2027-01-02). 부르는 중인 것은 이름 알약이 말하고, 화면을 못 보는 사람에게는 글의 낭독 문장이 말한다.
+describe('아직 아무도 받지 않은 부름', () => {
+  const spoken = () => screen.getByTestId('message-bubble').props.accessibilityLabel ?? screen.getByTestId('message-row').props.accessibilityLabel;
 
-describe('칩은 유예 마감에 바뀐다 (#4620)', () => {
-  it('마감(5분)까지 0.5초 남은 대기: 처음엔 「받음」, 분 단위 시계가 돌지 않아도 마감에 「아직 못 봤어요」(칸 낱말)로 바뀐다', async () => {
-    mountTimeline(queuedRun(5 * 60_000 - 500));
-    expect(screen.getByTestId('request-status-chip')).toHaveTextContent(RAIL_WORD.received);
-    await waitFor(
-      () => expect(screen.getByTestId('request-status-chip')).toHaveTextContent(SLOT_UNCOLLECTED),
-      {timeout: 2_500},
-    );
+  it.each([['방금', 1_000], ['유예(5분)를 넘긴', 6 * 60_000]])('%s 부름: 글 옆에는 아무 표시가 없고 낭독이 「부르는 중」을 말한다', (_when, waited) => {
+    mountTimeline(queuedRun(waited));
+    expect(screen.queryByTestId('request-status-chip')).toBeNull();
+    expect(screen.queryByText(/받기 전/)).toBeNull();
+    expect(spoken()).toContain(`달무리봇: ${RAIL_WORD.received}`);
   });
 
-  it('대조: 마감이 멀면 같은 시간이 흘러도 바뀌지 않는다 — 가짜로 바꾸는 시계가 아니다', async () => {
-    mountTimeline(queuedRun(60_000));
-    await new Promise(resolve => setTimeout(resolve, 1_200));
-    expect(screen.getByTestId('request-status-chip')).toHaveTextContent(RAIL_WORD.received);
-    expect(screen.getByTestId('request-status-chip')).not.toHaveTextContent(UNCOLLECTED_WORD);
-    expect(screen.getByTestId('request-status-chip')).not.toHaveTextContent(SLOT_UNCOLLECTED);
+  it('아무도 받지 않은 채 24시간이 지나 끝나면 표시도 낭독도 걷힌다', () => {
+    const view = mountTimeline(queuedRun(60_000));
+    expect(spoken()).toContain(RAIL_WORD.received);
+    view.unmount();
+    mountTimeline(queuedRun(24 * 60 * 60_000, {status: 'timed_out', phase: 'timed_out', endReason: 'unclaimed_expired', finishedAtMs: Date.now()}));
+    expect(screen.queryByTestId('request-status-chip')).toBeNull();
+    expect(spoken()).not.toContain(RAIL_WORD.received);
+  });
+
+  it('대조: 가져간 뒤 끝난 것은 지금처럼 칩이 말한다', () => {
+    mountTimeline(queuedRun(60_000, {status: 'timed_out', phase: 'timed_out', endReason: 'lease_abandoned', claimedAtMs: Date.now() - 50_000, finishedAtMs: Date.now()}));
+    expect(screen.getByTestId('request-status-chip')).toHaveTextContent('신호 소실');
   });
 });
 

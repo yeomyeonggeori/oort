@@ -93,9 +93,19 @@ it('실행이 없어도 끊김을 표시하고, 못 본 요청에는 빈 고리�
   expect(StyleSheet.flatten(screen.getByTestId('agent-dm-status', hidden).props.style).color).not.toBe(danger);
   expect(StyleSheet.flatten(screen.getByTestId('agent-dm-ring', hidden).props.style).borderWidth).toBe(1);
 });
-it('부탁이 닿으면 부르는 중으로 표시하고 정보를 연다', () => {
+it('부르는 중이라고 말하고, 누르면 그 부름을 거둘 수 있다. 확인 없이 보내지 않는다 (#8092)', () => {
   render(<Scene turn={received} />);
   expect(status()).toBe('부르는 중');
+  fireEvent.press(pill());
+  expect(info).not.toHaveBeenCalled();
+  const arm = screen.getByTestId('turn-stop-com-arm');
+  expect(arm).toHaveTextContent('취소');
+  expect(arm.props.accessibilityLabel).toBe('이 요청을 취소할까요?');
+  fireEvent.press(arm);
+  expect(screen.getByTestId('turn-stop-com-confirm')).toBeTruthy();
+});
+it('거둘 부름이 어느 실행인지 모르면 지금처럼 정보를 연다', () => {
+  render(<Scene turn={{...received, runId: undefined}} />);
   fireEvent.press(pill());
   expect(info).toHaveBeenCalled();
 });

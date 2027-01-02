@@ -8,10 +8,6 @@ import {
   dividerText,
   DIVIDER_LABEL_SIDE,
   DIVIDER_SPACE,
-  recoveryDividerLabel,
-  recoveryDividerSegments,
-  pruneRecoveryMarkers,
-  RECOVERY_MARKER_TTL_MS,
   ROW_SPACE,
   unreadDividerLabel,
   unreadDividerSegments,
@@ -116,8 +112,6 @@ describe("dayDividerSegments", () => {
       dayDividerSegments(ko, at(2026, 8, 3), now),
       dayDividerSegments(ko, at(2025, 12, 31), now),
       unreadDividerSegments(ko, 12),
-      recoveryDividerSegments(ko, 4821, "replay"),
-      recoveryDividerSegments(ko, 4821, "backfill"),
     ]) {
       for (const segment of segments) {
         if (segment.kind === "figure") {
@@ -166,7 +160,7 @@ describe("dayDividerLabel", () => {
   });
 });
 
-describe("unread / recovery", () => {
+describe("unread", () => {
   it("keeps the count a figure and the rest prose", () => {
     expect(unreadDividerSegments(ko, 3)).toEqual([
       { kind: "prose", text: "새 메시지 " },
@@ -177,75 +171,6 @@ describe("unread / recovery", () => {
       "새 메시지 3개, 여기까지 읽음"
     );
     expect(unreadDividerLabel(ko, 3)).toBe("새 메시지 3개, 여기까지 읽음");
-  });
-
-  /**
-   * design-review C-1. 앞 판은 `재연결됨, seq 4821까지 복구`였고, 그 숫자를 지키던
-   * 근거(서버 발급값이라 정확하다)는 **표지가 서는 자리**를 정당화하는 근거였지
-   * 문장 속의 숫자를 정당화하는 근거가 아니었다 — 어느 행도 자기 seq를 그리지
-   * 않으므로 읽는 사람에게는 대조할 대상이 없다.
-   */
-  it("says where, not which number — seq는 화면 문구에서 사라진다", () => {
-    expect(dividerText(recoveryDividerSegments(ko, 4821, "replay"))).toBe(
-      "재연결됨, 여기까지 복구"
-    );
-    for (const source of ["replay", "backfill"] as const) {
-      const text = dividerText(recoveryDividerSegments(ko, 4821, source));
-      expect(text).not.toContain("seq");
-      expect(text).not.toMatch(/\d/);
-    }
-  });
-
-  /**
-   * 옆 표지와 같은 문법이어야 한다. 안읽음이 「…, 여기까지 읽음」인데 복구가
-   * 「…, seq N까지 복구」이면, 같은 자리에 번갈아 서는 두 줄이 서로 다른 종류의
-   * 말을 하는 셈이다.
-   */
-  it("shares the 「여기까지 …」 grammar with the unread marker", () => {
-    expect(dividerText(unreadDividerSegments(ko, 3))).toContain("여기까지 읽음");
-    expect(dividerText(recoveryDividerSegments(ko, 4821, "replay"))).toContain(
-      "여기까지 복구"
-    );
-  });
-
-  /**
-   * 낭독은 위치를 볼 수 없다. 화면의 「여기까지」는 **이 줄이 서 있는 자리**가 답을
-   * 마저 해서 성립하는 말이라, 소리 쪽은 그 자리를 말로 되돌려 준다. 그러면서도
-   * 숫자를 다시 들이지는 않는다 — 눈으로 못 쓰는 숫자가 귀로 쓸 수 있게 되지는
-   * 않는다.
-   */
-  it("spells the position out for the ear, still without the number", () => {
-    for (const source of ["replay", "backfill"] as const) {
-      const label = recoveryDividerLabel(ko, source);
-      expect(label).toContain("이 줄 위까지");
-      expect(label).not.toContain("seq");
-      expect(label).not.toMatch(/\d/);
-    }
-    expect(recoveryDividerLabel(ko, "backfill")).toContain("이미 본 메시지");
-    expect(recoveryDividerLabel(ko, "replay")).not.toContain("이미 본 메시지");
-  });
-
-  /**
-   * design-review D-1. 이 낱말은 폰의 `RecoveryDivider` 안에 로컬로 있었고 웹에는
-   * 아예 없었다 — 같은 사실에 두 클라가 두 문장을 말했다. 판정이 여기 있으면
-   * 두 화면이 같은 배열을 받으므로 갈라질 자리가 없다.
-   */
-  it("names the rail that healed the gap — 되읽은 구간만 그렇게 말한다", () => {
-    expect(dividerText(recoveryDividerSegments(ko, 4821, "backfill"))).toBe(
-      "재연결됨, 여기까지 복구 (다시 읽음)"
-    );
-    // 그리고 `replay`에는 붙지 않는다. 둘이 같은 문장이면 `source`가 인자인
-    // 이유가 사라진다.
-    expect(dividerText(recoveryDividerSegments(ko, 4821, "replay"))).not.toContain(
-      "다시 읽음"
-    );
-  });
-
-  it("차이가 꼬리에만 있다 — 앞부분은 두 레일이 같은 문장이다", () => {
-    const replay = recoveryDividerSegments(ko, 4821, "replay");
-    const backfill = recoveryDividerSegments(ko, 4821, "backfill");
-    expect(backfill.slice(0, replay.length)).toEqual(replay);
-    expect(backfill).toHaveLength(replay.length + 1);
   });
 });
 
@@ -289,7 +214,6 @@ describe("색 계약 (D-2)", () => {
   it("경계를 그리는 색을 가진 구분선은 안읽음 하나뿐이다", () => {
     expect(DIVIDER_TONE.unread).toBe("boundary");
     expect(DIVIDER_TONE.day).toBe("quiet");
-    expect(DIVIDER_TONE.recovery).toBe("quiet");
   });
 
   it("경계는 라벨과 rule을 같은 색으로 칠한다 — 한 경계는 한 색이다", () => {
@@ -312,28 +236,3 @@ describe("색 계약 (D-2)", () => {
   });
 });
 
-describe("복구 표지는 상시로 남지 않는다 (#4016)", () => {
-  const markers = [{ id: "r1", seq: 10 }];
-
-  it("표지보다 새 메시지(seq > 표지)가 오면 걷힌다", () => {
-    expect(pruneRecoveryMarkers(markers, [{ seq: 11 }])).toEqual([]);
-  });
-
-  it("복구된 구간 안의 행(seq <= 표지)은 걷지 않고 같은 배열을 돌려준다", () => {
-    expect(pruneRecoveryMarkers(markers, [{ seq: 9 }, { seq: 10 }])).toBe(markers);
-    expect(pruneRecoveryMarkers(markers, [])).toBe(markers);
-  });
-
-  it("여러 표지 중 지나간 것만 걷는다", () => {
-    const two = [
-      { id: "a", seq: 10 },
-      { id: "b", seq: 20 },
-    ];
-    expect(pruneRecoveryMarkers(two, [{ seq: 15 }])).toEqual([{ id: "b", seq: 20 }]);
-  });
-
-  it("시간 제한은 읽을 만큼은 길고 상시는 아니다", () => {
-    expect(RECOVERY_MARKER_TTL_MS).toBeGreaterThanOrEqual(5_000);
-    expect(RECOVERY_MARKER_TTL_MS).toBeLessThanOrEqual(30_000);
-  });
-});

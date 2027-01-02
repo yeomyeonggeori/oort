@@ -37,14 +37,11 @@ import {
 import {
   dayDividerLabel,
   dayDividerSegments,
-  recoveryDividerLabel,
-  recoveryDividerSegments,
   unreadDividerSegments,
   DIVIDER_SPACE,
   DIVIDER_TONE,
   type DividerSegment,
   type DividerTone,
-  type RecoverySource,
 } from '@momo/core/features/timeline/divider';
 import {
   memberFor,
@@ -143,7 +140,7 @@ import {
 import {blend} from '@momo/core/design/scrim';
 import {font, line, PRESSED_OPACITY, radius, reactionPill, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useRoomDoor} from './roomDoor';
-import {landedFace, pressFace, ROW_FACE} from './rowFace';
+import {pressFace, ROW_FACE} from './rowFace';
 import {bubbleFor, conversationFloor} from './bubble';
 import {useBubbleChoice, usePalette, useStyles, useTheme} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
@@ -520,6 +517,8 @@ function withAlpha(hex: string, alpha: string): string {
 
 /** 40 얼굴을 44 로 만드는 슬롭 — 도출한다(감사 M-14). */
 const AVATAR_SLOP = slopTo(CONV.avatar);
+/** 말풍선이 없는 글의 글자 바탕이 시작하는 자리(얼굴 칸 다음). */
+const LANDED_TEXT_LEFT = CONV.avatar + CONV.avatarGap;
 const AVATAR_HIT_SLOP = {
   top: AVATAR_SLOP,
   bottom: AVATAR_SLOP,
@@ -645,63 +644,6 @@ export function UnreadDivider({count}: {count: number}): React.JSX.Element {
         tone={DIVIDER_TONE.unread}
       />
       <View style={[styles.dividerLine, styles.dividerLineBoundary]} />
-    </View>
-  );
-}
-
-/**
- * 재연결 표지.
- *
- * ## 「(다시 읽음)」이 여기서 사라진 이유 (design-review D-1)
- *
- * 이 낱말은 **이 파일 안에서** 이어 붙던 것이었다. 그동안 웹은 같은 사실을
- * `data-source` 속성으로만 내보내 화면에는 한 글자도 없었고, 그래서 두 클라가
- * 복구 구분선에서 다른 문장을 말했다 — `divider.ts` 가 생긴 그 커밋이 어휘 판정
- * 하나를 로컬에 남긴 것이다.
- *
- * 이제 `source` 는 코어 `recoveryDividerSegments` 의 **필수 인자**다. 이 함수는
- * 조각 배열을 받아 칠하기만 하고, 붙일지 말지는 판정하지 않는다.
- *
- * ## 「seq N까지」가 사라졌다 (design-review U4-4 C-1 — 코어 승격분 소비)
- *
- * 이 화면은 그 숫자에 자릿폭 고정까지 걸어 **강조**하고 있었다(`u44-dividers.png`).
- * SKILL §4 가 이름 대어 금지하는 자리이고, 무엇보다 읽는 사람에게 대조할 대상이
- * 화면에 하나도 없었다 — 어느 행도 자기 seq 를 그리지 않는다. 문장은 코어가
- * 바꿨고 이 파일은 그것을 그리기만 한다.
- *
- * **낭독 라벨이 새로 붙는다.** 「여기까지」는 이 줄이 서 있는 **자리**가 답을
- * 마저 하기 때문에 성립하는 말인데, 소리로 듣는 사람에게 「여기」는 가리킬 곳이
- * 없다. 코어 `recoveryDividerLabel` 이 그 자리를 말로 되돌려 준다 — `DayDivider`
- * 가 「오늘」에 대해 이미 하고 있는 것과 같은 판단이고, 이 표지만 그 짝이 없었다.
- */
-export function RecoveryDivider({
-  seq,
-  source,
-}: {
-  /**
-   * 어디까지 복구됐는지의 서버 발급값.
-   *
-   * **문장에는 더 이상 들어가지 않는다**(위 C-1). prop 으로 남는 이유는 코어
-   * 시그니처가 아직 받기 때문이고, 그 인자를 걷어내는 것은 코어 쪽 정리다 —
-   * `recoveryDividerSegments` 의 `_seq` 주석이 같은 말을 한다.
-   */
-  seq: number;
-  /** Which rail healed the gap. Stated, because they are not equally strong. */
-  source: RecoverySource;
-}): React.JSX.Element {
-  const formatMessage = useFormatMessage();
-  const styles = useStyles(buildStyles);
-  return (
-    <View
-      accessibilityRole="text"
-      accessibilityLabel={recoveryDividerLabel(formatMessage, source)}
-      style={styles.divider}
-      testID="recovery-divider">
-      <DividerLabel
-        segments={recoveryDividerSegments(formatMessage, seq, source)}
-        tone={DIVIDER_TONE.recovery}
-      />
-      <View style={styles.dividerLine} />
     </View>
   );
 }
@@ -2568,9 +2510,8 @@ export interface MessageRowProps {
    * 방금 점프해서 도착한 행인가 (#1076).
    *
    * 목록이 든다. 행이 스스로 알 수 없는 사실이기도 하지만, 무엇보다 **한 번에 한
-   * 행만** 참이어야 하고 그것을 아는 것은 목록뿐이다. 표시가 언제 물러나는지는
-   * `styles.rowLanded` 주석과 `landedHighlight.ts` 머리말에 있고, 물러나는 **모양**은
-   * `LandedTintFade` 가 든다 — 이 prop 이 참에서 거짓이 되는 순간에만 일한다.
+   * 행만** 참이어야 하고 그것을 아는 것은 목록뿐이다. 언제 서고 물러나는지는
+   * `landedHighlight.ts` 머리말에, 모양은 `LandedTintFade` 에 있다. 말풍선에만 선다(#8092).
    */
   landed?: boolean;
   /**
@@ -2697,6 +2638,8 @@ export interface MessageRowProps {
    */
   runStatus?: readonly AgentRunProgress[];
   requestChip?: TriggerChip | null;
+  /** 아직 아무도 받지 않은 부름의 낭독 문장(#8092). 화면에는 서지 않는다. */
+  calling?: string;
   requestCardTarget?: Message;
   requestRun?: AgentRunProgress;
   onExpandAsk?: (() => void) | null;
@@ -2823,6 +2766,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   runEnded,
   runStatus,
   requestChip,
+  calling,
   requestCardTarget,
   requestRun,
   onExpandAsk,
@@ -3831,6 +3775,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       });
   // 맨 아래 덩어리가 본문 말풍선(이모티콘)이거나, 시각을 세울 덩어리가 없으면 시각 칸은 본문 줄이 든다(예전 그대로).
   const mineInBody = mineHost === null || mineHost === 'body';
+  const inBubble = !rowLayout && signal === null && presentation.keepsBody && hasBody && !deleted && bodyHasBubble(body);
   const requestChipNode = requestChip ? (
     <RequestStatusChip
       chip={requestChip}
@@ -3838,7 +3783,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       // 머리 줄의 칩은 이름 곁(「줄로 보기」 배치에서는 시각 곁)이라 폭을 예약한다. 내 글의 칸에서는 칩이 시각 **위**에 서고 칸 안의 것들이 말풍선 쪽 끝에 붙어서,
       // 낱말이 바뀌어도 시각과 말풍선이 움직이지 않는다 — 예약하지 않는다(가장 긴 낱말 폭이 칸을 먼저 먹지 않게).
       reserve={!sideMine}
-      // 내 글의 칸에서는 칸 전용 짧은 낱말, 그래도 안 들어가면 아이콘만(owner 2026-12-03 결정 2).
+      // 내 글의 칸에 낱말이 안 들어가면 아이콘만(owner 2026-12-03 결정 2).
       inSlot={sideMine}
       onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined}
     />
@@ -3938,6 +3883,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       ...(modelSwap !== null ? [modelSwap] : []),
       // 링크 카드(#4883): 「링크 미리보기: 제목, 도메인」(동영상이면 「, 동영상」). 행이 원소 하나라 귀에는 여기로만 닿는다.
       ...unfurlSpoken,
+      ...(calling === undefined ? [] : [calling]),
   ].join(', ');
   const bodyEdge: BubbleEdge | undefined = sideMine
     ? {
@@ -4010,20 +3956,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         !standby && !isHeld && (opensHidden || startsShape(startsGroup, shape)) && styles.rowStartsGroup,
         standby && styles.rowStandby,
         sheetOpen && lifted && HELD_HIDDEN,
-        // 착지 틴트는 **그릇**이 입는다. 그릇 상자가 곧 강조 면이다 — 화면 끝에서
-        // `ROW_FACE.outer` 떨어지고 모서리가 둥글다(눌림 면·물러나는 덮개와 같은 상자,
-        // `rowFace.ts`). 옛 근거(「안쪽에 걸면 좌우가 안 물든다」)는 전체 폭 사각형 강조의
-        // 각진 외양을 개선하기 위해 #4300에서 대체됐다.
-        landed && styles.rowLanded,
       ]}
       pointerEvents={standby ? 'none' : undefined}
       accessibilityElementsHidden={standby ? true : undefined}
       importantForAccessibility={standby ? 'no-hide-descendants' : undefined}
       testID={standby ? 'message-row-standby' : 'message-row'}
       {...longPress.handlers}>
-      {/* 틴트가 **물러나는 순간**의 덮개 (#3921). 서 있는 동안은 아무것도 그리지 않는다 —
-          위 그릇이 배경으로 입는다. 첫 자식이라 내용 뒤에 깔린다. */}
-      <LandedTintFade landed={landed === true} />
       <Pressable
         // The tap rule is above. The row stays pressable even when it has no
         // door and no actions (a tombstone), because with the keyboard up every
@@ -4043,6 +3981,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           pressed && actions !== undefined && styles.rowPressed,
         ]}
         testID="message-press">
+        {/* 말풍선이 없는 글만 글자 바탕이 물든다. 얼굴과 줄의 여백에는 칠하지 않는다(#8092). */}
+        <LandedTintFade landed={landed === true && !inBubble} shape={sideMine ? [styles.landedMine, {width: mineMax}] : {left: sideOther && shape ? avatarColumn : isLead ? 0 : LANDED_TEXT_LEFT}} />
         {/* 반응·답글은 사진을 아래로 밀지 않는다. 사진과 본문의 아래 끝을 같은 그릇에서 잰다. */}
         {wrapGroup(<>
         {avatarSize ? (
@@ -4215,6 +4155,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 // 대화 안 검색으로 착지한 행이면 찾은 글자(#5384). 본문 글자 조각에서만 칠해지고 인용 머리는 칠하지 않는다.
                 searchMatch={searchMatch}
                 searchCurrent={searchCurrent}
+                landed={landed === true && inBubble}
                 // 내 글(#6187): 오른쪽 끝 · 폭 75% · 마지막 말풍선 옆의 시각 칸. 남의 글(#6188): 왼쪽 · 시각 칸을 비운 폭 · 오른쪽 아래 시각.
                 edge={bodyEdge ?? otherEdge}
               />
@@ -4992,6 +4933,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   runEnded: true,
   runStatus: true,
   requestChip: true,
+  calling: true,
   requestCardTarget: true,
   requestRun: true,
   onExpandAsk: true,
@@ -5108,6 +5050,7 @@ export function sameMessageRowProps(
     // 빈 배열을 넘기므로 동일성으로 충분하다.
     a.runStatus === b.runStatus &&
     a.requestChip === b.requestChip &&
+    a.calling === b.calling &&
     a.requestCardTarget === b.requestCardTarget &&
     a.requestRun === b.requestRun &&
     a.onExpandAsk === b.onExpandAsk &&
@@ -5199,13 +5142,13 @@ export function HiddenMessageRow({message, shape, landed, standby, registerRowNo
   return (
     <View
       ref={nodeRef}
-      style={[styles.row, !standby && styles.rowStartsGroup, standby && styles.rowStandby, landed && styles.rowLanded]}
+      style={[styles.row, !standby && styles.rowStartsGroup, standby && styles.rowStandby]}
       pointerEvents={standby ? 'none' : undefined}
       accessibilityElementsHidden={standby ? true : undefined}
       importantForAccessibility={standby ? 'no-hide-descendants' : undefined}
       testID={standby ? 'message-row-standby' : 'hidden-row'}>
-      <LandedTintFade landed={landed === true} />
       <View style={[styles.rowInner, {paddingLeft}]} testID="hidden-row-inner">
+        <LandedTintFade landed={landed === true} shape={{left: paddingLeft - ROW_FACE.inner}} />
         <View>
           {face ? (
             <View style={[styles.hiddenFace, {left: -column, bottom: stackDrop(hidden?.ids.length ?? 1)}]}>
@@ -5913,7 +5856,7 @@ const AUTHOR_NOTE_SHRINK = 1000;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   // 행 그릇 = 강조 면의 상자 (`rowFace.ts`). 화면 끝에서 `outer` 띄우고 모서리를 둥글게
-  // 한다 — 서 있는 착지 틴트(`rowLanded`)와 물러나는 덮개가 이 상자를 입는다. 눌림 면은
+  // 한다. 눌림 면은
   // 안쪽 Pressable(`rowInner`)이 같은 상자를 꽉 채워 입는다. (옛 주석 「눌림 면이 행 전체를
   // 덮는다 — 안에 뜬 상자가 아니라」는 owner 2026-10-24 로 대체됐다.)
   row: {marginHorizontal: ROW_FACE.outer, borderRadius: ROW_FACE.radius},
@@ -5980,87 +5923,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // Feedback that the row is interactive at all. On a phone this is one of the
   // few honest signals that a gesture exists, and it costs no vertical space.
   rowPressed: {backgroundColor: rowPressedBackground(color)},
-  /**
-   * 「방금 여기로 왔다」 — 인용·검색 점프의 착지 표시 (#1076).
-   *
-   * ## 왜 `accentSurface` 가 아닌가 (색 선택 근거)
-   *
-   * 웹의 대응물은 `bg-accent-soft` 이고, 그래서 첫 번째 유혹은 폰의
-   * `accentSurface` 를 쓰는 것이다. **그것은 이름을 옮긴 것이지 뜻을 옮긴 것이
-   * 아니다.**
-   *
-   * 웹의 accent 는 호박(앰버)이고 그 색이 이미 맡고 있는 뜻이 셋이다 — 멘션 ·
-   * 미읽 경계 · 앵커 착지(`gates/gate-quote.mjs` 가 그 셋을 로그에 함께 찍어
-   * 「인용이 저것들과 같은 색인가」를 사람이 눈이 아니라 숫자로 보게 한다).
-   * 셋의 공통점은 **「여기를 보라」** 다. 착지는 그 가족의 셋째다.
-   *
-   * 폰의 accent 가 맡고 있는 뜻은 **다른 가족**이다 — 보내기 버튼과 **내 반응 칩**,
-   * 즉 **「내가 한 것」**. `conversationVisual` H-2 가 단정하듯 폰의 accent 는
-   * 보내기 버튼과 내 반응 칩의 뜻으로 고정하고 세 번째 뜻을 덧붙이지 않는다. 착지 틴트에
-   * `accentSurface` 를 쓰면 방금 점프해 온 행이 **내가 반응한 행**의 옷을 입는다.
-   *
-   * 이 판정이 처음 쓰였을 때 그 논거는 두 겹이었다 — 뜻이 다르고, 색도 달랐다
-   * (폰 accent 는 파랑 #3b6fd4). #1155 가 폰 다크의 accent 를 웹의 호박(#f0a850)
-   * 으로 정렬하면서 **둘째 겹은 사라졌다**: `accentSurface`(#33261a)와
-   * `warnSurface` 는 그때 OKLab 거리 0.047 · 색상각 20도 차이의 이웃이 됐다
-   * (정렬 전 0.086 · 179도). #1164 가 `warn` 가족까지 웹으로 옮기면서 둘은 **더**
-   * 가까워졌다 — 거리 0.023 · 색상각 27.8도(`warnSurface` #292415). 남은 논거는
-   * 첫째 겹 하나이고, 그것으로 충분하다 — 이 자리의 질문은 「무슨 색인가」가 아니라
-   * 「누구의 뜻인가」였다. 두 값이 갈라져 있는지는 `conversationHygiene.test.tsx` 가
-   * 계속 잰다.
-   *
-   * 폰에서 「여기를 보라」를 맡고 있는 색은 앰버다: 미읽 구분선이 `warn` 으로
-   * 그려진다(`dividerLineBoundary`) — 웹에서 그 경계가 accent 로 그려지는 것과 같은
-   * 자리다. 그래서 대응은 **accent→accent 가 아니라 「미읽 경계를 그리는 색」→
-   * 「미읽 경계를 그리는 색」**(`warn`)이고, 면으로는 그 색의 옅은 알파다(아래 「값」).
-   *
-   * ## 값 — 경고색 10% 이하의 알파 면, 테두리 없음 (owner 2026-10-31, #4949)
-   *
-   * 옛 값은 `warnSurface`(`warn-soft`) 면 + `warnBorder` 1px 였다. 알림 진입 시 진한 테두리가
-   * 어색하고 지나치게 오래 남던 문제를 해소했다(v0.1.41). 색의 **가족**은 그대로다 —
-   * 위 판정(「누구의 뜻인가」: 「여기를 보라」는 `warn`, `accent` 는 「내가 한 것」)은 지금도 서고,
-   * 바뀐 것은 세기와 모양이다.
-   *
-   *   - 면: `landedFace` = `warn` 위 알파 25/255(≈9.8%, 「10% 이하」). `warnSurface` 는 칩들의 채움이라
-   *     여기서 물러났다 — 다크에서 바닥 대비 1.30~1.46:1 로 진했고 라이트에서는 1.02~1.04:1 로 안 보여서 테두리가
-   *     필요했던 것이 그 값이다. 알파 면은 87개 테마 조합(내장 3 테마 × 2 모드 × (기본+프리셋) + 카탈로그)에서
-   *     바닥 대비 1.10~1.29:1 이라 **면만으로 선다**.
-   *   - 테두리: 없다. 서 있는 면과 물러나는 덮개(`LandedTintFade`) 모두 같은 색이고 테두리를 들지 않는다.
-   *   - 강조색 말풍선과의 분리: 내 글의 말풍선(accent 채움)이 이 면 위에 앉아도 최악 조합(`noeul/light/default`)에서
-   *     2.91:1 이다(옛 면 3.05:1). 면이 옅어질수록 분리는 늘고(8% 2.99 · 6% 3.08), 가시성은 줄어(8% 1.08 · 6% 1.06)
-   *     둘이 맞바뀐다 — 가시성 1.10 을 지키는 쪽을 골랐다.
-   *
-   * ## 언제 사라지는가 — 결정이 먼저, 보인 뒤 1.5초, 손가락은 언제나 (#3921 · #4949)
-   *
-   * 이 절의 옛 제목은 「시간이 아니라 손가락」이었다. 시한을 버린 이유는 정당했다 — 웹의
-   * 1,600ms 를 베끼면 타이머가 **이동 애니메이션과 경주한다**: 점프는
-   * `scrollToIndex({animated: true})` 이고, 목표 행이 아직 측정되지 않았으면
-   * `onScrollToIndexFailed` 가 한 번 더 돈다. 그 사이에 표시가 꺼지면 사람은 도착한 자리에서
-   * 아무 표시도 못 본다 — 표시가 없는 것보다 나쁘다(있다고 약속하고 안 준 것이므로).
-   *
-   * 그러나 손가락 하나만 남기자 반대편 결함이 났다. 스크롤하지 않는 사람에게 표시는
-   * 영영 남았고, 승인 카드에서는 그것이 「아직 처리할 것」으로 읽혔다. 그래서 경주를 없애는
-   * 쪽으로 규칙을 고쳤다 — 시한을 버리는 것이 아니라 **시한이 시작되는 순간을 고른다**.
-   *
-   * 승인 카드도 이 규칙을 그대로 따른다(#4949 판단): 「결정할 때까지 남는」 강조로 되돌리지 않는다.
-   * 아직 결정되지 않았다는 사실은 카드의 칩(「승인 대기」)과 버튼이 말하고, 틴트는 **도착 신호**
-   * 하나만 맡는다 — 한 카드가 「끝났다」와 「남았다」를 함께 말하던 결함(#3921)이 바로 그 겸직에서
-   * 났다. 결정은 여전히 시한보다 먼저 거둔다(①).
-   *
-   *   1. 승인이 결정되면 곧바로. 착지한 행이 승인 요청이고 그 승인이 결정됐다(영수증 ·
-   *      카드 상태 · 대기 원장에서 사라짐)는 것은 이 행의 틴트가 약속한 「아직 할 일이
-   *      있다」가 거짓이 됐다는 뜻이다. 판정은 `landedHighlight.ts`.
-   *   2. 이동이 **끝난 뒤** 1.5초(`LANDED_HOLD_MS`). 시계는 점프의 이동이 멎은 순간(`Timeline` 의
-   *      `endJumpTravel` → `onLanded`)에 켜진다 — 애니메이션과 `onScrollToIndexFailed`
-   *      회복이 모두 지난 뒤다. 시계가 켜지기 전에는 경주할 시계가 없다.
-   *   3. 손가락(`onScrollBeginDrag`). 사람이 화면을 다시 가져가면 「방금 여기로 왔다」는
-   *      더는 사실이 아니다. #1076 부터의 규칙이고 시계의 앞이든 뒤든 먼저 온다.
-   *
-   * 물러나는 모양은 `LandedTintFade` 가 든다: 그릇이 배경을 벗는 그 커밋에 같은 색의
-   * 덮개가 불투명도 1 에서 0 으로 녹는다(0.24초). 「동작 줄이기」면 덮개 없이 즉시다.
-   */
-  // 모서리는 그릇(`row`)이 이미 든다 — 서 있는 착지는 그 상자에 색만 입힌다. 테두리는 없다(#4949).
-  rowLanded: {backgroundColor: landedFace(color)},
+  // 찾아간 글의 면이 내 글의 사진 · 카드에 설 때: 오른쪽 덩어리의 폭만큼만이다(#8092). 색과 수명은 `rowFace.ts` · `landedHighlight.ts`.
+  landedMine: {left: undefined},
   // 그룹 사이는 `CONV.groupGap`. 안쪽이 이미 절반씩 물고 있으므로 차이만 더한다.
   /**
    * 작성자가 바뀌는 자리의 틈. 시안 `.a-m{margin-bottom:16px}` — 두 행의 안쪽 패딩

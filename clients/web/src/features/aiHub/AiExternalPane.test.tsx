@@ -145,7 +145,8 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(el.querySelector('[data-testid="ai-external-code-host-link"]')?.getAttribute("href")).toBe("/settings?section=code");
     expect(el.textContent).not.toMatch(/MCP|Agent Port/);
     expect(el.textContent).not.toContain("합류");
-    expect(el.querySelector('[data-testid="ai-external-permission"]')?.getAttribute("data-permission-scope")).toBe("workspaceAdmin");
+    // 읽은 사람에게는 자물쇠가 없다(#8092).
+    expect(el.querySelector('[data-testid="ai-external-permission"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-description"]')?.textContent).toBe("oort와 연결한 앱과 외부 서비스를 확인해요.");
     // 밑줄 글 링크 0: 「열기」 · 「설정에서 열기」는 조용한 단추다.
     expect([...el.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
@@ -166,6 +167,8 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(chip("outgoing")).toBe("읽지 못했어요");
     expect(chip("externalAgents")).toBeNull();
     expect(chip("hostedBotInvite")).toBeNull();
+    // 서버가 거절한 사람에게만 누가 바꾸는지 말한다(#8092).
+    expect(el.querySelector('[data-testid="ai-external-permission"]')?.textContent).toBe("소유자·관리자만 바꿔요");
   });
 
   it("서버가 앱 목록을 싣지 않으면 「앱」 카드가 접힌다: 카드 셋만 서고 칩도 없다 (#3860)", async () => {

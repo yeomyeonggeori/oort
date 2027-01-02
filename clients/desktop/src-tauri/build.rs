@@ -31,6 +31,9 @@ const APP_COMMANDS: &[&str] = &[
     "locale_preference_write",
     "locale_menu_set",
     "deep_link_take_pending",
+    // The conversation an `oort://open` link asks for (#8092). Granted to the main window in
+    // capabilities/default.json.
+    "deep_link_take_open",
     "discovery_start",
     "discovery_stop",
     "notification_permission",

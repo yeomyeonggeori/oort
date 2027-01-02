@@ -20,7 +20,6 @@ import {
 } from "@momo/core/features/settings/cohostedModels";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
-import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { cn } from "@/design/lib/cn";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -317,7 +316,6 @@ function ModelBody({
               }}
             />
           </div>
-          {variant === "overview" && <PermissionIndicator scope="operator" testId="ai-cohosted-model-permission" />}
           {(hidden || showAll) && (
             <Button
               type="button"
@@ -331,9 +329,10 @@ function ModelBody({
               {showAll ? COPY.showFeatured : COPY.showAll}
             </Button>
           )}
+          {/* 말할 것이 없는 동안에는 자리를 쓰지 않는다: 좁은 폭에서 고르개가 사이(12)만큼 좁아졌다. 낭독이 들을 칸은 늘 서 있다. */}
           <span
             role="status"
-            className="flex min-h-6 min-w-0 items-center text-meta"
+            className="flex min-h-6 min-w-0 items-center text-meta empty:absolute"
             data-testid="ai-cohosted-model-status"
           >
             {save.isPending ? (

@@ -87,12 +87,14 @@ function Sheet({brand, mood, size, shown, running, onReady, onLost, onEnd}: {
   );
 }
 
-function Player({brand, mood, size, fallback, onDone}: {
+function Player({brand, mood, size, fallback, paused, onDone, onReady}: {
   brand: AssistantBrand;
   mood: AssistantMood;
   size: number;
   fallback: ReactNode;
+  paused: boolean;
   onDone: () => void;
+  onReady: () => void;
 }): React.JSX.Element {
   const reduceMotion = useReduceMotion();
   const foreground = useAppForeground();
@@ -106,6 +108,10 @@ function Player({brand, mood, size, fallback, onDone}: {
   const failed = lost === mood;
   const wanted = useRef(mood);
   wanted.current = mood;
+  const standing = failed || shown !== null;
+  useEffect(() => {
+    if (standing) onReady();
+  }, [standing, onReady]);
 
   // 움직임이 끝을 알려 주지 못하는 때: 멈춘 그림은 한 바퀴만큼 서 있고, 그림이 늦으면 오래 기다리지 않는다.
   const plays = !reduceMotion && shown === mood && !failed;
@@ -126,7 +132,7 @@ function Player({brand, mood, size, fallback, onDone}: {
           mood={each}
           size={size}
           shown={each === shown}
-          running={!reduceMotion && foreground}
+          running={!reduceMotion && foreground && !paused}
           onReady={() => each === wanted.current && setShown(each)}
           onLost={() => each === wanted.current && setLost(each)}
           // 다음 그림을 기다리는 동안 끝난 옛 답함은 알리지 않는다.
@@ -138,7 +144,7 @@ function Player({brand, mood, size, fallback, onDone}: {
   );
 }
 
-export function AssistantMotion({brand, mood, size, fallback, onDone}: {
+export function AssistantMotion({brand, mood, size, fallback, paused = false, onDone, onReady}: {
   brand: AgentBrand;
   mood: AssistantMood;
   /** 상자의 한 변(pt). */
@@ -149,10 +155,17 @@ export function AssistantMotion({brand, mood, size, fallback, onDone}: {
    * 않게). 앱이 뒤에 있으면 돌아온 뒤에 온다.
    */
   onDone?: () => void;
+  /** 아직 보이지 않는 자리다. 그림만 풀어 두고, 보일 때 첫 칸부터 돈다. */
+  paused?: boolean;
+  /** 그릴 것이 섰다: 첫 그림이 풀렸거나, 풀지 못해 `fallback` 이 남는다. */
+  onReady?: () => void;
 }): ReactElement {
   const moving = isAssistantBrand(brand) ? brand : null;
   const told = useRef(onDone);
   told.current = onDone;
+  const ready = useRef(onReady);
+  ready.current = onReady;
+  const stood = useCallback(() => ready.current?.(), []);
   const over = useRef(false);
   const end = useCallback(() => {
     if (over.current) return;
@@ -176,7 +189,7 @@ export function AssistantMotion({brand, mood, size, fallback, onDone}: {
       // 얼굴 타일(`Avatar`)의 모서리 비율이다.
       style={[layout.box, {width: size, height: size, borderRadius: (size * radius.md) / AVATAR_SIZE}]}
       testID="assistant-motion">
-      {moving ? <Player key={moving} brand={moving} mood={mood} size={size} fallback={fallback} onDone={end} /> : fallback}
+      {moving ? <Player key={moving} brand={moving} mood={mood} size={size} fallback={fallback} paused={paused} onDone={end} onReady={stood} /> : fallback}
     </View>
   );
 }

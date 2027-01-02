@@ -136,12 +136,11 @@ describe("사이드바 (시안 `.a-side`)", () => {
     expect(row).toMatch(/&\[data-unread\] \{\s*font-weight: 600;/);
   });
 
-  it("선택 행은 흰 면 + rest로 뜨고 호박색을 쓰지 않는다 (owner 결정 2026-09-26)", () => {
+  it("선택 행은 제 면으로 서고 호박색을 쓰지 않는다 (owner 결정 2026-09-26 · 2027-01-02)", () => {
     const selected = utility("sidebar-row-selected");
-    expect(selected).toMatch(/background-color: var\(--surface\);/);
-    // 다크 대비 고리(#3280): 라이트는 투명이라 그대로이고 다크에서만 --line-strong 1px가 선다.
-    expect(selected).toMatch(/box-shadow:\s*var\(--elevation-rest\),\s*inset 0 0 0 1px var\(--selected-edge\);/);
-    expect(TOKENS).toMatch(/--selected-edge: light-dark\(transparent, var\(--line-strong\)\);/);
+    expect(selected).toMatch(/background-color: var\(--selected-row\);/);
+    // 테와 그림자는 밝은 화면에만, 3:1 테두리는 대비를 높인 화면에만 선다(값은 `tokens.contrast.test.ts`).
+    expect(selected).toMatch(/box-shadow:\s*var\(--selected-row-rest\),\s*inset 0 0 0 1px var\(--selected-edge\);/);
     expect(selected).not.toMatch(/--signal|--accent/);
     const active = /const activeClass =\s*"([^"]+)"/.exec(SIDEBAR_ROW)?.[1] ?? "";
     expect(active.split(/\s+/)).toEqual(

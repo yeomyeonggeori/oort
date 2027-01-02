@@ -55,7 +55,6 @@ import {
   DayDivider,
   MessageRow,
   PendingRow,
-  RecoveryDivider,
   rowPressedBackground,
   UnreadDivider,
   WorkingRow,
@@ -3143,7 +3142,6 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <DayDivider atMs={NOW - 26 * 3_600_000} nowMs={NOW} />
           <DayDivider atMs={NOW - 40 * 24 * 3_600_000} nowMs={NOW} />
           <UnreadDivider count={12} />
-          <RecoveryDivider seq={4821} source="backfill" />
         </Frame>
       );
     // #1892 — 안읽음·최신 점프 필. 누르는 것은 `maestro/91-jump-pills-capture.yaml`.

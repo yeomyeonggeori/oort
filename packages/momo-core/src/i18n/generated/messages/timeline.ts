@@ -441,10 +441,6 @@ export const messageKeys = [
   "timeline.divider.dateMonthDay",
   "timeline.divider.labelToday",
   "timeline.divider.labelYesterday",
-  "timeline.divider.recovery",
-  "timeline.divider.recoveryLabel",
-  "timeline.divider.recoveryLabelReread",
-  "timeline.divider.recoveryReread",
   "timeline.divider.today",
   "timeline.divider.unread",
   "timeline.divider.yesterday",
@@ -877,7 +873,6 @@ export const messageKeys = [
   "timeline.triggerChip.labelExpired",
   "timeline.triggerChip.labelFailed",
   "timeline.triggerChip.labelTimedOut",
-  "timeline.triggerChip.labelUncollected",
   "timeline.triggerChip.whoOthers",
   "timeline.typing.many",
   "timeline.typing.one",
@@ -1679,10 +1674,6 @@ export const argumentSpecs = {
   "timeline.divider.labelYesterday": {
     "date": "string"
   },
-  "timeline.divider.recovery": {},
-  "timeline.divider.recoveryLabel": {},
-  "timeline.divider.recoveryLabelReread": {},
-  "timeline.divider.recoveryReread": {},
   "timeline.divider.today": {},
   "timeline.divider.unread": {
     "count": "number",
@@ -2483,9 +2474,6 @@ export const argumentSpecs = {
     "status": "string",
     "who": "string"
   },
-  "timeline.triggerChip.labelUncollected": {
-    "who": "string"
-  },
   "timeline.triggerChip.whoOthers": {
     "count": "number",
     "name": "string"
@@ -3148,10 +3136,6 @@ export interface MessageArgs {
   "timeline.divider.dateMonthDay": { day: string; month: string };
   "timeline.divider.labelToday": { date: string };
   "timeline.divider.labelYesterday": { date: string };
-  "timeline.divider.recovery": Record<string, never>;
-  "timeline.divider.recoveryLabel": Record<string, never>;
-  "timeline.divider.recoveryLabelReread": Record<string, never>;
-  "timeline.divider.recoveryReread": Record<string, never>;
   "timeline.divider.today": Record<string, never>;
   "timeline.divider.unread": { count: number; figure: string };
   "timeline.divider.yesterday": Record<string, never>;
@@ -3584,7 +3568,6 @@ export interface MessageArgs {
   "timeline.triggerChip.labelExpired": { who: string };
   "timeline.triggerChip.labelFailed": { who: string };
   "timeline.triggerChip.labelTimedOut": { status: string; who: string };
-  "timeline.triggerChip.labelUncollected": { who: string };
   "timeline.triggerChip.whoOthers": { count: number; name: string };
   "timeline.typing.many": { count: number; name: string };
   "timeline.typing.one": { name: string };

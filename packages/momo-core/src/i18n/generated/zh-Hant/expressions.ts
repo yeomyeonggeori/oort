@@ -309,6 +309,40 @@ export const catalog: MessageCatalog = {
       "value": "此伺服器目前還不能只憑文字製作。請附上照片。"
     }
   ],
+  "expressions.picker.favoriteAdd": [
+    {
+      "type": 0,
+      "value": "加入最愛"
+    }
+  ],
+  "expressions.picker.favoriteRemove": [
+    {
+      "type": 0,
+      "value": "從最愛移除"
+    }
+  ],
+  "expressions.preview.cancel": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.preview.cleared": [
+    {
+      "type": 0,
+      "value": "已移除表情貼圖"
+    }
+  ],
+  "expressions.preview.group": [
+    {
+      "type": 0,
+      "value": "要傳送的表情貼圖"
+    }
+  ],
   "expressions.remake.note": [
     {
       "type": 0,
@@ -359,6 +393,30 @@ export const catalog: MessageCatalog = {
       "value": "請製作一張貼圖"
     }
   ],
+  "expressions.sheet.close": [
+    {
+      "type": 0,
+      "value": "關閉表情貼圖"
+    }
+  ],
+  "expressions.sheet.unavailable": [
+    {
+      "type": 0,
+      "value": "這個表情貼圖目前無法使用，請選擇其他的。"
+    }
+  ],
+  "expressions.suggest.dismiss": [
+    {
+      "type": 0,
+      "value": "這次關閉"
+    }
+  ],
+  "expressions.suggest.group": [
+    {
+      "type": 0,
+      "value": "表情貼圖推薦"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,
@@ -379,6 +437,42 @@ export const catalog: MessageCatalog = {
       "value": "關閉這類詞的推薦"
     }
   ],
+  "expressions.suggest.next": [
+    {
+      "type": 0,
+      "value": "下一組表情貼圖"
+    }
+  ],
+  "expressions.suggest.pick": [
+    {
+      "type": 0,
+      "value": "選擇"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.suggest.replaced": [
+    {
+      "type": 0,
+      "value": "已將輸入的文字換成"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.suggest.sendAgain": [
+    {
+      "type": 0,
+      "value": "傳送"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "expressions.suggest.settingHint": [
     {
       "type": 0,
@@ -389,6 +483,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "表情貼圖推薦"
+    }
+  ],
+  "expressions.suggest.similar": [
+    {
+      "type": 0,
+      "value": "類似的表情貼圖"
     }
   ],
   "expressions.suggest.unmute": [

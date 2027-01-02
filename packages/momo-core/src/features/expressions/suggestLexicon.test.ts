@@ -364,6 +364,15 @@ describe("업무 답변의 경계", () => {
     }
   });
 
+  it("「안 해요」는 단독 답변일 때만 거절이고, 「검토해 볼게요」는 나중에 답한다는 말이다", () => {
+    for (const text of ["안 해요", "안해용"]) expect(read(text)?.meaning, text).toBe("refuse");
+    for (const text of ["기대는 안 해요", "그건 안 해요", "걱정 안 해요"]) expect(read(text), text).toBeNull();
+    for (const text of ["검토해 볼게요", "이따 검토해 볼게용", "검토할게요", "검토해 보겠습니다", "검토하겠습니다"]) {
+      for (const one of [text, text.replaceAll(" ", "")]) expect(read(one)?.meaning, one).toBe("later");
+    }
+    for (const text of ["검토 자료", "검토한 내용"]) expect(read(text), text).toBeNull();
+  });
+
   it("물음과 자음이 붙은 일반 낱말은 건너뛰고 배포와 명사형은 기다린다", () => {
     for (const text of ["괜찮나요", "괜찮나요?", "괜찮아요?", "정말 괜찮아요?", "ㅋㅋ오톡", "ㅅㄱ표시", "ㄱㄱ목록"]) {
       expect(read(text), text).toBeNull();

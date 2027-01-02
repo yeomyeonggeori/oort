@@ -107,6 +107,7 @@ const BASE: MessageRowProps = {
  * 동일성만 바꾸어도 충분하다 — 그것이 그 prop 들의 계약이다.
  */
 const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
+    calling: {calling: '뮤즈: 부르는 중'},
   requestChip: {requestChip: {kind: 'approval', word: '승인 필요', mark: 'none', tone: 'warn', label: '승인 필요', runIds: ['run']}},
   requestCardTarget: {requestCardTarget: message(3)},
   onExpandAsk: {onExpandAsk: jest.fn()},

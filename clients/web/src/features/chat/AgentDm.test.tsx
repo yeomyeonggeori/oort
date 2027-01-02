@@ -169,7 +169,7 @@ describe("에이전트 한 명과의 대화", () => {
     fireEvent.click(screen.getByLabelText("옆 자리 펼치기"));
     expect(find("aside")).toBeTruthy();
   });
-  it("한 화면의 세 자리에서 같은 비서를 같은 말로 표시한다 #8092", async () => {
+  it("이름 곁과 알약은 늘 같은 말을 하고, 입력창 위 줄은 일을 받은 뒤에 선다 #8092", async () => {
     /** 이름 곁과 알약은 상태를, 입력창 위 줄은 하는 일을 말한다(스스로 적은 단계가 없으면 같은 낱말). */
     const same = (label: string | null, doing = label) => {
       expect(find("header [data-testid=agent-liveness]")?.textContent ?? null).toBe(label);
@@ -186,9 +186,9 @@ describe("에이전트 한 명과의 대화", () => {
     await mount({ compare: true });
     same(null);
     publish(run("queued", {startedAtMs: undefined}));
-    same("부르는 중");
+    same("부르는 중", null);
     await pass(179_000);
-    same("부르는 중");
+    same("부르는 중", null);
     await pass(1_000);
     same("아직 못 봤어요");
     for (const selector of ["header [data-testid=agent-liveness]", ".dm-word", "[data-testid=composer-working-text]"]) {
@@ -196,7 +196,7 @@ describe("에이전트 한 명과의 대화", () => {
       expect(find(selector + " [aria-hidden]")?.className).toContain("border-current");
     }
     publish(run("queued", {turnsAhead: 2}));
-    same("앞의 일을 하는 중");
+    same("앞의 일을 하는 중", null);
     publish(run("claimed", {claimedAtMs: Date.now()}));
     same("일하는 중");
     publish(run("running", {latestStage: STAGE}));
@@ -210,6 +210,13 @@ describe("에이전트 한 명과의 대화", () => {
     expect(word()).toBe("부르는 중");
     await read([run("queued", { turnsAhead: 3, startedAtMs: undefined })]);
     expect(word()).toBe("앞의 일을 하는 중");
+  });
+  it("받기 전에도 알약을 누르면 그 부름을 거둘 수 있다 (#8092)", async () => {
+    runs = [run("queued", { startedAtMs: undefined })];
+    await mount({ occupied: true });
+    expect(word()).toBe("부르는 중");
+    fireEvent.click(find(".dm-pill")!);
+    expect(find(".dm-work-pop")?.textContent).toContain("취소");
   });
   it("일하는 알약을 누르면 실제 단계와 부탁, 그만하기가 펼쳐진다", async () => {
     runs = [run("running", { latestStage: STAGE, startedAtMs: T0 - 2 * MIN })];

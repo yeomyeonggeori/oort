@@ -4,7 +4,6 @@ import type { AgentRunProgress } from "../../lib/api";
 import { RAIL_WORD, railWord } from "./activityRail";
 import { UNCLAIMED_END_REASONS } from "./runException";
 import { approvalEndState, isOpenRunPhase, REQUEST_WORD, requestWord, runPhaseLabel, serverFactsOf, turnsAheadWord } from "./runPhase";
-import { isUncollected, UNCOLLECTED_WORD, uncollectedWord, type RoutineHint } from "./runWaiting";
 import { agentLabel, turnHubSentence, type AgentNameLookup } from "./turnCopy";
 
 // =============================================================================
@@ -12,7 +11,11 @@ import { agentLabel, turnHubSentence, type AgentNameLookup } from "./turnCopy";
 //
 // 에이전트를 부른 사람의 메시지 머리 줄(시각 옆)에 **크기가 고정된** 칩 하나가 선다:
 //
-//   받음 → 가져감 → 작업 중         아직 못 봤어요 !      시간 초과 ◷      실패 ✕      승인 대기
+//   가져감 → 작업 중         시간 초과 ◷      실패 ✕      승인 대기
+//
+// **아직 아무도 받지 않은 일은 칩이 없다**(#8092, owner 2027-01-02): 내 글 옆에는 여느 대화처럼 시간만 선다. 부르는 중인 것은 위쪽 이름 알약이
+// 말하고, 화면을 못 보는 사람에게는 글의 낭독 문장이 말한다(`callingSentence`). 아무도 받지 않은 채 끝난 일(`UNCLAIMED_END_REASONS`)도 칩이 없다:
+// 끝났다는 글과 예외 줄이 이미 말한다.
 //
 // **성공으로 끝난 일은 칩이 없다**(#5382, owner 11-05 결정: 답함 태그는 필요 없다): 모든 run이 성공이면
 // `triggerChip`은 null이다. 채널의 답은 트리거 아래 「답글 N개」 줄이, DM의 답은 바로 아래 메시지가 말해서 「답함 ✓」은 같은
@@ -25,9 +28,8 @@ import { agentLabel, turnHubSentence, type AgentNameLookup } from "./turnCopy";
 //
 // 낱말은 레일(`activityRail`)과 같은 것이다. 레일은 채널 단위로 「지금 누가 일하나」를, 칩은
 // 메시지 단위로 「내가 부른 일이 어디까지 갔나」를 말하고, 두 자리가 같은 상태를 다른 낱말로
-// 부르지 않는다. 칩이 더 갖는 낱말은 끝난 뒤의 실패·시간 초과와, 유예를 넘은 「아직 못 봤어요」뿐이다
-// (「아직 못 봤어요」는 홈 카드·작업 패널·예외 줄과 같은 상수 `UNCOLLECTED_WORD`이고, 「시간 초과」·「신호 소실」은
-// 같은 행의 예외 줄이 쓰는 `runPhaseLabel`의 낱말 그대로다).
+// 부르지 않는다. 칩이 더 갖는 낱말은 끝난 뒤의 실패·시간 초과뿐이다(「시간 초과」·「신호 소실」은 같은 행의 예외 줄이 쓰는
+// `runPhaseLabel`의 낱말 그대로다).
 //
 // **서버가 일을 끝내지 못한 것(시간 초과·신호 소실)은 오류가 아니다**(ADR-0132: 부재를 오류로 올리지 않는다). 가져간 뒤
 // 서버가 `timed_out`으로 끝낸 run은 경고 톤과 시계 표지로 말하고 위험 톤·가위표는 서버가 `failed`로 끝낸 것에만 쓴다. 신호 소실은
@@ -35,30 +37,26 @@ import { agentLabel, turnHubSentence, type AgentNameLookup } from "./turnCopy";
 // (교차 시험이 둘의 낱말을 함께 붙든다).
 //
 // 한 메시지가 여러 에이전트를 불렀으면 **가장 사람에게 급한 상태 하나**가 칩이 된다
-// (실패 > 만료 > 거부 > 시간 초과 > 아직 못 봤어요 > 승인 대기 > 작업 중 > 가져감 > 받음). 성공한 run은 칩에 세지 않으므로
+// (실패 > 만료 > 거부 > 시간 초과 > 승인 대기 > 작업 중 > 가져감). 성공한 run은 칩에 세지 않으므로
 // 하나라도 다른 상태가 있으면 그 상태의 칩이고, 전부 성공이면 칩이 없다. 취소는 사람이 직접 한 일이라 알릴 새 소식이
 // 아니므로 성공처럼 칩에 세지 않는다.
 // =============================================================================
 
 export const TRIGGER_CHIP_KINDS = [
-  "received", "claimed", "working", "approval",
-  "uncollected", "timed_out", "failed", "declined", "expired",
+  "claimed", "working", "approval",
+  "timed_out", "failed", "declined", "expired",
 ] as const;
 export type TriggerChipKind = (typeof TRIGGER_CHIP_KINDS)[number];
 
 /**
- * 칩 글자 곁의 표지. 모양이 뜻을 말한다(색에만 기대지 않는다): 점(작업 중)·느낌표(아직 받지
- * 않았어요)·시계(시간 초과·신호 소실)·가위표(실패). 주의(아직 못 봤어요·시간 초과)와 오류(실패)는 한때 같은
- * 느낌표였고 색만 달랐다 — 색을 못 보는 사람에게 같은 말이 되므로 실패에 자기 모양(가위표)을, 가져간 뒤 끝난
- * 것에 자기 모양(시계)을 줬다(아이콘만 남는 좁은 줄에서 「아직 못 봤어요」와 「시간 초과」가 같은 글리프가 되지 않게).
+ * 칩 글자 곁의 표지. 모양이 뜻을 말한다(색에만 기대지 않는다): 점(작업 중)·시계(시간 초과·신호
+ * 소실)·가위표(실패). 주의와 오류는 색만 다르지 않고 저마다 자기 모양을 갖는다.
  */
-export type TriggerChipMark = "none" | "dot" | "alert" | "clock" | "cross" | "ban";
+export type TriggerChipMark = "none" | "dot" | "clock" | "cross" | "ban";
 
 /** 칩 그릇의 톤. 표면이 토큰 클래스에 매긴다. */
 export type TriggerChipTone = "muted" | "working" | "warn" | "danger";
 
-/** 예외 줄·홈 카드·작업 패널과 **같은 낱말**이다(`runWaiting.UNCOLLECTED_WORD`). 교차 시험이 함께 붙든다. */
-export const CHIP_WORD_UNCOLLECTED = UNCOLLECTED_WORD;
 export const CHIP_WORD_FAILED = REQUEST_WORD.failed;
 /** 가져간 뒤 서버가 시간 초과로 끝냈다. 예외 줄의 머리말과 **같은 함수의 같은 낱말**이다. */
 export const CHIP_WORD_TIMED_OUT = "시간 초과";
@@ -71,19 +69,15 @@ const PRIORITY: Readonly<Record<TriggerChipKind, number>> = {
   expired: 8,
   declined: 7,
   timed_out: 6,
-  uncollected: 5,
   approval: 4,
   working: 3,
   claimed: 2,
-  received: 1,
 };
 
 const MARK: Readonly<Record<TriggerChipKind, TriggerChipMark>> = {
-  received: "none",
   claimed: "none",
   working: "dot",
   approval: "none",
-  uncollected: "alert",
   timed_out: "clock",
   failed: "cross",
   expired: "clock",
@@ -100,14 +94,12 @@ export function triggerChipFaces(
   approvalWords: readonly string[] = [railWord("approval", formatMessage)]
 ): readonly { word: string; mark: TriggerChipMark }[] {
   return [
-    { word: railWord("received", formatMessage), mark: MARK.received },
     { word: railWord("claimed", formatMessage), mark: MARK.claimed },
     { word: railWord("working", formatMessage), mark: MARK.working },
     ...approvalWords.map((word) => ({ word, mark: MARK.approval })),
     { word: railWord("paused", formatMessage), mark: MARK.approval },
     { word: requestWord("expired", formatMessage), mark: MARK.expired },
     { word: requestWord("declined", formatMessage), mark: MARK.declined },
-    { word: uncollectedWord(formatMessage), mark: MARK.uncollected },
     { word: formatMessage("timeline.runPhase.timedOut"), mark: MARK.timed_out },
     { word: formatMessage("timeline.runPhase.signalLost"), mark: MARK.timed_out },
     { word: requestWord("failed", formatMessage), mark: MARK.failed },
@@ -115,25 +107,21 @@ export function triggerChipFaces(
 }
 
 export const TRIGGER_CHIP_FACES: readonly { word: string; mark: TriggerChipMark }[] = [
-  { word: RAIL_WORD.received, mark: MARK.received },
   { word: RAIL_WORD.claimed, mark: MARK.claimed },
   { word: RAIL_WORD.working, mark: MARK.working },
   { word: RAIL_WORD.approval, mark: MARK.approval },
   { word: RAIL_WORD.paused, mark: MARK.approval },
   { word: REQUEST_WORD.expired, mark: MARK.expired },
   { word: REQUEST_WORD.declined, mark: MARK.declined },
-  { word: CHIP_WORD_UNCOLLECTED, mark: MARK.uncollected },
   { word: CHIP_WORD_TIMED_OUT, mark: MARK.timed_out },
   { word: CHIP_WORD_SIGNAL_LOST, mark: MARK.timed_out },
   { word: CHIP_WORD_FAILED, mark: MARK.failed },
 ];
 
 const TONE: Readonly<Record<TriggerChipKind, TriggerChipTone>> = {
-  received: "muted",
   claimed: "muted",
   working: "working",
   approval: "warn",
-  uncollected: "warn",
   timed_out: "warn",
   failed: "danger",
   expired: "warn",
@@ -163,8 +151,6 @@ export interface TriggerChip {
 export interface TriggerChipContext {
   /** 서버 읽기 확장이 아직 없는 표면도 카드의 공개 묶음을 건넬 수 있어요. */
   bundleFor?: (run: AgentRunProgress) => RequestBundleSnapshot | undefined;
-  graceMs?: number;
-  routineFor?: (memberId: string) => RoutineHint | undefined;
   bundleTargetFor?: (run: AgentRunProgress) => AnswerRef | undefined;
   /** 승인을 기다리는 run의 낱말을 표면이 정한다(웹 #8075). 생략하면 공용 낱말이다(폰). */
   approvalWordFor?: (run: AgentRunProgress) => string;
@@ -175,7 +161,7 @@ function bundleOf(run: AgentRunProgress, context: TriggerChipContext): RequestBu
   return context.bundleFor?.(run) ?? runBundleSnapshot(run);
 }
 
-/** 이 run이 말하는 칩 상태. null이면 칩에 세지 않는다(성공으로 끝남·사람이 직접 취소). */
+/** 이 run이 말하는 칩 상태. null이면 칩에 세지 않는다(아직 아무도 받지 않음·성공으로 끝남·사람이 직접 취소). */
 function kindOf(
   run: AgentRunProgress,
   nowMs: number,
@@ -194,14 +180,7 @@ function kindOf(
   if (approvalEnd !== null) return approvalEnd;
   switch (run.phase) {
     case "queued":
-      return isUncollected(
-        serverFactsOf(run),
-        nowMs,
-        context.routineFor?.(run.agentMemberId),
-        context.graceMs
-      )
-        ? "uncollected"
-        : "received";
+      return null;
     case "claimed":
       return "claimed";
     case "running":
@@ -215,10 +194,8 @@ function kindOf(
     case "failed":
       return "failed";
     case "timed_out":
-      // 아무도 가져가지 않아 끝난 것은 열린 「아직 못 봤어요」와 같은 낱말이고, 가져간 뒤의 것은 시간 초과·신호 소실이다.
-      return run.endReason !== undefined && UNCLAIMED_END_REASONS.has(run.endReason)
-        ? "uncollected"
-        : "timed_out";
+      // 아무도 가져가지 않아 끝난 것은 칩이 없고, 가져간 뒤의 것은 시간 초과·신호 소실이다.
+      return run.endReason !== undefined && UNCLAIMED_END_REASONS.has(run.endReason) ? null : "timed_out";
     case "cancelled":
       return null;
   }
@@ -227,8 +204,6 @@ function kindOf(
 function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerChipContext): string {
   const { formatMessage } = context;
   switch (kind) {
-    case "received":
-      return turnsAheadWord(serverFactsOf(run), formatMessage) ?? railWord("received", formatMessage);
     case "claimed":
       return railWord("claimed", formatMessage);
     case "working":
@@ -243,8 +218,6 @@ function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerCh
       return requestWord("declined", formatMessage);
     case "expired":
       return requestWord("expired", formatMessage);
-    case "uncollected":
-      return uncollectedWord(formatMessage);
     case "timed_out":
       // 줄의 머리말(`runException`)과 같은 함수: 소식이 끊겨 끝난 것만 「신호 소실」이다.
       return runPhaseLabel(serverFactsOf(run), formatMessage);
@@ -253,9 +226,8 @@ function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerCh
   }
 }
 
-/** 칩 하나의 보조기술 문장. 이름들은 한 에이전트면 그 이름, 여럿이면 「이름 외 N명」이다. */
-function labelOf(
-  kind: TriggerChipKind,
+/** 이 run들의 에이전트. 하나면 그 이름, 여럿이면 「이름 외 N명」이다. */
+function whoOf(
   group: readonly AgentRunProgress[],
   nameFor: AgentNameLookup,
   formatMessage: MessageService["formatMessage"]
@@ -265,14 +237,36 @@ function labelOf(
     const label = agentLabel(nameFor(run.agentMemberId));
     if (!names.includes(label)) names.push(label);
   }
-  const who =
-    names.length > 1
-      ? formatMessage("timeline.triggerChip.whoOthers", { name: names[0]!, count: names.length - 1 })
-      : (names[0] ?? "");
+  return names.length > 1
+    ? formatMessage("timeline.triggerChip.whoOthers", { name: names[0]!, count: names.length - 1 })
+    : (names[0] ?? "");
+}
+
+/**
+ * 아직 아무도 받지 않은 부름의 낭독 문장(#8092). 화면에는 칩이 서지 않으므로 글의 낭독 문장에 붙인다. 열린 부름이 없으면 undefined다.
+ * `runs`는 그 글이 일으킨 run이다.
+ */
+export function callingSentence(
+  runs: readonly AgentRunProgress[],
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
+): string | undefined {
+  const calling = runs.filter((run) => run.phase === "queued");
+  return calling.length === 0
+    ? undefined
+    : `${whoOf(calling, nameFor, formatMessage)}: ${turnsAheadWord(serverFactsOf(calling[0]!), formatMessage) ?? railWord("received", formatMessage)}`;
+}
+
+/** 칩 하나의 보조기술 문장. */
+function labelOf(
+  kind: TriggerChipKind,
+  group: readonly AgentRunProgress[],
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  const who = whoOf(group, nameFor, formatMessage);
   const facts = serverFactsOf(group[0]!);
   switch (kind) {
-    case "received":
-      return turnHubSentence(who, "queued", { ...facts, phase: "queued" }, formatMessage);
     case "claimed":
       return turnHubSentence(who, "queued", { ...facts, phase: "claimed" }, formatMessage);
     case "working":
@@ -283,8 +277,6 @@ function labelOf(
       return formatMessage("timeline.triggerChip.labelDeclined", { who });
     case "expired":
       return formatMessage("timeline.triggerChip.labelExpired", { who });
-    case "uncollected":
-      return formatMessage("timeline.triggerChip.labelUncollected", { who });
     case "timed_out":
       return formatMessage("timeline.triggerChip.labelTimedOut", {
         who,

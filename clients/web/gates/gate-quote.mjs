@@ -845,16 +845,16 @@ async function exercise(browser, layout) {
       { ws: workspaceId, ch: channelId, target: 41 }
     );
   }
-  // 착지 표면(`landed-surface`)은 1.6초 뒤에 걷힌다(`inbox/anchor.ts` HIGHLIGHT_MS). 아래 점프 단정은 클릭 뒤
+  // 내려앉은 표식(`data-landed`. 인용으로 옮겨 간 글은 물들지 않는다, #8092)은 1.6초 뒤에 걷힌다(`inbox/anchor.ts` HIGHLIGHT_MS). 아래 점프 단정은 클릭 뒤
   // 요청 단정(휠 두 번 + 600ms)을 다 거친 다음에 재므로, 부하가 걸린 회차에서는 걷힌 뒤를 보고 거짓 red가 된다.
-  // 그래서 클릭 전에 관찰자를 걸어 「원본 행이 한 번이라도 그 표면을 입었는가」를 기록한다. 행은 가상 목록이라 클릭 전에는
+  // 그래서 클릭 전에 관찰자를 걸어 「원본 행이 한 번이라도 그 표식을 가졌는가」를 기록한다. 행은 가상 목록이라 클릭 전에는
   // 없을 수 있으므로 행이 아니라 문서를 본다.
-  await page.evaluate(([id, landingClass]) => {
+  await page.evaluate((id) => {
     window.__quoteLanded = false;
     const wore = (node) =>
       node instanceof HTMLElement &&
       node.dataset.messageId === id &&
-      node.classList.contains(landingClass);
+      node.hasAttribute("data-landed");
     new MutationObserver((records) => {
       for (const record of records) {
         if (wore(record.target)) window.__quoteLanded = true;
@@ -862,9 +862,9 @@ async function exercise(browser, layout) {
     }).observe(document.body, {
       subtree: true,
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["data-landed"],
     });
-  }, [ORIGIN_MSG, LANDING_CLASS]);
+  }, ORIGIN_MSG);
   // 인용을 읽고, 누르고, 스크롤한다. 어느 것도 서버에 물어볼 일이 아니다.
   await quoting.hover();
   await block.click();
@@ -891,11 +891,11 @@ async function exercise(browser, layout) {
   }
 
   // ---- 6. 점프: 기존 앵커 기계 ----------------------------------------------
-  // 클릭은 위에서 이미 했다. 원본 행이 착지 표식(`landed-surface`)을 받은 적이 있는지 본다(위 관찰자의 기록).
+  // 클릭은 위에서 이미 했다. 원본 행이 내려앉은 표식(`data-landed`)을 받은 적이 있는지 본다(위 관찰자의 기록).
   const landed = await page.evaluate(() => window.__quoteLanded === true);
   if (!landed) {
     throw new Error(
-      "clicking a quote did not land on the original (the anchor watcher never tinted the row)"
+      "clicking a quote did not land on the original (the anchor watcher never marked the row)"
     );
   }
 

@@ -137,6 +137,7 @@ interface HostedAgentProbe {
 | Command | Args | Returns | Notes |
 | --- | --- | --- | --- |
 | `deep_link_take_pending` | — | `DeepLinkJoin[]` | Drains links buffered before the webview subscribed **and** marks it ready. Call once. |
+| `deep_link_take_open` | — | `{ workspaceId, channelId \| null } \| null` | The conversation an `oort://open` link asked for, once. The newest link wins. |
 | `discovery_start` | `{ timeoutMs?: number }` | `void` \| error | Default 4000 ms, capped at 30000. Results arrive as events. |
 | `discovery_stop` | — | `void` | Idempotent. |
 | `notification_permission` | — | `"granted" \| "denied" \| "default"` | No prompt. macOS inside an app bundle: the OS decision read through `UNUserNotificationCenter` (`notification_auth.rs`, #2684) — NotDetermined → `default`, Denied → `denied`, Authorized/Provisional → `granted`, and a read that took over 2 s stays `default` instead of falling back to the plugin (#7992). Elsewhere (another OS or a binary outside a `.app`) the plugin's answer, which on desktop is always `"granted"` (#2676). |
@@ -252,6 +253,14 @@ so both shells prefill identically from the same link.
 - `server` is **not** validated as a base URL here. The join surface re-validates
   it, exactly as macOS does, so that rule keeps one owner.
 - `url` carries the invite code. Do not log it.
+
+### `oort://open` (#8092)
+
+`oort://open?ws=<workspace id>&channel=<channel id>` shows a conversation the person was reading in the browser. Two
+UUIDs and nothing else; anything that is not a UUID drops the link. The shell brings the window forward, keeps the
+newest link, and emits `momo:open-link` (no payload). The signed-in page takes the link with `deep_link_take_open` when
+it mounts and on every event, so a cold start and a signed-out app both work. A bare `oort://open` only brings the app
+forward.
 
 ### The one-shot handshake
 

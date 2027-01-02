@@ -124,7 +124,7 @@ function said() {
   };
   return { line: document.querySelector("[data-testid='message-row'], [data-message-id]")?.querySelector("[data-testid^='request-'], [data-testid='trigger-chip']")?.textContent ?? null, rail: at("composer-working"), ask: at("quick-ask-waiting") };
 }
-const every = (word: string) => ({ line: null, rail: "코메토 · 앞의 일을 하는 중", ask: word });
+const every = (word: string) => ({ line: null, rail: null, ask: word });
 
 beforeAll(async () => {
   ko = await koreanLocale();
@@ -145,11 +145,11 @@ afterEach(() => {
 });
 
 describe("내가 부탁한 일이 기다리는 동안", () => {
-  it("두 자리가 같은 수를 말하고 글 아래는 비어 있으며, 5초마다 함께 바뀌고, 시작하면 읽기를 기다리지 않고 지운다", async () => {
+  it("시키기가 앞에 남은 수를 말하고 글 아래와 입력창 위는 비어 있으며(#8092), 5초마다 함께 바뀌고, 시작하면 읽기를 기다리지 않고 지운다", async () => {
     runs = [waiting(2)];
     await mount();
     expect(said()).toEqual(every("앞에 2건"));
-    // 입력창 위 줄이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
+    // 내 글 옆에도 칩이 없다.
     expect(screen.queryByTestId("trigger-chip")).toBeNull();
     runs = [waiting(1)];
     await pass(WAITING_REREAD_MS);
@@ -182,29 +182,27 @@ describe("내가 부탁한 일이 기다리는 동안", () => {
   it("바로 다음이면(0) 숫자를 말하지 않는다", async () => {
     runs = [waiting(0)];
     await mount();
-    expect(said()).toEqual({ line: null, rail: "코메토 · 부르는 중", ask: "답하는 중…" });
+    expect(said()).toEqual({ line: null, rail: null, ask: "답하는 중…" });
   });
 });
 
-it("코메토는 앞에 남은 일이 있는 동안 쉬고, 시작하면 같은 자리에서 일한다 (#8097)", async () => {
+it("코메토는 앞에 남은 일이 있는 동안 입력창 위에 서지 않고, 시작하면 그때 선다 (#8097 · #8092)", async () => {
   runs = [waiting(2)];
   await mount([ROSTER[0]!, { ...ROSTER[1]!, defaultIdentity: true }]);
   await act(async () => void (await vi.dynamicImportSettled()));
   const places = () => [...document.querySelectorAll<HTMLElement>("[data-cometto-at-work]")];
   const doing = () => places().map(({ dataset }) => [dataset.comettoAtWork, dataset.doing]);
-  expect(doing()).toEqual([["talk", "waiting"], ["ask", "waiting"]]);
-  const before = places();
+  expect(doing()).toEqual([["ask", "waiting"]]);
   act(() => onEvent(status("running")));
   expect(doing()).toEqual([["talk", "working"], ["ask", "working"]]);
-  expect(places()).toEqual(before);
 });
 
-it("동료가 부탁한 일에는 숫자가 없고, 받았다는 표시는 6분이 지나도 남는다", async () => {
+it("동료가 부탁한 일에는 숫자가 없고, 6분이 지나도 못 봤다고 하지 않는다", async () => {
   runs = [waiting()];
   await mount();
   for (const later of [0, 95_000, 6 * 60_000]) {
     await pass(later);
-    expect(screen.getByTestId("composer-working-text").textContent).toBe("코메토 · 부르는 중");
+    expect(screen.queryByTestId("composer-working-text")).toBeNull();
     expect(screen.queryByTestId("request-waiting-line")).toBeNull();
     expect(screen.queryByTestId("run-exception")).toBeNull();
   }

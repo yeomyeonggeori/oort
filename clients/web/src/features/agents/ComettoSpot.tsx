@@ -28,12 +28,15 @@ export function ComettoSpot({
   place,
   face,
   ended,
+  coming = false,
 }: {
   turn: ComettoTurn | null;
   place: ComettoPlace;
   face: ReactNode;
   /** 줄이 따로 아는 결과. 끝났다는 프레임을 못 보고 읽어서 안 줄이 준다. */
   ended?: string;
+  /** 곧 일할 것 같다: 아직 서지 않고 재생기만 받아 둔다. */
+  coming?: boolean;
 }) {
   const { Part } = useSyncExternalStore(player.subscribe, player.getState, player.getState);
   const [kept, keep] = useState<{ turn: ComettoTurn | null; end?: string }>({ turn });
@@ -43,8 +46,8 @@ export function ComettoSpot({
   const [shown, setShown] = useState(false);
   const up = turn !== null;
   useEffect(() => {
-    if (up) player.need();
-  }, [up]);
+    if (up || coming) player.need();
+  }, [up, coming]);
   const on = up || (kept.end !== undefined && shown);
   return (
     <span className="cometto-spot" data-cometto-spot={place} data-on={on || undefined}>

@@ -1597,7 +1597,6 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
             onRefresh={mods.includes('pull') ? onPull : undefined}
             myMemberId={SELF}
             nowMs={nowMs}
-            recoveryMarkers={timeline.recoveryMarkers}
             lastReadSeq={unread ? 1 : null}
             unreadCount={unread ? HISTORY_BODIES.length - 1 : 0}
             pending={timeline.pending}

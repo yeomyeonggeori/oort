@@ -422,3 +422,18 @@
 [data-testid="typing-row"]:not(.bubble-row) .typing-dots {
   justify-content: flex-start;
 }
+
+/* 찾아간 글이 한 번 물드는 면(#8092). 말풍선의 채움은 꼴 · 쪽 · 가리킴에 따라 여러 규칙이 정하므로 안쪽 그림자로 그 위에 얹는다: 글자는 그대로 위에 선다.
+ * 내 말풍선은 바닥이 신호색이라 경고색이 묻힌다. 그 글자색을 옅게 얹는다(폰의 `landedOn`과 같은 옅기). 말풍선이 없는 모양은 글자 바탕이다. */
+.bubble-shape.landed-surface,
+.hidden-plate.landed-surface {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--warn-soft), var(--warn) 35%),
+    inset 0 0 0 100vmax var(--warn-soft);
+}
+.bubble-row[data-bubble-side="mine"] .bubble-shape.landed-surface:not([data-bubble-bare], [data-bubble-content="largeEmoji"]) {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 10%, transparent);
+}
+[data-row-body].landed-surface {
+  border-radius: var(--radius-md);
+}

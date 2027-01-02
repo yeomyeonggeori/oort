@@ -474,14 +474,15 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
     expect(q(el, "composer-working-text")?.textContent).toContain("아직 못 봤어요");
   });
 
-  it("유예 안의 대기 run은 「부르는 중」으로 선다", () => {
-    const el = mountRail({ reserved: true });
-    act(() =>
-      markAgentWorking(
-        turn({ createdAtMs: Date.now() - 20_000, updatedAtMs: Date.now() - 20_000, queuePosition: 1 })
-      )
-    );
-    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 부르는 중");
+  it.each([true, false])("부르는 동안에는 줄이 서지 않고, 받으면 선다 (칸을 미리 잡음 %s) (#8092)", (reserved) => {
+    const el = mountRail({ reserved });
+    const called = { createdAtMs: Date.now() - 20_000, updatedAtMs: Date.now() - 20_000 };
+    act(() => markAgentWorking(turn(called)));
+    expect(q(el, "composer-working-text")).toBeNull();
+    // 미리 잡은 칸은 그대로 비어 있고, 잡지 않은 대화에는 빈 칸도 서지 않는다.
+    expect(q(el, "composer-working")?.getAttribute("data-state")).toBe(reserved ? "idle" : undefined);
+    act(() => markAgentWorking(turn({ ...called, phase: "claimed", leaseState: "live", claimedAtMs: Date.now() })));
+    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 일하는 중");
   });
 });
 

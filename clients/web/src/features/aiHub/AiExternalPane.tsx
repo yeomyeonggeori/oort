@@ -48,10 +48,10 @@ interface PaneProps {
   memberId: string;
 }
 
-function PaneHead() {
+function PaneHead({ canChange }: { canChange: boolean | null }) {
   const entry = glossaryEntry(aiHubSection("external").glossaryId);
   const formatMessage = useFormatMessage();
-  // 머리(시안 10 H7): 설명 한 줄 + 권한 표시(자물쇠). 탭 이름이 제목을 말하므로 제목은 보조기술에만 둔다.
+  // 머리(시안 10 H7): 설명 한 줄 + 못 바꾸는 사람에게만 권한 표시(자물쇠). 탭 이름이 제목을 말하므로 제목은 보조기술에만 둔다.
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="ai-hub-pane-external">
       <h2 className="sr-only">{formatMessage(entry.termKey)}</h2>
@@ -59,7 +59,7 @@ function PaneHead() {
         <p className="min-w-0 max-w-2xl break-keep text-label text-ink-muted" data-testid="ai-external-description">
           {formatMessage("aiHub.overview.externalDescription")}
         </p>
-        <PermissionIndicator scope="workspaceAdmin" testId="ai-external-permission" />
+        <PermissionIndicator scope="workspaceAdmin" canChange={canChange} testId="ai-external-permission" />
       </div>
     </div>
   );
@@ -266,7 +266,8 @@ function Index() {
   const codeHostTitleId = "ai-external-row-title-codeHost";
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <PaneHead />
+      {/* 개요의 카드와 같은 답을 읽는다: 서버가 하나라도 거절했으면 못 바꾸는 사람이다. */}
+      <PaneHead canChange={Object.values(input).some((read: AppsRead) => read.state === "denied") ? false : null} />
       <ul
         className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-2"
         aria-label={formatMessage(glossaryEntry("externalConnection").termKey)}

@@ -18,5 +18,8 @@
   "getApp.phone.openOnMac": "請在 Mac 上打開這個網址。",
   "getApp.phone.copy": "拷貝網址",
   "getApp.phone.copied": "已拷貝",
-  "getApp.phone.copyFailed": "無法拷貝"
+  "getApp.phone.copyFailed": "無法拷貝",
+  "getApp.openIn.label": "在 App 中打開",
+  "getApp.openIn.elsewhere": "你還沒有登入這個對話所在的工作區。",
+  "getApp.openIn.gone": "這個對話已不存在，或你沒有檢視權限。"
 }

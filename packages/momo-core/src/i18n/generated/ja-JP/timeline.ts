@@ -2812,20 +2812,6 @@ export const catalog: MessageCatalog = {
       "value": "」で終了しました。"
     }
   ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 0,
-      "value": "エージェント "
-    },
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " はリクエストを取得しませんでした。"
-    }
-  ],
   "timeline.triggerChip.whoOthers": [
     {
       "type": 1,

@@ -715,26 +715,12 @@ describe('#1076 — 인용 점프가 도착했다고 말한다', () => {
     );
   }
 
-  it('도착한 행이 물든다', () => {
-    const style = flatten(
-      landedRow(true).getByTestId('message-row').props.style,
-    );
-    expect(style.backgroundColor).toBe(landedFace(color));
+  it('도착한 글이 물든다', () => {
+    expect(flatten(landedRow(true).getByTestId('message-landed').props.style).backgroundColor).toBe(landedFace(color));
   });
 
   it('도착하지 않은 행은 물들지 않는다', () => {
-    const style = flatten(
-      landedRow(false).getByTestId('message-row').props.style,
-    );
-    expect(style.backgroundColor).toBeUndefined();
-  });
-
-  it('틴트가 **그릇**에 있다 — 안쪽에 걸면 좌우 여백이 안 물든다', () => {
-    const view = landedRow(true);
-    const outer = flatten(view.getByTestId('message-row').props.style);
-    const inner = flatten(view.getByTestId('message-press').props.style);
-    expect(outer.backgroundColor).toBe(landedFace(color));
-    expect(inner.backgroundColor).toBeUndefined();
+    expect(landedRow(false).queryByTestId('message-landed')).toBeNull();
   });
 
   it('「내가 한 것」의 옷이 아니다 — 폰에서 accent 는 그 뜻이다', () => {
@@ -797,7 +783,7 @@ describe('#1076 — 인용 점프가 도착했다고 말한다', () => {
       return screen
         .getAllByTestId('message-row')
         .filter(
-          node => flatten(node.props.style).backgroundColor === landedFace(color),
+          node => within(node).queryByTestId('message-landed') !== null,
         );
     }
 
@@ -812,6 +798,9 @@ describe('#1076 — 인용 점프가 도착했다고 말한다', () => {
         />,
       );
       expect(tinted()).toHaveLength(0);
+      // 한 화면보다 긴 대화다.
+      const long = {nativeEvent: {contentOffset: {y: 0}, contentSize: {height: 2000, width: 390}, layoutMeasurement: {height: 800, width: 390}}};
+      act(() => fireEvent.scroll(screen.getByTestId('timeline-list'), long));
 
       await act(async () => {
         view.rerender(
@@ -821,7 +810,7 @@ describe('#1076 — 인용 점프가 도착했다고 말한다', () => {
             status="ready"
             myMemberId={SELF}
             nowMs={BASE_MS}
-            jumpTarget={{messageId: 'm-2', seq: 2, token: 1}}
+            jumpTarget={{messageId: 'm-2', seq: 2, token: 1, sought: true}}
           />,
         );
       });
@@ -909,9 +898,12 @@ describe('#1076 — 인용 점프가 도착했다고 말한다', () => {
           onJumpLanded: landed,
         };
         const view = render(<Timeline {...props} />);
+        act(() => fireEvent.scroll(screen.getByTestId('timeline-list'), {
+          nativeEvent: {contentOffset: {y: 0}, contentSize: {height: 2000, width: 390}, layoutMeasurement: {height: 800, width: 390}},
+        }));
         act(() => {
           view.rerender(
-            <Timeline {...props} jumpTarget={{messageId, seq, token: 1}} />,
+            <Timeline {...props} jumpTarget={{messageId, seq, token: 1, sought: true}} />,
           );
         });
         return {missed, landed};

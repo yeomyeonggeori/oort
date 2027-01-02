@@ -25,6 +25,7 @@
     "core:window:allow-start-dragging",
     "notification:allow-is-permission-granted",
     "allow-deep-link-take-pending",
+    "allow-deep-link-take-open",
     "allow-discovery-start",
     "allow-discovery-stop",
     "allow-notification-permission",

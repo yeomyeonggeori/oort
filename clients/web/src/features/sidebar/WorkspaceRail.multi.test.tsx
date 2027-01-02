@@ -77,7 +77,7 @@ function utilityBlock(css: string, name: string): string {
 }
 
 describe("Acceptance #1 — 타일이 하나일 때는 기존과 픽셀·마크업 그대로 (ADR-0227 I-6)", () => {
-  it("계정이 1개 이하일 때 기존 1타일 span · bg-surface · rail-tile-current · w-marker 마크업을 그대로 쓴다", () => {
+  it("계정이 1개 이하일 때 기존 1타일 span · rail-tile-current · w-marker 마크업을 그대로 쓴다", () => {
     for (const accounts of [undefined, [], makeAccounts(1, 1)]) {
       const view = render(
         <MemoryRouter>
@@ -94,7 +94,8 @@ describe("Acceptance #1 — 타일이 하나일 때는 기존과 픽셀·마크�
       const current = view.getByTestId("workspace-current");
       expect(current.tagName).toBe("SPAN");
       expect(current.getAttribute("aria-current")).toBe("true");
-      expect(current.className).toContain("bg-surface");
+      // 면은 `rail-tile-current`가 칠한다. 따로 입히면 둘 가운데 무엇이 이길지 모른다.
+      expect(current.className).not.toMatch(/\bbg-/);
       expect(current.className).toContain("text-ink");
       expect(current.className).toContain("rail-tile-current");
       expect(current.className).not.toContain("rail-tile-multi");

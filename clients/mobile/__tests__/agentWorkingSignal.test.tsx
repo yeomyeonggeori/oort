@@ -852,9 +852,8 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
         },
       }),
     );
-    await waitFor(() =>
-      expect(screen.getByTestId('assistant-text')).toHaveTextContent(new RegExp(RAIL_WORD.received)),
-    );
+    // 부르는 동안에는 줄이 서지 않는다(#8092).
+    expect(screen.queryByTestId('assistant-text')).toBeNull();
     await cutSocket();
     await waitFor(() => expect(screen.getByTestId('composer-working-stale')).toBeTruthy());
     // 끊긴 동안 화면에는 갱신 중단 안내만 남고, 마지막 상태는 접근성 이름으로 읽는다.

@@ -4,6 +4,7 @@ import { createMessageCopy } from "../../testkit/i18n";
 import type { AgentRunPhase, AgentRunProgress } from "../../lib/api";
 import {
   activityRail as rawActivityRail,
+  composerRail,
   RAIL_WORD,
   RAIL_WORD_RECEIVED,
   RAIL_WORD_WOKEN,
@@ -375,5 +376,38 @@ describe("비서의 자리", () => {
   });
   it("서버가 넣은 첫 단계의 고정 말은 한 줄에 올리지 않는다", () => {
     expect(rail(turn({ ...RUNNING, latestStage: "시작: 요청 확인" }), MIN).text).toBe("뮤즈 · 일하는 중");
+  });
+});
+
+describe("입력창 위에는 일을 받은 뒤에 선다 (#8092, owner 2027-01-02)", () => {
+  const all = (turns: AgentWorkingSignal[], elapsed = MIN) => activityRail(turns, nameFor, T + elapsed);
+  const at = (turns: AgentWorkingSignal[], elapsed = MIN) => composerRail(all(turns, elapsed), ko);
+
+  it("부르는 동안 · 깨운 뒤 · 앞의 일을 기다리는 동안에는 서지 않는다", () => {
+    for (const waiting of [turn(), turn({ doorbell: { lastAtMs: T, failed: false, count: 1 } } as never), turn({ turnsAhead: 2 })]) {
+      expect(all([waiting])).not.toBeNull();
+      expect(at([waiting])).toBeNull();
+    }
+    expect(composerRail(null, ko)).toBeNull();
+  });
+
+  it("받았거나 일하는 중이면 선다", () => {
+    expect(at([turn(CLAIMED)])?.text).toBe("달무리봇 · 일하는 중");
+    expect(at([turn(RUNNING)])?.text).toBe("달무리봇 · 설계 문서 읽는 중");
+  });
+
+  it("3분 넘게 못 본 부름과 사람이 볼 것은 지금처럼 선다", () => {
+    expect(at([turn()], 3 * MIN)?.text).toBe("달무리봇이 아직 못 봤어요");
+    expect(at([turn({ phase: "awaiting_approval", status: "awaiting_approval" })])).not.toBeNull();
+  });
+
+  it("둘을 불렀으면 받은 이만 세고, 둘째가 받으면 합친다", () => {
+    const first = turn(RUNNING);
+    const second = (extra: Partial<AgentRunProgress>) => turn({ id: "0199aa11-2222-7000-8000-0000000000a2", agentMemberId: B, ...extra });
+    const half = at([first, second({})])!;
+    expect(half.agents.map((agent) => agent.memberId)).toEqual([A]);
+    expect(half.extra).toBe(0);
+    expect(half.label).not.toContain("모래시계봇");
+    expect(at([first, second(CLAIMED)])!.extra).toBe(1);
   });
 });

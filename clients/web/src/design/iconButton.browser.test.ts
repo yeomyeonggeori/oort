@@ -27,7 +27,7 @@ import { DownloadPanel } from "@/features/downloads/DownloadPanel";
 import { DraftRow } from "@/features/drafts/DraftsRoute";
 import { EmojiPickerPanel } from "@/features/emoji/EmojiPickerPanel";
 import { EMOJI_CATEGORY_TABS } from "@/features/emoji/catalog";
-import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
+import { ComposerExpressionPlate } from "@/features/expressions/ComposerExpressionPlate";
 import { HuddleHeaderControl } from "@/features/huddles/HuddleHeaderControl";
 import { ReminderRow } from "@/features/reminders/RemindersPanel";
 import { ScheduledRow } from "@/features/scheduled/ScheduledRow";
@@ -608,20 +608,24 @@ function buildMigratedSitePairs(): SitePair[] {
 
   // 7. features/expressions
   const exprPreviewAfter = renderHtml(
-    createElement(ComposerExpressionPreview, {
+    createElement(ComposerExpressionPlate, {
       expression: {
         id: "expr-1",
         displayName: "박수",
         kind: "sticker",
       } as unknown as Expression,
       gone: true,
-      onCancel: () => undefined,
+      from: { current: null },
+      similarOpen: false,
+      onDrop: () => undefined,
+      onDismiss: () => undefined,
+      testId: "composer-expression-preview",
     })
   );
   const exprPreviewBefore = replaceButtonClass(exprPreviewAfter, [
     [
       '[data-testid="composer-expression-preview-cancel"]',
-      "tap-target flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring",
+      "flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring",
     ],
   ]);
 

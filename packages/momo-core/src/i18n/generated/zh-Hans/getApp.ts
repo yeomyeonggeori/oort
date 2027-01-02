@@ -45,6 +45,24 @@ export const catalog: MessageCatalog = {
       "value": "获取应用"
     }
   ],
+  "getApp.openIn.elsewhere": [
+    {
+      "type": 0,
+      "value": "你还没有登录这个对话所在的工作区。"
+    }
+  ],
+  "getApp.openIn.gone": [
+    {
+      "type": 0,
+      "value": "这个对话已不存在，或你没有查看权限。"
+    }
+  ],
+  "getApp.openIn.label": [
+    {
+      "type": 0,
+      "value": "在应用中打开"
+    }
+  ],
   "getApp.phone.copied": [
     {
       "type": 0,

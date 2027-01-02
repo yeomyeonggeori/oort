@@ -18,5 +18,8 @@
   "getApp.phone.openOnMac": "Macでこのアドレスを開いてください。",
   "getApp.phone.copy": "アドレスをコピー",
   "getApp.phone.copied": "コピーしました",
-  "getApp.phone.copyFailed": "コピーできませんでした"
+  "getApp.phone.copyFailed": "コピーできませんでした",
+  "getApp.openIn.label": "アプリで開く",
+  "getApp.openIn.elsewhere": "この会話があるワークスペースには、まだサインインしていません。",
+  "getApp.openIn.gone": "この会話は削除されたか、見る権限がありません。"
 }

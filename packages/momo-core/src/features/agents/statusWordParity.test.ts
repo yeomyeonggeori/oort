@@ -17,7 +17,7 @@ import { lifecycleLabel, runStatusLabel } from "./hubModel";
 import { livenessView } from "./liveness";
 import { REQUEST_WORD, requestWord, runPhaseLabel, type RequestWordKey } from "./runPhase";
 import { queuedWaitCopy, runStateWord, UNCOLLECTED_WORD, uncollectedWord } from "./runWaiting";
-import { TRIGGER_CHIP_FACES, triggerChip, triggerChipFaces } from "./triggerChip";
+import { callingSentence, TRIGGER_CHIP_FACES, triggerChip, triggerChipFaces } from "./triggerChip";
 import { workLogStateLabel, workPhaseLabel } from "./workLog";
 import {
   activitySuffix,
@@ -275,9 +275,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
     expect(triggerChip([{ ...baseRun, phase: "timed_out", status: "timed_out" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
       "달무리봇 에이전트의 실행이 시간 초과로 끝났어요."
     );
-    expect(triggerChip([{ ...baseRun, phase: "queued", status: "queued" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
-      "달무리봇 에이전트가 요청을 가져가지 않았어요."
-    );
+    expect(callingSentence([{ ...baseRun, phase: "queued", status: "queued" }], koWho, ko)).toBe("달무리봇: 부르는 중");
     expect(triggerChip([{ ...baseRun, phase: "cancelled", status: "cancelled", endReason: "approval_rejected" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
       "달무리봇 에이전트의 요청이 거부됐어요."
     );

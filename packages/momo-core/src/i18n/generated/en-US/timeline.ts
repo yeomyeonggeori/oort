@@ -3889,30 +3889,6 @@ export const catalog: MessageCatalog = {
       "value": ", yesterday"
     }
   ],
-  "timeline.divider.recovery": [
-    {
-      "type": 0,
-      "value": "Reconnected, recovered up to here"
-    }
-  ],
-  "timeline.divider.recoveryLabel": [
-    {
-      "type": 0,
-      "value": "The connection is back. Everything above this line was recovered."
-    }
-  ],
-  "timeline.divider.recoveryLabelReread": [
-    {
-      "type": 0,
-      "value": "The connection is back. Everything above this line was recovered. Messages you have already seen may arrive again."
-    }
-  ],
-  "timeline.divider.recoveryReread": [
-    {
-      "type": 0,
-      "value": " (read again)"
-    }
-  ],
   "timeline.divider.today": [
     {
       "type": 0,
@@ -8511,20 +8487,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "."
-    }
-  ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 0,
-      "value": "Agent "
-    },
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " didn't pick up the request."
     }
   ],
   "timeline.triggerChip.whoOthers": [

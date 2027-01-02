@@ -303,14 +303,14 @@ function visibleText(root: ParentNode = document.body): string {
 const HINT = "큰 그림으로 보내요";
 
 describe("고르면 입력창 위에 그림과 ✕ 만 서고, 글에는 `:이름:`이 들어가지 않는다", () => {
-  it("미리 보기에는 그림과 작은 ✕ 뿐이다 - 보이는 글이 없고 이름은 낭독용으로만 있다", async () => {
+  it("판에는 그림과 작은 단추(☆ · ✕)뿐이다 - 보이는 글이 없고 이름은 낭독용으로만 있다", async () => {
     await mount();
     expect(q(PREVIEW)).toBeNull();
     await pickCheers();
     const preview = q(PREVIEW);
     expect(preview).not.toBeNull();
     expect(textarea().value).toBe("");
-    expect(Array.from(preview!.querySelectorAll("button"))).toHaveLength(1);
+    expect(Array.from(preview!.querySelectorAll("button"), (button) => button.getAttribute("aria-label"))).toEqual(["즐겨찾기에 추가", "건배 미리 보기 지우기"]);
     const cancel = q(`${PREVIEW}-cancel`);
     expect(cancel?.getAttribute("aria-label")).toBe("건배 미리 보기 지우기");
     expect(cancel?.textContent).toBe("");
@@ -569,7 +569,7 @@ describe("지우기와 키보드, 사라진 그림, 스레드 옮기기", () => 
     expect(q(PREVIEW)).toBeNull();
   });
 
-  it("Esc 차례: 링크 카드가 먼저, 그다음 미리 본 이모티콘이다 - 한 번에 하나씩 치운다", async () => {
+  it("Esc 차례: 고른 이모티콘이 먼저, 그다음 링크 카드다 - 한 번에 하나씩 치운다", async () => {
     await mount();
     await pickCheers();
     await type("이 링크 봐 주세요 https://a.example/one");
@@ -579,10 +579,10 @@ describe("지우기와 키보드, 사라진 그림, 스레드 옮기기", () => 
     expect(q("thread-composer-link-preview")).not.toBeNull();
     expect(q(PREVIEW)).not.toBeNull();
     expect(await press({ key: "Escape" })).toBe(true);
-    expect(q("thread-composer-link-preview")).toBeNull();
-    expect(q(PREVIEW)).not.toBeNull();
-    expect(await press({ key: "Escape" })).toBe(true);
     expect(q(PREVIEW)).toBeNull();
+    expect(q("thread-composer-link-preview")).not.toBeNull();
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(q("thread-composer-link-preview")).toBeNull();
     expect(await press({ key: "Escape" })).toBe(false);
   });
 
@@ -631,7 +631,20 @@ describe("스레드 입력창에도 같은 추천 줄이 뜬다 (#8109)", () => 
     expect([calls[0]?.rootId, calls[0]?.body]).toEqual([ROOT, ":cheers_still:"]);
   });
 
-  it("그림을 치우면 바꾼 글이 돌아오고, Esc 는 추천 줄을 먼저 닫는다", async () => {
+  it("고른 칸을 한 번 더 누르면 이 스레드로 보낸다 - 그림만도, 글과 함께도", async () => {
+    await mount();
+    await type("축하!!");
+    await click(cell());
+    expect(calls).toHaveLength(0);
+    expect(cell()?.getAttribute("aria-label")).toBe("건배 보내기");
+    await click(cell());
+    expect(calls.map((call) => [call.rootId, call.body])).toEqual([[ROOT, ":cheers_still:"]]);
+    await accept(0);
+    expect(q(PREVIEW)).toBeNull();
+    expect(q(ROW)).toBeNull();
+  });
+
+  it("그림을 치우면 바꾼 글이 돌아오고, Esc 는 추천 줄을 닫는다", async () => {
     await mount();
     await type("축하!!");
     await click(cell());

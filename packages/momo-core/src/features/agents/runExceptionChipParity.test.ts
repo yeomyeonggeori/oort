@@ -4,7 +4,7 @@ import { approvalItem } from "../inbox/model";
 import { runPhaseLabel as rawRunPhaseLabel } from "./runPhase";
 import { describe, expect, it } from "vitest";
 import type { AgentRunPhase, AgentRunProgress } from "../../lib/api";
-import { activityRail as rawActivityRail, type ActivityRailOptions } from "./activityRail";
+import { activityRail as rawActivityRail, RAIL_WORD_RECEIVED, type ActivityRailOptions } from "./activityRail";
 import { runException, UNCLAIMED_END_REASONS } from "./runException";
 import { approvalEndState, serverFactsOf, signalFromProgress } from "./runPhase";
 import { RUN_STATUS_WOKEN_FAILED } from "./runStatusLine";
@@ -16,7 +16,7 @@ import {
   UNCOLLECTED_WORD,
   type RoutineHint,
 } from "./runWaiting";
-import { CHIP_WORD_UNCOLLECTED, triggerChip as rawTriggerChip, type TriggerChipContext } from "./triggerChip";
+import { callingSentence, triggerChip as rawTriggerChip, type TriggerChipContext } from "./triggerChip";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 import type { AgentNameLookup } from "./turnCopy";
@@ -52,12 +52,12 @@ const triggerChip = (
 // 시각에** 네 자리에 넣어 판정과 낱말을 함께 붙든다. 시각·박자(없음/늦음/빠름)·phase·종료 코드를 전수로 돈다.
 //
 // 규칙:
-//   1. 예외 줄이 「아직 못 봤어요」이면 칩도 같은 낱말이다(열려 있든 서버가 그래서 끝냈든).
-//   2. 칩이 「아직 못 봤어요」이면 예외 줄이 있다(줄 없이 칩만 서면 행동이 갈 곳이 없다).
+//   1. 아직 아무도 가져가지 않은 run(열려 있든 서버가 그래서 끝냈든)은 칩이 없다(#8092): 「아직 못 봤어요」는 예외 줄만 말한다.
+//   2. 그 run이 열려 있는 동안에는 낭독 문장(`callingSentence`)이 있고, 끝나면 없다.
 //   3. 예외 줄이 「실패」이면 칩도 같은 낱말이다.
-//   4. 열린 대기 run은 같은 시각에 카드·줄·칩이 **같은 판정**을 내리고 **같은 낱말**을 쓴다.
+//   4. 열린 대기 run은 같은 시각에 카드·줄이 **같은 판정**을 내리고 **같은 낱말**을 쓴다.
 //   5. 같은 시각에 레일은 그 run을 정확히 그때 뺀다(줄·칩이 이어받는다).
-//   6. 깨우는 신호가 닿지 않은 줄의 칩은 아직 진행 낱말이다(경보 낱말이 아니다).
+//   6. 깨우는 신호가 닿지 않은 줄에도 칩은 없다.
 //   7. 예외 줄이 시간 초과·신호 소실이면 칩도 같은 낱말·경고 톤이다(서버가 일을 끝내지 못한 것은 오류가 아니다, ADR-0132).
 //      1단계는 칩만 「실패」(위험 톤)로 말해 같은 행의 줄(경고 톤)과 모순이었다 — design-review r1 H2.
 // =============================================================================
@@ -155,38 +155,30 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
             now,
             routine,
             exception: runException(ko, r, now, routine === undefined ? {} : { routine }),
-            chip: triggerChip([r], nameFor, now, {
-              ...(routine === undefined ? {} : { routineFor: () => routine }),
-            }),
+            chip: triggerChip([r], nameFor, now),
           });
         }
       }
     }
   }
 
-  it("전수 반복이 비어 있지 않다(예외 줄이 선 경우·아직 못 봤어요 칩이 선 경우가 모두 많다)", () => {
+  it("전수 반복이 비어 있지 않다(예외 줄이 선 경우가 많다)", () => {
     expect(rows.length).toBe(PHASES.length * END_REASONS.length * OFFSETS.length * ROUTINES.length);
     expect(rows.filter((r) => r.exception?.kind === "uncollected").length).toBeGreaterThan(20);
     expect(rows.filter((r) => r.exception?.kind === "failed").length).toBeGreaterThan(20);
-    expect(rows.filter((r) => r.chip?.kind === "uncollected").length).toBeGreaterThan(20);
   });
 
-  it("1. 예외 줄이 「아직 못 봤어요」이면 칩도 같은 낱말이다", () => {
+  it("1. 아직 아무도 가져가지 않은 run은 칩이 없다: 「아직 못 봤어요」는 예외 줄만 말한다 (#8092)", () => {
     for (const { where, exception, chip } of rows) {
-      if (exception?.kind !== "uncollected") continue;
-      expect(chip, where).not.toBeNull();
-      expect(chip!.kind, where).toBe("uncollected");
-      expect(chip!.word, where).toBe(exception.headline);
-      expect(chip!.word, where).toBe(UNCOLLECTED_WORD);
+      if (exception?.kind === "uncollected") expect(chip, where).toBeNull();
     }
   });
 
-  it("2. 칩이 「아직 못 봤어요」이면 예외 줄이 있다 — 줄 없이 칩만 서지 않는다", () => {
-    for (const { where, exception, chip } of rows) {
-      if (chip?.kind !== "uncollected") continue;
-      expect(exception, where).not.toBeNull();
-      expect(exception!.kind, where).toBe("uncollected");
-      expect(chip.word, where).toBe(CHIP_WORD_UNCOLLECTED);
+  it("2. 아무도 받지 않은 부름은 열려 있는 동안만 낭독 문장이 있다 (#8092)", () => {
+    for (const { where, run: r } of rows) {
+      const said = callingSentence([r], nameFor, ko);
+      if (r.phase === "queued") expect(said, where).toContain(RAIL_WORD_RECEIVED);
+      else expect(said, where).toBeUndefined();
     }
   });
 
@@ -199,32 +191,30 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     }
   });
 
-  it("4. 열린 대기 run은 같은 시각에 카드·줄·칩이 같은 판정을 내리고 같은 낱말을 쓴다(박자 없음·늦음·빠름 모두)", () => {
+  it("4. 열린 대기 run은 같은 시각에 카드·줄이 같은 판정을 내리고 칩은 없다: 같은 낱말을 쓴다(박자 없음·늦음·빠름 모두)", () => {
     let checked = 0;
     let uncollected = 0;
     for (const { where, run: r, now, routine, exception, chip } of rows) {
       if (r.phase !== "queued") continue;
+      if (approvalEndState(r.endReason) === null) expect(chip, where).toBeNull();
       const facts = serverFactsOf(r);
       const card = queuedWaitCopy(ko, { facts, nowMs: now, ...(routine !== undefined ? { routine } : {}) });
       expect(card, where).not.toBeNull();
       checked += 1;
-      // 판정: 카드가 「받지 않았어요」이면 줄도 칩도 그렇다(그 반대도).
+      // 판정: 카드가 「받지 않았어요」이면 줄도 그렇다(그 반대도).
       const cardSays = card!.uncollected;
       expect(isUncollected(facts, now, routine), where).toBe(cardSays);
       expect(exception?.kind === "uncollected", where).toBe(cardSays);
-      expect(chip?.kind === "uncollected", where).toBe(cardSays);
       if (cardSays) {
         uncollected += 1;
-        // 낱말: 셋이 글자까지 같다.
+        // 낱말: 둘이 글자까지 같다.
         expect(card!.word, where).toBe(UNCOLLECTED_WORD);
         expect(exception!.headline, where).toBe(card!.word);
-        expect(chip!.word, where).toBe(card!.word);
         expect(runStateWord(facts, now, routine), where).toBe(card!.word);
       } else {
-        // 유예 안에서는 카드가 서버의 낱말(「앞에 n건」 따위) 그대로이고 줄은 없으며 칩은 진행 낱말이다.
+        // 유예 안에서는 카드가 서버의 낱말(「앞에 n건」 따위) 그대로이고 줄은 없다.
         expect(card!.word, where).not.toBe(UNCOLLECTED_WORD);
         expect(exception, where).toBeNull();
-        expect(chip!.word, where).not.toBe(UNCOLLECTED_WORD);
       }
     }
     expect(checked).toBe(OFFSETS.length * ROUTINES.length * END_REASONS.length);
@@ -239,31 +229,28 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     }
   });
 
-  it("6. 깨우는 신호가 닿지 않은 줄의 칩은 아직 진행 낱말이다 — 경보 낱말은 유예를 넘고서야 선다", () => {
+  it("6. 깨우는 신호가 닿지 않은 줄에도 칩은 없다 — 유예를 넘으면 줄의 말만 바뀐다", () => {
     const r = run({});
     const doorbell = { lastAtMs: T + SEC, failed: true, count: 2 } as const;
     const early = T + MIN;
     const line = runException(ko, r, early, { doorbell });
     expect(line).toMatchObject({ kind: "wake_failed", headline: RUN_STATUS_WOKEN_FAILED });
-    const chip = triggerChip([r], nameFor, early);
-    expect(chip?.kind).toBe("received");
-    expect(chip?.word).not.toBe(UNCOLLECTED_WORD);
-    // 유예를 넘으면 줄도 칩도 같은 「아직 못 봤어요」가 되고, 신호 실패는 줄의 이유로 남는다.
+    expect(triggerChip([r], nameFor, early)).toBeNull();
+    // 유예를 넘으면 줄이 「아직 못 봤어요」가 되고, 신호 실패는 줄의 이유로 남는다.
     const late = T + UNCOLLECTED_AFTER_MS;
     expect(runException(ko, r, late, { doorbell })).toMatchObject({
       kind: "uncollected",
       headline: UNCOLLECTED_WORD,
     });
-    expect(triggerChip([r], nameFor, late)?.word).toBe(UNCOLLECTED_WORD);
+    expect(triggerChip([r], nameFor, late)).toBeNull();
   });
 
-  it("서버가 아무도 가져가지 않아 끝낸 두 코드는 열린 「아직 못 봤어요」와 칩·줄 모두 같은 낱말이다", () => {
+  it("서버가 아무도 가져가지 않아 끝낸 두 코드는 줄이 열린 「아직 못 봤어요」와 같은 낱말이고 칩은 없다", () => {
     for (const endReason of UNCLAIMED_END_REASONS) {
       const r = run({ phase: "timed_out", status: "timed_out", endReason });
       const exception = runException(ko, r, T + HOUR);
-      const chip = triggerChip([r], nameFor, T + HOUR);
       expect(exception?.headline, endReason).toBe(UNCOLLECTED_WORD);
-      expect(chip?.word, endReason).toBe(UNCOLLECTED_WORD);
+      expect(triggerChip([r], nameFor, T + HOUR), endReason).toBeNull();
     }
   });
 
@@ -294,7 +281,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
       if (exception !== null) continue;
       if (chip === null) continue;
       expect(
-        ["received", "claimed", "working", "approval", "declined", "expired"],
+        ["claimed", "working", "approval", "declined", "expired"],
         where
       ).toContain(chip.kind);
     }

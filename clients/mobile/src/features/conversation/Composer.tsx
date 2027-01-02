@@ -1,9 +1,9 @@
 import type {EditorDraft} from '../aiConsent/consentLine';
 import {useConsentSend} from '../aiConsent/useConsentSend';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
-import {ComposerExpressionPreview} from '../expressions/ComposerExpressionPreview';
 import {ComposerExpressionSuggest} from '../expressions/ComposerExpressionSuggest';
 import {ExpressionKeyboardPanel} from '../expressions/ExpressionKeyboardPanel';
+import {ExpressionSimilarPanel} from '../expressions/ExpressionSimilarPanel';
 import {useExpressions} from '../expressions/ExpressionProvider';
 import {
   insertAtCaret,
@@ -13,7 +13,6 @@ import {useExpressionMessages} from '../expressions/useExpressionMessages';
 import {useExpressionSuggest} from '../expressions/useExpressionSuggest';
 import {startKeyboardMemory, keyboardSlotHeight} from '../../lib/keyboardMemory';
 import {WORD} from '../../lib/techWords';
-import {isKeywordOnlyInput} from '@momo/core/features/expressions/suggest';
 import type {Expression} from '@momo/core/features/expressions/types';
 import {useComposerPanel} from './composerPanel';
 import {EXPRESSION_ICONS} from '../../design/icons/expressionIcons';
@@ -89,6 +88,7 @@ import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useButtonShape, useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {GlassSurface, useGlassMaterial} from '../../design/glass';
+import {InputTint} from '../../design/InputTint';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, SHEET_ICONS} from '../../design/icons';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
 import {isPhoneSlashRow} from '../aiConnect/AiConnectCard';
@@ -334,6 +334,7 @@ const KEYBOARD_KEY = 'expressions.sheet.keyboard';
 const PREVIEW_CLEARED_KEY = 'expressions.preview.cleared';
 /** 추천 줄의 「바꾸기」로 쓴 글이 지워졌을 때 낭독으로 한 번 알리는 문장(#5602 M3). */
 const SUGGEST_REPLACED_KEY = 'expressions.suggest.replaced';
+const NO_EXPRESSIONS: readonly Expression[] = [];
 
 /** 작은 창·큰 글자에서도 편집 중인 줄과 그 앞 줄을 남긴다. */
 const MIN_ROWS = 2;
@@ -1409,7 +1410,9 @@ export function Composer({
   const panelPhaseRef = useRef(panelPhase);
   panelPhaseRef.current = panelPhase;
   const panelOpen = panelPhase !== WORD.closed;
-  // 입력창 위 미리 보기에 올라 있는 이모티콘·GIF(묶음 보내기를 켠 입력창). 보내면 비고, ✕가 비운다.
+  // 그 자리에 선 것이 고른 그림과 비슷한 것인가(#8110). 아니면 이모티콘 창이다.
+  const [similarOpen, setSimilarOpen] = useState(false);
+  // 입력창 위 판에 올라 있는 이모티콘·GIF(묶음 보내기를 켠 입력창). 보내면 비고, ✕가 비운다.
   const [expressionPreview, setExpressionPreview] = useState<Expression | null>(null);
   const [previewUnavailable, setPreviewUnavailable] = useState(false);
   const {store: expressionStore} = useExpressions();
@@ -2197,8 +2200,9 @@ export function Composer({
   );
   // ---- 이모티콘 추천 줄 (#5478 → #8110, 웹 #8109 의 짝) ------------------------------------------------------------
   // 치는 동안 방금 친 말에 맞는 이모티콘·GIF 가 입력창 위에 떠 있는 줄이다. 언제 뜨고 지는지는 코어가 정한다(`useExpressionSuggest` 머리말). 맞추기는 기기 안에서만 한다(네트워크 없음). 줄이 서지 않는 때:
-  // 미리 보기에 올릴 수 없는 입력창(묶음 보내기를 켜지 않음) · 이미 미리 보기가 있음(큰 그림은 하나) · 이모티콘 창이 서 있음(키보드로 칠 때만) · 멘션 목록이나 명령을 치는 중 · 오프라인 ·
-  // 입력창에 포커스가 없음(목록을 눌러 쉬거나 키보드를 내림).
+  // 판에 올릴 수 없는 입력창(묶음 보내기를 켜지 않음) · 멘션 목록이나 명령을 치는 중 · 오프라인 · 이모티콘 창이 서 있음(키보드로 칠 때만) · 입력창에 포커스가 없음(목록을 눌러 쉬거나 키보드를 내림).
+  // 고른 그림이 있는 동안에는 포커스를 잃어도 줄이 남는다: 다른 칸으로 바꾸거나 한 번 더 눌러 보낼 수 있다.
+  const previewId = expressionPreview?.id ?? null;
   const suggest = useExpressionSuggest({
     scope:
       attachmentWorkspaceId === undefined || attachmentChannelId === undefined
@@ -2208,54 +2212,52 @@ export function Composer({
     text,
     enabled:
       previewing &&
-      expressionPreview === null &&
-      !panelOpen &&
       !showMentions &&
       !showSlash &&
       parsedCommand === null &&
       offline !== true &&
-      focused,
+      (previewId !== null || (focused && !panelOpen)),
+    pendingId: previewId,
   });
   const suggestTypedRef = useRef(suggest.typed);
   suggestTypedRef.current = suggest.typed;
-  // 그림으로 바꾼 글. 그 그림을 ✕ 로 치우면 돌아온다. 보냈거나 다른 그림으로 바꿨거나 새 글을 치면 잊는다.
-  const takenRef = useRef<{id: string; text: string} | null>(null);
-  const previewId = expressionPreview?.id ?? null;
-  useEffect(() => {
-    if (takenRef.current !== null && takenRef.current.id !== previewId) takenRef.current = null;
-  }, [previewId]);
   // **사람이 친** 글의 길이다(멘션·이모지를 끼우는 길은 `onChangeText` 를 바로 부른다). 캐럿은 글이 바뀌기 전에 셈한다. 값은 여전히 같은 틱에 쓰인다: 추천은 그 뒤에 읽기만 한다.
   const onTypedText = useCallback(
     (next: string) => {
       const at = caretAfterChange(currentTextRef.current, next);
       onChangeText(next);
-      if (next.trim() !== '') takenRef.current = null;
       suggestTypedRef.current(next, at);
     },
     [onChangeText],
   );
-  const clearPreview = useCallback(() => {
-    const back = takenRef.current;
-    takenRef.current = null;
-    if (back !== null && currentTextRef.current === '') insertPiece(() => ({text: back.text, caret: back.text.length}));
+  /** 키보드 자리의 창을 거두고 키보드를 부른다. */
+  const backToKeyboard = () => {
+    panelHostRef.current?.handoff();
+    inputRef.current?.focus();
+  };
+  /** 판의 ✕. 그림이 글을 바꾼 것이었으면 글이 돌아온다(코어가 기억한다). */
+  const clearPreview = () => {
+    const back = suggest.drop()?.text;
+    if (back !== undefined) insertPiece(() => ({text: back, caret: back.length}));
     setExpressionPreview(null);
     setPreviewUnavailable(false);
     // 눌린 ✕가 사라지고 iOS 에는 live region 이 없다 - 결과를 소리로 알린다(링크 미리보기의 ✕와 같은 길).
     AccessibilityInfo.announceForAccessibility(expressionCopy(PREVIEW_CLEARED_KEY));
-  }, [expressionCopy, insertPiece]);
+  };
   /**
-   * 추천 줄의 그림을 눌렀다: 입력창 위 미리 보기에 올린다. **보내지 않는다** - 보내는 것은 보내기 한 번이다.
-   * 글이 그 낱말뿐이면(「ㅋㅋㅋㅋ!!」, 코어 `isKeywordOnlyInput`) 글을 지워 그림으로 **바꾼다**: 보내면 글 없이 그림만 간다(#5588). 낱말이 문구 안에 있으면 글은 그대로 두고 그림을
-   * **더한다**(보내기 한 번이 그림 → 글). 지우는 길은 보내기(`submit`)의 비우기와 같다 - 초안도 지운다(`saveDraft(key, '')` 는 빈 초안을 남기므로 `onChangeText('')` 를 거치지 않는다).
-   * 바꿀 때는 낭독으로 한 번 알린다(#5602 M3): 쓴 글이 사라지는 것을 화면을 못 보는 사람도 알아야 한다. iOS 에는 live region 이 없어 미리 보기 ✕(`clearPreview`)와 같은 길로 말한다.
-   * 더할 때는 글이 그대로라 따로 알리지 않는다(미리 보기가 서는 것은 같다).
+   * 추천 줄이나 비슷한 것의 그림을 눌렀다: 입력창 위 판에 올린다. 고른 그림을 한 번 더 눌렀으면 보낸다(#8110). 무엇을 할지는 코어가 정한다.
+   * 글이 그 말뿐이면(「ㅋㅋㅋㅋ!!」) 글을 지워 그림으로 **바꾼다**: 보내면 글 없이 그림만 간다(#5588). 말이 문구 안에 있으면 글은 그대로 두고 그림을 **더한다**(보내기 한 번이 그림 → 글).
+   * 지우는 길은 보내기(`submit`)의 비우기와 같다 - 초안도 지운다(`saveDraft(key, '')` 는 빈 초안을 남기므로 `onChangeText('')` 를 거치지 않는다).
+   * 바꿀 때는 낭독으로 한 번 알린다(#5602 M3): 쓴 글이 사라지는 것을 화면을 못 보는 사람도 알아야 한다. iOS 에는 live region 이 없어 판의 ✕(`clearPreview`)와 같은 길로 말한다.
+   * 더할 때는 글이 그대로라 따로 알리지 않는다(판이 서는 것은 같다).
    */
   const pickSuggestion = (item: Expression) => {
-    const now = currentTextRef.current;
-    // 글을 비우기 **전에**: 비운 뒤에는 무슨 뜻으로 골랐는지 사라진다.
-    suggest.pick(item.id);
-    if (isKeywordOnlyInput(now, item)) {
-      takenRef.current = {id: item.id, text: now};
+    const effect = suggest.pick(item.id, currentTextRef.current);
+    if (effect?.send === true) {
+      if (canSend) submit();
+      return;
+    }
+    if (effect?.text === '') {
       currentTextRef.current = '';
       setText('');
       setCaret(0);
@@ -2266,6 +2268,27 @@ export function Composer({
     setPreviewUnavailable(false);
     setExpressionPreview(item);
   };
+  const pickRef = useRef(pickSuggestion);
+  pickRef.current = pickSuggestion;
+  const backRef = useRef(backToKeyboard);
+  backRef.current = backToKeyboard;
+  const similar = suggest.similar;
+  const similarNode = useMemo(
+    () =>
+      similar === null ? null : (
+        <ExpressionSimilarPanel
+          word={similar.word}
+          items={similar.items}
+          chosenId={previewId}
+          onPick={item => {
+            pickRef.current(item);
+            backRef.current();
+          }}
+          onClose={() => backRef.current()}
+        />
+      ),
+    [similar, previewId],
+  );
   const panelNode = useMemo(
     () => (
       <ExpressionKeyboardPanel
@@ -2278,10 +2301,27 @@ export function Composer({
     ),
     [expressionPreview?.id, pickBig, insertGlyph, insertToken, openMadeConversation],
   );
-  // 창이 서 있는 동안 내용이 최신이게 한다(미리 보기에 오른 것이 바뀌면 창의 칸 표시가 바뀐다).
+  // 창이 서 있는 동안 내용이 최신이게 한다(판에 오른 것이 바뀌면 창의 칸 표시가 바뀐다). 창이 걷히면 다음에는 이모티콘 창부터다.
+  const slotNode = similarOpen ? similarNode : panelNode;
   useEffect(() => {
-    if (panelPhase !== WORD.closed) panelHostRef.current?.setContent(panelNode);
-  }, [panelPhase, panelNode]);
+    if (panelPhase === WORD.closed) setSimilarOpen(false);
+    else if (slotNode !== null) panelHostRef.current?.setContent(slotNode);
+  }, [panelPhase, slotNode]);
+  // 비슷한 것을 보다가 그림을 뺐거나 보냈으면 모을 것이 없다: 키보드로 돌아간다.
+  useEffect(() => {
+    if (similarOpen && previewId === null) backRef.current();
+  }, [similarOpen, previewId]);
+  const onSimilarPress = () => {
+    const host = panelHostRef.current;
+    if (host === null) return;
+    if (similarOpen && panelPhaseRef.current === WORD.open) {
+      backToKeyboard();
+      return;
+    }
+    setSimilarOpen(true);
+    host.setContent(similarNode);
+    host.open(keyboardSlotHeight(windowHeight * KEYBOARD_WINDOW_SHARE));
+  };
   const onExpressionPress = () => {
     const host = panelHostRef.current;
     if (host === null || offline === true) return;
@@ -2970,9 +3010,17 @@ export function Composer({
         </View>
       ) : null}
 
-      {/* 이모티콘 추천 줄 (#5478 → #8110): 멘션 목록처럼 **도크 밖으로 뜬다** - 서고 바뀌고 사라져도 도크가 자라거나 줄지 않아 대화가 흔들리지 않는다. 그림과 ✕ 뿐, 안내 글 없음. */}
+      {/* 이모티콘 추천 줄과 고른 그림의 판 (#5478 → #8110): 멘션 목록처럼 **도크 밖으로 뜬다** - 서고 바뀌고 사라져도 도크가 자라거나 줄지 않아 대화가 흔들리지 않는다. 안내 글 없음. */}
       <ComposerExpressionSuggest
-        items={suggest.items}
+        // 이모티콘 창이 서 있는 동안에는 줄이 쉰다: 고를 것은 그 창에 다 있다. 판은 남는다.
+        items={panelOpen && !similarOpen ? NO_EXPRESSIONS : suggest.items}
+        turns={suggest.turns}
+        // 멘션·명령 목록과 같은 자리라 그동안만 비켜선다.
+        picked={previewing && !showMentions && !showSlash ? expressionPreview : null}
+        unavailable={previewUnavailable}
+        onTurn={suggest.turn}
+        onDrop={clearPreview}
+        onSimilar={panelHost !== null && similar !== null && similar.items.length > 1 ? onSimilarPress : undefined}
         muted={suggest.muted}
         onPick={pickSuggestion}
         onMute={suggest.mute}
@@ -3046,16 +3094,6 @@ export function Composer({
           block={quote.block}
           directory={directory}
           onCancel={onCancelQuote}
-        />
-      ) : null}
-
-      {/* 이모티콘·GIF 미리 보기 (#5452): 알약 바로 위, **그림과 작은 ✕뿐**이다(안내 글 없음, 낭독 이름만). 알약 밖이라 ✕가 보내기를 일으키지 않는다. 높이 예산에는 넣지 않는다 - 인용 줄과 같은 취급이다. */}
-      {previewing && expressionPreview !== null ? (
-        <ComposerExpressionPreview
-          expression={expressionPreview}
-          unavailable={previewUnavailable}
-          onClear={clearPreview}
-          marginHorizontal={floatInset}
         />
       ) : null}
 
@@ -3292,6 +3330,16 @@ export function Composer({
           testID="composer-input"
         />
         </PasteInputContainer>
+        {/* 추천 줄을 띄운 낱말을 물들인다(#8110). 글이 안에서 스크롤될 만큼 길면 자리를 맞출 수 없어 물들이지 않는다. */}
+        {suggest.mark !== null && !inputOverflows && !rested ? (
+          <InputTint
+            text={text}
+            range={suggest.mark}
+            style={[styles.input, {maxHeight, minHeight: collapsedHeight, height: inputHeight}]}
+            color={palette.accentText}
+            testID="composer-suggest-mark"
+          />
+        ) : null}
         {/* 쉬는 알약의 눌리는 면 (#4614 H1) — 쉬는 초안이 포커스를 받기 전까지 선다. **움직이는 중에도 서 있어야 한다**: 손이 닿는 순간 펼침이 시작되고(#4518) 그 렌더에서 이 면이 사라지면
             눌리던 손의 `onPress` 가 오지 않는다(시뮬레이터 실측: `pressIn` 만 오고 `onPress` 가 없었다). 접근성 요소가 아니다(글 칸이 그 몫을 한다). */}
         {text === '' && placeholder === undefined ? (

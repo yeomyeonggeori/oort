@@ -151,7 +151,8 @@ describe("잠긴 입구 (E-6a · E-6a2)", () => {
     expect(q("external-agent-entry-settings")?.textContent).toBe(GO);
     expect(q("external-agent-entry-team-hint")?.textContent).toBe(TEAM_HINT);
     expect(q("external-agent-entry-locked")?.textContent).toContain("바깥 에이전트 연결");
-    expect(q("external-agent-entry-locked")?.textContent).toContain("소유자·관리자만 바꿔요");
+    // 켤 수 있는 사람에게 「소유자·관리자만 바꿔요」라고 하지 않는다(#8092).
+    expect(document.querySelector("[data-permission-indicator]")).toBeNull();
     act(() => fireEvent.click(q("external-agent-entry-settings") as HTMLElement));
     expect(q("where")?.textContent).toBe("/settings?section=workspace");
   });

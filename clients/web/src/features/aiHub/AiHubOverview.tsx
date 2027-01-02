@@ -110,6 +110,8 @@ function SectionCard({ card }: { card: HubCardView }) {
         <div className="flex items-center">
           <PermissionIndicator
             scope={card.permission}
+            // 서버가 거절한 읽기일 때만 채워진다(`aiHubOverviewModel`).
+            canChange={false}
             testId={`ai-hub-permission-${card.id}`}
           />
         </div>

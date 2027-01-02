@@ -8,7 +8,7 @@ import {
   render,
   screen,
 } from './fixtures/darkWorld';
-import React, {Profiler} from 'react';
+import React from 'react';
 import {AccessibilityInfo, Animated, FlatList, StyleSheet} from 'react-native';
 
 import {color} from '../src/design/tokens';
@@ -20,10 +20,7 @@ import {
   LANDED_HOLD_MS,
   landedApprovalOf,
 } from '../src/features/conversation/landedHighlight';
-import {
-  LandedTintFade,
-  ReduceMotionRefContext,
-} from '../src/features/conversation/LandedTintFade';
+import {ReduceMotionRefContext} from '../src/features/conversation/LandedTintFade';
 import {MessageRow} from '../src/features/conversation/MessageRow';
 import {
   landedFace,
@@ -119,9 +116,11 @@ interface MountProps {
   messages?: Message[];
   gates?: ReadonlyMap<string, ApprovalGate>;
   receipts?: ReadonlyMap<string, ApprovalReceipt>;
-  jumpTarget?: {messageId: string; seq: number | null; token: number};
+  jumpTarget?: {messageId: string; seq: number | null; token: number; sought?: boolean};
   jumpPills?: boolean;
   selfSendToken?: number;
+  /** 목록이 아직 길이를 알리지 않았다. */
+  unmeasured?: boolean;
 }
 
 /** 승인 카드의 컨트롤(`ApprovalDecision`)이 세션과 질의 클라이언트를 요구한다. */
@@ -145,7 +144,7 @@ function element(listRef: ListRef, over: MountProps) {
           approvalReceipts={over.receipts}
           approvalsProvided
           approvalOffline={false}
-          jumpTarget={over.jumpTarget}
+          jumpTarget={over.jumpTarget && {sought: true, ...over.jumpTarget}}
           jumpPills={over.jumpPills ?? false}
           selfSendToken={over.selfSendToken}
           listRef={listRef as never}
@@ -158,6 +157,8 @@ function element(listRef: ListRef, over: MountProps) {
 function mount(over: MountProps = {}) {
   const listRef = React.createRef<FlatList<unknown>>() as ListRef;
   const view = render(element(listRef, over));
+  // 한 화면(800)보다 긴 대화다. 짧은 대화와 아직 못 잰 대화는 맨 아래의 시험이 따로 잰다.
+  if (!over.unmeasured) reportScroll(0);
   const rerender = (next: MountProps) =>
     act(() => {
       view.rerender(element(listRef, {...over, ...next}));
@@ -170,8 +171,6 @@ function list() {
 }
 
 type Node = {props?: Record<string, unknown>};
-/** 시험 렌더러 인스턴스 중 이 파일이 쓰는 모양만 — 타입 정의가 없어 손으로 적는다. */
-type TestNode = {findAll: (predicate: (node: Node) => boolean) => unknown[]};
 
 /** 목록이 **물들인** 행들(`landed` 참) — 판정 쪽 증거. */
 function landedIds(): string[] {
@@ -186,17 +185,15 @@ function landedIds(): string[] {
   return Array.from(new Set<string>(ids));
 }
 
-/** 그릇이 배경으로 입은 행의 수 — 그려진 쪽 증거. */
-function tintedRows(): number {
-  return screen
-    .getAllByTestId('message-row')
-    .filter(
-      node =>
-        StyleSheet.flatten(node.props.style)?.backgroundColor === landedFace(color),
-    ).length;
+/** 물든 글의 수 — 그려진 쪽 증거. */
+const tintedRows = () => screen.queryAllByTestId('message-landed').length;
+const fadeOverlay = () => screen.queryByTestId('message-landed-fade');
+/** 면의 가장 가까운 호스트 부모. */
+function wearer(node: {parent: any} | null): string | undefined {
+  let parent = node?.parent ?? null;
+  while (parent !== null && typeof parent.type !== 'string') parent = parent.parent;
+  return parent?.props?.testID as string | undefined;
 }
-
-const fadeOverlay = () => screen.queryByTestId('message-row-landed-fade');
 
 /**
  * 가짜 시계를 `ms` 만큼 보낸다 — **한 틱씩, 틱마다 act 를 닫으며**.
@@ -511,22 +508,15 @@ describe.each([[false], [true]])('jumpPills=%s', jumpPills => {
       rerender({jumpTarget: {messageId: 'msg-3', seq: 3, token: 1}});
       await advance(400);
       expect(tintedRows()).toBe(1);
-      const row = screen
-        .getAllByTestId('message-row')
-        .find(
-          node =>
-            StyleSheet.flatten(node.props.style)?.backgroundColor === landedFace(color),
-        )!;
-      const style = StyleSheet.flatten(row.props.style);
+      const style = StyleSheet.flatten(screen.getByTestId('message-landed').props.style);
       const fill = String(style.backgroundColor);
       // 칠해진 색 그대로 읽는다: 경고색(「여기를 보라」)이고 강조색이 아니다, 알파는 상한 이하다.
       expect(fill.slice(0, 7)).toBe(color.warn);
       expect(fill.slice(0, 7)).not.toBe(color.accent);
       expect(parseInt(fill.slice(7), 16) / 255).toBeLessThanOrEqual(LANDED_TINT_MAX_ALPHA);
       expect(style.borderWidth).toBeUndefined();
-      expect(screen.queryByTestId('message-row-landed-edge')).toBeNull();
       // 깨뜨리면: `landedFace` 를 `warnSurface` 로 되돌리거나(알파 바이트 없음 → 파싱 값이 NaN 이라 빨갛다) 알파를
-      //          0x40 으로 올리면 알파 줄이 빨갛고, `rowLandedEdge` 덧그림을 되살리면 마지막 줄이 빨갛다.
+      //          0x40 으로 올리면 알파 줄이 빨갛다.
     });
 
     it('어느 행이든 — 승인 카드가 아니어도', async () => {
@@ -638,22 +628,20 @@ describe('(5) 「동작 줄이기」', () => {
     expect(landedIds()).toEqual([]);
   }
 
-  it('켜져 있으면 덮개 없이 즉시 거둔다 — 시한은 그대로 1.5초', async () => {
+  it('켜져 있으면 녹지 않고 즉시 거둔다 — 시한은 그대로 1.5초', async () => {
     const timing = jest.spyOn(Animated, 'timing');
     await landThenExpire(true);
 
-    // 물러난 **그 틱**에 그릇은 배경을 벗었고 덮개도 애니메이션도 없다.
+    // 물러난 **그 틱**에 면도 애니메이션도 없다.
     expect(tintedRows()).toBe(0);
     expect(fadeOverlay()).toBeNull();
     expect(fadeRuns(timing)).toBe(0);
-    // 깨뜨리면: `Leaving` 의 `instant` 를 항상 거짓으로 두면 위 두 단정이 빨갛다.
   });
 
-  it('꺼져 있으면 같은 색의 덮개가 이어받아 녹으며 사라진다', async () => {
+  it('꺼져 있으면 같은 색 그대로 녹으며 사라진다', async () => {
     const timing = jest.spyOn(Animated, 'timing');
     await landThenExpire(false);
 
-    // 그릇은 배경을 벗었고, 덮개가 같은 색으로 이어받았다(첫 커밋의 색·면·불투명도는 아래 행 단위 시험이 단정한다).
     expect(tintedRows()).toBe(0);
     const overlay = fadeOverlay();
     expect(overlay).not.toBeNull();
@@ -673,176 +661,105 @@ describe('(5) 「동작 줄이기」', () => {
 
     await advance(LANDED_TINT_FADE_MS + 100);
     expect(fadeOverlay()).toBeNull();
-    // 깨뜨리면: `LandedTintFade` 를 지우면 `overlay` 단정이 빨갛다(말없이 툭 꺼진다).
   });
 });
 
 // -----------------------------------------------------------------------------
-// 전환 한 번을 행 단위로 — `LandedTintFade`
+// 어디에 · 언제 (#8092, owner 2027-01-02)
 // -----------------------------------------------------------------------------
 
-describe('LandedTintFade — 행 하나의 전환', () => {
-  function row(landed: boolean, reduce?: boolean) {
-    const tree = (
-      <MessageRow
-        message={plain(3)}
-        startsGroup
-        directory={DIRECTORY}
-        chips={[]}
-        landed={landed}
-        nowMs={BASE_MS}
-      />
-    );
-    return reduce === undefined ? (
-      tree
-    ) : (
-      <ReduceMotionRefContext.Provider value={{current: reduce}}>
-        {tree}
+describe('면은 찾아간 글의 말풍선에만 선다', () => {
+  function row(landed: boolean, over: {reduce?: boolean; message?: Message; mine?: boolean} = {}) {
+    return (
+      <ReduceMotionRefContext.Provider value={over.reduce === undefined ? null : {current: over.reduce}}>
+        <MessageRow message={over.message ?? plain(3)} startsGroup directory={DIRECTORY} chips={[]} landed={landed} nowMs={BASE_MS}
+          actions={over.mine ? {myMemberId: AGENT} as never : undefined} />
       </ReduceMotionRefContext.Provider>
     );
   }
 
-  it('한 번도 선 적 없는 행에는 덮개가 없다 — 모든 행이 지는 비용은 null 하나다', () => {
-    render(row(false));
-    expect(fadeOverlay()).toBeNull();
-  });
-
-  it('서 있는 동안에는 덮개가 없다 — 그릇의 배경이 입는다', () => {
+  it('말풍선이 입고, 줄의 그릇은 칠하지 않는다', () => {
     render(row(true));
-    expect(fadeOverlay()).toBeNull();
-    expect(
-      StyleSheet.flatten(screen.getByTestId('message-row').props.style)
-        .backgroundColor,
-    ).toBe(landedFace(color));
+    expect(wearer(screen.getByTestId('message-landed'))).toBe('message-bubble');
+    for (const id of ['message-row', 'message-press']) {
+      expect(StyleSheet.flatten(screen.getByTestId(id).props.style).backgroundColor).toBeUndefined();
+    }
   });
 
-  it('참에서 거짓이 되는 순간에만 덮개가 선다', async () => {
-    const view = render(row(true, false));
-    view.rerender(row(false, false));
+  it('내 글은 신호색 말풍선이라 글자색을 옅게 얹는다', () => {
+    render(row(true, {mine: true}));
+    const fill = String(StyleSheet.flatten(screen.getByTestId('message-landed').props.style).backgroundColor);
+    expect(fill.slice(0, 7)).not.toBe(color.warn);
+    expect(parseInt(fill.slice(7), 16) / 255).toBeLessThanOrEqual(LANDED_TINT_MAX_ALPHA);
+  });
 
-    expect(fadeOverlay()).not.toBeNull();
-    expect(
-      StyleSheet.flatten(screen.getByTestId('message-row').props.style)
-        .backgroundColor,
-    ).toBeUndefined();
-    // 덮개는 내용을 가리지 않고 터치를 먹지 않는다.
-    expect(fadeOverlay()!.props.pointerEvents).toBe('none');
+  it('말풍선이 없는 글은 얼굴을 뺀 글자 바탕이다', () => {
+    render(row(true, {message: approvalMessage()}));
+    expect(wearer(screen.getByTestId('message-landed'))).toBe('message-press');
+    expect(StyleSheet.flatten(screen.getByTestId('message-landed').props.style).left).toBeGreaterThan(0);
+  });
 
+  it('선 적 없는 글에는 아무것도 없고, 서 있던 면이 제자리에서 녹는다', async () => {
+    const view = render(row(false, {reduce: false}));
+    expect([tintedRows(), fadeOverlay()]).toEqual([0, null]);
+    view.rerender(row(true, {reduce: false}));
+    const standing = StyleSheet.flatten(screen.getByTestId('message-landed').props.style);
+    view.rerender(row(false, {reduce: false}));
+    const fade = fadeOverlay()!;
+    expect(fade.props.pointerEvents).toBe('none');
+    expect(StyleSheet.flatten(fade.props.style)).toEqual(standing);
+    // 다시 찾아오면 겹치지 않고 그 면이 도로 선다.
+    view.rerender(row(true, {reduce: false}));
+    expect([tintedRows(), fadeOverlay()]).toEqual([1, null]);
+    view.rerender(row(false, {reduce: false}));
     await advance(LANDED_TINT_FADE_MS + 100);
     expect(fadeOverlay()).toBeNull();
   });
+});
 
-  // 갈아입는 순간의 모양 셋. 각각 **관측할 수 있는 것만** 말한다 — RNTL 의 `rerender` 는 `act` 로
-  // 감싸 효과를 다 비운 뒤에 돌아오므로, 아래 둘째·셋째 시험이 보는 것은 갈아입은 **직후의 정상
-  // 상태**이지 커밋 한 번의 중간이 아니다. 「한 커밋」은 첫째 시험이 `Profiler` 로 센다.
-  // 시험은 React 트리까지만 본다: 화면 픽셀로는 재지 않았다(design-review M-1·N-8).
+describe('옛 글을 찾아간 때만 선다', () => {
+  const to = (messageId: string, over = {}) => ({jumpTarget: {messageId, seq: 3, token: 1, ...over}});
 
-  it('덮개는 `landed` 가 뒤집히는 그 한 커밋에 선다 — 효과로 미루면 커밋이 둘이 되어 한 프레임이 깜빡인다', () => {
-    const phases: string[] = [];
-    const tree = (landed: boolean) => (
-      <Profiler
-        id="fade"
-        onRender={(_id, phase) => {
-          phases.push(phase);
-        }}>
-        <LandedTintFade landed={landed} />
-      </Profiler>
-    );
-    const view = render(tree(true));
-    phases.length = 0; // 마운트 커밋은 세지 않는다.
-
-    view.rerender(tree(false));
-
-    // 커밋 한 번이 덮개까지 그렸다. `wasLanded` 비교를 렌더 중 파생 상태에서 효과로 미루면 배경만
-    // 벗은 커밋이 먼저 그려지고(덮개 없음) 효과가 덮개를 세우는 둘째 커밋이 따른다. 여기서 세는 것은
-    // 덮개 쪽 커밋이다 — 그릇의 배경은 같은 `landed` prop 이 한 렌더에서 그릇 스타일과
-    // `LandedTintFade` 두 곳에 닿는 구조(`MessageRow`)가 같은 커밋에 벗기며, 시험이 직접 세지는 않는다.
-    expect(phases).toEqual(['update']);
-    expect(fadeOverlay()).not.toBeNull();
+  it('검색이나 알림이 아닌 이동(인용 · 고정 · 승인)은 물들이지 않는다', async () => {
+    const {rerender} = mount();
+    rerender(to('msg-3', {sought: false}));
+    await advance(400);
+    expect(landedIds()).toEqual([]);
   });
 
-  it('갈아입은 직후 덮개는 그릇이 벗은 면을 같은 색·불투명도 1 로, 그 밖의 것 없이 덮는다', () => {
-    const view = render(row(true, false));
-    const standing = StyleSheet.flatten(
-      screen.getByTestId('message-row').props.style,
-    );
-    expect(standing.backgroundColor).toBe(landedFace(color));
-    // 테두리는 없다(#4949) — 서 있는 면에도 덧그림이 없고, 덮개도 테두리 없이 같은 색으로 녹는다.
-    expect(screen.queryByTestId('message-row-landed-edge')).toBeNull();
-
-    view.rerender(row(false, false));
-
-    // 그릇은 배경을 벗었고,
-    expect(
-      StyleSheet.flatten(screen.getByTestId('message-row').props.style)
-        .backgroundColor,
-    ).toBeUndefined();
-    // 덮개는 벗은 색 그대로(서 있던 값과 대조), 그릇 전체(네 변 0), 불투명도 1 — 그리고 `margin` 같은
-    // 다른 키가 없다(`toEqual`: 있으면 면이 그릇과 달라진다).
-    expect(StyleSheet.flatten(fadeOverlay()!.props.style)).toEqual({
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      // 그릇이 화면 끝에서 띄운 둥근 상자라(`rowFace.ts`) 덮개도 **같은 모서리**다 — 사각형 덮개가
-      // 둥근 서 있는 면 위에 올라 물러나는 순간 모서리가 튀면 안 된다(#4300 세 겹 사보타주).
-      borderRadius: standing.borderRadius,
-      backgroundColor: standing.backgroundColor,
-      opacity: 1,
-    });
+  it('마지막 글로 간 것은 찾아간 것이 아니다', async () => {
+    const {rerender} = mount();
+    rerender(to('msg-8'));
+    await advance(400);
+    expect(landedIds()).toEqual([]);
   });
 
-  it('덮개는 그릇의 직계 자식이고 내용보다 먼저 그려진다 — 내용 뒤에 깔리고 그릇 전체를 덮는다', () => {
-    const view = render(row(true, false));
-    view.rerender(row(false, false));
-
-    const container = screen.getByTestId('message-row');
-    // 덮개에서 가장 가까운 호스트 부모가 그릇 자신이다 — 안쪽 `Pressable`·래퍼 `View` 안에 들어가면
-    // 「그릇 전체」가 아니라 그 안쪽 상자만 덮는다. 인스턴스끼리 `toBe` 로 비교하지 않는 이유: 실패하면
-    // jest 가 시험 렌더러 트리 전체를 찍느라 멈춘다(S23 사보타주가 타임아웃으로만 잡혔다).
-    let parent = fadeOverlay()!.parent;
-    while (parent !== null && typeof parent.type !== 'string') parent = parent.parent;
-    expect(parent?.props?.testID).toBe('message-row');
-    // 그릇의 자식 순서에서 덮개가 내용(`message-press`)보다 앞이다 — 뒤에 서면 불투명도 1 의 앰버가
-    // 글자를 덮는다.
-    const childIndex = (testID: string) =>
-      container.children.findIndex(
-        (child: TestNode | string) =>
-          typeof child !== 'string' &&
-          child.findAll((node: Node) => node.props?.testID === testID).length > 0,
-      );
-    expect(childIndex('message-row-landed-fade')).toBeGreaterThanOrEqual(0);
-    expect(childIndex('message-press')).toBeGreaterThan(
-      childIndex('message-row-landed-fade'),
-    );
+  it('들어오고 나간 줄에는 칠하지 않는다', async () => {
+    const line = {...plain(3), type: 'system', body: '뮤즈가 들어왔어요', props: {kind: 'dm_agent_membership', event: 'joined', agent_member_id: AGENT}} as unknown as Message;
+    const {rerender} = mount({messages: [plain(1), plain(2), line, plain(4), plain(5)]});
+    rerender(to('msg-3'));
+    await advance(400);
+    expect([landedIds(), tintedRows()]).toEqual([[], 0]);
   });
 
-  it('녹는 도중 같은 행이 다시 서면 덮개를 거둔다 — 틴트가 두 겹이 되지 않는다', () => {
-    const view = render(row(true, false));
-    view.rerender(row(false, false));
-    expect(fadeOverlay()).not.toBeNull();
-
-    view.rerender(row(true, false));
-
-    expect(fadeOverlay()).toBeNull();
-    expect(
-      StyleSheet.flatten(screen.getByTestId('message-row').props.style)
-        .backgroundColor,
-    ).toBe(landedFace(color));
+  const size = (height: number) => act(() => {
+    fireEvent.scroll(list(), {nativeEvent: {contentOffset: {y: 0}, contentSize: {height, width: 390}, layoutMeasurement: {height: 800, width: 390}}});
   });
 
-  it('동작 줄이기면 덮개가 한 번도 서지 않는다', () => {
-    const view = render(row(true, true));
-    view.rerender(row(false, true));
-
-    expect(fadeOverlay()).toBeNull();
+  it('한 화면에 다 들어오는 대화에서는 칠하지 않는다', async () => {
+    const {rerender} = mount({unmeasured: true});
+    size(600);
+    rerender(to('msg-3'));
+    await advance(400);
+    expect(landedIds()).toEqual([]);
   });
 
-  it('컨텍스트가 없는 표면은 움직임을 줄이지 않은 것으로 읽는다', () => {
-    const view = render(row(true));
-    view.rerender(row(false));
-
-    expect(fadeOverlay()).not.toBeNull();
+  it.each([[600, []], [4000, ['msg-3']]] as const)('막 연 대화는 길이를 알고 앉은 뒤에 정한다 (%s)', async (height, ids) => {
+    const {rerender} = mount({unmeasured: true});
+    rerender(to('msg-3'));
+    expect(landedIds()).toEqual([]);
+    size(height);
+    await advance(400);
+    expect(landedIds()).toEqual(ids);
   });
 });

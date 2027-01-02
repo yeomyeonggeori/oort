@@ -3869,30 +3869,6 @@ export const catalog: MessageCatalog = {
       "value": ", 어제"
     }
   ],
-  "timeline.divider.recovery": [
-    {
-      "type": 0,
-      "value": "재연결됨, 여기까지 복구"
-    }
-  ],
-  "timeline.divider.recoveryLabel": [
-    {
-      "type": 0,
-      "value": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요."
-    }
-  ],
-  "timeline.divider.recoveryLabelReread": [
-    {
-      "type": 0,
-      "value": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요. 이미 본 메시지가 다시 올 수 있어요."
-    }
-  ],
-  "timeline.divider.recoveryReread": [
-    {
-      "type": 0,
-      "value": " (다시 읽음)"
-    }
-  ],
   "timeline.divider.today": [
     {
       "type": 0,
@@ -8075,16 +8051,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "로 끝났어요."
-    }
-  ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " 에이전트가 요청을 가져가지 않았어요."
     }
   ],
   "timeline.triggerChip.whoOthers": [

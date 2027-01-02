@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KEYWORD_ENDING_TABLE, planExpressionSuggest, type ExpressionSuggestCandidate } from "./suggest";
-import { expressionsForWord, expressionSuggestItems, expressionTagsForName, expressionWordAt, indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
+import { expressionsForWord, expressionsLike, expressionSuggestItems, expressionTagsForName, expressionWordAt, indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
 import replay from "./suggestReplay.json";
 
 const made = (id: string, tags: string[], over: Partial<ExpressionSuggestCandidate> = {}): ExpressionSuggestCandidate => ({ id, name: id, displayName: id, tags, ...over });
@@ -89,6 +89,27 @@ describe("expressionSuggestItems: 어느 그림을 어떤 차례로", () => {
     };
     for (const text of ["웃겨", "너무 웃겨", "그거 진짜 웃겨"]) expect(ids(text), text).toEqual(["z", ..."abcd"]);
     expect(ids("야근 배포")).toEqual(["both", "ship"]);
+  });
+  it("되묻는 「네?」는 대답하는 말에 서지 않고, 되물을 때 선다. 직접 단 꼬리표는 그대로 맞는다", () => {
+    const index = indexExpressionSuggest([made("ask", ["ㅇㅋ"], { displayName: "네?" }), made("yes", ["넵"])]);
+    const ids = (text: string): string[] => {
+      const { word } = readExpressionSuggestText(text, null, index, true);
+      return word === null || word === "pending" ? [] : expressionSuggestItems(index, word).map((item) => item.id);
+    };
+    for (const text of ["넵", "네", "알겠습니다", "확인했습니다"]) expect(ids(text), text).toEqual(["yes"]);
+    for (const text of ["네?", "네??", "예?"]) expect(ids(text), text).toEqual(["ask"]);
+    expect(ids("ㅇㅋ")).toEqual(["ask", "yes"]);
+    expect(ids("이거 네?")).toEqual([]);
+    expect(expressionTagsForName("네?")).not.toContain("ㅇㅋ");
+    expect(expressionTagsForName("네")).toContain("ㅇㅋ");
+  });
+  it("비슷한 것은 고른 그림이 맨 앞이고 같은 뜻의 그림이 뒤따른다", () => {
+    const index = indexExpressionSuggest([...[..."abcdefg"].map((id) => made(id, ["모르는말", "고마워"])), made("z", ["배고파"]), made("solo", ["모르는말"])]);
+    expect(expressionsLike(index, "g").items.map((item) => item.id).join("")).toBe("gabcdef");
+    expect(expressionsLike(index, "g").keyword).toBe("고마워");
+    expect(expressionsLike(index, "z").items.map((item) => item.id)).toEqual(["z"]);
+    expect(expressionsLike(index, "solo").items).toHaveLength(8);
+    expect(expressionsLike(index, "없음").items).toEqual([]);
   });
   it("작은 팀 이모지와 숨긴 그림은 없고, 같은 그림은 한 번, 다섯 개까지다", () => {
     const catalog = [made("tiny", ["웃겨"], { kind: "emoji" }), made("gone", ["웃겨"], { status: "hidden" }), ...[..."abcdefg"].map((id) => made(id, ["웃겨", "ㅋㅋ"]))];
