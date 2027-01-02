@@ -84,7 +84,10 @@ fn key_candidates(
         }
         _ => push(&head.config.base_url, &head.config.bearer, head.config.mode),
     }
-    for entry in chain.iter().filter(|entry| entry.enabled) {
+    let plain = |entry: &&DecryptedChainEntry| {
+        entry.enabled && !matches!(entry.credential, LinkCredential::AnthropicKey(_))
+    };
+    for entry in chain.iter().filter(plain) {
         if let LinkCredential::Bearer(key) = LinkCredential::parse(&entry.bearer) {
             push(&entry.base_url, &key, entry.mode);
         }
@@ -358,6 +361,7 @@ mod tests {
             position: 1,
             base_url: base.into(),
             bearer: bearer.into(),
+            credential: LinkCredential::Bearer(bearer.to_string()),
             mode,
             enabled,
         }

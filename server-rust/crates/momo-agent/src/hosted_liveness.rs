@@ -238,6 +238,48 @@ pub async fn load_liveness_rows_in_tx(
     Ok(by_connection)
 }
 
+/// When a connection was last heard of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastWord {
+    /// The database's clock, which wrote the other.
+    pub now: DateTime<Utc>,
+    pub at: Option<DateTime<Utc>>,
+}
+
+/// When each of `connections` last said anything at all: any call, accepted or refused, a ping, a look of its script at a wake
+/// address, or that it came in. One whose agent somebody paused is left out: it is not there to be called (ADR-0162 증보 30).
+pub async fn last_words_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connections: &[Uuid],
+) -> Result<HashMap<Uuid, LastWord>, DbError> {
+    if connections.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(Uuid, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT hc.id, clock_timestamp(), \
+                GREATEST(hc.proved_at, l.last_inbox_read_at, l.last_claim_at, l.last_run_event_at, \
+                                l.last_ping_at, l.last_tool_call_at, l.last_tool_error_at, \
+                                (SELECT max(a.last_seen_at) FROM hosted_agent_wake_address a \
+                                  WHERE a.workspace_id = hc.workspace_id AND a.connection_id = hc.id)) \
+           FROM hosted_agent_connection hc \
+           LEFT JOIN hosted_agent_liveness l \
+             ON l.workspace_id = hc.workspace_id AND l.connection_id = hc.id \
+          WHERE hc.workspace_id = $1 AND hc.id = ANY($2) \
+            AND NOT EXISTS (SELECT 1 FROM agent_profile ap \
+                             WHERE ap.workspace_id = hc.workspace_id \
+                               AND ap.agent_member_id = hc.agent_member_id AND ap.paused)",
+    )
+    .bind(workspace_id)
+    .bind(connections)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(connection, now, at)| (connection, LastWord { now, at }))
+        .collect())
+}
+
 /// What a member who shares a channel with a hosted agent may ask about it: the
 /// agent's hosted connection (id and whether it is active) — or `None` when the
 /// agent has no hosted connection, or the viewer shares no channel with it. The two

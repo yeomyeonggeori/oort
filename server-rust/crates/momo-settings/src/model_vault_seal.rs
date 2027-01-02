@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use crate::chain::MAX_CHAIN_ENTRIES;
 use crate::egress::EgressPolicy;
+use crate::key_relay::KeyListChange;
 use crate::model_vault::{validate_destination, validate_installation_id, ModelCredentialPurpose};
 use crate::oauth::LinkCredential;
 use crate::presets::ProviderFormat;
@@ -676,6 +677,9 @@ pub struct ModelVaultSealRequest {
     pub owner_member_id: Option<Uuid>,
     pub audit: SealAuditContext,
     pub payload: SealPayload,
+    /// The team's keys as one list (#8099): what the writer saw and the order it wants. An older route says neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<KeyListChange>,
 }
 
 impl fmt::Debug for ModelVaultSealRequest {
@@ -1111,6 +1115,9 @@ pub struct ModelVaultRevokeRequest {
     pub installation_id: String,
     pub audit: SealAuditContext,
     pub target: RevokeTarget,
+    /// As in [`ModelVaultSealRequest::list`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<KeyListChange>,
 }
 
 impl ModelVaultRevokeRequest {
@@ -1487,6 +1494,7 @@ mod tests {
     fn sample_primary_request() -> ModelVaultSealRequest {
         ModelVaultSealRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             purpose: ModelCredentialPurpose::InstanceTeamPrimary,
             workspace_id: None,
             owner_member_id: None,
@@ -1718,6 +1726,7 @@ mod tests {
         // Fallback purpose with workspace/owner -> rejected.
         let bad_fallback = ModelVaultSealRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             purpose: ModelCredentialPurpose::InstanceTeamFallback,
             workspace_id: Some(Uuid::from_u128(1)),
             owner_member_id: None,
@@ -1740,6 +1749,7 @@ mod tests {
         let ws = Uuid::from_u128(0x100);
         let missing_owner = ModelVaultSealRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
             workspace_id: Some(ws),
             owner_member_id: None,
@@ -1848,6 +1858,7 @@ mod tests {
         let link = Uuid::new_v4();
         let valid_team = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,
@@ -1863,6 +1874,7 @@ mod tests {
 
         let valid_personal = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,
@@ -1880,6 +1892,7 @@ mod tests {
 
         let cross_ws = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: Uuid::new_v4(),
                 actor_member_id: actor,
@@ -1897,6 +1910,7 @@ mod tests {
 
         let nil_link = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,
@@ -1917,6 +1931,7 @@ mod tests {
         let key_id = Uuid::new_v4();
         let valid_ws_team = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,
@@ -1935,6 +1950,7 @@ mod tests {
 
         let cross_ws_team = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: Uuid::new_v4(),
                 actor_member_id: actor,
@@ -1952,6 +1968,7 @@ mod tests {
 
         let nil_ws_key = ModelVaultRevokeRequest {
             installation_id: INST_A.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,

@@ -74,6 +74,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::Utc;
 use momo_agent::approval::is_active_channel_member_in_tx;
+use momo_agent::wake_state::Asleep;
 use momo_agent::{
     active_run_cursor_in_tx, active_runs_asked_by_in_tx, agent_run_cursor_is_visible_in_tx,
     assemble_run_progress, cancel_pending_approvals_for_run_in_tx, cancel_run_in_tx,
@@ -1132,6 +1133,8 @@ struct ProgressAsk {
     wake: bool,
     /// ADR-0162 증보 27 (#8092): how an agent can be told again that it is called.
     recall: super::agent_recall::Ways,
+    /// ADR-0162 증보 30 (#8092): what may wake an agent here, for saying that one is asleep.
+    asleep: super::agent_asleep::Open,
     /// `include=waiting`.
     with_waiting: bool,
 }
@@ -1143,6 +1146,7 @@ impl ProgressAsk {
             projects: state.projects_enabled,
             wake: state.agent_wake.is_some(),
             recall: super::agent_recall::Ways::of(state),
+            asleep: super::agent_asleep::Open::of(state),
             with_waiting,
         }
     }
@@ -1258,16 +1262,22 @@ async fn assemble_progress_in_tx(
             .collect(),
         asked,
     };
-    let (reasons, recalls) =
-        said_of_queued_calls_in_tx(conn, workspace_id, member_id, ask.wake, ask.recall, queued)
-            .await?;
+    let said = said_of_queued_calls_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        (ask.wake, ask.recall, ask.asleep),
+        queued,
+    )
+    .await?;
     let rows = rows
         .into_iter()
         .map(|mut row| {
-            row.recall = recalls.get(&row.summary.id).copied();
+            row.recall = said.recalls.get(&row.summary.id).copied();
+            row.asleep = said.asleep.get(&row.summary.id).copied();
             row.waiting_reason = row
                 .queue_position
-                .and_then(|_| reasons.get(&row.agent_member_id).copied());
+                .and_then(|_| said.reasons.get(&row.agent_member_id).copied());
             row.spent = spent.remove(&row.summary.id);
             row.work_item_number = row
                 .work_item_id
@@ -1309,29 +1319,28 @@ struct QueuedCalls {
     asked: Option<HashSet<Uuid>>,
 }
 
+/// What [`said_of_queued_calls_in_tx`] answers.
+struct SaidOfQueuedCalls {
+    /// By agent.
+    reasons: HashMap<Uuid, momo_agent::wake_state::WaitingReason>,
+    /// By run.
+    recalls: HashMap<Uuid, momo_agent::RecallOffer>,
+    /// By run.
+    asleep: HashMap<Uuid, momo_agent::wake_state::Asleep>,
+}
+
 /// What the viewer is told of calls nobody has taken: why one may still wait, by agent, to whoever manages its connection
-/// (ADR-0162 증보 22 WK9), and by run whether its agent may be called again, to them and to whoever made the call (증보 27). Who the
-/// viewer is comes first: for everybody else nothing more is read. No statement here is run once for each run or each agent.
+/// (ADR-0162 증보 22 WK9), and by run whether its agent may be called again (증보 27) and whether it is asleep (증보 30), to them and
+/// to whoever made the call. Who the viewer is comes first: for everybody else nothing more is read. No statement here is run once for each run or each agent.
 async fn said_of_queued_calls_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     viewer: Uuid,
-    wake: bool,
-    recall: super::agent_recall::Ways,
+    (wake, recall, open): (bool, super::agent_recall::Ways, super::agent_asleep::Open),
     calls: QueuedCalls,
-) -> Result<
-    (
-        HashMap<Uuid, momo_agent::wake_state::WaitingReason>,
-        HashMap<Uuid, momo_agent::RecallOffer>,
-    ),
-    momo_db::DbError,
-> {
+) -> Result<SaidOfQueuedCalls, momo_db::DbError> {
     let in_line = if wake { calls.in_line } else { HashSet::new() };
-    let mut offered = if recall.none() {
-        Vec::new()
-    } else {
-        calls.untaken
-    };
+    let mut offered = calls.untaken;
     let agents: HashSet<Uuid> = offered.iter().map(|(_, agent)| *agent).collect();
     let agents: Vec<Uuid> = agents.union(&in_line).copied().collect();
     let managed =
@@ -1356,9 +1365,18 @@ async fn said_of_queued_calls_in_tx(
     let wakes = super::agent_wake::AgentWakes::read_in_tx(conn, workspace_id, &agents).await?;
     let reasons =
         super::agent_wake::waiting_reasons_in_tx(conn, workspace_id, &in_line, &wakes).await?;
-    let offers =
-        super::agent_recall::offers_in_tx(recall, conn, workspace_id, &offered, &wakes).await?;
-    Ok((reasons, offers))
+    let untaken = super::agent_recall::untaken_in_tx(conn, workspace_id, &offered, &wakes).await?;
+    let recalls =
+        super::agent_recall::offers_in_tx(recall, conn, workspace_id, &offered, &wakes, &untaken)
+            .await?;
+    let asleep =
+        super::agent_asleep::asleep_in_tx(open, conn, workspace_id, &offered, &wakes, &untaken)
+            .await?;
+    Ok(SaidOfQueuedCalls {
+        reasons,
+        recalls,
+        asleep,
+    })
 }
 
 /// How many jobs are ahead of each run **this viewer** asked for and still waits for. The count is
@@ -1467,6 +1485,11 @@ fn progress_dto(
         can_recall: (row.recall == Some(RecallOffer::Now)).then_some(true),
         recall_at_ms: match row.recall {
             Some(RecallOffer::From(at)) => Some(epoch_ms(at)),
+            _ => None,
+        },
+        asleep: (row.asleep == Some(Asleep::Now)).then_some(true),
+        asleep_at_ms: match row.asleep {
+            Some(Asleep::From(at)) => Some(epoch_ms(at)),
             _ => None,
         },
         plan_done: row.plan.map(|plan| plan.done),

@@ -120,9 +120,56 @@ pub fn waiting_reason(state: WakeState, holds_another: bool) -> Option<WaitingRe
     }
 }
 
+/// How long a call waits before its agent is said to be asleep (ADR-0162 증보 30, #8092).
+pub const ASLEEP_AFTER: Duration = Duration::seconds(90);
+
+/// Nobody has taken a call, nothing wakes its agent, and it does not look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asleep {
+    Now,
+    /// Not before this moment: the call is too young, or the agent looked lately.
+    From(DateTime<Utc>),
+}
+
+/// Of a call that waits since `since`. Whoever asks has made sure that oort sends the agent no signal, that it is there to be
+/// called and holds no other job. `last_look`: when it last said anything at all, its script's look at a wake address included.
+pub fn asleep(
+    now: DateTime<Utc>,
+    since: DateTime<Utc>,
+    last_look: Option<DateTime<Utc>>,
+) -> Asleep {
+    let from = (since + ASLEEP_AFTER).max(last_look.map_or(since, |look| look + LOOKS_FOR));
+    if from > now {
+        Asleep::From(from)
+    } else {
+        Asleep::Now
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 증보 30: 부른 지 90초, 마지막으로 살핀 지 3분. 둘 가운데 늦은 쪽부터예요.
+    #[test]
+    fn an_agent_is_asleep_after_ninety_seconds_and_three_minutes_without_a_look() {
+        let now = Utc::now();
+        let at = |seconds: i64| now - Duration::seconds(seconds);
+        for (since, look, said) in [
+            (89, None, Asleep::From(at(-1))),
+            (90, None, Asleep::Now),
+            (90, Some(179), Asleep::From(at(-1))),
+            (90, Some(180), Asleep::Now),
+            (600, Some(10), Asleep::From(at(-170))),
+            (10, Some(86_400), Asleep::From(at(-80))),
+        ] {
+            assert_eq!(
+                asleep(now, at(since), look.map(at)),
+                said,
+                "{since} {look:?}"
+            );
+        }
+    }
 
     fn ago(now: DateTime<Utc>, seconds: i64) -> Option<DateTime<Utc>> {
         Some(now - Duration::seconds(seconds))

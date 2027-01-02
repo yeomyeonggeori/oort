@@ -67,7 +67,7 @@ use momo_messaging::{
     TopicListFilter, MEM_ITEM_KINDS,
 };
 use momo_settings::crypto::{open_domain, seal_domain};
-use momo_settings::{automated_work_key, list_workspace_team_keys_in_tx};
+use momo_settings::{automated_work_key, list_workspace_team_keys_in_tx, redacted_endpoint_label};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -1299,10 +1299,21 @@ pub struct MemoryNoticeResponse {
 type SummaryRow = (String, Option<String>);
 type NoticeRows = (Vec<MemSettingsRow>, Option<SummaryRow>);
 
-/// The link of the server's own environment, which answers while no team link is stored.
-pub(super) fn env_link(state: &AppState) -> Option<String> {
+/// What the operator told this server about the installation's keys.
+#[derive(Debug, Clone, Default)]
+pub(super) struct ServerLinks {
+    /// The link of the server's own environment, which answers while no team link is stored.
+    pub env: Option<String>,
+    /// The team's keys are one list (#8099).
+    pub relay: bool,
+}
+
+pub(super) fn server_links(state: &AppState) -> ServerLinks {
     let env = &state.settings.env_provider;
-    env.key_configured().then(|| env.endpoint_label())
+    ServerLinks {
+        env: env.key_configured().then(|| env.endpoint_label()),
+        relay: state.key_relay_enabled,
+    }
 }
 
 /// Where this workspace's summaries go, in the order the worker keeps
@@ -1310,21 +1321,31 @@ pub(super) fn env_link(state: &AppState) -> Option<String> {
 ///
 /// A workspace that brought its own team keys is summarised on those and on nothing of the server's.
 /// Everybody else gets the installation's answer (`mem_summary_provider`) and, when no team link is
-/// stored there, `env_link`. A model nobody picked is the worker's own and stays unnamed.
+/// stored there, `links.env`. A model nobody picked is the worker's own and stays unnamed. Where the team's keys are one
+/// list, it is the first of them that has the picked model (ADR-0135 증보 2027-01-02 KR7).
 ///
 /// Two things about workspace keys only the worker knows: whether it may use them at all, and whether
 /// a key's own list allows its model. The notice does not go quiet for them; it names the first key.
 async fn summary_destination_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    env_link: Option<String>,
+    member_id: Uuid,
+    links: ServerLinks,
 ) -> Result<Option<SummaryRow>, DbError> {
     let own_keys = list_workspace_team_keys_in_tx(conn, workspace_id).await?;
     if !own_keys.is_empty() {
         return Ok(automated_work_key(&own_keys).map(|key| (key.endpoint_label(), None)));
     }
     let stored = summary_provider_in_tx(conn).await?;
-    Ok(stored.or_else(|| env_link.map(|label| (label, None))))
+    if links.relay {
+        let picked = stored.as_ref().and_then(|(_, model)| model.as_deref());
+        let first = super::ai_consent::first_key_in_tx(conn, member_id, picked).await?;
+        if let Some((address, has_it)) = first {
+            let model = picked.filter(|_| has_it).map(str::to_string);
+            return Ok(Some((redacted_endpoint_label(&address), model)));
+        }
+    }
+    Ok(stored.or_else(|| links.env.map(|label| (label, None))))
 }
 
 /// Where what this server sends of its own accord goes in this workspace: the summaries, and the question whether the team AI
@@ -1335,11 +1356,11 @@ pub(super) async fn unasked_work_address_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
-    env_link: Option<String>,
+    links: ServerLinks,
 ) -> Result<Option<String>, DbError> {
     let held = momo_messaging::current_owner_guc(conn).await?;
     bind_mem_reader_guc(conn, member_id).await?;
-    let destination = summary_destination_in_tx(conn, workspace_id, env_link).await?;
+    let destination = summary_destination_in_tx(conn, workspace_id, member_id, links).await?;
     match Uuid::parse_str(&held) {
         Ok(held) => momo_messaging::bind_owner_guc(conn, held).await?,
         Err(_) => momo_messaging::clear_owner_guc(conn).await?,
@@ -1420,7 +1441,7 @@ pub async fn get_notice(
     require_human(&principal, HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
-    let env_link = env_link(&state);
+    let links = server_links(&state);
 
     let enabled = state.memory_operator_switches.agent_default_enabled;
     let outcome: DbRejectable<(NoticeRows, bool, bool)> =
@@ -1430,7 +1451,8 @@ pub async fn get_notice(
                     return Ok(Err(ApiError::forbidden("active human membership required")));
                 };
                 let settings = list_settings_in_tx(conn).await?;
-                let summary = summary_destination_in_tx(conn, workspace_id, env_link).await?;
+                let summary =
+                    summary_destination_in_tx(conn, workspace_id, member_id, links).await?;
                 Ok(Ok((
                     (settings, summary),
                     !matches!(role, WorkspaceRole::Guest),

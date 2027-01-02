@@ -28,6 +28,8 @@
 //! inside one `with_tenant_tx`, so the run, its job and the message that
 //! triggered them commit together or not at all.
 
+use std::sync::Arc;
+
 use momo_db::DbError;
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
@@ -36,6 +38,7 @@ use uuid::Uuid;
 use crate::effort::{known_level, supports};
 use crate::provisioning::ModelSource;
 use crate::routing::{RequestedRouting, RoutingInvalid};
+use crate::team_key_models::{load_team_key_models_in_tx, TeamKeyModels, ANSWERS_ON_TEAM_KEYS_SQL};
 
 /// `agent_run.input.schema` for a mention-triggered run (Swift :2244).
 pub const MENTION_RUN_INPUT_SCHEMA: &str = "momo.agent_run.input.v0";
@@ -128,6 +131,8 @@ pub struct MentionCandidate {
     pub enabled_tools: Vec<String>,
     /// `workspace.settings`, needed raw for the ADR-0131 D2 allow-list.
     pub workspace_settings: Value,
+    /// What the team's keys have, for an agent that answers on them (#8099).
+    pub team_key_models: Option<Arc<TeamKeyModels>>,
     pub paused: bool,
     /// The agent has a `hosted_agent_connection` row of any status, **or** it
     /// is a subscription (`owner_only`) agent — i.e. it is a hosted agent, and
@@ -294,7 +299,8 @@ pub async fn load_mention_candidates_in_tx(
                          '{}'::text[]) AS aliases, \
                 EXISTS (SELECT 1 FROM shared_runner_profile srp \
                          WHERE srp.workspace_id = m.workspace_id \
-                           AND srp.agent_member_id = m.id) AS is_shared_runner_profile \
+                           AND srp.agent_member_id = m.id) AS is_shared_runner_profile, \
+                {on_team_keys} AS answers_on_team_keys \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
            JOIN workspace w ON w.id = m.workspace_id \
@@ -312,6 +318,7 @@ pub async fn load_mention_candidates_in_tx(
             ) \
           ORDER BY m.created_at ASC, m.id ASC"
         .replace("{trial_facts}", crate::connector_trial::TRIAL_FACTS_SQL)
+        .replace("{on_team_keys}", ANSWERS_ON_TEAM_KEYS_SQL)
         .replace("{attached}", momo_wire::hosted_attached_sql!())
         .replace(
             "{recently_seen}",
@@ -325,7 +332,14 @@ pub async fn load_mention_candidates_in_tx(
         .await?;
 
     let mut candidates = Vec::with_capacity(rows.len());
+    let mut team_keys: Option<Arc<TeamKeyModels>> = None;
     for row in &rows {
+        let workspace_settings: Value = row.try_get("workspace_settings").map_err(DbError::from)?;
+        let on_team_keys: bool = row.try_get("answers_on_team_keys").map_err(DbError::from)?;
+        let on_team_keys = on_team_keys && configured_models(&workspace_settings).is_none();
+        if on_team_keys && team_keys.is_none() {
+            team_keys = Some(load_team_key_models_in_tx(conn).await?);
+        }
         let profile_version: Option<i32> = row.try_get("profile_version").map_err(DbError::from)?;
         let instructions: Option<String> = row.try_get("instructions").map_err(DbError::from)?;
         // `enabled_tools` is `jsonb` and NULL when the agent has no profile row.
@@ -378,7 +392,8 @@ pub async fn load_mention_candidates_in_tx(
             config: row.try_get("config").map_err(DbError::from)?,
             max_run_steps: row.try_get("max_run_steps").map_err(DbError::from)?,
             enabled_tools,
-            workspace_settings: row.try_get("workspace_settings").map_err(DbError::from)?,
+            workspace_settings,
+            team_key_models: team_keys.clone().filter(|_| on_team_keys),
             paused: row.try_get("paused").map_err(DbError::from)?,
             hosted_delivery_disabled: row
                 .try_get("hosted_delivery_disabled")
@@ -686,7 +701,14 @@ pub fn effective_system_prompt(
 /// reaches: a mock/hermes deployment never names a `gpt-5.6-*` id, so it is
 /// never offered one. And a workspace that genuinely wants one model back sets
 /// `allowed_agent_models: []` — present, so the widening does not apply.
-pub fn allowed_agent_models(base_model: &str, workspace_settings: &Value) -> Vec<String> {
+///
+/// In the same case, and only in it, an agent that answers on the team's keys may have whatever those keys have (#8099,
+/// ADR-0135 증보 2027-01-02 KR10): `team_keys`, `None` for every other agent.
+pub fn allowed_agent_models(
+    base_model: &str,
+    workspace_settings: &Value,
+    team_keys: Option<&TeamKeyModels>,
+) -> Vec<String> {
     let mut allowed = vec![base_model.to_string()];
     let mut push = |model: &str| {
         if !allowed.iter().any(|existing| existing == model) {
@@ -696,11 +718,7 @@ pub fn allowed_agent_models(base_model: &str, workspace_settings: &Value) -> Vec
 
     // `get`, not `as_array`: a present-but-malformed value is still an operator
     // statement about this workspace, and must not be read as "unconfigured".
-    let configured = workspace_settings
-        .get("allowed_agent_models")
-        .or_else(|| workspace_settings.get("allowedAgentModels"));
-
-    match configured {
+    match configured_models(workspace_settings) {
         Some(value) => {
             for entry in value.as_array().map(Vec::as_slice).unwrap_or_default() {
                 if let Some(model) = entry.as_str() {
@@ -708,14 +726,42 @@ pub fn allowed_agent_models(base_model: &str, workspace_settings: &Value) -> Vec
                 }
             }
         }
-        None if crate::effort::is_provider_catalog_model(base_model) => {
-            for model in crate::effort::provider_catalog_models() {
+        None => {
+            if crate::effort::is_provider_catalog_model(base_model) {
+                for model in crate::effort::provider_catalog_models() {
+                    push(model);
+                }
+            }
+            for model in team_keys.iter().flat_map(|team| &team.listed) {
                 push(model);
             }
         }
-        None => {}
     }
     allowed
+}
+
+/// What somebody set for this workspace, well-formed or not.
+fn configured_models(workspace_settings: &Value) -> Option<&Value> {
+    workspace_settings
+        .get("allowed_agent_models")
+        .or_else(|| workspace_settings.get("allowedAgentModels"))
+}
+
+/// May a profile hold `model`? What may be picked, and for one that holds it already (`kept`) also a model that the lists of
+/// the team's keys had once: nobody changes what was picked because a company took it off its list.
+pub fn profile_may_hold(
+    base_model: &str,
+    workspace_settings: &Value,
+    team_keys: Option<&TeamKeyModels>,
+    model: &str,
+    kept: bool,
+) -> bool {
+    allowed_agent_models(base_model, workspace_settings, team_keys)
+        .iter()
+        .any(|allowed| allowed == model)
+        || (kept
+            && configured_models(workspace_settings).is_none()
+            && team_keys.is_some_and(|team| team.had(model)))
 }
 
 /// Resolved model half of [`resolve_mention_routing`] — shared by execution-time
@@ -736,9 +782,12 @@ pub fn resolve_agent_model(
     base_model_source: ModelSource,
     model_pref: Option<&str>,
     workspace_settings: &Value,
+    team_keys: Option<&TeamKeyModels>,
     requested_model: Option<&str>,
 ) -> Result<ResolvedAgentModel, RoutingInvalid> {
-    let allowed = allowed_agent_models(base_model, workspace_settings);
+    let allowed = allowed_agent_models(base_model, workspace_settings, team_keys);
+    let holds =
+        |model: &str| profile_may_hold(base_model, workspace_settings, team_keys, model, true);
 
     let (model, model_source, ignored_model_pref) = match requested_model {
         Some(explicit) => {
@@ -753,7 +802,7 @@ pub fn resolve_agent_model(
         None => {
             let preference = model_pref.map(str::trim).filter(|value| !value.is_empty());
             match preference {
-                Some(preference) if allowed.iter().any(|entry| entry == preference) => {
+                Some(preference) if holds(preference) => {
                     (preference.to_string(), ModelSource::Agent, None)
                 }
                 Some(preference) => (
@@ -909,6 +958,7 @@ pub fn resolve_mention_routing_with_shared_runner(
             candidate.base_model_source,
             candidate.model_pref.as_deref(),
             &candidate.workspace_settings,
+            candidate.team_key_models.as_deref(),
             requested.and_then(|routing| routing.model.as_deref()),
         )?
     };
@@ -1297,6 +1347,38 @@ fn upper(id: Uuid) -> String {
 mod tests {
     use super::*;
 
+    /// ADR-0135 증보 2027-01-02 KR10: what the team's keys have is added where nobody set the key, and nowhere else.
+    #[test]
+    fn the_teams_keys_widen_only_what_nobody_narrowed() {
+        let team = TeamKeyModels {
+            listed: vec!["claude-next-9".into()],
+            gone: vec!["claude-old-1".into()],
+        };
+        let may = |settings: &Value, team: Option<&TeamKeyModels>, model: &str, kept: bool| {
+            profile_may_hold("hermes-agent", settings, team, model, kept)
+        };
+        let nobody = json!({});
+        assert!(may(&nobody, Some(&team), "claude-next-9", false));
+        assert!(
+            !may(&nobody, None, "claude-next-9", true),
+            "it answers elsewhere"
+        );
+        assert!(!may(&nobody, Some(&team), "claude-old-1", false));
+        assert!(may(&nobody, Some(&team), "claude-old-1", true));
+        for narrowed in [
+            json!({"allowed_agent_models": []}),
+            json!({"allowedAgentModels": ["hermes-fast"]}),
+            json!({"allowed_agent_models": "luna"}),
+        ] {
+            for model in ["claude-next-9", "claude-old-1"] {
+                assert!(
+                    !may(&narrowed, Some(&team), model, true),
+                    "{narrowed} {model}"
+                );
+            }
+        }
+    }
+
     fn candidate() -> MentionCandidate {
         MentionCandidate {
             member_id: Uuid::from_u128(2),
@@ -1311,6 +1393,7 @@ mod tests {
             enabled_tools: Vec::new(),
             config: json!({}),
             max_run_steps: 50,
+            team_key_models: None,
             workspace_settings: json!({}),
             paused: false,
             hosted_delivery_disabled: false,
@@ -1356,12 +1439,13 @@ mod tests {
     /// nothing it can run is permitted.
     #[test]
     fn the_allow_list_always_contains_the_agents_own_model() {
-        let allowed = allowed_agent_models("hermes-agent", &json!({}));
+        let allowed = allowed_agent_models("hermes-agent", &json!({}), None);
         assert_eq!(allowed, vec!["hermes-agent".to_string()]);
 
         let both = allowed_agent_models(
             "hermes-agent",
             &json!({"allowed_agent_models": ["hermes-fast", "hermes-agent"]}),
+            None,
         );
         assert!(both.contains(&"hermes-fast".to_string()));
         assert_eq!(
@@ -1375,6 +1459,7 @@ mod tests {
         let camel = allowed_agent_models(
             "hermes-agent",
             &json!({"allowedAgentModels": ["hermes-fast"]}),
+            None,
         );
         assert!(camel.contains(&"hermes-fast".to_string()));
     }
@@ -1384,7 +1469,7 @@ mod tests {
     /// the bug where a model picker omitted sibling models (showing only sol without luna).
     #[test]
     fn an_unconfigured_workspace_reaches_the_measured_siblings_of_its_own_model() {
-        let allowed = allowed_agent_models("gpt-5.6-sol", &json!({}));
+        let allowed = allowed_agent_models("gpt-5.6-sol", &json!({}), None);
         assert_eq!(
             allowed.first().map(String::as_str),
             Some("gpt-5.6-sol"),
@@ -1412,21 +1497,22 @@ mod tests {
         // 1. A hermes/mock deployment names no measured id, so it is offered
         //    none — the answer is byte-for-byte what it was before SRV-B3.
         assert_eq!(
-            allowed_agent_models("hermes-agent", &json!({})),
+            allowed_agent_models("hermes-agent", &json!({}), None),
             vec!["hermes-agent".to_string()]
         );
 
         // 2. A present key is an operator statement, including the empty list:
         //    that is how a workspace pins itself back to one model.
         assert_eq!(
-            allowed_agent_models("gpt-5.6-sol", &json!({"allowed_agent_models": []})),
+            allowed_agent_models("gpt-5.6-sol", &json!({"allowed_agent_models": []}), None),
             vec!["gpt-5.6-sol".to_string()],
             "an explicit [] must not be re-widened by the catalog"
         );
         assert_eq!(
             allowed_agent_models(
                 "gpt-5.6-sol",
-                &json!({"allowed_agent_models": ["gpt-5.6-luna"]})
+                &json!({"allowed_agent_models": ["gpt-5.6-luna"]}),
+                None,
             ),
             vec!["gpt-5.6-sol".to_string(), "gpt-5.6-luna".to_string()],
             "a configured list stays exactly the configured list"
@@ -1434,13 +1520,17 @@ mod tests {
         // …and a present-but-malformed value is still 'configured'. Reading it
         // as 'unconfigured' would let a typo silently widen the allow-list.
         assert_eq!(
-            allowed_agent_models("gpt-5.6-sol", &json!({"allowed_agent_models": "luna"})),
+            allowed_agent_models(
+                "gpt-5.6-sol",
+                &json!({"allowed_agent_models": "luna"}),
+                None
+            ),
             vec!["gpt-5.6-sol".to_string()]
         );
 
         // 3. A name that merely *looks* like a provider id is not one.
         assert_eq!(
-            allowed_agent_models("gpt-5.7-vega", &json!({})),
+            allowed_agent_models("gpt-5.7-vega", &json!({}), None),
             vec!["gpt-5.7-vega".to_string()],
             "an unmeasured id must not bootstrap the whole catalog"
         );
@@ -2182,6 +2272,7 @@ mod tests {
             base_model: "gpt-5.6-luna".into(),
             base_model_source: ModelSource::Agent,
             model_pref: Some("gpt-5.6-luna".into()),
+            team_key_models: None,
             workspace_settings: json!({
                 "allowed_agent_models": ["gpt-5.6-luna", "gpt-5.4", "gpt-5.6-sol"]
             }),

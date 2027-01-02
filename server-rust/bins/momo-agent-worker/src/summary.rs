@@ -53,9 +53,11 @@
 //! backlog is summarised, not skipped. A row that does not resolve stops the summaries: the next
 //! row, the team key and a personal subscription never stand in for it.
 
-mod consent;
+pub(crate) mod consent;
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -72,6 +74,7 @@ use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{
     parse_memory_digest_regen_notify_payload, MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL,
 };
+use momo_settings::key_relay::company_key;
 use momo_settings::DefaultAiRole;
 use serde_json::{json, Value};
 use tokio::sync::{watch, Notify};
@@ -462,6 +465,8 @@ pub(crate) enum CallError {
         detail: Value,
     },
     Failed(String),
+    /// Another company would be asked than the one this was put together for (#8099). Nothing was sent.
+    Moved,
     /// It answered and said nothing: it would not go on, or its thought took the whole limit (#8097). Paid for
     /// like any other answer; these are the tokens it says it took.
     Silent(Option<i64>),
@@ -472,7 +477,7 @@ impl CallError {
     pub(crate) fn charged(&self, estimate: i64) -> i64 {
         match self {
             CallError::Silent(tokens) => charged(*tokens, estimate),
-            CallError::NotConfigured { .. } | CallError::Failed(_) => 0,
+            CallError::NotConfigured { .. } | CallError::Failed(_) | CallError::Moved => 0,
         }
     }
 }
@@ -482,6 +487,7 @@ impl std::fmt::Display for CallError {
         f.write_str(match self {
             CallError::NotConfigured { reason, .. } => reason,
             CallError::Failed(why) => why,
+            CallError::Moved => "another company is asked now",
             CallError::Silent(_) => "the model returned no text",
         })
     }
@@ -1184,6 +1190,17 @@ impl AgentWorker {
     /// * Workspaces WITH workspace team keys never fall back to installation keys:
     ///   they require `model_key_issuance_enabled == true` and `use_automated_work == true`.
     pub async fn resolve_summary_model_for_workspace(&self, ws: Uuid) -> SummaryModel {
+        self.summary_model_for(ws, false, false).await
+    }
+
+    /// `sends`: a call goes out on what this answers, and may be the one that tries a refused key again (#8099). `picks`:
+    /// what goes out is chosen after this, by who gets it.
+    pub(crate) async fn summary_model_for(
+        &self,
+        ws: Uuid,
+        sends: bool,
+        picks: bool,
+    ) -> SummaryModel {
         let model = self.config.default_model.clone();
         match self
             .resolve_workspace_team_transport_for_purpose(
@@ -1193,7 +1210,36 @@ impl AgentWorker {
             )
             .await
         {
-            crate::WorkspaceTeamTransport::NoWorkspaceKeys => self.resolve_summary_model().await,
+            crate::WorkspaceTeamTransport::NoWorkspaceKeys => {
+                let asking = crate::key_relay::Asking {
+                    workspace_id: ws,
+                    model: String::new(),
+                    row: Some(DefaultAiRole::Summary),
+                    agent: None,
+                    allowed: None,
+                    requester: None,
+                    picks_by_recipient: picks,
+                    sends,
+                };
+                match Box::pin(self.relay_first(asking)).await {
+                    crate::key_relay::First::NotHere => self.resolve_summary_model().await,
+                    crate::key_relay::First::Ready(transport, _) => {
+                        let model = match &transport.relay {
+                            Some(relay) => relay.model().to_string(),
+                            None => model,
+                        };
+                        SummaryModel::Ready {
+                            transport: *transport,
+                            model,
+                        }
+                    }
+                    crate::key_relay::First::Closed => SummaryModel::NotConfigured {
+                        reason: REASON_NO_TEAM_KEY,
+                        detail: json!({ "role": "summary" }),
+                    },
+                    crate::key_relay::First::ReadFailed(error) => SummaryModel::Transient(error),
+                }
+            }
             crate::WorkspaceTeamTransport::Selected(transport) => {
                 self.summary_model_ready(transport, &model)
             }
@@ -1819,7 +1865,7 @@ impl AgentWorker {
             }
             // #8092: the token first, and then the messages: what is edited or deleted while the login's company is waited for
             // does not go to the model as it was. What is wrong with the model is told below, where it would be asked.
-            let mut ready = self.model_to_ask(ws).await;
+            let mut ready = self.model_to_ask(ws, true).await;
             let target = match self.consent_on(ws).await {
                 Ok(false) => None,
                 Ok(true) => match self.summary_recipient(ws, &ready, stats).await {
@@ -1856,7 +1902,7 @@ impl AgentWorker {
                     }
                 }
                 // 하위를 만드는 동안 키나 모델이 바뀔 수 있어요. 회사가 바뀌면 빈 결과도 다시 판단해요.
-                ready = self.model_to_ask(ws).await;
+                ready = self.model_to_ask(ws, true).await;
                 match self.summary_recipient(ws, &ready, stats).await {
                     Ok(current) if current.key == target.key => {}
                     Ok(_) if attempt < cfg.apply_retries => continue,
@@ -1942,7 +1988,15 @@ impl AgentWorker {
                 }
             }
             stats.llm_calls += 1;
-            let reply = match self.call_model(ready, prompt, max_output).await {
+            let (this, still, to) = (self, (&*pass, &loaded), target.as_ref());
+            let again = || -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+                Box::pin(async move {
+                    this.channel_still_eligible(ws, ch).await
+                        && matches!(this.still_allowed(still.0, to, still.1).await, Ok(true))
+                })
+            };
+            let asked = self.call_model(ws, ready, prompt, max_output, &again);
+            let reply = match asked.await {
                 Ok(reply) => reply,
                 Err(CallError::NotConfigured { reason, detail }) => {
                     self.settle_tokens(ws, -estimate).await;
@@ -2459,10 +2513,11 @@ impl AgentWorker {
     pub(crate) async fn model_to_ask(
         &self,
         ws: Uuid,
+        picks: bool,
     ) -> Result<(ResolvedTransport, String), CallError> {
         // Re-resolved per call: a fixed row, a refreshed OAuth token or a changed link is seen
         // by the next call, and "no longer configured" stops the sweep mid-way.
-        let (mut transport, model) = match self.resolve_summary_model_for_workspace(ws).await {
+        let (mut transport, model) = match self.summary_model_for(ws, true, picks).await {
             SummaryModel::Ready { transport, model } => (transport, model),
             SummaryModel::NotConfigured { reason, detail } => {
                 return Err(CallError::NotConfigured { reason, detail })
@@ -2477,16 +2532,55 @@ impl AgentWorker {
         Ok((transport, model))
     }
 
-    pub(crate) async fn call_model(
+    /// Who is asked about a channel of `ws`, before anything is put together for them (#8099). `None` where no other of the
+    /// team's keys could be.
+    pub(crate) async fn company_to_ask(&self, ws: Uuid) -> Option<String> {
+        if !self.config.key_relay_enabled {
+            return None;
+        }
+        match self.summary_model_for(ws, false, false).await {
+            SummaryModel::Ready { transport, .. } if transport.relay.is_some() => {
+                Some(company_key(&transport.endpoint.base_url))
+            }
+            _ => None,
+        }
+    }
+
+    /// [`Self::model_to_ask`] for what was put together for `company`. Should another one be asked by now, nothing goes out.
+    pub(crate) async fn model_of(
         &self,
+        ws: Uuid,
+        company: Option<&str>,
+    ) -> Result<(ResolvedTransport, String), CallError> {
+        let (transport, model) = self.model_to_ask(ws, false).await?;
+        let moved = |company: &str| company_key(&transport.endpoint.base_url) != company;
+        if company.is_some_and(moved) {
+            return Err(CallError::Moved);
+        }
+        Ok((transport, model))
+    }
+
+    /// Is this channel still one that is read? What cannot be read is a no.
+    pub(crate) async fn channel_still_eligible(&self, ws: Uuid, ch: Uuid) -> bool {
+        let eligible = mem::with_memory_tx(&self.pool, ws, move |conn| {
+            Box::pin(async move { mem::channel_eligible(conn, ch).await })
+        });
+        eligible.await.unwrap_or(false)
+    }
+
+    /// `again`: what has to hold still before the same words go out a second time.
+    pub(crate) async fn call_model<'a>(
+        &self,
+        ws: Uuid,
         ready: Result<(ResolvedTransport, String), CallError>,
         messages: Vec<ChatMessage>,
         max_tokens: i32,
+        again: &'a crate::key_relay::Again<'a>,
     ) -> Result<ModelReply, CallError> {
-        let (transport, model) = ready?;
-        let request = ChatRequest {
+        let (mut transport, model) = ready?;
+        let mut request = ChatRequest {
             provider: None,
-            model: model.clone(),
+            model,
             messages,
             max_tokens: Some(max_tokens),
             room: None,
@@ -2494,8 +2588,44 @@ impl AgentWorker {
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
-        let bearer = transport.endpoint.bearer.clone();
-        match self.provider.complete(&transport.endpoint, &request).await {
+        let started = Instant::now();
+        let mut moved = false;
+        // #8099: the same request on the company's next key of the team's. Nobody asked for this, so another company is for
+        // the next round, which puts together what it sends anew.
+        let answer = loop {
+            let left = (self.config.request_timeout).saturating_sub(started.elapsed());
+            let signs = crate::key_relay::Signs::of(&transport);
+            let ask = self.provider.complete(&transport.endpoint, &request);
+            let ask = crate::key_relay::watched(&signs, ask);
+            let answer = crate::key_relay::within(moved.then_some(left), ask).await;
+            let Err(error) = &answer else {
+                self.relay_answered(ws, &mut transport).await;
+                break answer;
+            };
+            if transport.relay.is_none() {
+                break answer;
+            }
+            let standing = crate::key_relay::Standing {
+                workspace_id: ws,
+                run_id: None,
+                requester: None,
+                left: (self.config.request_timeout).saturating_sub(started.elapsed()),
+                images: false,
+                first_try: true,
+                waited: false,
+                same_company: true,
+                again: Some(again),
+            };
+            let bearer = transport.endpoint.bearer.clone();
+            let next = self.relay_next(&mut transport, Some(error), &signs, standing);
+            match Box::pin(next).await {
+                Some(model) => request.model = model,
+                None => break answer.map_err(|error| error.scrub(&bearer)),
+            }
+            moved = true;
+        };
+        let (bearer, model) = (transport.endpoint.bearer.clone(), request.model);
+        match answer {
             Ok(completion) => {
                 let text = completion.text.trim().to_string();
                 let tokens = completion

@@ -897,3 +897,228 @@ async fn a_host_that_can_no_longer_renew_is_said_to_be_gone_and_is_not_rung() {
         assert_eq!(world.aftermath().await, (0, 1, 0), "{end}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// #8092: a night's rest, and what one call costs on this side
+// ---------------------------------------------------------------------------
+
+impl World {
+    /// The clock is turned on by that many hours for everything that runs out or was noted on this connection.
+    async fn hours_pass(&self, hours: i32) {
+        for sql in [
+            "UPDATE token SET expires_at = expires_at - make_interval(hours => $2) WHERE hosted_connection_id = $1",
+            "UPDATE agent_port_event_subscription \
+                SET expires_at = expires_at - make_interval(hours => $2), \
+                    window_started_at = window_started_at - make_interval(hours => $2), \
+                    recent_sent_at = ARRAY(SELECT at - make_interval(hours => $2) FROM unnest(recent_sent_at) at) \
+              WHERE connection_id = $1",
+            "UPDATE hosted_agent_connection SET proved_at = proved_at - make_interval(hours => $2) WHERE id = $1",
+            "UPDATE hosted_agent_liveness \
+                SET last_inbox_read_at = last_inbox_read_at - make_interval(hours => $2), \
+                    last_claim_at = last_claim_at - make_interval(hours => $2), \
+                    last_run_event_at = last_run_event_at - make_interval(hours => $2), \
+                    last_ping_at = last_ping_at - make_interval(hours => $2), \
+                    last_tool_call_at = last_tool_call_at - make_interval(hours => $2), \
+                    last_tool_error_at = last_tool_error_at - make_interval(hours => $2) \
+              WHERE connection_id = $1",
+        ] {
+            sqlx::query(sql)
+                .bind(self.hosted.connection)
+                .bind(hours)
+                .execute(&self.su)
+                .await
+                .expect("turn the clock");
+        }
+    }
+
+    /// The host calls with what it has, is told to renew, and does.
+    async fn renew_after_a_401(&mut self, refresh: &str) -> String {
+        let (status, _) = rpc_in(
+            &self.base,
+            &self.hosted.bearer,
+            Era::Modern,
+            ("tools/list", None),
+            json!(1),
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, 401, "the old access token opens nothing");
+        let (status, renewed) = self.renew(refresh).await;
+        assert_eq!(status, 200, "{renewed}");
+        let word = |key: &str| renewed[key].as_str().expect(key).to_string();
+        self.hosted.bearer = word("access_token");
+        word("refresh_token")
+    }
+
+    /// Whether the owner is told that the agent sleeps, of a call made two minutes ago.
+    async fn said_to_sleep(&self, words: &str) -> bool {
+        let run: Uuid = sqlx::query_scalar(
+            "SELECT r.id FROM agent_run r JOIN message m ON m.id = r.trigger_message_id \
+              WHERE r.workspace_id = $1 AND m.body LIKE '%' || $2",
+        )
+        .bind(self.hosted.workspace)
+        .bind(words)
+        .fetch_one(&self.su)
+        .await
+        .expect("the run");
+        sqlx::query(
+            "UPDATE outbox SET created_at = now() - interval '2 minutes', available_at = now() - interval '2 minutes' \
+              WHERE workspace_id = $1 AND kind = 'agent_job' AND lower(payload->>'run_id') = $2::text",
+        )
+        .bind(self.hosted.workspace)
+        .bind(run.to_string())
+        .execute(&self.su)
+        .await
+        .expect("two minutes ago");
+        let page: Value = reqwest::Client::new()
+            .get(format!(
+                "{}/v1/workspaces/{}/channels/{}/agent-runs/progress",
+                self.base, self.hosted.workspace, self.hosted.channel
+            ))
+            .bearer_auth(&self.hosted.human_jwt)
+            .send()
+            .await
+            .expect("progress")
+            .json()
+            .await
+            .expect("a page");
+        let mut runs = page["runs"].as_array().expect("runs").iter();
+        let row = runs
+            .find(|row| row["id"] == json!(run))
+            .unwrap_or_else(|| panic!("no {run} in {page}"));
+        row["asleep"] == json!(true)
+    }
+}
+
+/// The first call of the morning. Ten hours after the host last spoke its access token is long over, its subscription has fourteen
+/// hours left and its refresh token thirty days less a night: it is rung once, renews after one 401 and answers, and nobody is told
+/// that it sleeps. A day and a half without a word is another thing: the subscription ran out, nothing rings, the call waits, and
+/// now it is said to sleep. When it comes by itself it renews, subscribes again and does the work that waited.
+///
+/// RED: the access token's own end alone in `hosted_attached_sql` (no signal in the morning); `SignalPath::Subscription => false` in
+/// `agent_asleep` (said to sleep in the morning).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_host_answers_the_first_call_of_the_morning() {
+    let mut world = world().await;
+    let secret = || SECRET.to_string();
+    world
+        .receiver
+        .with(|mailbox| mailbox.pending.push(secret()));
+    chatgpt(&world)
+        .subscribe(Value::Null)
+        .await
+        .expect("a subscription");
+    let refresh = refresh_token_of(&world.hosted);
+
+    world.hours_pass(10).await;
+    assert_eq!(world.signals_for("좋은 아침이에요").await.len(), 1);
+    assert!(!world.said_to_sleep("좋은 아침이에요").await);
+    let refresh = world.renew_after_a_401(&refresh).await;
+    chatgpt(&world).do_the_work().await;
+    world.settle().await;
+    assert_eq!(world.aftermath().await, (1, 0, 1), "one answer, no line");
+    assert_eq!(world.receiver.with(|mailbox| mailbox.events.len()), 1);
+
+    world.hours_pass(36).await;
+    assert!(world.signals_for("주말 잘 쉬었어요?").await.is_empty());
+    assert_eq!(world.aftermath().await, (1, 0, 2), "it waits, and no line");
+    assert_eq!(world.count("agent_port_event_subscription").await, 0);
+    assert!(world.said_to_sleep("주말 잘 쉬었어요?").await);
+
+    world.renew_after_a_401(&refresh).await;
+    world
+        .receiver
+        .with(|mailbox| mailbox.pending.push(secret()));
+    chatgpt(&world)
+        .subscribe(Value::Null)
+        .await
+        .expect("a subscription again");
+    chatgpt(&world).do_the_work().await;
+    world.settle().await;
+    assert_eq!(world.aftermath().await, (2, 0, 2), "both are answered");
+}
+
+/// What one call costs on this side, with the sender's own loop at the pace it ships with: from the answer that the message is
+/// stored to the signal at the host, and from the host's answer to the answer's message in the room. The relay to the open apps
+/// is not in it. Neither is ever a second for a call that comes alone. One that comes right after a signal waits for the ten
+/// seconds between two signals (`urgent_gap`), which is meant: a host just told looks for all that waits.
+///
+/// RED: the `poll_interval` of a second that `EventSenderConfig::from_env` had.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn this_side_takes_less_than_a_second_of_a_call() {
+    let world = world().await;
+    world.drain.abort();
+    let pace = EventSenderConfig::from_env(OUTBOUND_MASTER_KEY);
+    let looks_every = pace.poll_interval;
+    let worker = EventSignalWorker::with_resolver(
+        momo_relay_pool_with_max(4).await,
+        world.receiver.clone(),
+        PublicResolver,
+        EventSenderConfig {
+            enabled: true,
+            allowed_hosts: vec![RECEIVER_HOST.to_string()],
+            ..pace
+        },
+    );
+    let drain = tokio::spawn(async move { worker.run(std::future::pending()).await });
+    world
+        .receiver
+        .with(|mailbox| mailbox.pending.push(SECRET.to_string()));
+    let host = chatgpt(&world);
+    host.subscribe(Value::Null).await.expect("a subscription");
+
+    let (mut out, mut back) = (Vec::new(), Vec::new());
+    for nth in 0..12u64 {
+        // At every moment of the sender's clock, which the signal before has just told, and past the window of the call before.
+        tokio::time::sleep(Duration::from_millis(1_854 * nth % 3_000)).await;
+        sqlx::query(
+            "UPDATE agent_port_event_subscription SET window_started_at = now() - interval '2 minutes' \
+              WHERE connection_id = $1",
+        )
+        .bind(world.hosted.connection)
+        .execute(&world.su)
+        .await
+        .expect("the window of the call before is over");
+        let before = world.receiver.with(|mailbox| mailbox.events.len());
+        world.ask_in_the_channel(&format!("부탁 {nth}번")).await;
+        let stored = std::time::Instant::now();
+        while world.receiver.with(|mailbox| mailbox.events.len()) == before {
+            assert!(stored.elapsed() < Duration::from_secs(20), "no signal");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        out.push(stored.elapsed());
+        let started = host.tool("oort_job_start", json!({})).await;
+        let answered = std::time::Instant::now();
+        let done = host
+            .tool(
+                "oort_run_complete",
+                json!({"leaseHandle": started["job"]["leaseHandle"], "status": "succeeded", "body": "했어요"}),
+            )
+            .await;
+        assert!(done["messageId"].is_string(), "{done}");
+        back.push(answered.elapsed());
+    }
+    let before = world.receiver.with(|mailbox| mailbox.events.len());
+    world.ask_in_the_channel("바로 이어서 하나 더").await;
+    let stored = std::time::Instant::now();
+    while world.receiver.with(|mailbox| mailbox.events.len()) == before {
+        assert!(stored.elapsed() < Duration::from_secs(20), "no signal");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let next = stored.elapsed();
+    println!("right after a signal: {next:?}");
+    assert!((5..=11).contains(&next.as_secs()), "{next:?}");
+    drain.abort();
+    for (what, mut times) in [("stored -> signal", out), ("answer -> room", back)] {
+        times.sort_unstable();
+        let (middle, worst) = (times[times.len() / 2], times[times.len() - 1]);
+        println!(
+            "{what}: middle {middle:?}, worst {worst:?} of {}",
+            times.len()
+        );
+        assert!(worst < Duration::from_secs(1), "{what}: {times:?}");
+    }
+    assert!(looks_every <= Duration::from_millis(500), "{looks_every:?}");
+}

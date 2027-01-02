@@ -16,6 +16,10 @@
 
 use super::*;
 
+/// What an outside agent is and how it looks, chosen by a person, and whether it is asleep (증보 28 · 30).
+#[path = "outside_agents_8092.rs"]
+mod outside;
+
 /// What the door answered.
 #[derive(Debug)]
 struct Pressed {

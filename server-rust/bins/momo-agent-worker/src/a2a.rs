@@ -1032,6 +1032,7 @@ mod tests {
             config: serde_json::json!({}),
             max_run_steps: 50,
             workspace_settings: serde_json::json!({}),
+            team_key_models: None,
             paused: false,
             hosted_delivery_disabled: false,
             hosted_active_connection_id: None,

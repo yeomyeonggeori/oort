@@ -44,11 +44,16 @@
 //! label it was chosen on refuses the turn instead of answering on another
 //! provider — the same `linkResolved: false` this surface reports.
 
+use std::collections::HashMap;
+
 use axum::extract::State;
 use axum::{Extension, Json};
+use chrono::{DateTime, Utc};
+use momo_agent::is_placeholder_model_name;
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_db::with_provider_link_admin_tx;
+use momo_db::{with_provider_link_admin_tx, DbError, PgConnection};
+use momo_settings::key_relay::{first_asked, read_key_states, KeyState};
 use momo_settings::{
     answering_row, delete_default_ai, read_chain_metadata, read_default_ai, read_link_mask,
     read_link_metadata, redacted_endpoint_label, sanitized_model_id, team_key_opens_from_mask,
@@ -57,6 +62,7 @@ use momo_settings::{
 };
 
 use momo_workspace_actions::model_name::{is_unknown_there, model_to_send};
+use uuid::Uuid;
 
 use crate::dto::{
     OptionalPatch, ProviderDefaultAiGuardrailDto, ProviderDefaultAiResponse,
@@ -174,6 +180,58 @@ struct Snapshot {
     link: Option<StoredProviderLink>,
     mask: Option<StoredKeyMask>,
     chain: Vec<StoredChainEntry>,
+    /// Where the team's keys are one list (#8099): what is known of each, and the time. `None`: they are not.
+    relay: Option<(HashMap<Uuid, KeyState>, DateTime<Utc>)>,
+}
+
+/// Where the team's keys are one list, no row names the key: the first that has the row's model is asked (ADR-0135 증보
+/// 2027-01-02 KR7), and the place a row was picked at does not matter.
+fn on_the_list(
+    agent_model: &str,
+    snapshot: &Snapshot,
+    role: DefaultAiRole,
+) -> Option<ProviderDefaultAiRowDto> {
+    let (states, now) = snapshot.relay.as_ref()?;
+    let row = answering_row(&snapshot.rows, role);
+    let picked = row.and_then(|row| row.model_id.as_deref());
+    let agent_model = match is_placeholder_model_name(agent_model) {
+        true => "",
+        false => agent_model,
+    };
+    let link = snapshot.link.as_ref();
+    let first = first_asked(link, &snapshot.chain, states, *now, picked, agent_model);
+    let (position, base_url, model) = first?;
+    let own = row.filter(|row| row.role == role);
+    Some(ProviderDefaultAiRowDto {
+        source: TEAM_LINK_SOURCE,
+        link_position: position,
+        endpoint_label: redacted_endpoint_label(&base_url),
+        link_resolved: true,
+        model_id: match own {
+            Some(row) => row.model_id.clone(),
+            None => sanitized_model_id(&model),
+        },
+        is_default: own.is_none(),
+        updated_by: own
+            .and_then(|row| row.updated_by_member_id)
+            .map(|id| id.to_string()),
+        updated_at_ms: own.map(|row| row.updated_at_ms),
+    })
+}
+
+/// What the tables say of the keys, where they are one list.
+async fn read_relay(
+    conn: &mut PgConnection,
+    relay: bool,
+) -> Result<Option<(HashMap<Uuid, KeyState>, DateTime<Utc>)>, DbError> {
+    if !relay {
+        return Ok(None);
+    }
+    let states = read_key_states(conn).await?;
+    let now = momo_db::sqlx::query_scalar("SELECT now()")
+        .fetch_one(conn)
+        .await?;
+    Ok(Some((states, now)))
 }
 
 /// What `role` runs on: the row that answers for it — its own or, for the
@@ -185,6 +243,9 @@ fn answers_for(
     snapshot: &Snapshot,
     role: DefaultAiRole,
 ) -> Option<ProviderDefaultAiRowDto> {
+    if let Some(first) = on_the_list(agent_model, snapshot, role) {
+        return Some(first);
+    }
     let link = snapshot.link.as_ref();
     let Some(row) = answering_row(&snapshot.rows, role) else {
         return head_link(env, agent_model, link, snapshot.mask.as_ref());
@@ -261,6 +322,7 @@ pub async fn get(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderDefaultAiResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
+    let relay = state.key_relay_enabled;
     let snapshot = with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
         Box::pin(async move {
             Ok(Snapshot {
@@ -268,6 +330,7 @@ pub async fn get(
                 link: read_link_metadata(conn).await?,
                 mask: read_link_mask(conn).await?,
                 chain: read_chain_metadata(conn).await?,
+                relay: read_relay(conn, relay).await?,
             })
         })
     })
@@ -302,6 +365,7 @@ pub async fn put(
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
     let env_base_url = state.settings.env_provider.base_url.clone();
+    let relay = state.key_relay_enabled;
 
     // `Err(position)` = the body referenced a position that is not configured;
     // the transaction rolls back nothing because nothing was written yet.
@@ -375,6 +439,7 @@ pub async fn put(
                     link,
                     mask,
                     chain,
+                    relay: read_relay(conn, relay).await?,
                 }))
             })
         })
@@ -460,6 +525,7 @@ mod tests {
             link: None,
             mask: None,
             chain: vec![],
+            relay: None,
         };
         response(&env, agent_model, &snapshot)
     }

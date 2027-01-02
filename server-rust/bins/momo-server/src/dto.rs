@@ -105,6 +105,13 @@ pub struct RenameSelfMemberRequest {
     pub handle: Option<String>,
 }
 
+/// `PUT /v1/workspaces/{ws}/agents/{agent}/product` (ADR-0162 증보 28 PR1, #8092): what the agent is now. `null`: nobody says.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProductResponse {
+    pub product: Option<&'static str>,
+}
+
 /// `PATCH /v1/workspaces/{ws}/agents/{agent}` (ADR-0186 증보 V4). The display
 /// name only: handle, profile, scopes and role are not accepted here, so this
 /// surface cannot become a second write for them.
@@ -2916,6 +2923,13 @@ pub struct AgentRunProgressDto {
     /// The caller may from this moment on, if nobody has taken it by then. Never beside `canRecall`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recall_at_ms: Option<i64>,
+    /// ADR-0162 증보 30 (#8092): nobody has taken the call, nothing wakes the agent, and it has not looked lately. Only for
+    /// whoever may be told `canRecall`. `true` or absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<bool>,
+    /// It will be said from this moment on, if nothing changes by then. Never beside `asleep`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asleep_at_ms: Option<i64>,
     /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
     /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
     /// plan's text is never here (ADR-0200 증보 7 7-7).
@@ -5035,6 +5049,13 @@ pub struct WorkspaceDto {
     /// The values `product` takes when a person invites or connects an outside agent (#8092, ADR-0193 D28). A server that
     /// does not know the field leaves the key out, and there an app does not send it.
     pub hosted_agent_products: [&'static str; 5],
+    /// ADR-0162 증보 28 (#8092) — whoever may rename an agent may say which of those it is after it has come in, and give it a
+    /// picture. A server that leaves the keys out has neither path, and there an app shows no place for them.
+    pub agent_product_editable: bool,
+    pub agent_avatar_editable: bool,
+    /// ADR-0171 (#8092) — a doorbell can be registered on this server (`MOMO_DOORBELL_ENABLED`). An app that is told so opens
+    /// its form; one that is not told (an older server) does not know.
+    pub doorbell_enabled: bool,
     /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
@@ -6599,6 +6620,10 @@ pub struct AgentProfileInput {
         deserialize_with = "present_or_null"
     )]
     pub agent_reactions: Option<Option<String>>,
+    /// #8099 (ADR-0135 증보 2027-01-02 KR6): on a profile PUT, whether the agent answers on its chosen model only; absent
+    /// leaves it unchanged. Ignored on create (a new agent starts with the column's default, off).
+    #[serde(default, alias = "model_only")]
+    pub model_only: Option<bool>,
 }
 
 /// A field that tells "absent" (`None`, via `#[serde(default)]`) from "explicitly null"
@@ -7135,6 +7160,24 @@ pub struct HostedDoorbellResponse {
     pub last_fired_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_status: Option<String>,
+    /// Only in the answer of a registration (ADR-0171 증보, #8092): how the ring that tries it went.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ring: Option<HostedDoorbellFirstRingDto>,
+}
+
+/// openapi `HostedDoorbellFirstRing` — the doorbell was registered, and was rung once. Whatever this says, it is registered.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedDoorbellFirstRingDto {
+    /// `delivered` | `failed` | `pending` (not known yet; the connection's `doorbellLastStatus` will say) | `limited` (not rung:
+    /// this connection was rung too lately).
+    pub result: &'static str,
+    /// With `delivered` and `failed`: `ok_200`, `http_401`, `timeout`, … as `doorbellLastStatus` has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// With `limited`: when the next ring may be asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_allowed_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -7307,6 +7350,9 @@ pub struct HostedOauthConsentPreviewResponse {
     /// ADR-0162 증보 23 AS1: how many other sign-in connections those signals reach, the ones attached
     /// already. `0` where `turnsOnSignals` is `false`, and for a caller who is no workspace admin.
     pub signals_reach_others: i64,
+    /// ADR-0162 증보 29 (#8092): the signals stay off, and the caller is no workspace admin, who alone can turn them on.
+    /// `false` where this server sends none.
+    pub signals_need_admin: bool,
     /// The `pairing_pending` OAuth connections this request may be bound to.
     pub candidates: Vec<HostedOauthCandidateDto>,
 }
@@ -7342,6 +7388,8 @@ pub struct HostedOauthDecisionRequest {
 pub struct HostedOauthDecisionResponse {
     pub redirect_to: String,
     pub connection_id: String,
+    /// As the preview's `signalsNeedAdmin`, now that it is approved. `false` for a denial.
+    pub signals_need_admin: bool,
 }
 
 /// Generic agent bearer metadata. There is deliberately no raw token, digest,
@@ -7436,6 +7484,8 @@ pub struct AgentProfileDto {
     /// ADR-0200 증보 8 L10 (#6067): the agent's own reaction switch as stored — `"off"` ·
     /// `"status"` · `"free"`, or `null` = follows the workspace. Always present.
     pub agent_reactions: Option<String>,
+    /// #8099: `true` = no other model answers in place of the chosen one.
+    pub model_only: bool,
 }
 
 /// Swift `AgentProfileResponse` (:577-579).
@@ -7450,7 +7500,7 @@ pub struct AgentProfileResponse {
 /// stopping, lifting, or retrying a personal agent). Carries only identity and
 /// pause state so owner-only fields (`instructions`, `modelPref`,
 /// `effortPref`, `enabledTools`, `triggers`, `modelSource`, `threadReplyWake`,
-/// `agentReactions`) are absent from the serialized JSON.
+/// `agentReactions`, `modelOnly`) are absent from the serialized JSON.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RedactedAgentPauseProfileDto {

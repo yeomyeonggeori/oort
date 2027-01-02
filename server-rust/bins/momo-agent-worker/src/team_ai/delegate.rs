@@ -1091,7 +1091,7 @@ impl AgentWorker {
                 run_id,
                 transport,
                 &model,
-                &gathered.trigger_text,
+                (requester.member_id, &gathered.trigger_text),
                 &shown,
                 &mut trace,
                 &mut spend,
@@ -1518,13 +1518,17 @@ impl AgentWorker {
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-        transport: &ResolvedTransport,
+        transport: &mut ResolvedTransport,
         model: &str,
-        trigger_text: &str,
+        (requester, trigger_text): (Uuid, &str),
         shown: &str,
         trace: &mut TurnTrace,
         spend: &mut Option<Spend>,
     ) -> Merged {
+        let mut model = model.to_string();
+        trace.model_swap = transport.model_swap();
+        let started = Instant::now();
+        let mut tries = 0;
         let mut messages = vec![
             ChatMessage::system(exec::MERGE_SYSTEM_PROMPT.to_string()),
             ChatMessage::user(team_ai::user_turn(trigger_text)),
@@ -1534,14 +1538,14 @@ impl AgentWorker {
             },
             ChatMessage::user(shown.to_string()),
         ];
-        for _attempt in 0..2 {
+        while tries < 2 {
             let prompt_chars: usize = messages
                 .iter()
                 .map(|message| message.content.chars().count())
                 .sum();
             let request = ChatRequest {
                 provider: None,
-                model: model.to_string(),
+                model: model.clone(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
                 room: Some(team_ai::THOUGHT_TOKENS),
@@ -1551,13 +1555,48 @@ impl AgentWorker {
             };
             let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
             let ended = HowItEnded::default();
+            let signs = Signs::of(transport);
+            let asking = self
+                .provider
+                .complete_streaming(&transport.endpoint, &request, &ended);
             let attempt = tokio::time::timeout(
                 self.config.team_ai_model_timeout,
-                self.provider
-                    .complete_streaming(&transport.endpoint, &request, &ended),
+                key_relay::watched(&signs, asking),
             )
             .await;
             trace.model_calls += 1;
+            // #8099: what Hermes said, written up on the next key or by the next model. Hermes itself is not asked again.
+            let standing = Standing {
+                workspace_id: job.workspace_id,
+                run_id: Some(run_id),
+                requester: Some(requester),
+                left: (self.config.team_ai_request_deadline).saturating_sub(started.elapsed()),
+                images: false,
+                first_try: job.attempts <= 1,
+                waited: false,
+                same_company: false,
+                again: None,
+            };
+            if let Some((next, paid)) = self
+                .relay_goes_on(transport, &attempt, &signs, standing)
+                .await
+            {
+                if paid {
+                    *spend = Spend::add(*spend, Spend::of(None, prompt_chars, ceiling));
+                    self.note_request_spend(
+                        job,
+                        payload,
+                        run_id,
+                        *spend,
+                        &next,
+                        trace.web_searches,
+                    );
+                }
+                trace.goes_on(transport, &next);
+                model = next;
+                continue;
+            }
+            tries += 1;
             match attempt {
                 Ok(Ok(completion)) => {
                     *spend = Spend::add(*spend, Spend::of(completion.usage, prompt_chars, ceiling));
@@ -1567,7 +1606,7 @@ impl AgentWorker {
                         payload,
                         run_id,
                         *spend,
-                        model,
+                        &model,
                         trace.web_searches,
                     );
                     if !completion.tool_calls.is_empty() {
@@ -1600,7 +1639,7 @@ impl AgentWorker {
                         payload,
                         run_id,
                         *spend,
-                        model,
+                        &model,
                         trace.web_searches,
                     );
                 }

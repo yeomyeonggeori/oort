@@ -333,6 +333,8 @@ pub struct AppState {
     /// ADR-0238 D4 (#8174) — the operator's switch for how often the app was used and went down
     /// (`MOMO_APP_RUNS`, default **off**). Off, the send and the operator's read are not mounted.
     pub app_runs_enabled: bool,
+    /// How long a doorbell's registration waits to hear how its first ring went (ADR-0171, #8092).
+    pub doorbell_first_ring_wait: std::time::Duration,
     /// ADR-0238 D3 (#8174) — who sent how much today, in this process's memory and nowhere else.
     pub app_run_intake: Arc<app_runs::AppRunIntake>,
     /// ADR-0243 D15 (#4253) — the operator's switch for the page an invite link opens (`MOMO_JOIN_PAGE_ENABLED`,
@@ -349,6 +351,9 @@ pub struct AppState {
     /// `AGENT_MODEL`, the worker's setting. This process asks no model for anything; it reads it to say which one
     /// a 「기본 AI」 row nobody picked runs on (#8097). Blank: nobody set it.
     pub agent_model: String,
+    /// `OORT_KEY_RELAY_ENABLED` (ADR-0135 증보 2027-01-02, #8099), the worker's setting: the team's keys are one list and
+    /// the next takes over. This process asks no model; it says by it who is asked first. Default **off**.
+    pub key_relay_enabled: bool,
     /// ADR-0217 증보 3 (#8097) — the operator's switch for asking whether the team AI should answer what nobody called it
     /// with (`DM_LISTEN_ENABLED`, default **off**). The worker is given the same value. Go by [`Self::listens`].
     pub dm_listen: bool,
@@ -651,12 +656,14 @@ impl AppState {
             projects_enabled: false,
             project_panes_enabled: false,
             app_runs_enabled: false,
+            doorbell_first_ring_wait: routes::hosted_agent_doorbell::FIRST_RING_WAIT,
             app_run_intake: Arc::default(),
             join_page_enabled: false,
             join_page_lookups: Arc::default(),
             operator_contact_url: None,
             shared_runner_allowed_models: Vec::new(),
             agent_model: String::new(),
+            key_relay_enabled: false,
             dm_listen: false,
             agent_name_calls: false,
             messenger_map: Default::default(),
@@ -1216,6 +1223,12 @@ impl AppState {
         self
     }
 
+    /// Conformance tests without a sender: how long a registration waits for its first ring.
+    pub fn with_doorbell_first_ring_wait(mut self, wait: std::time::Duration) -> Self {
+        self.doorbell_first_ring_wait = wait;
+        self
+    }
+
     /// Set the switch of the invite page (`MOMO_JOIN_PAGE_ENABLED`, ADR-0243 D15, #4253). Default: off.
     pub fn with_join_page_enabled(mut self, enabled: bool) -> Self {
         self.join_page_enabled = enabled;
@@ -1238,6 +1251,11 @@ impl AppState {
     /// Say what the worker was told as `AGENT_MODEL` (#8097). Default: nothing.
     pub fn with_agent_model(mut self, model: impl Into<String>) -> Self {
         self.agent_model = model.into();
+        self
+    }
+
+    pub fn with_key_relay(mut self, enabled: bool) -> Self {
+        self.key_relay_enabled = enabled;
         self
     }
 
@@ -2144,6 +2162,23 @@ pub fn build_app(state: AppState) -> Router {
                 .delete(routes::provider_link::delete),
         )
         .route("/v1/provider/link/test", post(routes::provider_link::test))
+        // #8099 — the same keys as one list, one at a time. The same operator gate.
+        .route(
+            "/v1/provider/keys",
+            get(routes::provider_keys::list).post(routes::provider_keys::add),
+        )
+        .route(
+            "/v1/provider/keys/order",
+            put(routes::provider_keys::set_order),
+        )
+        .route(
+            "/v1/provider/keys/check",
+            post(routes::provider_keys::check),
+        )
+        .route(
+            "/v1/provider/keys/{key}",
+            put(routes::provider_keys::replace).delete(routes::provider_keys::remove),
+        )
         // #3886 — 「한도·남은 크레딧」: operator-typed monthly budget + oort's
         // month-to-date spend ESTIMATE per company. Same operator gate.
         .route("/v1/provider/limits", get(routes::provider_limits::get))
@@ -3300,6 +3335,23 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
             patch(routes::agents::rename),
+        )
+        // ADR-0162 증보 28 (#8092) — what an agent is, and its picture, by whoever may rename it. A person's app session only.
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/product",
+            put(routes::agent_face::put_product),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/avatar/uploads",
+            post(routes::member_avatar::create_agent_upload),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/avatar/{id}/complete",
+            post(routes::member_avatar::complete_agent),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/avatar",
+            delete(routes::member_avatar::remove_agent),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/profile",
