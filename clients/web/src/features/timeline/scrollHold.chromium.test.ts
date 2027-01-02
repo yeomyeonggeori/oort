@@ -47,6 +47,8 @@ type Probe = {
   moved: number;
   scrollTop: number;
   gap: number;
+  /** `calm` 단계 뒤(없으면 처음부터) 온 스크롤 이벤트의 수. */
+  scrolls: number;
 };
 
 declare global {
@@ -105,6 +107,8 @@ function installLab() {
   let hold: ReturnType<Window["__scrollHold"]["holdScrollPosition"]> | null = null;
   let rowAttribute = "data-row";
   let drawOnScroll: (() => void) | null = null;
+  let unmeasuredRow = false;
+  let scrolls = 0;
   const rowAt = (index: number) => list.children[index] as HTMLElement;
   /** 줄을 `amount`px 키운다(0 · 120 · 400 가운데 하나). */
   const grow = (row: HTMLElement, amount: number) => {
@@ -173,6 +177,27 @@ function installLab() {
         drawOnScroll?.();
         drawOnScroll = null;
       });
+      // 아직 재지 않은 줄(`unmeasuredRow` 단계): 바닥에 서면 그 줄을 걷어 어림 높이로 세고(120px 짧다), 짧아진 바닥으로 당겨지면 같은 프레임에 다시
+      // 그린다. 걷히지 않은 채 세 프레임을 나야 재어지고, 그 뒤로는 걷어도 높이가 그대로다.
+      unmeasuredRow = false;
+      scrolls = 0;
+      let shownFor = 0;
+      box.addEventListener("scroll", () => {
+        scrolls += 1;
+        if (!unmeasuredRow || !rowAt(1).classList.contains("grow-120") || box.scrollHeight - box.scrollTop - box.clientHeight > 1) return;
+        shownFor = 0;
+        grow(rowAt(1), 0);
+        requestAnimationFrame(() => {
+          grow(rowAt(1), 120);
+          const watch = () => {
+            if (!unmeasuredRow) return;
+            shownFor += 1;
+            if (shownFor > 3) unmeasuredRow = false;
+            else requestAnimationFrame(watch);
+          };
+          if (shownFor === 0) requestAnimationFrame(watch);
+        });
+      });
       if (!withHold) return;
       // 진입 판정은 `Timeline.tsx` 와 같다: 상자에 `data-placed` 가 없으면 진입 중(값은 보지 않는다 — 안전판 `timeout` 도 자리 잡은 것).
       const scroller = box;
@@ -230,6 +255,8 @@ function installLab() {
             box.getBoundingClientRect();
             box.dispatchEvent(new Event("scroll"));
           }
+          else if (name === "unmeasuredRow") unmeasuredRow = true;
+          else if (name === "calm") scrolls = 0;
           else if (name === "prepend") lab.token += 1;
           // 목록이 새 줄을 그리기 전에 알린다(`Timeline.tsx` 의 레이아웃 효과). `amount` 번 줄부터가 붙은 뒤에도 같은 글이다.
           else if (name === "prepended") {
@@ -252,6 +279,7 @@ function installLab() {
         moved: Math.round((watch.getBoundingClientRect().top - before) * 100) / 100,
         scrollTop: box.scrollTop,
         gap: Math.round(box.scrollHeight - box.scrollTop - box.clientHeight),
+        scrolls,
       };
     },
   };
@@ -313,6 +341,20 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     expect(Math.abs(shrunk.moved)).toBeLessThanOrEqual(1);
     expect(shrunk.scrollTop).toBe(500);
   });
+
+  it.skipIf(!chromiumAvailable)("가상 목록: 바닥에 서면 재지 않은 줄을 걷었다가 같은 프레임에 다시 그려도 바닥에 남고, 되풀이는 멎는다 (#8448)", async () => {
+    // 리눅스 WebKit 을 막 켠 첫 열기에서 잡은 차례다. 크기가 그대로라 ResizeObserver 가 오지 않아 137px 위에 굳었고, 프레임마다 다시 붙이자 끝없이 되풀이됐다.
+    const held = await scene({ kind: "virtual", hold: true, startTop: "bottom", before: ["growAbove:120"], steps: ["unmeasuredRow+growLast:120", "wait:900", "calm", "wait:300"] });
+    expect(held.gap).toBe(0);
+    expect(held.scrolls).toBe(0);
+  }, 15_000);
+
+  it.skipIf(!chromiumAvailable)("가상 목록: 그 사이 위로 옮긴 사람은 바닥으로 끌어내리지 않는다 — 휠도, 손이 없는 이동(찾기)도 (#8448)", async () => {
+    const wheel = await scene({ kind: "virtual", hold: true, startTop: "bottom", before: ["growAbove:120"], steps: ["unmeasuredRow+growLast:120", "wheel:-90", "wait:900"] });
+    expect(wheel.gap).toBeGreaterThanOrEqual(80);
+    const found = await scene({ kind: "virtual", hold: true, startTop: "bottom", before: ["growAbove:120"], steps: ["unmeasuredRow+growLast:120", "scroll:-600", "wait:900"] });
+    expect(found.gap).toBeGreaterThanOrEqual(480);
+  }, 15_000);
 
   it.skipIf(!chromiumAvailable)("평범한 목록: 스크롤과 같은 프레임에 줄이 자라도 보던 줄은 스크롤한 만큼만 움직인다", async () => {
     // 스크롤 이벤트가 그 프레임의 ResizeObserver 보다 먼저 온다: 거기서 자리를 다시 적으면 자람이 섞여 사라진다(대조 = 손 없음 90px).
