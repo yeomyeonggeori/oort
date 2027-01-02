@@ -9,7 +9,7 @@
 //! | its script looks at its wake address | the address has a value nobody was given before (`momo_agent::wake_value`) |
 //! | a doorbell · an event subscription | it is sent again, as [`super::hosted_agent_doorbell::ring`] does |
 //!
-//! **One judgement.** [`waiting_calls_in_tx`] says which calls can be announced again, for the button ([`offers_in_tx`]) and for
+//! **One judgement.** [`waiting_calls`] says which calls can be announced again, for the button ([`offers_in_tx`]) and for
 //! the door ([`recall`]), which asks it once more under the locks.
 //!
 //! **Lock order.** The connection `FOR NO KEY UPDATE`: an agent that takes a job holds it `FOR SHARE` from its proof on, so
@@ -112,26 +112,33 @@ struct WaitingCall {
     now: DateTime<Utc>,
 }
 
-/// Which of `runs` (`(run, agent)`) are such calls. One statement, however many there are, and none where nothing reaches any of
-/// their agents.
-async fn waiting_calls_in_tx(
-    ways: Ways,
+/// Since when nobody has taken those of `runs` (`(run, agent)`) that wait for an agent with a connection. One statement, however
+/// many there are; what is said of a call (here, and in `agent_asleep`) is worked out from the one answer.
+pub(crate) async fn untaken_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     runs: &[(Uuid, Uuid)],
     wakes: &AgentWakes,
-) -> Result<HashMap<Uuid, WaitingCall>, DbError> {
+) -> Result<HashMap<Uuid, DateTime<Utc>>, DbError> {
+    let calls: Vec<(Uuid, Uuid, Uuid)> = runs
+        .iter()
+        .filter_map(|(run, agent)| Some((*run, *agent, *wakes.connections.get(agent)?)))
+        .collect();
+    Ok(momo_outbox::untaken_hosted_calls_in_tx(conn, workspace_id, &calls).await?)
+}
+
+/// Which of `runs` (`(run, agent)`) are such calls, by [`untaken_in_tx`].
+fn waiting_calls(
+    ways: Ways,
+    runs: &[(Uuid, Uuid)],
+    wakes: &AgentWakes,
+    untaken: &HashMap<Uuid, DateTime<Utc>>,
+) -> HashMap<Uuid, WaitingCall> {
     let reached = |agent: Uuid| {
         let (connection, facts) = wakes.of(agent)?;
         Some((connection, ways.to(&facts)?, facts.now))
     };
-    let calls: Vec<(Uuid, Uuid, Uuid)> = runs
-        .iter()
-        .filter_map(|(run, agent)| Some((*run, *agent, reached(*agent)?.0)))
-        .collect();
-    let untaken = momo_outbox::untaken_hosted_calls_in_tx(conn, workspace_id, &calls).await?;
-    Ok(runs
-        .iter()
+    runs.iter()
         .filter_map(|(run, agent)| {
             let since = *untaken.get(run)?;
             let (connection, way, now) = reached(*agent)?;
@@ -143,7 +150,7 @@ async fn waiting_calls_in_tx(
             };
             Some((*run, call))
         })
-        .collect())
+        .collect()
 }
 
 /// What is offered for `runs` that nobody has taken. The caller names only runs whose reader may call the agent again, as
@@ -154,8 +161,9 @@ pub(crate) async fn offers_in_tx(
     workspace_id: Uuid,
     runs: &[(Uuid, Uuid)],
     wakes: &AgentWakes,
+    untaken: &HashMap<Uuid, DateTime<Utc>>,
 ) -> Result<HashMap<Uuid, RecallOffer>, DbError> {
-    let calls = waiting_calls_in_tx(ways, conn, workspace_id, runs, wakes).await?;
+    let calls = waiting_calls(ways, runs, wakes, untaken);
     let next = next_turns_in_tx(conn, workspace_id, calls.values()).await?;
     Ok(calls
         .into_iter()
@@ -351,7 +359,9 @@ async fn recall_in_tx(
         return Ok(Ok(Recalled::NotWaiting(phase)));
     }
     let wakes = AgentWakes::read_in_tx(conn, workspace_id, &[agent]).await?;
-    let calls = waiting_calls_in_tx(ways, conn, workspace_id, &[(run_id, agent)], &wakes).await?;
+    let runs = [(run_id, agent)];
+    let untaken = untaken_in_tx(conn, workspace_id, &runs, &wakes).await?;
+    let calls = waiting_calls(ways, &runs, &wakes, &untaken);
     let Some(call) = calls.get(&run_id).copied() else {
         return Ok(Ok(Recalled::Unreachable));
     };

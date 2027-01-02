@@ -20857,7 +20857,7 @@ async fn the_plugin_install_card_installs_as_the_approver_and_equals_the_rest_ro
 //     previews it (same test);
 //   * `settle_member_avatar_upload_in_tx`: drop `avatar_image_id = NULL`  → the person's
 //     own upload dies on `member_avatar_exclusive_ck` (`…human_upload_and_removal_…`);
-//   * `clear_own_member_avatar_in_tx`: drop the image branch              → 「내 사진 지우기」
+//   * `clear_member_avatar_in_tx`: drop the image branch              → 「내 사진 지우기」
 //     leaves the agent-set picture on (same test).
 // ---------------------------------------------------------------------------
 
@@ -22076,6 +22076,10 @@ async fn member_avatar_set_human_upload_and_removal_coexist_with_an_agent_set_im
     // ---- the person's own upload replaces the agent-set image ------------------------------
     let media = tenant_3786(&w.app, ws, move |conn| {
         Box::pin(async move {
+            let actor = momo_messaging::AvatarActor {
+                member_id: person,
+                via_token_id: None,
+            };
             let media = momo_messaging::reserve_member_avatar_upload_in_tx(
                 conn,
                 ws,
@@ -22092,7 +22096,7 @@ async fn member_avatar_set_human_upload_and_removal_coexist_with_an_agent_set_im
                     ws,
                     person,
                     media,
-                    None,
+                    actor,
                     "drive-own",
                     "me.png",
                     "image/png",
@@ -22105,7 +22109,7 @@ async fn member_avatar_set_human_upload_and_removal_coexist_with_an_agent_set_im
                 ws,
                 media,
                 person,
-                None,
+                actor,
                 true,
                 ("image/png", 70),
                 ("image/png", 70),

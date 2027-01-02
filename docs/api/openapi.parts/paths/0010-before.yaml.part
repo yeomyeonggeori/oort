@@ -2697,6 +2697,99 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {description: Caller is the last active owner, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/product:
+    put:
+      tags: [agents]
+      operationId: setAgentProduct
+      summary: Say which product an outside agent is, or take that back (ADR-0162 증보 28, #8092).
+      description: >
+        For the agent's face alone; no permission, call or waking reads it. Whoever may rename the agent
+        (`renameAgent`) may choose, in a person's own app session: an agent bearer, a developer connection and a
+        narrow token are 403. Works for an agent whose connection has ended. The roster's `product` changes at once,
+        each room the agent sits in gets one `member.renamed` broadcast with the name unchanged, and the audit
+        row is `agent.product.set`. Choosing what is chosen already writes nothing. The server never fills this in
+        by itself. Offered where `WorkspaceDto.agentProductEditable` is true.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AgentProduct"}}}
+      responses:
+        "200": {description: What the agent is now., content: {application/json: {schema: {$ref: "#/components/schemas/AgentProduct"}}}}
+        "400": {description: The body is not an object with a known `product` or null and nothing else., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such live agent (told to workspace admins only)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: The agent never had an outside connection (`error.code` `agent_has_no_connection`)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/avatar/uploads:
+    post:
+      tags: [agents]
+      operationId: createAgentAvatarUpload
+      summary: Open an upload session for an agent's picture (ADR-0162 증보 28, #8092).
+      description: >
+        `createMyAvatarUpload` for an agent: the same body, answer, formats, size and limit (20 sessions an hour for
+        one agent, whoever opens them). Whoever may rename the agent may, in a person's own app session, also
+        before the agent has come in. Offered where `WorkspaceDto.agentAvatarEditable` is true.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CreateMemberAvatarUploadRequest"}}}
+      responses:
+        "201": {description: Pending row and resumable capability URL created., content: {application/json: {schema: {$ref: "#/components/schemas/AttachmentUploadResponse"}}}}
+        "400": {description: Invalid name or a mime outside the allow-list., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such live agent (told to workspace admins only)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "413": {description: Declared size is 0 or above 5 MiB., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "429": {description: Too many upload sessions for this agent in the last hour., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "503": {description: Drive archive is not configured (`error.code` `drive_not_configured`)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/avatar/{mediaId}/complete:
+    post:
+      tags: [agents]
+      operationId: completeAgentAvatarUpload
+      summary: Verify the uploaded bytes and make them the agent's picture (ADR-0162 증보 28, #8092).
+      description: >
+        `completeMyAvatarUpload` for an agent. Whoever may rename the agent may finish it, also when somebody else
+        began it; `memberId` in the answer is the agent. It takes the place of a picture the agent asked for itself.
+        Each room the agent sits in gets one `member.renamed` broadcast with the name unchanged.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: mediaId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: The picture is set., content: {application/json: {schema: {$ref: "#/components/schemas/MemberAvatarResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such upload for this agent, or no such live agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: As `completeMyAvatarUpload`., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "422": {description: Image dimensions are unreadable or exceed 4096x4096., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/avatar:
+    delete:
+      tags: [agents]
+      operationId: removeAgentAvatar
+      summary: Remove an agent's picture (ADR-0162 증보 28, #8092).
+      description: >
+        Uploaded or asked for by the agent itself. The face falls back to its product's, otherwise to initials.
+        Idempotent. Whoever may rename the agent may, in a person's own app session.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Picture cleared (or there was none).}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such live agent (told to workspace admins only)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/members/me/avatar/uploads:
     post:
       tags: [membership]
@@ -9628,7 +9721,14 @@ paths:
         Tenant-scoped. Stores `doorbellUrl` plus an AEAD-sealed Bearer.
         Responses never echo the secret (mask only). Closed unless
         `MOMO_DOORBELL_ENABLED` is the exact lowercase word `true` — otherwise
-        this path answers empty 404, the same as an unknown route.
+        this path answers empty 404, the same as an unknown route
+        (`WorkspaceDto.doorbellEnabled` says which).
+
+        A registration is tried at once (#8092): the sender rings it one time, and
+        the answer waits up to 12 seconds to say how that went in `ring`. 200 is
+        that it is registered, whatever `ring` says. The ring counts towards the
+        limit of `ringHostedAgentDoorbell`; over it the doorbell is registered and
+        not rung.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -9638,7 +9738,7 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/RegisterHostedDoorbellRequest"}}}
       responses:
         "200":
-          description: Doorbell registered. Secret is write-only.
+          description: Doorbell registered. Secret is write-only. `ring` is present here and nowhere else.
           headers:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}

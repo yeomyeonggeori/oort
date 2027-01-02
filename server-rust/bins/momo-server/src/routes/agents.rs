@@ -544,6 +544,33 @@ pub(crate) async fn require_profile_editor_in_tx(
     Ok(Ok(()))
 }
 
+/// [`require_profile_editor_in_tx`] for the writes that name an agent: its name, its product, its picture. That one answers 404
+/// before it looks at the caller's authority. Only an admin may be told an id is not a live agent; anyone else gets the same 403
+/// whether the id is an agent, a human or nothing.
+pub(crate) async fn require_agent_editor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> DbRejectable<()> {
+    let Err(rejection) =
+        require_profile_editor_in_tx(conn, workspace_id, agent_member_id, actor_member_id).await?
+    else {
+        return Ok(Ok(()));
+    };
+    if rejection.status == StatusCode::NOT_FOUND {
+        let is_admin = active_workspace_role(conn, workspace_id, actor_member_id)
+            .await?
+            .is_some_and(|role| role.is_admin());
+        if !is_admin {
+            return Ok(Err(ApiError::forbidden(
+                "agent owner or workspace admin required",
+            )));
+        }
+    }
+    Ok(Err(rejection))
+}
+
 /// `PATCH /v1/workspaces/{ws}/agents/{agent}` — rename an agent (ADR-0186 증보 V4).
 ///
 /// The agent's **owner or a workspace admin** (`require_profile_editor_in_tx`, the
@@ -585,28 +612,10 @@ pub async fn rename(
     let outcome: DbRejectable<SelfMemberResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_profile_editor_in_tx(
-                    conn,
-                    workspace_id,
-                    agent_member_id,
-                    actor_member_id,
-                )
-                .await?
+                if let Err(rejection) =
+                    require_agent_editor_in_tx(conn, workspace_id, agent_member_id, actor_member_id)
+                        .await?
                 {
-                    // `require_profile_editor_in_tx` answers 404 before it looks
-                    // at the caller's authority. Only an admin may be told an id
-                    // is not a live agent; anyone else gets the same 403 whether
-                    // the id is an agent, a human or nothing.
-                    if rejection.status == StatusCode::NOT_FOUND {
-                        let is_admin = active_workspace_role(conn, workspace_id, actor_member_id)
-                            .await?
-                            .is_some_and(|role| role.is_admin());
-                        if !is_admin {
-                            return Ok(Err(ApiError::forbidden(
-                                "agent owner or workspace admin required",
-                            )));
-                        }
-                    }
                     return Ok(Err(rejection));
                 }
                 lock_display_name_namespace_in_tx(conn, workspace_id).await?;

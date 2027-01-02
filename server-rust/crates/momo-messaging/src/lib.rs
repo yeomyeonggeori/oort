@@ -382,16 +382,16 @@ pub use member_appearance::{
     MAX_APPEARANCE_PUT_BODY_BYTES,
 };
 pub use member_avatar::{
-    activate_member_avatar_upload_in_tx, clear_own_member_avatar_in_tx, image_dimensions,
+    activate_member_avatar_upload_in_tx, clear_member_avatar_in_tx, image_dimensions,
     load_own_member_avatar_media_in_tx, read_current_member_avatar_media_in_tx,
     reserve_member_avatar_upload_in_tx, settle_member_avatar_upload_in_tx, sniff_image_mime,
-    validate_member_avatar_mime, MemberAvatarMedia, IMAGE_HEADER_PREFIX_BYTES,
+    validate_member_avatar_mime, AvatarActor, MemberAvatarMedia, IMAGE_HEADER_PREFIX_BYTES,
     IMAGE_SNIFF_PREFIX_BYTES, MAX_MEMBER_AVATAR_DIMENSION, MAX_MEMBER_AVATAR_UPLOADS_PER_HOUR,
     MEMBER_AVATAR_MIMES,
 };
 pub use member_rename::{
-    build_member_renamed_payload, change_own_handle_in_tx, load_roster_names_in_tx,
-    lock_display_name_namespace_in_tx, rename_agent_display_name_in_tx,
+    announce_member_face_changed_in_tx, build_member_renamed_payload, change_own_handle_in_tx,
+    load_roster_names_in_tx, lock_display_name_namespace_in_tx, rename_agent_display_name_in_tx,
     rename_own_display_name_in_tx, DisplayNameRename, HandleChangeRejected, HandleRename,
     MEMBER_RENAMED_BROADCAST_TYPE,
 };

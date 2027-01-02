@@ -452,6 +452,7 @@ pub async fn preview(
             expires_at_ms: (claims.exp as i64) * 1000,
             turns_on_signals: signals.on,
             signals_reach_others: signals.reach_others,
+            signals_need_admin: signals.need_admin,
             candidates: candidates
                 .into_iter()
                 .map(|candidate| HostedOauthCandidateDto {
@@ -676,7 +677,10 @@ async fn decide(
                             via_token_id,
                         )
                         .await?;
-                        Ok(Ok(Some(approval)))
+                        // Asked after it, of the switch as it is now.
+                        let signals =
+                            signals_after_approval_in_tx(conn, workspace_id, is_admin).await?;
+                        Ok(Ok(Some((approval, signals.need_admin))))
                     }
                     Err(refusal) => Ok(Err(refusal_error(refusal))),
                 }
@@ -686,7 +690,7 @@ async fn decide(
     )?;
 
     let redirect_to = match &outcome {
-        Some(approval) => authorization_redirect(
+        Some((approval, _)) => authorization_redirect(
             &claims.ru,
             &issuer,
             claims.st.as_deref(),
@@ -703,6 +707,7 @@ async fn decide(
         Json(HostedOauthDecisionResponse {
             redirect_to,
             connection_id: connection_id.to_string(),
+            signals_need_admin: outcome.is_some_and(|(_, need_admin)| need_admin),
         })
         .into_response(),
     ))

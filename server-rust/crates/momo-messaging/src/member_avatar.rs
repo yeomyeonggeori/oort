@@ -7,11 +7,12 @@
 //! (`pending → complete | failed`), same tenant boundary (RLS FORCE, migration
 //! 111). What differs, each a decision of the amendment:
 //!
-//! * **The binding is the uploader.** Every function that writes takes the
-//!   *caller's* member id and nothing else — there is no "target member"
-//!   parameter anywhere in this module's write surface. Self-only is therefore
-//!   structural, and migration 111's composite FK makes a pointer at someone
-//!   else's media unrepresentable even if a caller were wrong.
+//! * **The binding is the wearer.** A media row belongs to the member whose picture
+//!   it is, and is looked up by that member: a person's own, or an agent's that a
+//!   person who may edit the agent uploads (ADR-0162 증보 28 PR4, #8092). Who may act
+//!   for whom is judged by the route (`routes::member_avatar::Whose`); the audit
+//!   rows say who did it ([`AvatarActor`]). Migration 111's composite FK makes a
+//!   pointer at someone else's media unrepresentable even if a caller were wrong.
 //! * **The mime is an allow-list**, not `image/*`: PNG, JPEG, WebP, GIF. SVG is
 //!   refused (a document that can carry script, served inline from this origin).
 //! * **The bytes are sniffed.** The declared mime and the Drive-reported mime are
@@ -54,12 +55,20 @@ pub const MAX_MEMBER_AVATAR_UPLOADS_PER_HOUR: i64 = 20;
 const MEMBER_AVATAR_COLS: &str = "id, workspace_id, member_id, drive_file_id, \
                                   name, mime, size_bytes, status, created_at";
 
+/// Who changes the picture, and the credential it is done with. The member themself, or for an agent's picture whoever may
+/// edit that agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AvatarActor {
+    pub member_id: Uuid,
+    pub via_token_id: Option<Uuid>,
+}
+
 /// One member-avatar media row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberAvatarMedia {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    /// The owner — the only member who may complete or point at this row.
+    /// Whose picture it is — the only member who may point at this row.
     pub member_id: Uuid,
     /// Drive's own identifier. Never projected onto the wire (ADR-0151 D3).
     pub drive_file_id: Option<String>,
@@ -232,17 +241,17 @@ fn decode_member_avatar(row: &sqlx::postgres::PgRow) -> Result<MemberAvatarMedia
     })
 }
 
-/// Reserve one upload session for the caller, or `None` if they have opened
-/// [`MAX_MEMBER_AVATAR_UPLOADS_PER_HOUR`] in the last hour (any status).
+/// Reserve one upload session for `member_id`'s picture, or `None` if
+/// [`MAX_MEMBER_AVATAR_UPLOADS_PER_HOUR`] were opened for it in the last hour (any
+/// status, whoever opened them).
 ///
 /// The count and the INSERT share this transaction behind a lock on the
-/// caller's own `member` row, so two concurrent requests serialize here and a
+/// that member's row, so two concurrent requests serialize here and a
 /// burst cannot exceed the limit. The row is written as `failed` (the one
 /// status allowed without a `drive_file_id`) — a *reservation*: if the Drive
 /// session that follows never happens, the row stays `failed`, still counts
 /// against the limit, and there is no orphan Drive object to reap. A
 /// successful session promotes it with [`activate_member_avatar_upload_in_tx`].
-/// `member_id` is the caller: this module cannot reserve for anyone else.
 pub async fn reserve_member_avatar_upload_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -286,14 +295,14 @@ pub async fn reserve_member_avatar_upload_in_tx(
 
 /// Promote a reservation to `pending` once Drive has issued the session, and
 /// write the audit record. A no-op error (`false`) if the row is not this
-/// caller's unactivated reservation.
+/// member's unactivated reservation.
 #[allow(clippy::too_many_arguments)]
 pub async fn activate_member_avatar_upload_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
     media_id: Uuid,
-    via_token_id: Option<Uuid>,
+    actor: AvatarActor,
     drive_file_id: &str,
     name: &str,
     mime: &str,
@@ -317,9 +326,9 @@ pub async fn activate_member_avatar_upload_in_tx(
     write_audit(
         &mut *conn,
         &AuditEntry::new(workspace_id, "member.avatar_upload_started")
-            .by(member_id)
+            .by(actor.member_id)
             .target("member", member_id)
-            .via_token(via_token_id)
+            .via_token(actor.via_token_id)
             .with_schema(
                 "momo.member.avatar_upload_started.v1",
                 json!({
@@ -334,9 +343,8 @@ pub async fn activate_member_avatar_upload_in_tx(
     Ok(true)
 }
 
-/// Read one of **the caller's own** media rows, optionally locked. A media id
-/// that belongs to another member is simply absent here — the self-only guard of
-/// `complete`.
+/// Read one of `member_id`'s media rows, optionally locked. A media id that belongs
+/// to another member is simply absent here — the guard of `complete`.
 pub async fn load_own_member_avatar_media_in_tx(
     conn: &mut PgConnection,
     media_id: Uuid,
@@ -408,8 +416,8 @@ pub(crate) async fn load_reported_avatar_in_tx(
         .map_err(DbError::from)
 }
 
-/// Move a pending avatar to `complete` or `failed`, and on success re-point **the
-/// caller's own** member row at it. The `failed` write is not a rollback: it
+/// Move a pending avatar to `complete` or `failed`, and on success re-point
+/// `member_id`'s row at it. The `failed` write is not a rollback: it
 /// commits an audited record of the divergence and the caller answers 409 after.
 #[allow(clippy::too_many_arguments)]
 pub async fn settle_member_avatar_upload_in_tx(
@@ -417,7 +425,7 @@ pub async fn settle_member_avatar_upload_in_tx(
     workspace_id: Uuid,
     media_id: Uuid,
     member_id: Uuid,
-    via_token_id: Option<Uuid>,
+    actor: AvatarActor,
     matched: bool,
     expected: (&str, i64),
     actual: (&str, i64),
@@ -430,12 +438,11 @@ pub async fn settle_member_avatar_upload_in_tx(
         .await?;
 
     if matched {
-        // The re-point: the single act of "replace my avatar". `m.id = $1` is the
-        // caller; the composite FK additionally rejects a media row that is not
-        // this member's.
+        // The re-point: the single act of "replace the avatar". The composite FK
+        // additionally rejects a media row that is not this member's.
         //
-        // An image avatar an agent set for this person (ADR-0186 증보 v4,
-        // `member.avatar.set`) never coexists with an upload (`member_avatar_exclusive_ck`):
+        // An image avatar an agent set for this person, or asked for itself (ADR-0186 증보 v4,
+        // `member.avatar.set`), never coexists with an upload (`member_avatar_exclusive_ck`):
         // the upload wins here because the person just chose it, and the image row it
         // replaces is deleted in the same transaction (it is a server-held copy no one
         // points at any more). Without clearing the pointer the CHECK would refuse this
@@ -469,9 +476,9 @@ pub async fn settle_member_avatar_upload_in_tx(
     write_audit(
         &mut *conn,
         &AuditEntry::new(workspace_id, action)
-            .by(member_id)
+            .by(actor.member_id)
             .target("member", member_id)
-            .via_token(via_token_id)
+            .via_token(actor.via_token_id)
             .with_schema(
                 &format!("momo.{action}.v1"),
                 json!({
@@ -487,14 +494,14 @@ pub async fn settle_member_avatar_upload_in_tx(
     Ok(())
 }
 
-/// Clear the caller's own avatar pointer. Returns whether there was one.
+/// Clear `member_id`'s avatar pointer. Returns whether there was one.
 /// Idempotent — a second call is a no-op and writes no audit row. The old media
 /// row stays for the Drive-reclaim job (same as workspace avatars).
-pub async fn clear_own_member_avatar_in_tx(
+pub async fn clear_member_avatar_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
-    via_token_id: Option<Uuid>,
+    actor: AvatarActor,
 ) -> Result<bool, DbError> {
     // The uploaded avatar **and** an image avatar an agent set for this person
     // (ADR-0186 증보 v4): 「내 사진 지우기」 removes whichever the person is wearing.
@@ -522,9 +529,9 @@ pub async fn clear_own_member_avatar_in_tx(
     write_audit(
         &mut *conn,
         &AuditEntry::new(workspace_id, "member.avatar_removed")
-            .by(member_id)
+            .by(actor.member_id)
             .target("member", member_id)
-            .via_token(via_token_id)
+            .via_token(actor.via_token_id)
             .with_schema(
                 "momo.member.avatar_removed.v1",
                 json!({

@@ -7,7 +7,13 @@
 //! ```
 //!
 //! Off (`MOMO_DOORBELL_ENABLED` ≠ exact `true`) is an empty 404 — the same
-//! answer an unknown path gets, so the flag itself is not a probe surface.
+//! answer an unknown path gets. Members are told which it is by the workspace read
+//! (`doorbellEnabled`, #8092), so that an app offers the form only where it works.
+//!
+//! A registration is tried at once: the doorbell is rung one time and the answer says
+//! how that went ([`first_ring`]). This process sends nothing itself.
+
+use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -16,15 +22,17 @@ use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_webhook::{
-    register_doorbell_in_tx, request_manual_ring_in_tx, unregister_doorbell_in_tx,
-    DoorbellProjection, DoorbellRegisterError, OutboundUrl, OutboundUrlError, RingOutcome,
+    ask_first_ring_in_tx, load_doorbell_projection_in_tx, register_doorbell_in_tx,
+    request_manual_ring_in_tx, unregister_doorbell_in_tx, DoorbellProjection,
+    DoorbellRegisterError, FirstRing, OutboundUrl, OutboundUrlError, RingOutcome,
     SystemHostResolver, DOORBELL_SECRET_MAX_BYTES,
 };
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::dto::{
-    HostedDoorbellResponse, HostedDoorbellRingResponse, RegisterHostedDoorbellRequest,
+    HostedDoorbellFirstRingDto, HostedDoorbellResponse, HostedDoorbellRingResponse,
+    RegisterHostedDoorbellRequest,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -53,18 +61,67 @@ fn not_found_empty() -> Response {
     response
 }
 
-fn doorbell_dto(
-    connection_id: Uuid,
-    projection: DoorbellProjection,
-    registered_at_ms: i64,
-) -> HostedDoorbellResponse {
+/// How long a registration waits to hear how its first ring went. The sender looks a few times a second and gives a receiver ten
+/// seconds, so this hears of one that is slow, and not of one that had to be tried again.
+pub const FIRST_RING_WAIT: Duration = Duration::from_secs(12);
+const FIRST_RING_LOOK_EVERY: Duration = Duration::from_millis(200);
+
+fn doorbell_dto(connection_id: Uuid, projection: DoorbellProjection) -> HostedDoorbellResponse {
     HostedDoorbellResponse {
         connection_id: connection_id.to_string(),
         url: projection.url,
         secret_masked: projection.secret_masked,
-        registered_at_ms,
+        registered_at_ms: epoch_ms(projection.registered_at),
         last_fired_at_ms: projection.last_fired_at.map(epoch_ms),
         last_status: projection.last_status,
+        ring: None,
+    }
+}
+
+/// The doorbell as the sender left it, once it has rung this registration, or `None` when it was not heard of in time, or
+/// another registration took its place meanwhile. No transaction is open between two looks.
+async fn first_ring(
+    state: &AppState,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    registered: &DoorbellProjection,
+) -> Option<DoorbellProjection> {
+    let asked = tokio::time::Instant::now();
+    while asked.elapsed() < state.doorbell_first_ring_wait {
+        tokio::time::sleep(FIRST_RING_LOOK_EVERY).await;
+        let now = momo_db::with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                load_doorbell_projection_in_tx(conn, workspace_id, connection_id).await
+            })
+        })
+        .await;
+        match now {
+            Ok(Some(now)) if now.registered_at == registered.registered_at => {
+                if now.last_fired_at.is_some() {
+                    return Some(now);
+                }
+            }
+            Ok(_) => return None,
+            // It is registered, and that is what was asked for. How the ring went is read again with the connection.
+            Err(error) => {
+                tracing::warn!(error = %error, "the first ring of a doorbell could not be looked up");
+                return None;
+            }
+        }
+    }
+    None
+}
+
+fn first_ring_dto(rung: Option<&DoorbellProjection>) -> HostedDoorbellFirstRingDto {
+    let status = rung.and_then(|rung| rung.last_status.clone());
+    HostedDoorbellFirstRingDto {
+        result: match &status {
+            Some(status) if status.starts_with("ok_") => "delivered",
+            Some(_) => "failed",
+            None => "pending",
+        },
+        status,
+        next_allowed_at_ms: None,
     }
 }
 
@@ -111,6 +168,8 @@ fn url_error(error: OutboundUrlError) -> ApiError {
 }
 
 /// `PUT /v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell`
+///
+/// `200` is that it is registered, whatever its first ring (`ring` in the answer) came to.
 pub async fn register(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -192,7 +251,9 @@ pub async fn register(
                         via_token,
                     )
                     .await?;
-                    Ok(Ok(projection))
+                    let ring =
+                        ask_first_ring_in_tx(conn, workspace_id, connection_id, member_id).await?;
+                    Ok(Ok((projection, ring)))
                 }
                 Err(DoorbellRegisterError::NotFound) => {
                     Ok(Err(ApiError::not_found("hosted connection not found")))
@@ -209,13 +270,25 @@ pub async fn register(
     })
     .await;
 
-    let projection = settle_db("hosted_agent_doorbell.register", outcome)?;
-    // registered_at is "now" from the insert; the projection does not carry it
-    // separately because GET uses last_fired. Echo clock for the write response.
-    Ok(no_store(
-        StatusCode::OK,
-        doorbell_dto(connection_id, projection, epoch_ms(chrono::Utc::now())),
-    ))
+    let (registered, ring) = settle_db("hosted_agent_doorbell.register", outcome)?;
+    let (projection, ring) = match ring {
+        FirstRing::TooSoon { next_allowed_at } => (
+            registered,
+            HostedDoorbellFirstRingDto {
+                result: "limited",
+                status: None,
+                next_allowed_at_ms: Some(epoch_ms(next_allowed_at)),
+            },
+        ),
+        FirstRing::Asked => {
+            let rung = first_ring(&state, workspace_id, connection_id, &registered).await;
+            let ring = first_ring_dto(rung.as_ref());
+            (rung.unwrap_or(registered), ring)
+        }
+    };
+    let mut answer = doorbell_dto(connection_id, projection);
+    answer.ring = Some(ring);
+    Ok(no_store(StatusCode::OK, answer))
 }
 
 /// `DELETE /v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell`
@@ -265,7 +338,7 @@ pub async fn unregister(
     let projection = settle_db("hosted_agent_doorbell.unregister", outcome)?;
     Ok(no_store(
         StatusCode::OK,
-        doorbell_dto(connection_id, projection, epoch_ms(chrono::Utc::now())),
+        doorbell_dto(connection_id, projection),
     ))
 }
 
