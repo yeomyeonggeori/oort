@@ -268,9 +268,16 @@ function fakeRow(rect: { top: number; bottom: number; height: number } = {
   bottom: 280,
   height: 80,
 }) {
+  const classList = { add: vi.fn(), remove: vi.fn() };
   return {
+    dataset: { testid: "timeline-message" },
     scrollIntoView: vi.fn(),
-    classList: { add: vi.fn(), remove: vi.fn() },
+    setAttribute: vi.fn(),
+    removeAttribute: vi.fn(),
+    closest: () => null,
+    /** 물드는 면은 줄이 아니라 그 안의 말풍선이다. 어디가 물드는지는 `anchor.landing.test`가 진짜 DOM에서 잰다. */
+    querySelector: () => ({ classList }),
+    classList,
     getBoundingClientRect: () => rect,
   };
 }

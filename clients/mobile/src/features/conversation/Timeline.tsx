@@ -10,7 +10,6 @@ import {
   withTurnPlaceholders,
   type EchoPins,
   type PendingMessage,
-  type RecoveryMarker,
   type TimelineStreamItem,
 } from '@momo/core/features/timeline/model';
 import {chipsFor, type ReactionMap} from '@momo/core/features/timeline/reactions';
@@ -104,7 +103,6 @@ import {
   FloatingDayPill,
   MessageRow,
   PendingRow,
-  RecoveryDivider,
   UnreadDivider,
   WorkingRow,
   type MessageRowActions,
@@ -131,16 +129,14 @@ import {isStreamRunEnded} from '@momo/core/features/timeline/streamStop';
 import {useEndedRuns} from '../agents/endedRuns';
 import {useChannelRuns} from '../agents/agentRunProgressStore';
 import {runsByTriggerMessage} from '@momo/core/features/agents/runStatusLine';
-import {nextUncollectedDeadlineMs} from '@momo/core/features/agents/runException';
 import {isOpenRunPhase} from '@momo/core/features/agents/runPhase';
-import {triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
+import {callingSentence, triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
 import {dmAnswersInTalk, memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
 import {chipRepeats, hasRequestBundle, requestLoopIndex} from './requestLoop';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
 import {wearsCometto} from '../agents/ComettoSpot';
-import {useFireAt} from '../agents/railClock';
 import {ComettoWorkingRow} from './ComettoWorkingRow';
 import {TalkWorkingRow} from './TalkWorkingRow';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
@@ -1032,6 +1028,8 @@ export interface TimelineJump {
   messageId: string;
   seq: number | null;
   token: number;
+  /** 검색이나 알림으로 찾아간 글인가. 이런 이동만 그 글의 말풍선을 한 번 물들인다(#8092). */
+  sought?: boolean;
   /** 대화 안 찾기가 건 이동(#8126): 말풍선에 고리가 서므로 줄을 물들이지 않고, 머리와 넘기기 알약 사이의 가운데에 앉는다. */
   search?: boolean;
   /**
@@ -1064,7 +1062,6 @@ function TimelineInner({
   dmGroup,
   lastReadSeq,
   unreadCount,
-  recoveryMarkers,
   pending,
   echoPins,
   serverOffsetMs,
@@ -1182,7 +1179,6 @@ function TimelineInner({
   dmGroup?: DmGroupFacts | null;
   lastReadSeq?: number | null;
   unreadCount?: number;
-  recoveryMarkers?: RecoveryMarker[];
   pending?: PendingMessage[];
   /** #5624 — 에코였던 확정본이 이어 쓰는 에코의 시각(`useTimeline`의 `echoPins`). 있으면 에코가 확정본으로 바뀌어도 머리/이어짐이 그대로다. */
   echoPins?: EchoPins;
@@ -1640,14 +1636,13 @@ function TimelineInner({
       }), {
         lastReadSeq,
         unreadCount,
-        recoveryMarkers,
         pending,
         echoPins,
         serverOffsetMs,
         // 그리지 않는 답글(스레드로만 간 것)의 확정본도 에코를 정착시킨다 — 보내지 못해 남은 에코의 확정본이 나중에 도착하는 경우.
         settleAgainst: messages,
       }))),
-    [messages, lastReadSeq, unreadCount, recoveryMarkers, pending, echoPins, serverOffsetMs, showRollup, channelKind, mainFlow],
+    [messages, lastReadSeq, unreadCount, pending, echoPins, serverOffsetMs, showRollup, channelKind, mainFlow],
   );
   // 확정본이 등장 도중에 와도 오름이 도는 메아리를 그 자리에 둔다(#4455, design-review r1 H1). 폴드가 메아리를 걷고
   // 확정본(`m-<seq>`)으로 바꾼 자리를, 같은 키(`p-<clientMsgId>`)의 메아리로 되돌려 세운다 — 같은 컴포넌트가 이어져
@@ -3615,13 +3610,6 @@ function TimelineInner({
   // 하는 일을 맨 아래의 줄이 말하는 목록인가(#8126): 1:1이 아닌 모든 대화다. 스레드 화면에는 그 줄이 없다.
   const saysBelow = threadRootId === undefined && workBelow == null;
   const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, saysBelow);
-  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 못 봤어요」로 바뀌어야 한다 — `nowMs`는
-  // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
-  // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
-  const [graceTick, setGraceTick] = useState(0);
-  const bumpGrace = useCallback(() => setGraceTick(tick => tick + 1), []);
-  useFireAt(nextUncollectedDeadlineMs(channelRuns, Date.now()), bumpGrace);
-  const chipNowMs = graceTick === 0 ? nowMs : Math.max(nowMs, Date.now());
   // 성공으로 끝난 일은 칩이 없다(#5382): `triggerChip`이 null을 돌려주면 그 메시지는 지도에 들지 않는다.
   const requestChips = useMemo(() => {
     const chips = new Map<string, TriggerChip>();
@@ -3637,11 +3625,20 @@ function TimelineInner({
         const known = {...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot;
         return quietOf(known) === undefined && !(saysBelow && chipRepeats(known, requests.runs, working)) && !(answersInTalk && requests.asksFor(run));
       });
-      const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
+      const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), nowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working, dockedRuns]);
+  }, [runsByMessage, directory, nowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working, dockedRuns]);
+  // 아직 아무도 받지 않은 부름은 글 옆에 서지 않는다(#8092). 화면을 못 보는 사람에게는 그 글의 낭독 문장이 말한다.
+  const callings = useMemo(() => {
+    const said = new Map<string, string>();
+    for (const [messageId, runs] of runsByMessage) {
+      const sentence = callingSentence(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), formatMessage);
+      if (sentence !== undefined) said.set(messageId, sentence);
+    }
+    return said;
+  }, [runsByMessage, directory, formatMessage]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3678,9 +3675,6 @@ function TimelineInner({
       if (item.kind === 'typing') return <TypingSlot item={item} directory={directory} />;
       if (item.kind === 'day') return <DayDivider first={index === 0} atMs={item.atMs} nowMs={nowMs} />;
       if (item.kind === 'unread') return <UnreadDivider count={item.count} />;
-      if (item.kind === 'recovery') {
-        return <RecoveryDivider seq={item.seq} source={item.source} />;
-      }
       if (item.kind === 'working') {
         const worker = memberFor(directory, item.memberId);
         // 코메토는 온몸으로 앉아 일한다(#8097). 다른 에이전트는 지금 모습 그대로다.
@@ -3733,7 +3727,7 @@ function TimelineInner({
           />
         );
         const withThoughts =
-          requestThoughts && channelKind === 'dm' ? <View>{pendingRow}<RequestThinkingLine directory={directory} nowMs={nowMs} quiet={quietOf(undefined, item.pending)} /></View> : pendingRow;
+          requestThoughts && channelKind === 'dm' && threadRootId !== undefined ? <View>{pendingRow}<RequestThinkingLine directory={directory} nowMs={nowMs} quiet={quietOf(undefined, item.pending)} /></View> : pendingRow;
         return resendAll !== null && onResendAll !== undefined && item.pending.clientMsgId === resendAll.anchorId ? (
           <View>
             {withThoughts}
@@ -3842,9 +3836,10 @@ function TimelineInner({
         Date.now() - item.message.createdAtMs < REQUEST_SLOT_WAIT_MS)) reservedRequests.current.add(requestKey);
       const thinking = requestThoughts && (requestRootId === item.message.id || reservedRequests.current.has(requestKey));
       const requestRun = requests.runForCard.get(requestKey) ?? thoughtProgress.get(requestKey);
-      // 스레드의 원글(#8126): 할 말이 없는 칸은 비워 두지 않고 접는다. 막 보내 곧 줄이 설 때만 자리를 남기고, 답이 서면 그 커밋에 접는다.
-      const slotSettled = requestRootId === item.message.id && requestRun === undefined &&
-        (rootAnswered || Date.now() - item.message.createdAtMs >= REQUEST_SLOT_WAIT_MS);
+      // 대화에서는 할 말이 없는 칸을 비워 두지 않는다(#8092): 일을 받으면 입력창 위에 서므로, 보낸 글이 빈칸 위로 올라갔다 내려오지 않고 여느 대화처럼 앉는다.
+      // 스레드의 원글(#8126)은 막 보내 곧 줄이 설 때만 자리를 남기고, 답이 서면 그 커밋에 접는다.
+      const slotSettled = requestRun === undefined && (threadRootId === undefined || (requestRootId === item.message.id &&
+        (rootAnswered || Date.now() - item.message.createdAtMs >= REQUEST_SLOT_WAIT_MS)));
       const rowSignalState = lookupMessageSignalState(item.message, signalStates);
       const row = (
         <MessageRow
@@ -3919,6 +3914,7 @@ function TimelineInner({
               : undefined
           }
           requestChip={requestChips.get(requestKey)}
+          calling={callings.get(requestKey)}
           requestCardTarget={leadingRun ? requests.cardFor(leadingRun) : undefined}
           requestRun={requestRun}
           requestThinking={thinking}
@@ -3995,6 +3991,7 @@ function TimelineInner({
       requests,
       thoughtProgress,
       requestChips,
+      callings,
       requestThoughts,
       requestRootId,
       rootAnswered,
@@ -4149,8 +4146,7 @@ function TimelineInner({
     onJumpLanded?.();
     // 「방금 여기로 왔다」 (#1076). 가운데로 옮겨 놓는 것만으로는 **어느 줄이
     // 원본인지**를 사람이 다시 찾아야 한다 — 밀집한 타임라인에서 가운데는
-    // 좌표이지 표시가 아니다. 색의 근거와 물러나는 규칙은 `MessageRow` 의 `rowLanded`
-    // 주석과 `landedHighlight.ts` 머리말에 있다.
+    // 좌표이지 표시가 아니다. 언제 물러나는지는 `landedHighlight.ts` 머리말에 있다.
     //
     // 표시를 **먼저** 세우고 스크롤한다. 반대로 두면 이동이 실패해
     // (`onScrollToIndexFailed` 회복 경로) 두 프레임 뒤에 앉는 동안 표시가 없는
@@ -4174,9 +4170,16 @@ function TimelineInner({
         gates: approvalGates,
         receipts: approvalReceipts,
       })?.decided === true;
-    // 찾기가 건 이동은 말풍선에 고리가 서므로 줄을 물들이지 않는다(#8126). 말풍선이 없는 줄(사진 · 카드)만 틴트로 말한다.
+    // 찾기가 건 이동은 말풍선에 고리가 서므로 물들이지 않는다(#8126). 말풍선이 없는 글(사진 · 카드)만 면으로 말한다.
     const ringed = jumpTarget.search === true && landingMessage !== null && bodyHasBubble(landingMessage.body ?? '');
-    setLanded(alreadyDecided || ringed ? null : {id: landingId, holdMs: null});
+    // 검색이나 알림으로 **옛 글을 찾아간 때만** 물든다(#8092): 마지막 글, 한 화면에 다 들어오는 대화에서는 칠하지 않는다. 들어오고 나간 줄은 이 표시를 받지 않는다.
+    const sought = (jumpTarget.sought === true || jumpTarget.search === true) && landingMessage !== null &&
+      !uuidEq(landingMessage.id, lastMessageId(items) ?? '') && !alreadyDecided && !ringed;
+    // 막 연 대화는 아직 길이를 모른다. 자리에 앉은 뒤에 정한다.
+    const measured = () => geometryRef.current.contentHeight > 0 && geometryRef.current.viewportHeight > 0;
+    const early = measured();
+    const overflows = () => measured() && !contentFits(geometryRef.current);
+    setLanded(sought && overflows() ? {id: landingId, holdMs: null} : null);
     // 화면 가운데에 놓는다: 인용의 원본은 그 앞뒤가 함께 읽혀야 뜻이 산다.
     // 「동작 줄이기」면 즉시다 — 두 필과 같은 규율이다(R1 N-4). 이 클라에서 점프가
     // 움직임을 거르는 자리가 둘이면 같은 설정이 버튼마다 다르게 듣는다.
@@ -4185,10 +4188,11 @@ function TimelineInner({
     // 애니메이션이 멎었고(`JUMP_SETTLE_MS` 동안 움직임 없음), `onScrollToIndexFailed` 의
     // 회복이 끝났고(`recovering` 동안은 안 끝난다), 메우는 활강이 있었다면 그것까지
     // 지났다는 뜻이다(`delayMs`). 시계를 그보다 일찍 켜면 틴트가 이동과 경주한다 —
-    // `rowLanded` 옛 주석이 시한을 버린 이유 그대로다. 이 확인은 `jumpPills` 와 무관하게
+    // 그래서 한때 시한이 없었다. 이 확인은 `jumpPills` 와 무관하게
     // 모든 표면에 있다(스레드 패널은 보이는 행 보고를 달지 않는다).
     travelToIndex(index, 0.5, !reduceMotionRef.current, delayMs => {
-      setLanded(current =>
+      if (sought && !early && overflows()) setLanded({id: landingId, holdMs: LANDED_HOLD_MS + delayMs});
+      else setLanded(current =>
         current !== null && uuidEq(current.id, landingId)
           ? {id: current.id, holdMs: LANDED_HOLD_MS + delayMs}
           : current,

@@ -46,12 +46,31 @@ import { uuidEq } from "@momo/core/lib/api";
 /** How long to keep looking for the row before giving up quietly. */
 const WATCH_MS = 3_000;
 const POLL_MS = 80;
-/** How long the landed row stays tinted. Feedback, not decoration. */
+/** How long the landed message stays tinted. Feedback, not decoration. */
 const HIGHLIGHT_MS = 1_600;
+/** 내려앉은 줄에 잠깐 서는 표식. 색이 없다: 물들지 않는 착지(아래)도 시험과 게이트가 읽을 수 있게 한다. */
+const LANDED_ATTRIBUTE = "data-landed";
 
 // Written as a literal so the Tailwind scanner emits the class: it is applied
 // imperatively below, not through JSX.
 const HIGHLIGHT_CLASS = "landed-surface";
+
+/**
+ * 물들일 면 (#8092, owner 2027-01-02). 그 글의 말풍선에만 서고, 말풍선이 없는 모양이면 글자 바탕이다. 들어오고 나간 줄 · 날짜 · 대화의 시작에는 서지 않는다.
+ */
+function landedFace(row: HTMLElement): HTMLElement | null {
+  if (row.dataset.testid !== "timeline-message") return null;
+  return row.querySelector<HTMLElement>(".bubble-shape, .hidden-plate") ?? row.querySelector<HTMLElement>("[data-row-body]");
+}
+
+/** 이미 눈앞에 있는 글인가: 대화가 한 화면에 다 들어가거나, 그 글이 대화의 마지막 글이다. 높이를 모르면(그리기 전) 아니라고 본다. */
+function alreadyInSight(row: HTMLElement): boolean {
+  const list = row.closest<HTMLElement>("[data-virtuoso-scroller], [data-message-scroll-container]");
+  if (list === null) return false;
+  if (list.clientHeight > 0 && list.scrollHeight <= list.clientHeight + 1) return true;
+  const rows = list.querySelectorAll('[data-testid="timeline-message"]');
+  return rows[rows.length - 1] === row;
+}
 
 /**
  * Route for a channel, optionally anchored at a message seq.
@@ -342,7 +361,10 @@ export interface WatchOptions {
   onExpire?: () => void;
   /** 실제 행을 스크롤하고 강조했을 때 한 번 부른다. 같은 착지를 재실행하지 않게 해요. */
   onLand?: (row: HTMLElement) => void;
-  /** 착지 표식을 잠깐 칠하는가(기본 참). 대화 안 찾기(#6676)는 자기 표식을 행에 두므로 끈다. */
+  /**
+   * 내려앉은 글을 한 번 물들이는가(기본 참). 검색이나 알림에서 옛 글을 찾아간 때의 표시다(#8092): 대화 안에서 옮겨 간 것(인용 · 고정한 글 · 요청 스레드)은
+   * 누른 사람이 어디로 가는지 이미 알므로 끈다. 켜도 한 화면에 드는 대화와 마지막 글은 물들지 않는다.
+   */
   tint?: boolean;
   /**
    * 매 틱마다, 행을 찾기 전에 부른다. 가상 목록은 DOM 오버스캔에 행이 있어도
@@ -424,10 +446,13 @@ function watchForRow(
     // 세면 scrollToIndex가 채 먹히기 전에 워처가 끝나 하이라이트만 깜빡인다.
     if (row && !stillHidden(row) && rowInViewport(row)) {
       row.scrollIntoView({ block: "center" });
-      if (options.tint !== false) {
-        row.classList.add(HIGHLIGHT_CLASS);
-        schedule(() => row.classList.remove(HIGHLIGHT_CLASS), HIGHLIGHT_MS);
-      }
+      const face = options.tint === false || alreadyInSight(row) ? null : landedFace(row);
+      row.setAttribute(LANDED_ATTRIBUTE, "");
+      face?.classList.add(HIGHLIGHT_CLASS);
+      schedule(() => {
+        row.removeAttribute(LANDED_ATTRIBUTE);
+        face?.classList.remove(HIGHLIGHT_CLASS);
+      }, HIGHLIGHT_MS);
       options.onLand?.(row);
       return;
     }

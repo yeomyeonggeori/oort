@@ -117,7 +117,6 @@ const timeline = {
   state: {messages: [ROOT, PLAIN, BUNDLE], oldestSeq: 10, newestSeq: 12},
   status: 'ready',
   resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
-  recoveryMarkers: [],
   pending: [],
   send: async () => {},
   resend: async () => {},

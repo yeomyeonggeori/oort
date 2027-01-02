@@ -20,13 +20,10 @@ import {
   DayDivider,
   MessageRow,
   PendingRow,
-  RecoveryDivider,
   rowPressedBackground,
   UnreadDivider,
 } from '../src/features/conversation/MessageRow';
 import {
-  dividerText,
-  recoveryDividerSegments,
   DIVIDER_SPACE,
   DIVIDER_TONE,
   DIVIDER_TONE_SPEC,
@@ -1057,7 +1054,7 @@ describe('#1083 H-4·M-2 — 구분선은 코어 판정을 소비한다', () => 
     }
   });
 
-  it('세 구분선이 같은 여백이 아니다 — 날짜가 가장 큰 경계다', () => {
+  it('두 구분선이 같은 여백이 아니다 — 날짜가 가장 큰 경계다', () => {
     const day = flatten(
       render(<DayDivider atMs={BASE_MS} nowMs={BASE_MS} />).getByTestId(
         'day-divider',
@@ -1078,46 +1075,6 @@ describe('#1083 H-4·M-2 — 구분선은 코어 판정을 소비한다', () => 
     expect(contrast(String(label.color ?? color.textMuted), color.bg)).toBeGreaterThanOrEqual(
       4.5,
     );
-  });
-});
-
-// =============================================================================
-// #1092 D-1 — 복구 구분선에서 두 클라가 같은 문장을 말한다
-//
-// 「(다시 읽음)」은 **이 파일 안에서** 이어 붙던 낱말이었다. 웹은 같은 사실을
-// `data-source` 속성으로만 내보내 화면에는 한 글자도 없었다. 코어 `divider.ts` 가
-// 존재하는 이유가 정확히 이것(*"각자 짓는 한 고쳐도 다시 벌어진다"*)인데, 모듈을
-// 만든 그 커밋이 어휘 판정 하나를 로컬에 남겼다.
-// =============================================================================
-
-describe('#1092 D-1 — 복구 구분선의 낱말이 코어의 것이다', () => {
-  const rendered = (source: 'replay' | 'backfill') =>
-    within(
-      render(<RecoveryDivider seq={4821} source={source} />).getByTestId(
-        'recovery-divider',
-      ),
-    );
-
-  it.each(['replay', 'backfill'] as const)(
-    '%s — 화면 문장이 코어 조각과 **글자 하나까지** 같다',
-    source => {
-      // 이 단정이 잡는 것은 두 방향이다: 화면이 코어보다 더 말하거나(로컬 접합),
-      // 덜 말하거나(웹의 현행). 둘 다 두 클라를 갈라놓는다.
-      const expected = dividerText(recoveryDividerSegments(FORMAT, 4821, source));
-      expect(rendered(source).getByText(expected)).toBeTruthy();
-    },
-  );
-
-  it('되읽은 구간만 그렇게 말한다 — 두 레일이 같은 문장이면 구분이 없다', () => {
-    expect(
-      rendered('backfill').queryByText(/다시 읽음/),
-    ).not.toBeNull();
-    expect(rendered('replay').queryByText(/다시 읽음/)).toBeNull();
-  });
-
-  it('낱말이 이 파일에 없다 — 있으면 다음 goal 에서 다시 갈라진다', () => {
-    // 판정이 화면 파일에 남아 있으면 웹은 그것을 영영 모른다. 그 구멍이 D-1 이다.
-    expect(codeOnly(SRC('MessageRow.tsx'))).not.toContain('다시 읽음');
   });
 });
 
@@ -1168,9 +1125,8 @@ describe('D-2 — 구분선의 색이 코어가 정한 역할을 만족한다', 
     return {};
   };
 
-  it('세 구분선이 코어의 표대로 역할을 나눠 갖는다', () => {
+  it('두 구분선이 코어의 표대로 역할을 나눠 갖는다', () => {
     expect(DIVIDER_TONE.day).toBe('quiet');
-    expect(DIVIDER_TONE.recovery).toBe('quiet');
     expect(DIVIDER_TONE.unread).toBe('boundary');
   });
 

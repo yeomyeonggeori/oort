@@ -555,6 +555,7 @@ function ThreadPanelFrame({
       nudge: () => row?.scrollIntoView({ block: "center" }),
       onLand: () => { landedTarget.current = requestLanding.token; },
       onExpire: () => setLandingMissed(true),
+      tint: false,
     });
   }, [requestLanding, root.id, allReplies]);
   const targetMissing = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() && !query.isLoading && !query.isFetching && !query.error && !allReplies.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase());

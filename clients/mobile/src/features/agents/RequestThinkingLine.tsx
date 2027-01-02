@@ -166,7 +166,7 @@ export function RequestThinkingLine({
   const said = useRef<React.ReactNode>(null);
   if (quiet !== 'folded') said.current = body;
   const {folding, open} = useSlotFold(quiet === 'folded', said.current !== null);
-  if (quiet === 'folded' && !folding) return <View testID="request-thinking-slot" />;
+  if (quiet === 'folded' && !folding) return <View style={said.current === null ? NO_ROOM : null} testID="request-thinking-slot" />;
   return (
     <Animated.View
       {...(folding ? FOLDED_AWAY : null)}
@@ -180,6 +180,8 @@ export function RequestThinkingLine({
   );
 }
 
+/** 한 번도 열리지 않은 칸은 줄 사이의 틈도 차지하지 않는다: 보낸 글이 사람끼리의 대화와 같은 자리에 앉는다(#8092). 열렸다 접힌 칸은 접힌 자리에 그대로 있다. */
+const NO_ROOM = {display: 'none'} as const;
 const CLIPPED = {overflow: 'hidden'} as const;
 /** 접히는 칸은 눌리지도 읽히지도 않는다. */
 const FOLDED_AWAY = {pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants'} as const;

@@ -64,12 +64,11 @@ function face(name: string, extra: Partial<AgentRunProgress>, now = T, opensBund
 }
 
 const FACES: Face[] = [
-  face("받음", {}),
   face("가져감", { phase: "claimed", leaseState: "live", claimedAtMs: T }),
   face("작업 중", { phase: "running", status: "running", leaseState: "live", startedAtMs: T - MIN }),
   face("승인 필요", { phase: "awaiting_approval", status: "awaiting_approval" }, T, true),
   face("일시 정지", { phase: "paused", status: "paused" }),
-  face("아직 못 봤어요", {}, T + 10 * MIN),
+  face("신호 소실", { phase: "timed_out", status: "timed_out", endReason: "lease_abandoned", finishedAtMs: T - SEC }),
   face("실패", { phase: "failed", status: "failed", endReason: "agent_error", finishedAtMs: T - SEC }),
   face("거부", { phase: "cancelled", status: "cancelled", endReason: "approval_rejected" }, T, true),
   face("만료", { phase: "timed_out", status: "timed_out", endReason: "approval_expired" }, T, true),

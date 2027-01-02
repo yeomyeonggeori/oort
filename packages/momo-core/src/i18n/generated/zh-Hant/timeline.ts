@@ -2742,20 +2742,6 @@ export const catalog: MessageCatalog = {
       "value": "」結束。"
     }
   ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 0,
-      "value": "代理 "
-    },
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " 未領取請求。"
-    }
-  ],
   "timeline.triggerChip.whoOthers": [
     {
       "type": 1,

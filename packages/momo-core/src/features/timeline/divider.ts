@@ -122,20 +122,19 @@ export const DIVIDER_LABEL_SIDE = "leading" as const;
 /**
  * 구분선이 입는 **역할**. 값이 아니라 역할이다.
  *
- * - `quiet` — 훑는 눈이 배경으로 처리해야 하는 표지. 날짜와 복구가 그렇다: 둘 다
- *   「여기서 무언가 바뀌었다」를 말하지만, 그 사실이 읽기를 멈출 값어치는 없다.
+ * - `quiet` — 훑는 눈이 배경으로 처리해야 하는 표지. 날짜가 그렇다: 「여기서 날이 바뀌었다」를
+ *   말하지만, 그 사실이 읽기를 멈출 값어치는 없다.
  * - `boundary` — **경계를 그리는 색**. 안읽음 하나뿐이다. 이 줄은 훑다가 멈출 자리를
  *   가리키므로 주변 글보다 앞으로 나와야 하고, 라벨과 rule이 같은 색이어야 한다 —
  *   한 경계는 한 색이다.
  */
 export type DividerTone = "quiet" | "boundary";
 
-/** 구분선 세 종류가 각각 지는 역할. 두 클라가 이 표를 그대로 소비한다. */
+/** 구분선 두 종류가 각각 지는 역할. 두 클라가 이 표를 그대로 소비한다. */
 export const DIVIDER_TONE = {
   day: "quiet",
   unread: "boundary",
-  recovery: "quiet",
-} as const satisfies Record<"day" | "unread" | "recovery", DividerTone>;
+} as const satisfies Record<"day" | "unread", DividerTone>;
 
 /**
  * 역할의 명세 — 클라의 계약 테스트가 하나씩 재는 항목.
@@ -328,122 +327,6 @@ export function unreadDividerLabel(
   count: number
 ): string {
   return dividerText(unreadDividerSegments(formatMessage, count));
-}
-
-/**
- * 어느 레일이 틈을 메웠는가.
- *
- * `replay`는 전송 레인이 끊긴 구간을 그대로 다시 흘려 준 것이고, `backfill`은
- * 클라이언트가 REST로 되읽은 것이다. 둘은 **같은 자리를 메우지만 같은 강도가
- * 아니다** — 그래서 화면이 그 차이를 말한다.
- */
-export type RecoverySource = "replay" | "backfill";
-
-/**
- * 재연결 표지.
- *
- * ## 「seq N까지」가 사라진 이유 (design-review U4-4 C-1)
- *
- * 앞 판의 문장은 `재연결됨, seq 4821까지 복구`였고, 폰은 그 숫자에 자릿폭 고정까지
- * 걸어 **강조**했다. SKILL §4가 이름 대어 금지하는 것이 정확히 그것이다: *"Internal
- * vocabulary (… run IDs, seq numbers) never appears as user-facing copy outside
- * developer/diagnostic surfaces."* 이 문구는 두 클라 모두에 이전부터 있었지만, 이
- * 모듈이 생기면서 **공용 정본으로 승격**돼 「의도된 문구」라고 주장하게 됐다.
- *
- * 숫자를 지키자는 쪽의 근거는 정확성이었다 — 시계 오차가 섞인 「5초 전부터」 대신
- * 서버가 발급한 값을 그대로 말한다(R-1 §3). 그 근거는 여전히 옳지만, 그것이 정당화
- * 하는 것은 **표지가 서는 자리**이지 문장 속의 숫자가 아니다. 이 표지는 자기가
- * 확인한 것들 **아래**에 앵커된다(`buildTimelineItems`: marker는 `seq` 이하의 가장
- * 새 메시지 뒤에 붙는다). 즉 「어디까지」의 답은 이미 **이 줄의 위치**가 하고 있고,
- * 4821이라는 숫자는 읽는 사람이 대조할 대상이 화면에 하나도 없다 — 어느 행도 자기
- * seq를 그리지 않는다. 숫자를 지운 문장이 덜 정확한 것이 아니라, 숫자가 애초에
- * 아무것도 더 말하지 않고 있었다.
- *
- * 그래서 문장은 **바로 옆 표지와 같은 문법**으로 간다:
- *
- *     새 메시지 3개, 여기까지 읽음      ← 안읽음
- *     재연결됨, 여기까지 복구            ← 복구
- *
- * 「복구」는 남긴다. 그 낱말이 지는 정직성은 「끊겼던 구간이 있었고 그것을 메웠다」
- * 이고, 그 사실을 지우면 표지 자체가 할 말을 잃는다. 걷어내는 것은 `seq` 하나다.
- *
- * `seq`는 여전히 **진단 채널**로 나간다(웹의 `data-seq` 속성). SKILL §4가 여는
- * 예외가 그 자리이고, 화면의 글자가 아니라 검사 도구의 값이다.
- *
- * ## `source`가 인자인 이유 (design-review U4-4 D-1)
- *
- * 이 모듈이 생긴 커밋에서 폰은 `source === 'backfill'`일 때 `' (다시 읽음)'`을
- * **자기 파일에서** 이어 붙였고, 웹은 같은 사실을 `data-source` 속성으로만 내보내
- * 화면에는 한 글자도 없었다. 즉 모듈을 만든 그 커밋이 어휘 판정 하나를 로컬에
- * 남겼고, 두 클라는 복구 구분선에서 **다른 문장**을 말하고 있었다.
- *
- * 어휘 판정이 인자 하나만큼 밖에 있으면 그 판정은 클라마다 갈라진다 — 이 파일
- * 머리말이 적은 실패 양식 그대로다. 그래서 `source`를 **필수 인자**로 올린다:
- * 선택 인자로 두면 한쪽이 안 넘기는 날 그 클라만 조용히 짧은 문장을 말하고,
- * 그것이 바로 그때 고치고 있던 상태다. 필수이므로 컴파일러가 두 호출부를 센다.
- *
- * @param _seq 더 이상 문장에 들어가지 않는다. 인자로 **남는** 이유는 이 배치의
- *   전속 경계다: 폰 호출부(`clients/mobile/.../MessageRow.tsx`)는 같은 사이클에
- *   다른 워커가 들고 있는 파일이라, 여기서 인자를 걷어내면 그 클라가 컴파일되지
- *   않는 채로 남는다. 두 클라가 같은 문장을 말하는 것이 이 수리의 목적이고, 그
- *   목적은 인자 하나를 지금 지우지 않아도 달성된다. 자리 정리는 폰이 이 문장을
- *   소비한 뒤의 일이다.
- */
-export function recoveryDividerSegments(
-  formatMessage: LocaleService["formatMessage"],
-  _seq: number,
-  source: RecoverySource
-): DividerSegment[] {
-  const segments: DividerSegment[] = [
-    { kind: "prose", text: formatMessage("timeline.divider.recovery") },
-  ];
-  if (source === "backfill") {
-    segments.push({ kind: "prose", text: formatMessage("timeline.divider.recoveryReread") });
-  }
-  return segments;
-}
-
-/**
- * 복구 표지가 새 메시지 없이도 서 있는 시간(ms). 읽을 시간은 주되 상시 표지가 되지 않게 한다
- * (#4016 — 복구 구분선이 새 메시지가 없을 때도 영구히 남지 않도록 제한한다). 두 클라가 같은 수를 쓴다.
- */
-export const RECOVERY_MARKER_TTL_MS = 12_000;
-
-/**
- * 표지보다 **새** 메시지가 온 배치가 있으면 그 표지를 걷는다(#4016). 표지는 「여기까지 복구했다」는 한 번의
- * 알림이라 그 뒤로 대화가 이어지면 할 일을 마친 것이다. 복구된 구간 안의 행(seq <= 표지)은 걷지 않는다.
- * 바뀐 것이 없으면 **같은 배열**을 돌려준다(불필요한 렌더를 만들지 않는다).
- */
-export function pruneRecoveryMarkers<M extends { seq: number }>(
-  markers: M[],
-  batch: ReadonlyArray<{ seq: number }>
-): M[] {
-  const kept = markers.filter(
-    (marker) => !batch.some((message) => message.seq > marker.seq)
-  );
-  return kept.length === markers.length ? markers : kept;
-}
-
-/**
- * 복구 표지를 **낭독으로** 들을 때의 문장.
- *
- * 보이는 글자와 읽히는 글자가 일부러 다른 두 번째 자리다(`dayDividerLabel`이 첫
- * 번째). 이유는 같은 종류다: 화면의 「여기까지」는 **이 줄이 서 있는 자리**가 답을
- * 마저 하기 때문에 성립하는 말인데, 낭독으로 듣는 사람에게 「여기」는 가리킬 곳이
- * 없다. 그래서 소리 쪽은 그 자리를 말로 되돌려 준다 — 「이 줄 위까지」.
- *
- * `seq`는 여기서도 나가지 않는다. 눈으로 못 쓰는 숫자가 귀로 쓸 수 있게 되지는
- * 않는다.
- */
-export function recoveryDividerLabel(
-  formatMessage: LocaleService["formatMessage"],
-  source: RecoverySource
-): string {
-  return formatMessage(
-    source === "backfill"
-      ? "timeline.divider.recoveryLabelReread"
-      : "timeline.divider.recoveryLabel"
-  );
 }
 
 /** 조각을 이어 붙인 글자. 라벨 문자열이 필요한 자리(테스트·낭독)를 위한 것. */

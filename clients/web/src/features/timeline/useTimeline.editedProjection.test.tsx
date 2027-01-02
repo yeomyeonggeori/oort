@@ -29,7 +29,6 @@ import {
   type MessageAttachment,
   type QuotedMessage,
 } from "@momo/core/lib/api";
-import type { RecoveryMarker } from "@momo/core/features/timeline/model";
 import { useTimeline } from "./useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
 
@@ -135,14 +134,12 @@ const out: {
   messages: Message[];
   oldestSeq: number | null;
   newestSeq: number | null;
-  markers: RecoveryMarker[];
   editMessage: ((message: Message, body: string) => Promise<void>) | null;
   loadOlder: (() => Promise<void>) | null;
 } = {
   messages: [],
   oldestSeq: null,
   newestSeq: null,
-  markers: [],
   editMessage: null,
   loadOlder: null,
 };
@@ -153,7 +150,6 @@ function Probe(): ReactElement {
     out.messages = t.state.messages;
     out.oldestSeq = t.state.oldestSeq;
     out.newestSeq = t.state.newestSeq;
-    out.markers = t.recoveryMarkers;
     out.editMessage = t.editMessage;
     out.loadOlder = t.loadOlder;
   });
@@ -197,7 +193,6 @@ afterEach(() => {
   out.messages = [];
   out.oldestSeq = null;
   out.newestSeq = null;
-  out.markers = [];
   out.editMessage = null;
   out.loadOlder = null;
 });
@@ -358,7 +353,7 @@ async function replay(frames: Frame[]): Promise<void> {
   await tick();
 }
 
-/** `message.new` 프레임 — 대조군(남의 새 줄은 표지를 세운다)에 쓴다. */
+/** `message.new` 프레임 — 대조군(남의 새 줄은 들어온다)에 쓴다. */
 function newFrame(row: Message): Frame {
   return {
     type: "message.new",
@@ -646,20 +641,15 @@ describe("useTimeline — 버린 편집은 꼬리 되읽기가 완전한 투영�
     expect(threadRollup(row)?.replyCount).toBe(3);
     expect(row.replyTo).toEqual(QUOTE);
     expect(row.attachments).toEqual([PHOTO]);
-    // 버린 편집은 도착 장부에도 흔적을 남기지 않았다 — 이 줄은 이 타임라인에 **처음** 든 남의
-    // 줄이라 복구 표지가 선다. (편집 프레임이 줄 id 를 「이미 든 줄」로 등록했다면 여기서 표지가
-    // 사라진다.)
-    expect(out.markers).toHaveLength(1);
-    expect(out.markers[0]).toMatchObject({ source: "backfill", seq: 12 });
   });
 });
 
-describe("useTimeline — 복구 재생 구간의 편집은 복구 표지를 올리지 않는다 (#4450 planner 결정 7)", () => {
+describe("useTimeline — 되쏘기에 실려 온 편집은 줄을 들이지 않는다 (#4450 planner 결정 7)", () => {
   it.each([
     { seq: 20, label: "이 클라보다 새 줄 — message.new 를 놓쳤다" },
     { seq: 5, label: "이 클라의 창보다 오래된 줄 — 어제 글" },
   ])(
-    "안 본 줄($label)의 message.edited 가 되쏘기로 와도 표지가 서지 않는다 — 편집은 남이 새로 보낸 줄이 아니다",
+    "안 본 줄($label)의 message.edited 는 끼어들지 않고, 같은 길로 온 새 줄은 들어온다",
     async ({ seq }) => {
       rest.head = [tailRow(10), tailRow(11)];
       await mount();
@@ -667,16 +657,10 @@ describe("useTimeline — 복구 재생 구간의 편집은 복구 표지를 올
 
       await replay([editedFrame(tailRow(seq), "고쳐 썼어요")]);
 
-      // 줄도 끼지 않았고 표지도 서지 않았다. (수리 전에는 이 프레임이 「남이 새로 보낸 줄」로
-      // 세어져 반쪽 행과 함께 표지를 올렸다.)
       expect(out.messages.map((m) => m.seq)).toEqual([10, 11]);
-      expect(out.markers).toEqual([]);
 
-      // 대조군: 같은 배선이 남의 새 줄에는 표지를 **세운다.** 위의 「없다」가 배선이 죽어서
-      // 없는 것이 아님을 보인다.
       await replay([newFrame(tailRow(30))]);
-      expect(out.markers).toHaveLength(1);
-      expect(out.markers[0]).toMatchObject({ source: "replay", seq: 30 });
+      expect(out.messages.map((m) => m.seq)).toEqual([10, 11, 30]);
     }
   );
 });

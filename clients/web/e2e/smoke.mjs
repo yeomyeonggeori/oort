@@ -231,7 +231,6 @@ try {
     // 0 means the row came from a live publication, not a reconnect backfill.
     resubscribesDuringRun:
       after.probe.resume.resubscribeCount - beforeProbe.resume.resubscribeCount,
-    recoveryMarkers: after.probe.recoveryMarkers,
     // 1 confirmed + 0 pending is the duplicate-free reconcile (M10).
     confirmedCopies: after.confirmedCopies,
     pendingCopies: after.pendingCopies,

@@ -124,13 +124,11 @@ const box = (testID = 'request-status-chip') =>
   StyleSheet.flatten(screen.getByTestId(testID).props.style) as {width: number; height: number};
 
 describe('칩의 크기는 고정이다 (#4620 B)', () => {
-  it('받음 · 가져감 · 작업 중 · 승인 · 아직 못 봤어요 · 시간 초과 · 실패 — 어떤 낱말이 서도 상자 폭·높이가 같다', () => {
+  it('가져감 · 작업 중 · 승인 · 시간 초과 · 실패 — 어떤 낱말이 서도 상자 폭·높이가 같다', () => {
     const phases: [string, Partial<AgentRunProgress>][] = [
-      ['received', {status: 'queued', phase: 'queued', leaseState: 'none', createdAtMs: NOW - 1_000}],
       ['claimed', {status: 'running', phase: 'claimed'}],
       ['working', {}],
       ['approval', {status: 'awaiting_approval', phase: 'awaiting_approval'}],
-      ['uncollected', {status: 'queued', phase: 'queued', leaseState: 'none', createdAtMs: NOW - 10 * 60_000}],
       ['timed_out', {status: 'timed_out', phase: 'timed_out', endReason: 'lease_abandoned'}],
       ['failed', {status: 'failed', phase: 'failed'}],
     ];

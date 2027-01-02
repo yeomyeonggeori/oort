@@ -260,7 +260,28 @@ export function activityRail(
       a.order - b.order ||
       a.agent.key.localeCompare(b.agent.key)
   );
-  const agents = entries.map((entry) => entry.agent);
+  return railOf(entries.map((entry) => entry.agent), options.formatMessage);
+}
+
+/**
+ * 입력창 위에 서는 줄인가 (#8092, owner 2027-01-02). 부르는 동안과 앞의 일을 기다리는 동안에는 줄도 캐릭터도 서지 않는다: 그때의 말은 이름 알약이 한다.
+ * 일을 받았거나, 사람이 볼 것(아직 못 봤어요 · 연결 안 됨 · 승인 · 멈춤)이 있을 때만 선다.
+ */
+export const standsAboveComposer = (agent: Pick<RailAgent, "status">): boolean =>
+  agent.status?.kind !== "calling" && agent.status?.kind !== "earlier";
+
+/** 모두를 말하는 `rail`에서 입력창 위에 설 에이전트만 남긴 줄. 폰과 웹이 같이 읽는다. 남는 이가 없으면 null이다. */
+export function composerRail(
+  rail: ActivityRail | null,
+  formatMessage: MessageService["formatMessage"]
+): ActivityRail | null {
+  if (rail === null || rail.agents.every(standsAboveComposer)) return rail;
+  const agents = rail.agents.filter(standsAboveComposer);
+  return agents.length === 0 ? null : railOf(agents, formatMessage);
+}
+
+/** 이미 줄을 세운 에이전트들(이끄는 쪽이 맨 앞)을 한 줄로 말한다. */
+function railOf(agents: readonly RailAgent[], formatMessage: MessageService["formatMessage"]): ActivityRail {
   const lead = agents[0]!;
   const extra = agents.length - 1;
   const leadName = agentLabel(lead.name);
@@ -285,7 +306,7 @@ export function activityRail(
       .map((agent) =>
         agent.unseen ?? (agent.status
           ? `${agentLabel(agent.name)} · ${railSaid(agent)}`
-          : turnHubSentence(agentLabel(agent.name), agent.state, agent.server, options.formatMessage))
+          : turnHubSentence(agentLabel(agent.name), agent.state, agent.server, formatMessage))
       )
       .join(" "),
   };

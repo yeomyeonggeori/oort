@@ -57,8 +57,6 @@ import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/st
 import {
   dayDividerLabel,
   dayDividerSegments,
-  recoveryDividerLabel,
-  recoveryDividerSegments,
   unreadDividerLabel,
   unreadDividerSegments,
   DIVIDER_LABEL_SIDE,
@@ -195,7 +193,7 @@ import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./co
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { RequestCards } from "@/features/agents/RequestCards";
 import { useReportVisible } from "@/features/agents/useReportVisible";
-import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
+import { GutterTriggerChip, MessageCallingNote, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { canBlockMember } from "@momo/core/features/moderation/blocks";
 import type { HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
@@ -715,7 +713,7 @@ function OpenMessageRow({
   const reminderMutations = useReminderMutations(workspaceId);
   const markUnread = useMarkUnread(workspaceId);
   const formatMessage = useFormatMessage();
-  // 대화 안 찾기(#6676)가 지금 서 있는 글. 앵커 착지와 같은 면이되, 찾기를 닫거나 옮길 때까지 남는다.
+  // 대화 안 찾기(#6676)가 지금 서 있는 글. 찾은 말의 강조가 이 표시를 읽는다. 찾아간 순간 한 번 물드는 것은 `inbox/anchor`가 한다(#8092).
   const foundId = useContext(FindHighlightContext)?.activeMessageId;
   const foundHere = foundId != null && uuidEq(message.id, foundId);
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
@@ -1368,7 +1366,7 @@ function OpenMessageRow({
       // selection from yielding the app menu (macOS WebKit, #5192).
       {...contextMenuYield}
       {...(actionable ? longPress : {})}
-      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", foundHere && "landed-surface", entrance.className) : cn(
+      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
         // `group` lets the gutter clock react to a hover anywhere on the row.
         // The hover toolbar is JS-mounted (not group-hover opacity) so a
         // non-hovered row contributes zero toolbar tab stops.
@@ -1387,7 +1385,6 @@ function OpenMessageRow({
         // 행 8px이고, 거기서 한 사람이 연달아 쓴 다섯 발화가 한 문단으로 뭉쳤다.
         // 클래스가 그 숫자와 어긋나면 `spacing.test.ts`가 붉다.
         startsGroup ? ROW_GROUP_START_PAD_CLASS : ROW_CONTINUATION_PAD_CLASS,
-        foundHere && "landed-surface",
         hidden && reveal.isFresh(message.id) && "hidden-clear",
         entrance.className
       )}
@@ -1847,6 +1844,7 @@ function OpenMessageRow({
         })()}
         {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
             입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
+        {hasRunChip && <MessageCallingNote runs={runStatus} directory={directory} />}
         {runStatus !== undefined && (
           <div className="flex min-w-0 flex-col empty:hidden" data-testid="message-run-status-slot">
             {standingCards !== undefined ? (
@@ -2175,44 +2173,6 @@ export function UnreadDivider({ count }: { count: number }) {
       padClass={MARKER_DIVIDER_PAD_CLASS}
       extra={{
         "aria-label": unreadDividerLabel(formatMessage, count),
-        role: "separator",
-      }}
-    />
-  );
-}
-
-/**
- * Reconnect marker.
- *
- * **C-1: 문장에서 seq가 빠졌다.** 이 표지는 자기가 확인한 것들 **아래**에
- * 앵커되므로 「어디까지」는 이 줄의 위치가 이미 답한다 — 화면의 어느 행도 자기
- * seq를 그리지 않으므로 그 숫자는 대조할 대상이 없었다. 근거 전문은 코어
- * `recoveryDividerSegments` 독스트링에.
- *
- * `data-seq`는 남는다. 그것은 문구가 아니라 **진단 값**이고, seq 게이트가 이
- * 속성으로 복구 지점을 확인한다 (SKILL §4가 여는 예외가 정확히 그 자리다).
- *
- * 낭독은 위치를 볼 수 없으므로 `aria-label`이 「이 줄 위까지」로 그 자리를 말로
- * 되돌려 준다 — 날짜 구분선이 절대 날짜를 함께 말하는 것과 같은 판단이다.
- */
-export function RecoveryDivider({
-  seq,
-  source,
-}: {
-  seq: number;
-  source: "replay" | "backfill";
-}) {
-  const formatMessage = useFormatMessage();
-  return (
-    <DividerRow
-      testId="recovery-divider"
-      segments={recoveryDividerSegments(formatMessage, seq, source)}
-      tone={DIVIDER_TONE.recovery}
-      padClass={MARKER_DIVIDER_PAD_CLASS}
-      extra={{
-        "data-seq": seq,
-        "data-source": source,
-        "aria-label": recoveryDividerLabel(formatMessage, source),
         role: "separator",
       }}
     />

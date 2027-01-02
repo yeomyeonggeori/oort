@@ -2850,20 +2850,6 @@ export const catalog: MessageCatalog = {
       "value": "."
     }
   ],
-  "timeline.triggerChip.labelUncollected": [
-    {
-      "type": 0,
-      "value": "El agente "
-    },
-    {
-      "type": 1,
-      "value": "who"
-    },
-    {
-      "type": 0,
-      "value": " no tomó la solicitud."
-    }
-  ],
   "timeline.triggerChip.whoOthers": [
     {
       "type": 1,

@@ -147,10 +147,10 @@ const noSheet = () => {
 };
 
 describe("두 사람과 에이전트의 대화 (#8097)", () => {
-  it("부름부터 답까지 장이 서지 않고, 매 순간 어느 한 자리는 이 일을 말한다. 답은 대화에 선다", async () => {
+  it("부름부터 답까지 장이 서지 않고, 받은 뒤로는 어느 한 자리가 이 일을 말한다. 답은 대화에 선다", async () => {
     const next = await open([ME, YUN, COM], [call]);
     const steps: [string, Message[], AgentRunProgress[], unknown[], ReturnType<typeof speaking>][] = [
-      ["앞의 일을 기다림", [call], [work("queued", { turnsAhead: 1 })], [], { rail: "코메토 · 앞의 일을 하는 중", card: 0, under: [] }],
+      ["앞의 일을 기다림", [call], [work("queued", { turnsAhead: 1 })], [], { rail: null, card: 0, under: [] }],
       ["일하는 중", [call], [work("running")], [], { rail: "코메토 · 회의록 읽는 중", card: 0, under: [] }],
       ["승인을 기다림", [call, card()], [asking], [pending(card())], { rail: "초안을 올릴까요?", card: 1, under: [] }],
     ];

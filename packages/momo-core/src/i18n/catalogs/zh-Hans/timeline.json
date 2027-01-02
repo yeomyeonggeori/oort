@@ -163,7 +163,6 @@
   "timeline.triggerChip.whoOthers": "{name}等{count, number}位",
   "timeline.triggerChip.labelDeclined": "智能体 {who} 的请求已被拒绝。",
   "timeline.triggerChip.labelExpired": "智能体 {who} 的请求已过期。",
-  "timeline.triggerChip.labelUncollected": "智能体 {who} 未领取请求。",
   "timeline.triggerChip.labelTimedOut": "智能体 {who} 的运行以“{status}”结束。",
   "timeline.triggerChip.labelFailed": "智能体 {who} 的运行失败。",
   "timeline.sentVia.dev": "来自命令行",

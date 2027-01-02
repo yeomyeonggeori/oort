@@ -14,6 +14,7 @@ import type { ComettoClearHarness, ComettoClearScene } from "../../../measure/co
 //   밟지 않는다      그려진 픽셀(모든 움직임의 모든 칸, 뛰어오른 꼭대기까지)이 바로 위 글의 글자 · 시각 · 말풍선 · 얼굴, 줄의 글자, 입력창 카드의
 //                    테두리와 겹치는 넓이가 0이다. 폭 넷 · 말풍선과 줄 보기 · 1:1과 채널 · 짧은 글과 줄 폭 글과 여러 줄 글.
 //                    위로 올려 읽는 동안에는 몸 뒤만 판 색으로 받친다: 글이 비치지 않고, 독의 판이 올라와 이동 알약을 자르지도 않는다.
+//   받은 뒤에 선다   부르는 동안과 앞의 일을 기다리는 동안에는 줄도 몸도 없다(#8092). 낭독은 그때도 하나다.
 //   한 번만 말한다   1:1과 두 사람 · 에이전트의 대화(#8097)에서 일하는 동안 지금을 말하는 줄은 입력창 위 줄 하나이고, 화면 읽기가 듣는 말도 하나다. 내 글 아래에는 빈 자리도 없다.
 //   움직이지 않는다  위를 읽는 동안에도 맨 아래에서도, 시작 · 단계 바뀜에 읽던 글이 0px 움직인다. 끝날 때는 답과 함께 한 번이고 그 뒤로 0px다.
 //   오른쪽 끝        내 글의 실패 줄은 말풍선과 같은 오른쪽 끝에 서고, 채널의 부탁 카드는 폭을 그대로 받는다.
@@ -187,9 +188,11 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
           const words = await page.evaluate(() => [6, 9].map((each) => (window as never as Global).comettoClear.filler(each)));
           for (const [phase, over] of [["queued", { turnsAhead: 2 }], ["queued", { turnsAhead: 1 }], ["running", {}], ["running", { latestStage: words[0] }], ["running", { latestStage: words[1] }]] as const) {
             await run(page, phase, over as never);
-            await page.waitForSelector('[data-testid="composer-working-text"]');
+            const stands = phase === "running";
+            if (stands) await page.waitForSelector('[data-testid="composer-working-text"]');
             await kept(`${phase} ${JSON.stringify(over).length}`);
-            expect(await saying(page)).toEqual(["composer-working-text"]);
+            expect(await saying(page)).toEqual(stands ? ["composer-working-text"] : []);
+            if (!stands) expect(await page.locator('[data-cometto-spot="talk"] .cometto-sprite').count()).toBe(0);
             expect(await aloud(page)).toHaveLength(1);
             expect(await page.locator('[data-testid="request-thought-reserved"]').count()).toBe(0);
           }

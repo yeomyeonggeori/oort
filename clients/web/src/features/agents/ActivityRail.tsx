@@ -4,7 +4,7 @@ import { uuidEq, type AgentRunProgress } from "@momo/core/lib/api";
 import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import { approvalWaitingLine, requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
-import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
+import { activityRail, composerRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
 import { recallTarget, servesRecall } from "@momo/core/features/agents/recall";
 import { isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
@@ -82,6 +82,11 @@ import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRun
 //
 // 초 단위 숫자도, 분 단위 경과도 줄에 없다. 경과는 팝오버에서만 1분 단위로 말한다. 판정과 낱말은
 // 코어 `activityRail`이 정하고 폰이 같은 모델을 쓴다. 이 컴포넌트는 그것을 그리는 일뿐이다.
+//
+// ## 일을 받은 뒤에 선다 (#8092, owner 2027-01-02)
+//
+// 부르는 동안과 앞의 일을 기다리는 동안에는 줄도 캐릭터도 서지 않고 칸은 비어 있다(코어 `composerRail`, 폰과 같은 규칙). 그때 그림만 미리 풀어 두어서, 받은
+// 순간 글과 그림이 한 몸으로 선다. 그때의 말은 위쪽 이름 알약과 낭독이 한다.
 //
 // ## 누르면
 //
@@ -168,6 +173,7 @@ function railNoteOf(
 
 function RailLine({
   rail,
+  everyone,
   note,
   live,
   directory,
@@ -175,6 +181,8 @@ function RailLine({
   assistant,
 }: {
   rail: ActivityRail;
+  /** 누르면 펼치는 목록. 아직 부르는 중인 비서도 여기서 거둘 수 있다. */
+  everyone: ActivityRail;
   note: RailNote | null;
   live: boolean;
   directory: Directory;
@@ -196,7 +204,7 @@ function RailLine({
   const whole = live ? `${rail.text}${wait === null ? "" : ` · ${wait.wait}`}` : `${rail.text} ${staleSentence}`;
   const accessibleName = !live ? `${rail.label} ${staleSentence}` : more === undefined ? spoken : `${spoken} · ${more}`;
   return (
-    <RailAgentsPopover rail={rail} live={live}>
+    <RailAgentsPopover rail={everyone} live={live}>
         <button
           type="button"
           // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
@@ -264,6 +272,7 @@ function RailLine({
  */
 export function ActivityRailView({
   rail,
+  everyone = rail,
   note = null,
   live,
   directory,
@@ -273,7 +282,10 @@ export function ActivityRailView({
   runs = [],
   children,
 }: {
+  /** 입력창 위에 서는 줄(`composerRail`). */
   rail: ActivityRail | null;
+  /** 아직 부르는 중인 비서까지 든 줄. 그 가운데 먼저인 비서의 그림을 미리 푼다. */
+  everyone?: ActivityRail | null;
   note?: RailNote | null;
   live: boolean;
   directory: Directory;
@@ -290,6 +302,9 @@ export function ActivityRailView({
   const member = lead && memberFor(directory, lead.memberId);
   const brand = railAssistantBrand(member);
   const assistant = !!brand && !!lead && (lead.active || lead.phase === "received" || lead.phase === "woken");
+  const next = live && rail === null && children == null ? everyone?.lead : undefined;
+  const nextMember = next && memberFor(directory, next.memberId);
+  const nextBrand = railAssistantBrand(nextMember);
   return (
     <div
       ref={shellRef}
@@ -309,16 +324,18 @@ export function ActivityRailView({
             key={channelId}
             turn={cometto.turn}
             ended={cometto.ended}
+            coming={uuidEq(next?.memberId, cometto.memberId)}
             place="talk"
             face={standing ? <RespondingAvatar directory={directory} memberId={cometto.memberId} /> : null}
           />
         </span>
       )}
       <AssistantSpot key={channelId} agent={assistant ? lead : undefined} member={member} brand={brand}
+        coming={next && nextMember && nextBrand ? { member: nextMember, brand: nextBrand, runId: next.runId } : undefined}
         runs={runs} visible={live && children == null && (assistant || rail === null)} />
       {children ??
         (rail !== null && (
-          <RailLine rail={rail} note={note} live={live} directory={directory} assistant={assistant} cometto={standing ? cometto.memberId : null} />
+          <RailLine rail={rail} everyone={everyone ?? rail} note={note} live={live} directory={directory} assistant={assistant} cometto={standing ? cometto.memberId : null} />
         ))}
       {lead?.unseen && <CallAgain lead={lead} runs={runs} />}
     </div>
@@ -484,8 +501,9 @@ export function useChannelActivity(channelId: string, directory: Directory, live
   const saidTurn = spokenTurns.find(turn => uuidEq(turn.runId, saidId)) ?? spokenTurns.find(turn => turn.runId === undefined);
   const progressSaid = useProgressSaid(saidTurn, runOf(saidId), nameOf, rail?.agents.find(agent => uuidEq(agent.memberId, saidTurn?.memberId))?.word ?? "");
 
-  const railNote = alone && live && rail !== null ? railNoteOf(rail, runOf(rail.lead.runId), nowMs, formatMessage) : null;
-  return { rail, railNote, runs, turns, nowMs, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun };
+  const standing = composerRail(rail, formatMessage);
+  const railNote = alone && live && standing !== null ? railNoteOf(standing, runOf(standing.lead.runId), nowMs, formatMessage) : null;
+  return { rail, standing, railNote, runs, turns, nowMs, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun };
 }
 
 /**
@@ -512,7 +530,7 @@ export function ComposerActivityRail({
   alone?: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const { rail, railNote, runs, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun } =
+  const { rail: everyone, standing: rail, railNote, runs, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun } =
     useChannelActivity(channelId, directory, live, alone);
 
   // ---- 내가 답할 물음 (#8066) ------------------------------------------------------------------------------------------------
@@ -552,7 +570,9 @@ export function ComposerActivityRail({
     receipt !== null && uuidEq(receipt.channelId, channelId) && held === null && (receipt.elsewhere || lead === null)
       ? receipt.text
       : null;
-  if (!reserved && rail === null && lead === null && note === null) return null;
+  // 칸을 잡지 않은 대화에서는 부르는 동안에도 칸이 서지 않는다. 낭독만 한다.
+  const bare = !reserved && rail === null && lead === null && note === null;
+  if (bare && everyone === null) return null;
   const askName = lead === null ? "" : nameOf(lead.ask.agentMemberId);
   // 내 답을 기다리는 물음이 코메토의 것이면 그 물음이 지금 하는 일이다.
   const asksMe = resident !== undefined && lead !== null && uuidEq(lead.ask.agentMemberId, resident.id);
@@ -561,8 +581,9 @@ export function ComposerActivityRail({
     : null;
   return (
     <>
-      <ActivityRailView
+      {!bare && <ActivityRailView
         rail={rail}
+        everyone={everyone}
         runs={runs}
         note={railNote}
         live={live}
@@ -588,7 +609,7 @@ export function ComposerActivityRail({
               <AskAgent
                 memberId={lead.ask.agentMemberId}
                 name={askName}
-                rail={rail}
+                rail={everyone}
                 directory={directory}
                 live={live}
                 standing={asksMe}
@@ -598,7 +619,7 @@ export function ComposerActivityRail({
             onBusyChange={(busy) => setHeld(busy ? lead : null)}
           />
         ) : undefined}
-      </ActivityRailView>
+      </ActivityRailView>}
       {/* 물음이 서고 결정이 끝난 것을 한 번씩 읽어 준다. 1:1에서는 일의 시작과 끝도 여기서 읽는다. */}
       <span role="status" className="sr-only" data-testid="composer-ask-announce">
         {note ??

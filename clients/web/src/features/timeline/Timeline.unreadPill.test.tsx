@@ -99,7 +99,6 @@ vi.mock("react-virtuoso", () => ({
 
 vi.mock("./MessageRow", () => ({
   DayDivider: () => createElement("div", { "data-testid": "day-divider" }),
-  RecoveryDivider: () => createElement("div", { "data-testid": "recovery-divider" }),
   UnreadDivider: ({ count }: { count: number }) =>
     createElement("div", { "data-testid": "unread-divider" }, `새 메시지 ${count}개`),
   MessageRow: ({ message }: { message: { seq: number } }) =>
