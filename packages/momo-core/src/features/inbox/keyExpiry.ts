@@ -6,11 +6,11 @@ import { isOperatorDenied } from "../settings/model";
 
 // 팀 키 화면과 같은 캐시다. 공간 역할과 무관하게 설치 운영자 GET의 답으로만 판단한다.
 // 403은 배지·목록이 다시 붙거나 앱으로 돌아와도 재시도하지 않는다.
-interface ReadCache {
+export interface ExpiryReadCache {
   getQueryState(queryKey: readonly unknown[]): { error: unknown } | undefined;
 }
 
-function expiryRead(cache: ReadCache, queryKey: readonly unknown[], allowed: boolean) {
+function expiryRead(cache: ExpiryReadCache, queryKey: readonly unknown[], allowed: boolean) {
   return {
     enabled: allowed && !isOperatorDenied(cache.getQueryState(queryKey)?.error),
     retry: false,
@@ -19,12 +19,12 @@ function expiryRead(cache: ReadCache, queryKey: readonly unknown[], allowed: boo
   } as const;
 }
 
-export function expiryLinkQuery(cache: ReadCache, human: boolean) {
+export function expiryLinkQuery(cache: ExpiryReadCache, human: boolean) {
   const queryKey = TEAM_AI_QUERY_KEYS.providerLink;
   return { queryKey, queryFn: fetchProviderLink, ...expiryRead(cache, queryKey, human) };
 }
 
-export function expiryChainQuery(cache: ReadCache, operator: boolean) {
+export function expiryChainQuery(cache: ExpiryReadCache, operator: boolean) {
   const queryKey = TEAM_AI_QUERY_KEYS.providerLinkChain;
   return { queryKey, queryFn: fetchProviderChain, ...expiryRead(cache, queryKey, operator) };
 }

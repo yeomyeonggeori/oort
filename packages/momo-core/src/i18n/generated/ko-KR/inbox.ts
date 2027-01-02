@@ -634,6 +634,92 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "inbox.keyAttention.many": [
+    {
+      "type": 0,
+      "value": "팀의 AI에 확인할 것이 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 있어요"
+    }
+  ],
+  "inbox.keyAttention.manyKeys": [
+    {
+      "type": 0,
+      "value": "팀 API 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 확인해 주세요"
+    }
+  ],
+  "inbox.keyAttention.modelGone": [
+    {
+      "type": 0,
+      "value": "고른 모델 "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 없어졌어요"
+    }
+  ],
+  "inbox.keyAttention.noCredit": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키의 크레딧이 떨어졌어요"
+    }
+  ],
+  "inbox.keyAttention.rejected": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키가 거절됐어요"
+    }
+  ],
   "inbox.keyExpiry.expired": [
     {
       "type": 1,

@@ -1200,6 +1200,156 @@ export const catalog: MessageCatalog = {
       "value": "处理中"
     }
   ],
+  "timeline.modelSwap.answered": [
+    {
+      "type": 0,
+      "value": "由 "
+    },
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 0,
+      "value": " 回答"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.company": [
+    {
+      "type": 0,
+      "value": "此回答已发送至 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.elsewhere": [
+    {
+      "type": 0,
+      "value": "此回答已发送至其他地方"
+    }
+  ],
+  "timeline.modelSwap.instead": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "busy": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " 现在繁忙，由 "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " 回答"
+            }
+          ]
+        },
+        "gone": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " 已无法使用，由 "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " 回答"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "由 "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " 代替 "
+            },
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " 回答"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "askedJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.notice.outboundPrivateStarted": [
     {
       "type": 1,

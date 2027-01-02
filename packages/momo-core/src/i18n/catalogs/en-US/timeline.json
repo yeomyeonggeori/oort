@@ -1003,5 +1003,9 @@
   "timeline.agentCall.againLabel": "Ask again for {agent}",
   "timeline.agentCall.againFailed": "{reason, select, declined {The request was declined. You can ask again in a day.} limit {You’ve asked again as many times as you can for now. Try again tomorrow.} deleted {The message that called it was deleted, so you can’t ask again.} full {This conversation has no room for anyone else.} agent {This agent can’t be called right now.} room {You can’t ask in this conversation right now.} other {Couldn’t ask again. Try again in a moment.}}",
   "timeline.agentCall.someAgent": "Agent",
-  "timeline.agentCall.notDeliveredAwaitingConsent": "Waiting for approval, so this message hasn’t been delivered yet"
+  "timeline.agentCall.notDeliveredAwaitingConsent": "Waiting for approval, so this message hasn’t been delivered yet",
+  "timeline.modelSwap.instead": "{why, select, busy {{asked} is busy right now, so {answered} answered} gone {{asked} is no longer available, so {answered} answered} other {{answered} answered instead of {asked}}}{askedJosa, select, final {} other {}}{answeredJosa, select, final {} other {}}",
+  "timeline.modelSwap.company": "This answer was sent to {company}{josa, select, euro {} other {}}",
+  "timeline.modelSwap.elsewhere": "This answer was sent somewhere else",
+  "timeline.modelSwap.answered": "{answered} answered{answeredJosa, select, final {} other {}}"
 }

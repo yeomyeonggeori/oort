@@ -96,6 +96,11 @@ export const messageKeys = [
   "inbox.filter.needsAction",
   "inbox.filter.tabsLabel",
   "inbox.filter.tabWithCount",
+  "inbox.keyAttention.many",
+  "inbox.keyAttention.manyKeys",
+  "inbox.keyAttention.modelGone",
+  "inbox.keyAttention.noCredit",
+  "inbox.keyAttention.rejected",
   "inbox.keyExpiry.expired",
   "inbox.keyExpiry.many",
   "inbox.keyExpiry.manyExpired",
@@ -347,6 +352,22 @@ export const argumentSpecs = {
   "inbox.filter.tabWithCount": {
     "count": "number",
     "label": "string"
+  },
+  "inbox.keyAttention.many": {
+    "count": "number"
+  },
+  "inbox.keyAttention.manyKeys": {
+    "count": "number"
+  },
+  "inbox.keyAttention.modelGone": {
+    "josa": "string",
+    "model": "string"
+  },
+  "inbox.keyAttention.noCredit": {
+    "company": "string"
+  },
+  "inbox.keyAttention.rejected": {
+    "company": "string"
   },
   "inbox.keyExpiry.expired": {
     "company": "string"
@@ -689,6 +710,11 @@ export interface MessageArgs {
   "inbox.filter.needsAction": Record<string, never>;
   "inbox.filter.tabsLabel": Record<string, never>;
   "inbox.filter.tabWithCount": { count: number; label: string };
+  "inbox.keyAttention.many": { count: number };
+  "inbox.keyAttention.manyKeys": { count: number };
+  "inbox.keyAttention.modelGone": { josa: string; model: string };
+  "inbox.keyAttention.noCredit": { company: string };
+  "inbox.keyAttention.rejected": { company: string };
   "inbox.keyExpiry.expired": { company: string };
   "inbox.keyExpiry.many": { count: number };
   "inbox.keyExpiry.manyExpired": { count: number };

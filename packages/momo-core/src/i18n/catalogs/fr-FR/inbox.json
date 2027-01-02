@@ -65,5 +65,10 @@
   "inbox.keyExpiry.expired": "La clé de {company} a expiré",
   "inbox.keyExpiry.many": "{count, number} clés API de l’équipe expirent bientôt",
   "inbox.keyExpiry.manyExpired": "{count, number} clés API de l’équipe ont expiré",
-  "inbox.keyExpiry.mixed": "Clés API de l’équipe : {expired, plural, one {# expirée} other {# expirées}}, {soon, number} à renouveler bientôt"
+  "inbox.keyExpiry.mixed": "Clés API de l’équipe : {expired, plural, one {# expirée} other {# expirées}}, {soon, number} à renouveler bientôt",
+  "inbox.keyAttention.rejected": "La clé {company} a été refusée",
+  "inbox.keyAttention.noCredit": "La clé {company} n’a plus de crédit",
+  "inbox.keyAttention.modelGone": "Le modèle choisi, {model}, n’existe plus{josa, select, final {} other {}}",
+  "inbox.keyAttention.many": "{count, plural, one {# point} other {# points}} à vérifier dans l’IA de l’équipe",
+  "inbox.keyAttention.manyKeys": "{count, plural, one {# clé API d’équipe} other {# clés API d’équipe}} à vérifier"
 }

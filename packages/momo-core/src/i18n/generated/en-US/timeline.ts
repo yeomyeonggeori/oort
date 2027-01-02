@@ -4783,6 +4783,144 @@ export const catalog: MessageCatalog = {
       "value": "Sending…"
     }
   ],
+  "timeline.modelSwap.answered": [
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 0,
+      "value": " answered"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.company": [
+    {
+      "type": 0,
+      "value": "This answer was sent to "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.elsewhere": [
+    {
+      "type": 0,
+      "value": "This answer was sent somewhere else"
+    }
+  ],
+  "timeline.modelSwap.instead": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "busy": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " is busy right now, so "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " answered"
+            }
+          ]
+        },
+        "gone": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " is no longer available, so "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " answered"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " answered instead of "
+            },
+            {
+              "type": 1,
+              "value": "asked"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "askedJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.notice.outboundPrivateStarted": [
     {
       "type": 1,

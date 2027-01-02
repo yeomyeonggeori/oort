@@ -773,6 +773,666 @@ export const catalog: MessageCatalog = {
       "value": "請在桌面版應用程式中登入 Claude Code 與 Codex CLI。為避免登入資訊進入瀏覽器，僅使用 Mac 上的官方命令列工具。"
     }
   ],
+  "aiHub.keyList.add": [
+    {
+      "type": 0,
+      "value": "新增金鑰"
+    }
+  ],
+  "aiHub.keyList.addressLabel": [
+    {
+      "type": 0,
+      "value": "位址"
+    }
+  ],
+  "aiHub.keyList.agentEffort": [
+    {
+      "type": 0,
+      "value": "此模型不支援目前的思考強度。請先在代理程式頁面變更強度。"
+    }
+  ],
+  "aiHub.keyList.agentForbidden": [
+    {
+      "type": 0,
+      "value": "只有此代理程式的擁有者或管理員可以變更。"
+    }
+  ],
+  "aiHub.keyList.agentModelNotAllowed": [
+    {
+      "type": 0,
+      "value": "這個代理不能使用該模型。請選擇其他模型。"
+    }
+  ],
+  "aiHub.keyList.changeTitle": [
+    {
+      "type": 0,
+      "value": "更換 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰"
+    }
+  ],
+  "aiHub.keyList.checkedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "剛剛"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "昨天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "檢查"
+    }
+  ],
+  "aiHub.keyList.companyLegend": [
+    {
+      "type": 0,
+      "value": "AI 公司"
+    }
+  ],
+  "aiHub.keyList.companyOther": [
+    {
+      "type": 0,
+      "value": "其他"
+    }
+  ],
+  "aiHub.keyList.createLink": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 建立金鑰"
+    }
+  ],
+  "aiHub.keyList.credit": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 主控台查看額度"
+    }
+  ],
+  "aiHub.keyList.errorForbidden": [
+    {
+      "type": 0,
+      "value": "只有伺服器營運者可以變更金鑰。"
+    }
+  ],
+  "aiHub.keyList.errorFull": [
+    {
+      "type": 0,
+      "value": "最多可新增九個金鑰。請移除不用的金鑰。"
+    }
+  ],
+  "aiHub.keyList.errorNotTaken": [
+    {
+      "type": 0,
+      "value": "伺服器未接受此金鑰或位址。請重新確認。"
+    }
+  ],
+  "aiHub.keyList.errorOffline": [
+    {
+      "type": 0,
+      "value": "無法連線到伺服器。請稍後再試。"
+    }
+  ],
+  "aiHub.keyList.errorStale": [
+    {
+      "type": 0,
+      "value": "金鑰清單剛剛有變更。請查看新清單後再試。"
+    }
+  ],
+  "aiHub.keyList.errorTooOften": [
+    {
+      "type": 0,
+      "value": "檢查過於頻繁。請 1 分鐘後再試。"
+    }
+  ],
+  "aiHub.keyList.errorUnknown": [
+    {
+      "type": 0,
+      "value": "無法儲存。請稍後再試。"
+    }
+  ],
+  "aiHub.keyList.errorVault": [
+    {
+      "type": 0,
+      "value": "伺服器的金鑰保管庫尚未就緒，無法儲存。"
+    }
+  ],
+  "aiHub.keyList.followTeam": [
+    {
+      "type": 0,
+      "value": "跟隨團隊預設"
+    }
+  ],
+  "aiHub.keyList.fromServer": [
+    {
+      "type": 0,
+      "value": "此金鑰來自伺服器設定"
+    }
+  ],
+  "aiHub.keyList.keyLabel": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰"
+    }
+  ],
+  "aiHub.keyList.keyLabelOther": [
+    {
+      "type": 0,
+      "value": "金鑰"
+    }
+  ],
+  "aiHub.keyList.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "貼到這裡"
+    }
+  ],
+  "aiHub.keyList.keyRequired": [
+    {
+      "type": 0,
+      "value": "請先貼上金鑰。"
+    }
+  ],
+  "aiHub.keyList.leadEmpty": [
+    {
+      "type": 0,
+      "value": "還沒有金鑰。新增後代理程式就能回答。"
+    }
+  ],
+  "aiHub.keyList.leadLater": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "rejected": {
+          "value": [
+            {
+              "type": 0,
+              "value": "第一個金鑰遭到拒絕，"
+            }
+          ]
+        },
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "第一個金鑰的額度已用完，"
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "現在用第 "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個金鑰回答。"
+    }
+  ],
+  "aiHub.keyList.leadOne": [
+    {
+      "type": 0,
+      "value": "再新增一個金鑰，前面的無法使用時會由它接手。"
+    }
+  ],
+  "aiHub.keyList.leadOrder": [
+    {
+      "type": 0,
+      "value": "由上往下使用。前面的無法使用時，由下一個接手。"
+    }
+  ],
+  "aiHub.keyList.leadStopped": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "額度已用完，代理程式無法回答。請儲值或更換金鑰。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "金鑰遭到拒絕，代理程式無法回答。請更換金鑰。"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.linkMoved": [
+    {
+      "type": 0,
+      "value": "所選金鑰已變更。請重新選擇模型。"
+    }
+  ],
+  "aiHub.keyList.look": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "aiHub.keyList.modelBroad": [
+    {
+      "type": 0,
+      "value": "適合大多數工作"
+    }
+  ],
+  "aiHub.keyList.modelDefault": [
+    {
+      "type": 0,
+      "value": "預設模型"
+    }
+  ],
+  "aiHub.keyList.modelFast": [
+    {
+      "type": 0,
+      "value": "速度快、價格低"
+    }
+  ],
+  "aiHub.keyList.modelGone": [
+    {
+      "type": 0,
+      "value": "此模型已下架。請選擇其他模型。"
+    }
+  ],
+  "aiHub.keyList.modelKeyNoCredit": [
+    {
+      "type": 0,
+      "value": "額度已用完，目前無法使用"
+    }
+  ],
+  "aiHub.keyList.modelKeyRejected": [
+    {
+      "type": 0,
+      "value": "金鑰遭拒絕，目前無法使用"
+    }
+  ],
+  "aiHub.keyList.modelNew": [
+    {
+      "type": 0,
+      "value": "新推出"
+    }
+  ],
+  "aiHub.keyList.modelNoKey": [
+    {
+      "type": 0,
+      "value": "沒有可使用此模型的金鑰"
+    }
+  ],
+  "aiHub.keyList.modelNotListed": [
+    {
+      "type": 0,
+      "value": "不在目前金鑰的模型清單中"
+    }
+  ],
+  "aiHub.keyList.modelsEmpty": [
+    {
+      "type": 0,
+      "value": "檢查金鑰後會顯示可選模型。"
+    }
+  ],
+  "aiHub.keyList.modelSmart": [
+    {
+      "type": 0,
+      "value": "最聰明"
+    }
+  ],
+  "aiHub.keyList.modelsTitle": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "aiHub.keyList.moved": [
+    {
+      "type": 0,
+      "value": "已將 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰移到第 "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 位。"
+    }
+  ],
+  "aiHub.keyList.moveDown": [
+    {
+      "type": 0,
+      "value": "下移 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰"
+    }
+  ],
+  "aiHub.keyList.moveUp": [
+    {
+      "type": 0,
+      "value": "上移 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰"
+    }
+  ],
+  "aiHub.keyList.only": [
+    {
+      "type": 0,
+      "value": "只用此模型回答"
+    }
+  ],
+  "aiHub.keyList.onlyFirst": [
+    {
+      "type": 0,
+      "value": "目前只使用第一個金鑰"
+    }
+  ],
+  "aiHub.keyList.onlyHint": [
+    {
+      "type": 0,
+      "value": "暫時無法使用時，也不會改用其他模型回答。"
+    }
+  ],
+  "aiHub.keyList.pickModel": [
+    {
+      "type": 0,
+      "value": "選擇模型"
+    }
+  ],
+  "aiHub.keyList.reasonAddress": [
+    {
+      "type": 0,
+      "value": "伺服器不允許連線到此位址"
+    }
+  ],
+  "aiHub.keyList.reasonBusy": [
+    {
+      "type": 0,
+      "value": "AI 公司暫時忙碌"
+    }
+  ],
+  "aiHub.keyList.reasonNoAnswer": [
+    {
+      "type": 0,
+      "value": "沒有回應"
+    }
+  ],
+  "aiHub.keyList.reasonNotChecked": [
+    {
+      "type": 0,
+      "value": "尚未檢查"
+    }
+  ],
+  "aiHub.keyList.reasonUnexpected": [
+    {
+      "type": 0,
+      "value": "收到非預期的回應"
+    }
+  ],
+  "aiHub.keyList.reasonUnreadable": [
+    {
+      "type": 0,
+      "value": "無法讀取已儲存的金鑰"
+    }
+  ],
+  "aiHub.keyList.rejectedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "剛剛"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "昨天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "遭拒絕"
+    }
+  ],
+  "aiHub.keyList.remove": [
+    {
+      "type": 0,
+      "value": "移除此金鑰"
+    }
+  ],
+  "aiHub.keyList.removeTitle": [
+    {
+      "type": 0,
+      "value": "要移除 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰嗎？"
+    }
+  ],
+  "aiHub.keyList.removeUnused": [
+    {
+      "type": 0,
+      "value": "目前沒有代理程式用此金鑰回答。"
+    }
+  ],
+  "aiHub.keyList.removeUsed": [
+    {
+      "type": 0,
+      "value": "正在用此金鑰回答："
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 5,
+      "value": "last",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "移除後代理程式將無法回答。"
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.save": [
+    {
+      "type": 0,
+      "value": "檢查並儲存"
+    }
+  ],
+  "aiHub.keyList.saved": [
+    {
+      "type": 0,
+      "value": "已儲存 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰。"
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.keyList.statusNoCredit": [
+    {
+      "type": 0,
+      "value": "額度已用完"
+    }
+  ],
+  "aiHub.keyList.statusOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "aiHub.keyList.statusRejected": [
+    {
+      "type": 0,
+      "value": "遭拒絕"
+    }
+  ],
+  "aiHub.keyList.statusUnknown": [
+    {
+      "type": 0,
+      "value": "無法確認"
+    }
+  ],
+  "aiHub.keyList.summaryRow": [
+    {
+      "type": 0,
+      "value": "首次問候與頻道摘要"
+    }
+  ],
+  "aiHub.keyList.teamRow": [
+    {
+      "type": 0,
+      "value": "團隊預設"
+    }
+  ],
+  "aiHub.keyList.teamRowHint": [
+    {
+      "type": 0,
+      "value": "代理程式回答時"
+    }
+  ],
   "aiHub.labels.anyone": [
     {
       "type": 0,

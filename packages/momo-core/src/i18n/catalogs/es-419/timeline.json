@@ -315,5 +315,9 @@
   "timeline.agentCall.notDeliveredAwaitingConsent": "Aún se espera aprobación, así que este mensaje todavía no se entregó",
   "timeline.teamAi.reasonProviderAuthFailed": "El servicio de IA rechazó la clave",
   "timeline.teamAi.reasonProviderRateLimited": "Se alcanzó el límite de solicitudes del servicio de IA",
-  "timeline.teamAi.reasonProviderFailed": "El servicio de IA no respondió"
+  "timeline.teamAi.reasonProviderFailed": "El servicio de IA no respondió",
+  "timeline.modelSwap.instead": "{why, select, busy {{asked} está ocupado ahora, así que respondió {answered}} gone {{asked} ya no está disponible, así que respondió {answered}} other {Respondió {answered} en lugar de {asked}}}{askedJosa, select, final {} other {}}{answeredJosa, select, final {} other {}}",
+  "timeline.modelSwap.company": "Esta respuesta se envió a {company}{josa, select, euro {} other {}}",
+  "timeline.modelSwap.elsewhere": "Esta respuesta se envió a otro lugar",
+  "timeline.modelSwap.answered": "Respondió {answered}{answeredJosa, select, final {} other {}}"
 }

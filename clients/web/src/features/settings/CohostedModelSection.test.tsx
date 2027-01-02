@@ -269,7 +269,8 @@ describe("CohostedModelSection", () => {
     expect(modelPickerLabel("gpt-5.4-codex")).toBe("GPT-5.4 Codex");
     expect(modelPickerLabel("gpt-4o-mini")).toBe("GPT-4o Mini");
     expect(modelPickerLabel("gemini-2.5-pro")).toBe("Gemini 2.5 Pro");
-    expect(modelPickerLabel("claude-fable-5")).toBe("claude-fable-5");
+    expect(modelPickerLabel("claude-fable-5-2")).toBe("Claude Fable 5.2");
+    expect(modelPickerLabel("claude-unknown-5")).toBe("claude-unknown-5");
 
     mount();
     const trigger = await until("ai-cohosted-model-select");
