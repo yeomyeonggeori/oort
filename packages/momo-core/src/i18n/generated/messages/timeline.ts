@@ -547,6 +547,10 @@ export const messageKeys = [
   "timeline.message.openProfile",
   "timeline.message.pausedRepeat",
   "timeline.message.resending",
+  "timeline.modelSwap.answered",
+  "timeline.modelSwap.company",
+  "timeline.modelSwap.elsewhere",
+  "timeline.modelSwap.instead",
   "timeline.notice.outboundPrivateStarted",
   "timeline.notice.outboundPrivateStartedUnknownHost",
   "timeline.notice.outboundPrivateStopped",
@@ -1830,6 +1834,22 @@ export const argumentSpecs = {
     "count": "string"
   },
   "timeline.message.resending": {},
+  "timeline.modelSwap.answered": {
+    "answered": "string",
+    "answeredJosa": "string"
+  },
+  "timeline.modelSwap.company": {
+    "company": "string",
+    "josa": "string"
+  },
+  "timeline.modelSwap.elsewhere": {},
+  "timeline.modelSwap.instead": {
+    "answered": "string",
+    "answeredJosa": "string",
+    "asked": "string",
+    "askedJosa": "string",
+    "why": "string"
+  },
   "timeline.notice.outboundPrivateStarted": {
     "actor": "string",
     "host": "string"
@@ -3222,6 +3242,10 @@ export interface MessageArgs {
   "timeline.message.openProfile": { name: string };
   "timeline.message.pausedRepeat": { count: string };
   "timeline.message.resending": Record<string, never>;
+  "timeline.modelSwap.answered": { answered: string; answeredJosa: string };
+  "timeline.modelSwap.company": { company: string; josa: string };
+  "timeline.modelSwap.elsewhere": Record<string, never>;
+  "timeline.modelSwap.instead": { answered: string; answeredJosa: string; asked: string; askedJosa: string; why: string };
   "timeline.notice.outboundPrivateStarted": { actor: string; host: string };
   "timeline.notice.outboundPrivateStartedUnknownHost": { actor: string };
   "timeline.notice.outboundPrivateStopped": { actor: string };

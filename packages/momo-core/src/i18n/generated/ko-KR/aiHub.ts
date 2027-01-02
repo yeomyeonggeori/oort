@@ -1376,6 +1376,639 @@ export const catalog: MessageCatalog = {
       "value": "Claude Code와 Codex CLI는 데스크탑 앱에서 로그인해 주세요. 로그인 정보가 브라우저에 전달되지 않도록 맥의 공식 명령줄 도구만 써요."
     }
   ],
+  "aiHub.keyList.add": [
+    {
+      "type": 0,
+      "value": "키 추가"
+    }
+  ],
+  "aiHub.keyList.addressLabel": [
+    {
+      "type": 0,
+      "value": "주소"
+    }
+  ],
+  "aiHub.keyList.agentEffort": [
+    {
+      "type": 0,
+      "value": "지금 정해 둔 생각 강도를 이 모델이 받지 않아요. 에이전트 화면에서 강도를 먼저 바꿔 주세요."
+    }
+  ],
+  "aiHub.keyList.agentForbidden": [
+    {
+      "type": 0,
+      "value": "이 에이전트의 주인이나 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "aiHub.keyList.agentModelNotAllowed": [
+    {
+      "type": 0,
+      "value": "이 에이전트에게는 쓸 수 없는 모델이에요. 다른 모델을 골라 주세요."
+    }
+  ],
+  "aiHub.keyList.changeTitle": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키 바꾸기"
+    }
+  ],
+  "aiHub.keyList.checkedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "방금"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "오늘"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어제"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 확인"
+    }
+  ],
+  "aiHub.keyList.companyLegend": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.keyList.companyOther": [
+    {
+      "type": 0,
+      "value": "다른 곳"
+    }
+  ],
+  "aiHub.keyList.createLink": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": "에서 키 만들기"
+    }
+  ],
+  "aiHub.keyList.credit": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 콘솔에서 크레딧 보기"
+    }
+  ],
+  "aiHub.keyList.errorForbidden": [
+    {
+      "type": 0,
+      "value": "서버 운영자만 키를 바꿀 수 있어요."
+    }
+  ],
+  "aiHub.keyList.errorFull": [
+    {
+      "type": 0,
+      "value": "키는 아홉 개까지 넣을 수 있어요. 쓰지 않는 키를 빼 주세요."
+    }
+  ],
+  "aiHub.keyList.errorNotTaken": [
+    {
+      "type": 0,
+      "value": "서버가 이 키나 주소를 받지 않았어요. 다시 확인해 주세요."
+    }
+  ],
+  "aiHub.keyList.errorOffline": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못했어요. 잠시 뒤에 다시 눌러 주세요."
+    }
+  ],
+  "aiHub.keyList.errorStale": [
+    {
+      "type": 0,
+      "value": "그사이 키 목록이 바뀌었어요. 새 목록을 보고 다시 눌러 주세요."
+    }
+  ],
+  "aiHub.keyList.errorTooOften": [
+    {
+      "type": 0,
+      "value": "너무 자주 확인했어요. 1분 뒤에 다시 눌러 주세요."
+    }
+  ],
+  "aiHub.keyList.errorUnknown": [
+    {
+      "type": 0,
+      "value": "저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요."
+    }
+  ],
+  "aiHub.keyList.errorVault": [
+    {
+      "type": 0,
+      "value": "서버의 키 보관함이 준비되지 않아서 저장하지 못했어요."
+    }
+  ],
+  "aiHub.keyList.followTeam": [
+    {
+      "type": 0,
+      "value": "팀 기본 따라가기"
+    }
+  ],
+  "aiHub.keyList.fromServer": [
+    {
+      "type": 0,
+      "value": "서버 설정에서 넣은 키예요"
+    }
+  ],
+  "aiHub.keyList.keyLabel": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키"
+    }
+  ],
+  "aiHub.keyList.keyLabelOther": [
+    {
+      "type": 0,
+      "value": "키"
+    }
+  ],
+  "aiHub.keyList.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "여기에 붙여 넣어 주세요"
+    }
+  ],
+  "aiHub.keyList.keyRequired": [
+    {
+      "type": 0,
+      "value": "키를 먼저 붙여 넣어 주세요."
+    }
+  ],
+  "aiHub.keyList.leadEmpty": [
+    {
+      "type": 0,
+      "value": "아직 넣은 키가 없어요. 키를 넣으면 에이전트가 답할 수 있어요."
+    }
+  ],
+  "aiHub.keyList.leadLater": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "rejected": {
+          "value": [
+            {
+              "type": 0,
+              "value": "첫 키가 거절돼서 지금은"
+            }
+          ]
+        },
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "첫 키의 크레딧이 떨어져서 지금은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "지금은"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번 키로 답하고 있어요."
+    }
+  ],
+  "aiHub.keyList.leadOne": [
+    {
+      "type": 0,
+      "value": "키를 더 넣으면 앞의 키가 안 될 때 이어받아요."
+    }
+  ],
+  "aiHub.keyList.leadOrder": [
+    {
+      "type": 0,
+      "value": "위에서부터 써요. 앞의 키가 안 되면 다음 키가 이어받아요."
+    }
+  ],
+  "aiHub.keyList.leadStopped": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "크레딧이 떨어져서 에이전트가 답하지 못해요. 크레딧을 채우거나 키를 바꿔 주세요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "키가 거절돼서 에이전트가 답하지 못해요. 키를 바꿔 주세요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.linkMoved": [
+    {
+      "type": 0,
+      "value": "고른 키가 바뀌었어요. 모델을 다시 골라 주세요."
+    }
+  ],
+  "aiHub.keyList.look": [
+    {
+      "type": 0,
+      "value": "확인하기"
+    }
+  ],
+  "aiHub.keyList.modelBroad": [
+    {
+      "type": 0,
+      "value": "두루 좋아요"
+    }
+  ],
+  "aiHub.keyList.modelDefault": [
+    {
+      "type": 0,
+      "value": "기본 모델"
+    }
+  ],
+  "aiHub.keyList.modelFast": [
+    {
+      "type": 0,
+      "value": "빠르고 값이 싸요"
+    }
+  ],
+  "aiHub.keyList.modelGone": [
+    {
+      "type": 0,
+      "value": "없어진 모델이에요. 다른 모델을 골라 주세요."
+    }
+  ],
+  "aiHub.keyList.modelKeyNoCredit": [
+    {
+      "type": 0,
+      "value": "크레딧이 떨어져서 지금은 못 써요"
+    }
+  ],
+  "aiHub.keyList.modelKeyRejected": [
+    {
+      "type": 0,
+      "value": "키가 거절돼서 지금은 못 써요"
+    }
+  ],
+  "aiHub.keyList.modelNew": [
+    {
+      "type": 0,
+      "value": "새로 나왔어요"
+    }
+  ],
+  "aiHub.keyList.modelNoKey": [
+    {
+      "type": 0,
+      "value": "이 모델을 쓸 키가 없어요"
+    }
+  ],
+  "aiHub.keyList.modelNotListed": [
+    {
+      "type": 0,
+      "value": "지금 키의 모델 목록에 없어요"
+    }
+  ],
+  "aiHub.keyList.modelsEmpty": [
+    {
+      "type": 0,
+      "value": "키를 확인하면 고를 모델이 보여요."
+    }
+  ],
+  "aiHub.keyList.modelSmart": [
+    {
+      "type": 0,
+      "value": "가장 똑똑해요"
+    }
+  ],
+  "aiHub.keyList.modelsTitle": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "aiHub.keyList.moved": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키를 "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번으로 옮겼어요."
+    }
+  ],
+  "aiHub.keyList.moveDown": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키를 아래로"
+    }
+  ],
+  "aiHub.keyList.moveUp": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키를 위로"
+    }
+  ],
+  "aiHub.keyList.only": [
+    {
+      "type": 0,
+      "value": "이 모델로만 답하기"
+    }
+  ],
+  "aiHub.keyList.onlyFirst": [
+    {
+      "type": 0,
+      "value": "지금은 첫 키만 써요"
+    }
+  ],
+  "aiHub.keyList.onlyHint": [
+    {
+      "type": 0,
+      "value": "잠깐 안 될 때 다른 모델로 답하지 않아요."
+    }
+  ],
+  "aiHub.keyList.pickModel": [
+    {
+      "type": 0,
+      "value": "모델 고르기"
+    }
+  ],
+  "aiHub.keyList.reasonAddress": [
+    {
+      "type": 0,
+      "value": "서버가 막아 둔 주소예요"
+    }
+  ],
+  "aiHub.keyList.reasonBusy": [
+    {
+      "type": 0,
+      "value": "AI 회사가 잠시 바빠요"
+    }
+  ],
+  "aiHub.keyList.reasonNoAnswer": [
+    {
+      "type": 0,
+      "value": "응답이 없었어요"
+    }
+  ],
+  "aiHub.keyList.reasonNotChecked": [
+    {
+      "type": 0,
+      "value": "아직 확인 전이에요"
+    }
+  ],
+  "aiHub.keyList.reasonUnexpected": [
+    {
+      "type": 0,
+      "value": "알 수 없는 답이 왔어요"
+    }
+  ],
+  "aiHub.keyList.reasonUnreadable": [
+    {
+      "type": 0,
+      "value": "저장된 키를 열지 못했어요"
+    }
+  ],
+  "aiHub.keyList.rejectedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "방금"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "오늘"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어제"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 거절"
+    }
+  ],
+  "aiHub.keyList.remove": [
+    {
+      "type": 0,
+      "value": "이 키 빼기"
+    }
+  ],
+  "aiHub.keyList.removeTitle": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키를 뺄까요?"
+    }
+  ],
+  "aiHub.keyList.removeUnused": [
+    {
+      "type": 0,
+      "value": "지금 이 키로 답하는 에이전트는 없어요."
+    }
+  ],
+  "aiHub.keyList.removeUsed": [
+    {
+      "type": 0,
+      "value": "이 키로 답하던 것: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "last",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": " 빼면 에이전트가 답하지 못해요."
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.save": [
+    {
+      "type": 0,
+      "value": "확인하고 저장"
+    }
+  ],
+  "aiHub.keyList.saved": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키를 저장했어요. "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.keyList.statusNoCredit": [
+    {
+      "type": 0,
+      "value": "크레딧이 떨어졌어요"
+    }
+  ],
+  "aiHub.keyList.statusOk": [
+    {
+      "type": 0,
+      "value": "잘 돼요"
+    }
+  ],
+  "aiHub.keyList.statusRejected": [
+    {
+      "type": 0,
+      "value": "거절됐어요"
+    }
+  ],
+  "aiHub.keyList.statusUnknown": [
+    {
+      "type": 0,
+      "value": "확인 못 했어요"
+    }
+  ],
+  "aiHub.keyList.summaryRow": [
+    {
+      "type": 0,
+      "value": "첫 인사와 채널 요약"
+    }
+  ],
+  "aiHub.keyList.teamRow": [
+    {
+      "type": 0,
+      "value": "팀 기본"
+    }
+  ],
+  "aiHub.keyList.teamRowHint": [
+    {
+      "type": 0,
+      "value": "에이전트가 답할 때"
+    }
+  ],
   "aiHub.labels.anyone": [
     {
       "type": 0,

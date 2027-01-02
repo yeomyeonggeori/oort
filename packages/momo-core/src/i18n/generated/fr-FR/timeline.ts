@@ -1207,6 +1207,144 @@ export const catalog: MessageCatalog = {
       "value": "En cours"
     }
   ],
+  "timeline.modelSwap.answered": [
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 0,
+      "value": " a répondu"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.company": [
+    {
+      "type": 0,
+      "value": "Cette réponse a été envoyée à "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.elsewhere": [
+    {
+      "type": 0,
+      "value": "Cette réponse a été envoyée ailleurs"
+    }
+  ],
+  "timeline.modelSwap.instead": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "busy": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " est saturé en ce moment : "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " a répondu"
+            }
+          ]
+        },
+        "gone": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " n’est plus disponible : "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " a répondu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " a répondu à la place de "
+            },
+            {
+              "type": 1,
+              "value": "asked"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "askedJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.notice.outboundPrivateStarted": [
     {
       "type": 1,

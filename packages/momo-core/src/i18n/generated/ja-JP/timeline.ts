@@ -1152,6 +1152,152 @@ export const catalog: MessageCatalog = {
       "value": "作業中"
     }
   ],
+  "timeline.modelSwap.answered": [
+    {
+      "type": 1,
+      "value": "answered"
+    },
+    {
+      "type": 0,
+      "value": " が答えました"
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.company": [
+    {
+      "type": 0,
+      "value": "この回答は "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " に送られました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.modelSwap.elsewhere": [
+    {
+      "type": 0,
+      "value": "この回答は別の送信先に送られました"
+    }
+  ],
+  "timeline.modelSwap.instead": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "busy": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " が混み合っているため、"
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " が答えました"
+            }
+          ]
+        },
+        "gone": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " が使えなくなったため、"
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " が答えました"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "asked"
+            },
+            {
+              "type": 0,
+              "value": " の代わりに "
+            },
+            {
+              "type": 1,
+              "value": "answered"
+            },
+            {
+              "type": 0,
+              "value": " が答えました"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "askedJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "answeredJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.notice.outboundPrivateStarted": [
     {
       "type": 1,

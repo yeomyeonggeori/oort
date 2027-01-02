@@ -48,6 +48,12 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/settings/api")>();
   return { ...actual, fetchProviderLink: vi.fn(), fetchProviderChain: vi.fn(), fetchWorkspace: vi.fn() };
 });
+// 키 목록의 길을 모르는 옛 서버(#8099).
+vi.mock("@momo/core/features/settings/providerKeys", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/settings/providerKeys")>();
+  const { ApiError: Refused } = await import("@momo/core/lib/api");
+  return { ...actual, fetchProviderKeys: () => Promise.reject(new Refused(404, "not found")) };
+});
 vi.mock("@momo/core/features/settings/defaultAi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/settings/defaultAi")>();
   return { ...actual, fetchProviderDefaultAi: vi.fn(), putProviderDefaultAi: vi.fn() };

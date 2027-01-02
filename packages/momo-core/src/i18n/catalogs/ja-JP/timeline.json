@@ -314,5 +314,9 @@
   "timeline.agentCall.notDeliveredAwaitingConsent": "承認を待っているため、このメッセージはまだ届いていません",
   "timeline.teamAi.reasonProviderAuthFailed": "AIサービスがキーを拒否",
   "timeline.teamAi.reasonProviderRateLimited": "AIサービスのリクエスト上限に到達",
-  "timeline.teamAi.reasonProviderFailed": "AIサービスが応答せず"
+  "timeline.teamAi.reasonProviderFailed": "AIサービスが応答せず",
+  "timeline.modelSwap.instead": "{why, select, busy {{asked} が混み合っているため、{answered} が答えました} gone {{asked} が使えなくなったため、{answered} が答えました} other {{asked} の代わりに {answered} が答えました}}{askedJosa, select, final {} other {}}{answeredJosa, select, final {} other {}}",
+  "timeline.modelSwap.company": "この回答は {company} に送られました{josa, select, euro {} other {}}",
+  "timeline.modelSwap.elsewhere": "この回答は別の送信先に送られました",
+  "timeline.modelSwap.answered": "{answered} が答えました{answeredJosa, select, final {} other {}}"
 }

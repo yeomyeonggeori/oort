@@ -70,3 +70,21 @@ it('공간 관리자라도 403을 받으면 한 번만 묻고 예비 키는 읽�
   expect(card()).toBeNull();
   expect(screen.queryByTestId('tab-dot-inbox')).toBeNull();
 });
+
+it('거절된 키는 만료 대신 같은 자리에 한 장으로 서고 하나로 센다 (#8099)', async () => {
+  const key = {baseUrl: 'https://openrouter.ai/api/v1', keyExpiresAtMs: Date.now() - 1000};
+  const state = world({role: 'member', answer: ({path}) => {
+    if (path === '/v1/provider/link') return jsonResponse(200, key);
+    if (path === '/v1/provider/link/chain') return jsonResponse(200, {entries: []});
+    if (path === '/v1/provider/keys') return jsonResponse(200, {
+      schema: 'momo.provider.keys.v0', relayEnabled: false, models: [], attention: [{kind: 'key_rejected', keyId: 'k1'}],
+      keys: [{id: 'k1', linkPosition: 0, company: 'openrouter', label: 'OpenRouter', endpointLabel: key.baseUrl, status: 'rejected', enabled: true, editable: true, inUse: true}],
+    });
+    return undefined;
+  }});
+  await openHome(state);
+  press('tab-inbox');
+  await waitFor(() => expect(card()).toHaveTextContent('OpenRouter 키가 거절됐어요'));
+  expect(screen.getAllByTestId('inbox-key-expiry')).toHaveLength(1);
+  expect(screen.getByTestId('inbox-tab-count-needs-action')).toHaveTextContent('1');
+});

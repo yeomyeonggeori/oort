@@ -1064,7 +1064,12 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "사용량 소스", next: "비용", grepGate: true },
   { old: "팀 연결", next: "팀 API 키", grepGate: true },
   { old: "팀 AI 키", next: "팀 API 키", grepGate: true },
-  { old: "팀 기본", next: "기본 AI", grepGate: true },
+  {
+    old: "팀 기본",
+    next: "기본 AI",
+    grepGate: true,
+    keep: [{ keys: "aiHub.keyList.", why: "모델 칸에서 팀 모두의 처음 모델을 부르는 줄 이름이에요. 정한 시안의 글이에요(#8099)" }],
+  },
   { old: "운영자 설정", next: "팀 API 키", grepGate: true },
   { old: "앱 명령", next: "기본 AI (기능 이름은 평문)", grepGate: true },
   { old: "원격 작업 기본 계정", next: "기본 AI (기능 이름은 평문)", grepGate: true },

@@ -575,11 +575,11 @@ export default function InboxScreen({
   });
   const memoryAsk = useAgentAsk(workspaceId, member.id, agentDefaultAsk(confirmations.notices)?.id);
   const showAsk = canShowTeamMemoryEntry && (tab === 'all' || tab === 'needs-action') && memoryAsk.visible;
-  const expiry = tab === 'all' || tab === 'needs-action' ? needsMe.keyExpiryTitle : undefined;
+  const keyTitle = tab === 'all' || tab === 'needs-action' ? needsMe.keyCard?.title : undefined;
   const consent = useConsent();
   const showConsent = (tab === 'all' || tab === 'needs-action') && !!consent?.view?.inbox;
-  const hasCards = showConsent || showAsk || !!expiry;
-  const cardCount = Number(showConsent) + (showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0) + (expiry ? 1 : 0);
+  const hasCards = showConsent || showAsk || !!keyTitle;
+  const cardCount = Number(showConsent) + (showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0) + (keyTitle ? 1 : 0);
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterVisibleTeamMemoryNotices(
@@ -1407,14 +1407,14 @@ export default function InboxScreen({
       todo === first ? undefined : () => pickAsk(todo.key)));
   };
 
-  const expiryCard = expiry ? (
+  const keyCard = keyTitle ? (
     <FeedListRow
       testID="inbox-key-expiry"
       lead={{kind: 'tile', icon: 'key', tone: 'neutral'}}
       strong
-      title={expiry}
+      title={keyTitle}
       titleLines={0}
-      accessibilityLabel={expiry}
+      accessibilityLabel={keyTitle}
     />
   ) : null;
   const consentCard = showConsent ? <ConsentTask offline={!canReachServer} /> : null;
@@ -1582,7 +1582,7 @@ export default function InboxScreen({
                     />
                     <FeedWell variant="elevated" testID="inbox-todo-well">
                       {consentCard}
-                      {expiryCard}
+                      {keyCard}
                       {askCard}
                       {renderTodos(block.items, 'mailbox')}
                     </FeedWell>
@@ -1712,7 +1712,7 @@ export default function InboxScreen({
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
                     {consentCard}
-                    {expiryCard}
+                    {keyCard}
                     {askCard}
                     {renderTodos(block.items, 'ledger')}
                   </FeedWell>

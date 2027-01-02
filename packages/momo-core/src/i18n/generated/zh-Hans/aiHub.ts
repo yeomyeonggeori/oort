@@ -773,6 +773,666 @@ export const catalog: MessageCatalog = {
       "value": "请在桌面端应用中登录 Claude Code 和 Codex CLI。为避免登录信息进入浏览器，仅使用 Mac 上的官方命令行工具。"
     }
   ],
+  "aiHub.keyList.add": [
+    {
+      "type": 0,
+      "value": "添加密钥"
+    }
+  ],
+  "aiHub.keyList.addressLabel": [
+    {
+      "type": 0,
+      "value": "地址"
+    }
+  ],
+  "aiHub.keyList.agentEffort": [
+    {
+      "type": 0,
+      "value": "此模型不支持当前的思考强度。请先在智能体页面更改强度。"
+    }
+  ],
+  "aiHub.keyList.agentForbidden": [
+    {
+      "type": 0,
+      "value": "只有此智能体的所有者或管理员可以更改。"
+    }
+  ],
+  "aiHub.keyList.agentModelNotAllowed": [
+    {
+      "type": 0,
+      "value": "这个智能体不能使用该模型。请选择其他模型。"
+    }
+  ],
+  "aiHub.keyList.changeTitle": [
+    {
+      "type": 0,
+      "value": "更换 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥"
+    }
+  ],
+  "aiHub.keyList.checkedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "刚刚"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "昨天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "检查"
+    }
+  ],
+  "aiHub.keyList.companyLegend": [
+    {
+      "type": 0,
+      "value": "AI 公司"
+    }
+  ],
+  "aiHub.keyList.companyOther": [
+    {
+      "type": 0,
+      "value": "其他"
+    }
+  ],
+  "aiHub.keyList.createLink": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 创建密钥"
+    }
+  ],
+  "aiHub.keyList.credit": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 控制台查看额度"
+    }
+  ],
+  "aiHub.keyList.errorForbidden": [
+    {
+      "type": 0,
+      "value": "只有服务器运营者可以更改密钥。"
+    }
+  ],
+  "aiHub.keyList.errorFull": [
+    {
+      "type": 0,
+      "value": "最多可添加九个密钥。请移除不用的密钥。"
+    }
+  ],
+  "aiHub.keyList.errorNotTaken": [
+    {
+      "type": 0,
+      "value": "服务器未接受此密钥或地址。请重新核对。"
+    }
+  ],
+  "aiHub.keyList.errorOffline": [
+    {
+      "type": 0,
+      "value": "无法连接服务器。请稍后再试。"
+    }
+  ],
+  "aiHub.keyList.errorStale": [
+    {
+      "type": 0,
+      "value": "密钥列表刚刚有变化。请查看新列表后重试。"
+    }
+  ],
+  "aiHub.keyList.errorTooOften": [
+    {
+      "type": 0,
+      "value": "检查过于频繁。请 1 分钟后再试。"
+    }
+  ],
+  "aiHub.keyList.errorUnknown": [
+    {
+      "type": 0,
+      "value": "未能保存。请稍后再试。"
+    }
+  ],
+  "aiHub.keyList.errorVault": [
+    {
+      "type": 0,
+      "value": "服务器的密钥保管库尚未就绪，无法保存。"
+    }
+  ],
+  "aiHub.keyList.followTeam": [
+    {
+      "type": 0,
+      "value": "跟随团队默认"
+    }
+  ],
+  "aiHub.keyList.fromServer": [
+    {
+      "type": 0,
+      "value": "此密钥来自服务器设置"
+    }
+  ],
+  "aiHub.keyList.keyLabel": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥"
+    }
+  ],
+  "aiHub.keyList.keyLabelOther": [
+    {
+      "type": 0,
+      "value": "密钥"
+    }
+  ],
+  "aiHub.keyList.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "粘贴到这里"
+    }
+  ],
+  "aiHub.keyList.keyRequired": [
+    {
+      "type": 0,
+      "value": "请先粘贴密钥。"
+    }
+  ],
+  "aiHub.keyList.leadEmpty": [
+    {
+      "type": 0,
+      "value": "还没有密钥。添加后智能体就能回答。"
+    }
+  ],
+  "aiHub.keyList.leadLater": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "rejected": {
+          "value": [
+            {
+              "type": 0,
+              "value": "第一个密钥被拒绝，"
+            }
+          ]
+        },
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "第一个密钥的额度已用完，"
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "现在用第 "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个密钥回答。"
+    }
+  ],
+  "aiHub.keyList.leadOne": [
+    {
+      "type": 0,
+      "value": "再添加一个密钥，前面的不可用时会由它接替。"
+    }
+  ],
+  "aiHub.keyList.leadOrder": [
+    {
+      "type": 0,
+      "value": "从上往下使用。前面的不可用时，由下一个接替。"
+    }
+  ],
+  "aiHub.keyList.leadStopped": [
+    {
+      "type": 5,
+      "value": "why",
+      "options": {
+        "credit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "额度已用完，智能体无法回答。请充值或更换密钥。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "密钥被拒绝，智能体无法回答。请更换密钥。"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.linkMoved": [
+    {
+      "type": 0,
+      "value": "所选密钥已变更。请重新选择模型。"
+    }
+  ],
+  "aiHub.keyList.look": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "aiHub.keyList.modelBroad": [
+    {
+      "type": 0,
+      "value": "适合大多数任务"
+    }
+  ],
+  "aiHub.keyList.modelDefault": [
+    {
+      "type": 0,
+      "value": "默认模型"
+    }
+  ],
+  "aiHub.keyList.modelFast": [
+    {
+      "type": 0,
+      "value": "速度快、价格低"
+    }
+  ],
+  "aiHub.keyList.modelGone": [
+    {
+      "type": 0,
+      "value": "此模型已下线。请选择其他模型。"
+    }
+  ],
+  "aiHub.keyList.modelKeyNoCredit": [
+    {
+      "type": 0,
+      "value": "额度已用完，目前不可用"
+    }
+  ],
+  "aiHub.keyList.modelKeyRejected": [
+    {
+      "type": 0,
+      "value": "密钥被拒绝，目前不可用"
+    }
+  ],
+  "aiHub.keyList.modelNew": [
+    {
+      "type": 0,
+      "value": "新推出"
+    }
+  ],
+  "aiHub.keyList.modelNoKey": [
+    {
+      "type": 0,
+      "value": "没有可使用此模型的密钥"
+    }
+  ],
+  "aiHub.keyList.modelNotListed": [
+    {
+      "type": 0,
+      "value": "不在当前密钥的模型列表中"
+    }
+  ],
+  "aiHub.keyList.modelsEmpty": [
+    {
+      "type": 0,
+      "value": "检查密钥后会显示可选模型。"
+    }
+  ],
+  "aiHub.keyList.modelSmart": [
+    {
+      "type": 0,
+      "value": "最聪明"
+    }
+  ],
+  "aiHub.keyList.modelsTitle": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "aiHub.keyList.moved": [
+    {
+      "type": 0,
+      "value": "已将 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥移到第 "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 位。"
+    }
+  ],
+  "aiHub.keyList.moveDown": [
+    {
+      "type": 0,
+      "value": "下移 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥"
+    }
+  ],
+  "aiHub.keyList.moveUp": [
+    {
+      "type": 0,
+      "value": "上移 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥"
+    }
+  ],
+  "aiHub.keyList.only": [
+    {
+      "type": 0,
+      "value": "只用此模型回答"
+    }
+  ],
+  "aiHub.keyList.onlyFirst": [
+    {
+      "type": 0,
+      "value": "目前只使用第一个密钥"
+    }
+  ],
+  "aiHub.keyList.onlyHint": [
+    {
+      "type": 0,
+      "value": "暂时不可用时，也不会改用其他模型回答。"
+    }
+  ],
+  "aiHub.keyList.pickModel": [
+    {
+      "type": 0,
+      "value": "选择模型"
+    }
+  ],
+  "aiHub.keyList.reasonAddress": [
+    {
+      "type": 0,
+      "value": "服务器不允许访问此地址"
+    }
+  ],
+  "aiHub.keyList.reasonBusy": [
+    {
+      "type": 0,
+      "value": "AI 公司暂时繁忙"
+    }
+  ],
+  "aiHub.keyList.reasonNoAnswer": [
+    {
+      "type": 0,
+      "value": "没有响应"
+    }
+  ],
+  "aiHub.keyList.reasonNotChecked": [
+    {
+      "type": 0,
+      "value": "尚未检查"
+    }
+  ],
+  "aiHub.keyList.reasonUnexpected": [
+    {
+      "type": 0,
+      "value": "收到意外的响应"
+    }
+  ],
+  "aiHub.keyList.reasonUnreadable": [
+    {
+      "type": 0,
+      "value": "无法读取已保存的密钥"
+    }
+  ],
+  "aiHub.keyList.rejectedAt": [
+    {
+      "type": 5,
+      "value": "when",
+      "options": {
+        "now": {
+          "value": [
+            {
+              "type": 0,
+              "value": "刚刚"
+            }
+          ]
+        },
+        "today": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "yesterday": {
+          "value": [
+            {
+              "type": 0,
+              "value": "昨天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "被拒绝"
+    }
+  ],
+  "aiHub.keyList.remove": [
+    {
+      "type": 0,
+      "value": "移除此密钥"
+    }
+  ],
+  "aiHub.keyList.removeTitle": [
+    {
+      "type": 0,
+      "value": "要移除 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥吗？"
+    }
+  ],
+  "aiHub.keyList.removeUnused": [
+    {
+      "type": 0,
+      "value": "目前没有智能体用此密钥回答。"
+    }
+  ],
+  "aiHub.keyList.removeUsed": [
+    {
+      "type": 0,
+      "value": "正在用此密钥回答："
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 5,
+      "value": "last",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "移除后智能体将无法回答。"
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.keyList.save": [
+    {
+      "type": 0,
+      "value": "检查并保存"
+    }
+  ],
+  "aiHub.keyList.saved": [
+    {
+      "type": 0,
+      "value": "已保存 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥。"
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.keyList.statusNoCredit": [
+    {
+      "type": 0,
+      "value": "额度已用完"
+    }
+  ],
+  "aiHub.keyList.statusOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "aiHub.keyList.statusRejected": [
+    {
+      "type": 0,
+      "value": "被拒绝"
+    }
+  ],
+  "aiHub.keyList.statusUnknown": [
+    {
+      "type": 0,
+      "value": "未能确认"
+    }
+  ],
+  "aiHub.keyList.summaryRow": [
+    {
+      "type": 0,
+      "value": "首次问候与频道摘要"
+    }
+  ],
+  "aiHub.keyList.teamRow": [
+    {
+      "type": 0,
+      "value": "团队默认"
+    }
+  ],
+  "aiHub.keyList.teamRowHint": [
+    {
+      "type": 0,
+      "value": "智能体回答时"
+    }
+  ],
   "aiHub.labels.anyone": [
     {
       "type": 0,

@@ -65,5 +65,10 @@
   "inbox.keyExpiry.expired": "{company} 金鑰已到期",
   "inbox.keyExpiry.many": "{count, number} 個團隊 API 金鑰即將到期",
   "inbox.keyExpiry.manyExpired": "{count, number} 個團隊 API 金鑰已到期",
-  "inbox.keyExpiry.mixed": "團隊 API 金鑰中有 {expired, number} 個已到期，{soon, number} 個即將到期"
+  "inbox.keyExpiry.mixed": "團隊 API 金鑰中有 {expired, number} 個已到期，{soon, number} 個即將到期",
+  "inbox.keyAttention.rejected": "{company} 金鑰遭到拒絕",
+  "inbox.keyAttention.noCredit": "{company} 金鑰的額度已用完",
+  "inbox.keyAttention.modelGone": "你選擇的模型 {model} 已下架{josa, select, final {} other {}}",
+  "inbox.keyAttention.many": "團隊 AI 有 {count, number} 項需要查看",
+  "inbox.keyAttention.manyKeys": "請查看 {count, number} 個團隊 API 金鑰"
 }

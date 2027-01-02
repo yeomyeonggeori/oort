@@ -101,6 +101,7 @@ export function AiDefaultsTable({
   team,
   variant = "settings",
   summaryResting = false,
+  mineOnly = false,
 }: {
   teamKey: AiDefaultsTeamKey;
   /** 서버가 운영자라고 답했나(200)·아니라고 답했나(403). 모르면 null. */
@@ -119,6 +120,8 @@ export function AiDefaultsTable({
    * 경고 칩 하나와 까닭 띠 한 줄이 선다. 설정 판은 이 값을 읽지 않는다.
    */
   summaryResting?: boolean;
+  /** 허브에서 「나만」 줄만. 팀 줄은 「모델」 카드(#8099)가 말한다. */
+  mineOnly?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const prefs = useAiDefaults();
@@ -154,7 +157,7 @@ export function AiDefaultsTable({
       {variant === "hub" ? (
         // 허브: 한 표를 묶음 둘로 가른다(「팀 모두」 → 「나만」). 줄은 그대로이고 묶음은 코어의 `serves`가 정한다.
         <div className="flex min-w-0 flex-col gap-4" data-testid="ai-defaults-table">
-          {HUB_GROUPS.map((serves) => {
+          {HUB_GROUPS.filter((serves) => !mineOnly || serves === "me").map((serves) => {
             const groupRows = tableRows.filter((row) => aiDefaultFeatureRow(row.id).serves === serves);
             const headId = `ai-defaults-group-${serves}-title`;
             return (
@@ -222,7 +225,7 @@ export function AiDefaultsTable({
       )}
       {/* 허브에서는 줄마다 「고르지 않으면」이 내 구독을 쓰는지 말하므로 되풀이하지 않는다(#8108). */}
       {variant !== "hub" && <AiFoot>{formatMessage("settings.aiDefaults.personalFoot")}</AiFoot>}
-      {operator !== null && (
+      {operator !== null && !mineOnly && (
         <AiFoot>
           <span data-testid="ai-defaults-team-foot" data-operator={operator ? "yes" : "no"}>
             {!operator
