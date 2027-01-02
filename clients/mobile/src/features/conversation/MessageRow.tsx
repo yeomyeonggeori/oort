@@ -1,3 +1,5 @@
+import { WordDraftContext } from '../moderation/wordDrafts';
+import { blockedWords } from '@momo/core/features/moderation/wordFilter';
 import {ConsentNote} from '../aiConsent/TeamConsent';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {
@@ -3032,9 +3034,10 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     return () => setStatusRows(n => n - 1);
   }, []);
   const [editedOpen, setEditedOpen] = useState(false);
+  const wordDrafts = useContext(WordDraftContext);
   const [editing, setEditing] = useState(false);
   const [editPending, setEditPending] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | readonly string[] | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   // One slot for the failures with nowhere else to sit (a reaction, a delete).
   // A Korean sentence, never the wire string, and never a toast — the reason
@@ -4699,7 +4702,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             // 이 행동은 행동 시트의 Modal 이 iOS 에서 **다 내려간 뒤에** 불린다(`MessageActionSheet` 의 `usePageSheetHandoff`, #5417). 그래서 같은 화면 갱신에서
             // 편집 시트(다른 Modal)를 세워도 겹치지 않는다. 시간을 늦춰 여는 길(`setTimeout`)로 되돌리지 말 것 - 기기·부하에 따라 다시 깨진다.
             closeSheet();
-            setEditError(null);
+            setEditError(wordDrafts?.get(message.id)?.words ?? null);
             setEditing(true);
           }}
           signalSheetActions={
@@ -4797,17 +4800,27 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       {editing && actions ? (
         <MessageEditorSheet
           initialBody={body}
+          restoredBody={wordDrafts?.get(message.id)?.text}
           draftKey={messageEditDraftKey(message.id)}
           pending={editPending}
-          error={editError}
-          onCancel={() => setEditing(false)}
-          onSave={next => {
+          error={typeof editError === 'string' ? editError : null}
+          words={typeof editError === 'string' ? undefined : editError ?? undefined}
+          onEditText={text => {
+            if (wordDrafts?.has(message.id)) wordDrafts.set(message.id, {text});
+            if (Array.isArray(editError)) setEditError(null);
+          }}
+          onCancel={() => { wordDrafts?.delete(message.id); setEditing(false); }}
+          onSave={(next, original) => {
             setEditPending(true);
             setEditError(null);
             void actions
               .onEdit(message, next)
-              .then(() => setEditing(false))
-              .catch((error: unknown) => setEditError(formatMessage(editFailureKey(error))))
+              .then(() => { wordDrafts?.delete(message.id); setEditing(false); })
+              .catch((error: unknown) => {
+                const words = blockedWords(error);
+                if (words) wordDrafts?.set(message.id, {text: original ?? next, words});
+                setEditError(words ?? formatMessage(editFailureKey(error)));
+              })
               .finally(() => setEditPending(false));
           }}
         />

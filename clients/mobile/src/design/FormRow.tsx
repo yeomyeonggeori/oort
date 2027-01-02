@@ -135,3 +135,13 @@ const buildStyles = (color: Palette) =>
     clear: {width: TOUCH_TARGET, height: TOUCH_TARGET, marginRight: -space.md, alignItems: 'center', justifyContent: 'center'},
     clearIcon: {tintColor: color.icon},
   });
+
+/** 글을 고치는 여러 줄 입력칸. */
+export function EditorInput(input: Omit<TextInputProps, 'keyboardAppearance'>) {
+  const palette = usePalette();
+  const keyboardAppearance = useKeyboardAppearance();
+  return (
+    <TextInput {...input} multiline autoFocus lineBreakStrategyIOS="hangul-word" submitBehavior="newline"
+      textAlignVertical="top" placeholderTextColor={palette.textFaint} keyboardAppearance={keyboardAppearance} />
+  );
+}

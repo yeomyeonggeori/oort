@@ -1058,5 +1058,137 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "추가"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "금칙어가 있어요: "
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "없음"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」, 이미 있어요"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "저장하지 못했어요. 다시 시도해 주세요"
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "금칙어가 있어요"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "이 말이 들어간 글은 보낼 수 없어요. 걸린 사람에게 이 낱말이 보여요"
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "금칙어 추가"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "한 낱말은 20자까지 넣을 수 있어요"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "100개까지 넣을 수 있어요. "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 넘쳤어요"
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": " 빼기"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "두 글자부터 넣을 수 있어요"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "금칙어"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 아직 쓸 수 없어요"
+    }
   ]
 };

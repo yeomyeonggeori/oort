@@ -1058,5 +1058,137 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "Ajouter"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "Mots interdits : "
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aucun"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": " » figure déjà dans la liste"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "Échec de l’enregistrement. Réessayez."
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "Le message contient un mot interdit"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "Les messages contenant ces mots ne peuvent pas être envoyés. Les personnes qui tentent de les envoyer verront les mots en cause."
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "Ajouter un mot interdit"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "Utilisez au maximum 20 caractères par mot"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "Vous dépassez la limite de 100 de "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 0,
+      "value": "Retirer « "
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "Utilisez au moins 2 caractères"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "Mots interdits"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge cette fonction"
+    }
   ]
 };

@@ -107,5 +107,19 @@
   "moderation.block.empty": "你還沒有封鎖任何人",
   "moderation.block.left": "已離開的成員",
   "moderation.dm.locked": "現在無法傳送訊息",
-  "moderation.dm.unsent": "未傳送的訊息"
+  "moderation.dm.unsent": "未傳送的訊息",
+  "moderation.words.title": "禁用詞",
+  "moderation.words.input": "新增禁用詞",
+  "moderation.words.add": "新增",
+  "moderation.words.remove": "移除「{word}」",
+  "moderation.words.hint": "含有這些詞的訊息無法傳送。傳送者會看到觸發限制的詞。",
+  "moderation.words.short": "請至少輸入 2 個字元",
+  "moderation.words.long": "每個詞最多 20 個字元",
+  "moderation.words.duplicate": "「{word}」已存在",
+  "moderation.words.many": "最多可新增 100 個詞，已超出 {count, number} 個",
+  "moderation.words.unsupported": "此伺服器尚未支援這項功能",
+  "moderation.words.failed": "儲存失敗，請再試一次",
+  "moderation.words.blocked": "含有禁用詞：{words}",
+  "moderation.words.generic": "含有禁用詞",
+  "moderation.words.count": "{count, plural, =0 {無} other {# 個}}"
 }

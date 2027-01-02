@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from "react";
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttachmentDraft } from "@momo/core/features/attachments/model";
 import { SCHEDULED_COPY, type PlaceWord } from "@momo/core/features/scheduled/copy";
 import { scheduledErrorLine, type ScheduledErrorLine } from "@momo/core/features/scheduled/errors";
@@ -79,6 +80,7 @@ export interface ComposerScheduleOptions {
 }
 
 export interface ComposerSchedule {
+  words?: readonly string[];
   gate: ScheduleGate;
   /** 요청이 나는 중. 예약·보내기 단추는 `aria-busy`이고 Enter 전송도 같은 잠금 아래다. */
   busy: boolean;
@@ -113,6 +115,8 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
   const { status, announce } = useTransientStatus();
   // 오프라인으로 막힌 ▾의 설명은 입력창 위 줄과 같은 문장이다(막은 원인을 말한다, #5239).
   const blockedLine = useComposerBlockedLine();
+  const [words, setWords] = useState<readonly string[]>();
+  useEffect(() => setWords(undefined), [options.workspaceId, options.channelId, options.rootId, options.text]);
   const [busy, setBusy] = useState(false);
   const [presetsNowMs, setPresetsNowMs] = useState<number | null>(null);
   const presets: readonly ScheduledPreset[] = presetsNowMs === null ? [] : scheduledPresets(locale, presetsNowMs);
@@ -187,10 +191,10 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
         // 예약이 점유한 첨부는 항상 뺀다. 글은 스냅샷과 같을 때만 비운다(요청 중에 고친 글은 남긴다).
         dropClaimed(trayKey, attachmentIds);
         const now = latest.current;
-        now.onScheduled({ textUnchanged: now.readText() === snapshotText });
         setDialog(CLOSED_DIALOG);
         // 요청 중에 다른 곳으로 옮겼으면 그 입력창에 이 확인을 말하지 않는다.
-        if (now.channelId === channelId && now.rootId === rootId) {
+        if (now.channelId === channelId && now.rootId === rootId && now.workspaceId === workspaceId) {
+          now.onScheduled({ textUnchanged: now.readText() === snapshotText });
           announce(
             formatMessage(SCHEDULED_COPY.status.scheduled, {
               when: formatScheduledAt(locale, row.sendAtMs, Date.now()).full,
@@ -203,6 +207,17 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
         }
         return true;
       } catch (error) {
+        const hits = blockedWords(error);
+        if (hits) {
+          const now = latest.current;
+          if (now.channelId === channelId && now.rootId === rootId && now.workspaceId === workspaceId && now.readText() === snapshotText) {
+            setWords(hits);
+            if (via === "dialog") focusInputOnClose.current = true;
+            else now.focusInput();
+            setDialog(CLOSED_DIALOG);
+          }
+          return false;
+        }
         const line = scheduledErrorLine("create", error, placeRef.current.errorWord);
         // 프리셋이 실패하면 고른 시각이 채워진 직접 고르기가 열려 오류 줄이 이유를 말한다. 대화상자 안의
         // 실패는 그 안에서 말한다(처음 값은 그대로).
@@ -278,6 +293,7 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
   };
 
   return {
+    words,
     gate,
     busy,
     // 프리셋 요청이 나는 동안은 **「예약 중」**이 3초 줄·낭독 노드에 선다: `aria-busy`는 낭독이 알리지 않고 눈에는 아무 신호도

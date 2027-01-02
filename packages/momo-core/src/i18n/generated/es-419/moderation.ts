@@ -1062,5 +1062,137 @@ export const catalog: MessageCatalog = {
         }
       }
     }
+  ],
+  "moderation.words.add": [
+    {
+      "type": 0,
+      "value": "Agregar"
+    }
+  ],
+  "moderation.words.blocked": [
+    {
+      "type": 0,
+      "value": "Hay palabras prohibidas: "
+    },
+    {
+      "type": 1,
+      "value": "words"
+    }
+  ],
+  "moderation.words.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ninguna"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.words.duplicate": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "» ya está en la lista"
+    }
+  ],
+  "moderation.words.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar. Inténtalo de nuevo."
+    }
+  ],
+  "moderation.words.generic": [
+    {
+      "type": 0,
+      "value": "Hay palabras prohibidas"
+    }
+  ],
+  "moderation.words.hint": [
+    {
+      "type": 0,
+      "value": "No se pueden enviar mensajes con estas palabras. Quien intente enviarlos verá qué palabras se bloquearon."
+    }
+  ],
+  "moderation.words.input": [
+    {
+      "type": 0,
+      "value": "Agregar una palabra prohibida"
+    }
+  ],
+  "moderation.words.long": [
+    {
+      "type": 0,
+      "value": "Usa hasta 20 caracteres por palabra"
+    }
+  ],
+  "moderation.words.many": [
+    {
+      "type": 0,
+      "value": "El límite es 100. Lo superaste por "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "moderation.words.remove": [
+    {
+      "type": 0,
+      "value": "Quitar «"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "moderation.words.short": [
+    {
+      "type": 0,
+      "value": "Usa al menos 2 caracteres"
+    }
+  ],
+  "moderation.words.title": [
+    {
+      "type": 0,
+      "value": "Palabras prohibidas"
+    }
+  ],
+  "moderation.words.unsupported": [
+    {
+      "type": 0,
+      "value": "Este servidor aún no admite esta función"
+    }
   ]
 };

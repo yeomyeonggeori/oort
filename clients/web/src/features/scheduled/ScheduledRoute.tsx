@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { WordDraftContext } from "../moderation/wordDrafts";
+import { blockedWords } from "@momo/core/features/moderation/wordFilter";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { SCHEDULED_COPY } from "@momo/core/features/scheduled/copy";
@@ -88,6 +90,8 @@ export function ScheduledRoute() {
   const pendingLanding = useRef<PendingLanding | null>(null);
 
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const drafts = useContext(WordDraftContext);
+  const [words, setWords] = useState<readonly string[]>();
   const [dialogError, setDialogError] = useState<ScheduledErrorLine | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, ScheduledErrorLine>>({});
   const [busy, setBusy] = useState<{ id: string; action: ScheduledActionId } | null>(null);
@@ -153,6 +157,7 @@ export function ScheduledRoute() {
 
   const closeDialog = useCallback(() => {
     setDialog(null);
+    setWords(undefined);
     setDialogError(null);
   }, []);
 
@@ -169,6 +174,7 @@ export function ScheduledRoute() {
     const place = places(row.channelId);
     setBusy({ id: row.id, action: "sendNow" });
     clearRowError(row.id);
+    setWords(undefined);
     setDialogError(null);
     const landing = focusAfterRemoval(order, row.id);
     try {
@@ -177,6 +183,12 @@ export function ScheduledRoute() {
       pendingLanding.current = { landing, viaDialog: fromDialog };
       closeDialog();
     } catch (error) {
+      const hits = blockedWords(error);
+      if (hits) {
+        setWords(hits);
+        setDialog({ kind: "edit", id: row.id, opener: dialogOpener, seedAtMs: 0 });
+        return;
+      }
       const line = scheduledErrorLine("sendNow", error, place.errorWord);
       // 서버가 거절하며 사유를 돌려준 것은 행이 `failed`가 됐다는 뜻이다: 행이 보내지 못함 구획으로 옮겨 가고 그 행의
       // 사유 줄이 선다(같은 말을 행에 한 번 더 쓰지 않는다). 대화상자 안에서는 이유 줄이 그 안에 선다.
@@ -195,6 +207,7 @@ export function ScheduledRoute() {
   const onAction = (action: ScheduledActionId, row: ScheduledMessage, opener: HTMLElement | null) => {
     pendingLanding.current = null;
     clearRowError(row.id);
+    setWords(undefined);
     setDialogError(null);
     switch (action) {
       case "sendNow":
@@ -205,6 +218,9 @@ export function ScheduledRoute() {
         setDialog({ kind: action, id: row.id, opener, seedAtMs: initialSendAtMs(row.sendAtMs, Date.now()) });
         return;
       case "edit":
+        setWords(drafts?.get(`schedule:${row.id}`)?.words);
+        setDialog({ kind: action, id: row.id, opener, seedAtMs: 0 });
+        return;
       case "delete":
       case "review":
         setDialog({ kind: action, id: row.id, opener, seedAtMs: 0 });
@@ -219,6 +235,7 @@ export function ScheduledRoute() {
     if (busy !== null) return;
     const place = places(row.channelId);
     setBusy({ id: row.id, action: "edit" });
+    setWords(undefined);
     setDialogError(null);
     const op =
       patch.sendAtMs === undefined ? "edit" : row.status === "failed" ? "rearm" : "change";
@@ -226,10 +243,18 @@ export function ScheduledRoute() {
     const landing = op === "rearm" ? focusAfterRemoval(order, row.id) : null;
     try {
       await data.mutations.update(row.id, patch);
+      drafts?.delete(`schedule:${row.id}`);
       if (landing !== null) pendingLanding.current = { landing, viaDialog: true };
       closeDialog();
     } catch (error) {
-      setDialogError(scheduledErrorLine(op, error, place.errorWord));
+      const hits = blockedWords(error);
+      if (hits) {
+        drafts?.set(`schedule:${row.id}`, {text: patch.body ?? row.body ?? "", words: hits});
+        setWords(hits);
+        if (dialog?.kind !== "edit") {
+          setDialog({ kind: "edit", id: row.id, opener: dialogOpener, seedAtMs: 0 });
+        }
+      } else setDialogError(scheduledErrorLine(op, error, place.errorWord));
     } finally {
       setBusy(null);
     }
@@ -239,6 +264,7 @@ export function ScheduledRoute() {
     if (busy !== null) return;
     const place = places(row.channelId);
     setBusy({ id: row.id, action: "delete" });
+    setWords(undefined);
     setDialogError(null);
     const landing = focusAfterRemoval(order, row.id);
     try {
@@ -420,9 +446,19 @@ export function ScheduledRoute() {
         nowMs={nowMs}
       />
       <ScheduledEditDialog
+        words={words}
+        restoredBody={dialogRow && drafts?.get(`schedule:${dialogRow.id}`)?.text}
+        onBodyChange={text => {
+          const key = `schedule:${dialogRow?.id}`;
+          if (drafts?.has(key)) drafts.set(key, {text});
+          setWords(undefined);
+        }}
         open={dialog?.kind === "edit"}
         onOpenChange={(open) => {
-          if (!open) closeDialog();
+          if (!open) {
+            if (dialogRow) drafts?.delete(`schedule:${dialogRow.id}`);
+            closeDialog();
+          }
         }}
         opener={dialogOpener}
         row={dialogRow}
@@ -470,6 +506,7 @@ export function ScheduledRoute() {
           // 이 대화상자를 닫고 「다시 예약하기」를 연다(겹치지 않는다). 그 대화상자의 취소·Esc는 초점을 목록 행의
           // 「내용 확인」 단추로 돌려준다.
           if (dialogRow === undefined || dialog === null) return;
+          setWords(undefined);
           setDialogError(null);
           const opener =
             listRef.current?.querySelector<HTMLElement>(

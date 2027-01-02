@@ -62,10 +62,10 @@ vi.mock("@momo/core/features/scheduled/api", async importOriginal => ({
   ...await importOriginal<typeof import("@momo/core/features/scheduled/api")>(), listAllScheduledMessages: async () => [],
 }));
 
-function Chat({recipient = agent, channel = false}: {recipient?: RosterMember; channel?: boolean}) {
-  const timeline = useTimeline(null, ws, ch, me);
+function Chat({recipient = agent, channel = false, room = ch}: {room?: string; recipient?: RosterMember; channel?: boolean}) {
+  const timeline = useTimeline(null, ws, room, me);
   return <>
-    <Composer workspaceId={ws} channelId={ch} channels={[]} directory={makeDirectory([recipient])}
+    <Composer workspaceId={ws} channelId={room} channels={[]} directory={makeDirectory([recipient])}
       channelLabel={recipient.displayName} recipient="person" dmAgent={channel ? null : recipient} quote={null}
       onCancelQuote={() => undefined} onSend={timeline.send} />
     <output>{timeline.pending.map(row => row.status).join(" ")}</output>
@@ -144,6 +144,7 @@ beforeEach(() => {
       posts.push(body);
       if (postGate) await postGate;
       if (failPost) return Response.json({}, {status: 400});
+      if (postStatus === 422) return Response.json({error: {code: "message_word_blocked", words: ["월급  도둑"]}}, {status: 422});
       if (postStatus !== 200) return Response.json({}, {status: postStatus});
       if (refuse) {
         const targets = refuse === "empty" ? [] : [{key}];
@@ -620,4 +621,55 @@ it.each([200, 500])("409에 대상이 없으면 관리자의 연결 안내와 �
   expect(host.textContent).toContain("에이전트 연결은 관리자가 해요.");
   expect(button("허락하고 보내기")).toBeUndefined();
   expect(posts).toHaveLength(1);
+});
+
+it.each(["채널", "1:1", "스레드", "인박스"])("금칙어에 걸린 %s 글은 입력칸에서 고쳐요", async where => {
+  data.mode = "off";
+  postStatus = 422;
+  const page = where === "채널" || where === "1:1" ? <Chat channel={where === "채널"} /> :
+    <ThreadComposer workspaceId={ws} channelId={ch} rootId="root" directory={makeDirectory([agent])}
+      channels={[]} rowsShown={where === "스레드"} onSent={() => undefined} />;
+  await render(page);
+  const body = "  월급  도둑, 월급  도둑  ";
+  await type(body);
+  await enter();
+  expect(input().value).toBe(body);
+  expect(host.textContent).toContain("금칙어가 있어요: 월급  도둑");
+  expect([...host.querySelectorAll("[data-composer-mark] .underline")].map(part => part.textContent)).toEqual(["월급  도둑", "월급  도둑"]);
+  expect(stored()).toEqual([]);
+  expect(host.querySelector("output")?.textContent ?? "").toBe("");
+  expect(posts).toHaveLength(1);
+  await type("바꾼 글");
+  expect(host.textContent).not.toContain("금칙어가 있어요");
+  expect(host.querySelector("[data-composer-mark] .underline")).toBeNull();
+  await render(<div />);
+  await render(page);
+  expect(input().value).toBe("바꾼 글");
+});
+
+it("금칙어 답이 늦게 와도 새 글을 덮지 않고 방으로 돌아오면 원문이 남아요", async () => {
+  const shell = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
+  try {
+    const gate = createDeferred<void>();
+    postGate = gate.promise;
+    postStatus = 422;
+    await render(<Chat channel />);
+    await type("월급  도둑");
+    await enter();
+    await type("다음 글");
+    await render(<Chat channel room="away" />);
+    await act(async () => gate.resolve());
+    await settle();
+    expect(input().value).toBe("");
+    await render(<Chat channel />);
+    expect(input().value).toBe("다음 글");
+    expect(shell.line.rowsFor(ch)).toEqual([]);
+    expect(stored()).toEqual([]);
+    await type("");
+    await settle();
+    expect(input().value).toBe("월급  도둑");
+    await render(<div />);
+    await render(<Chat channel />);
+    expect(input().value).toBe("월급  도둑");
+  } finally { shell.release(); }
 });

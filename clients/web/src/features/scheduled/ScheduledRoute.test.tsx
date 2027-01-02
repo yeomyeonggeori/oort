@@ -924,6 +924,24 @@ describe("지우기 (UI 명세 1.7)", () => {
 });
 
 describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는다)", () => {
+  it("예약을 고칠 때 금칙어가 있으면 본문과 밑줄을 남겨요", async () => {
+    const r = row({body: "처음 글"});
+    server([r]);
+    scheduledApi.updateScheduledMessage.mockRejectedValueOnce(
+      Object.assign(new ApiError(422, "", "message_word_blocked"), {words: ["금지"]})
+    );
+    await mount();
+    await chooseFromMenu(r.id, "edit");
+    await setValue("scheduled-edit-body", "금지 낱말");
+    await clickById("scheduled-edit-commit");
+    await settle(3);
+    expect((need("scheduled-edit-body") as HTMLTextAreaElement).value).toBe("금지 낱말");
+    expect(need("scheduled-edit-dialog").textContent).toContain("금칙어가 있어요: 금지");
+    expect(need("scheduled-edit-dialog").querySelector(".underline")?.textContent).toBe("금지");
+    await setValue("scheduled-edit-body", "바꾼 낱말");
+    expect(need("scheduled-edit-dialog").textContent).not.toContain("금칙어가 있어요");
+  });
+
   it("글만 고치면 body만 보낸다: sendAtMs 키가 없다", async () => {
     const r = row({ body: "처음 글" });
     server([r]);
@@ -1689,4 +1707,21 @@ describe("일곱 언어 화면의 예약 목록 시각 글 (#6511)", () => {
       }
     }
   });
+});
+
+it.each(["sendNow", "change"] as const)("금칙어로 %s 요청이 막히면 예약 본문에서 고쳐요", async action => {
+  const r = row({sendAtMs: MONDAY_9, body: "금지 낱말"});
+  server([r]);
+  const request = action === "change" ? scheduledApi.updateScheduledMessage : scheduledApi.sendScheduledMessageNow;
+  request.mockRejectedValueOnce(Object.assign(new ApiError(422, "", "message_word_blocked"), {words: ["금지"]}));
+  await mount();
+  await chooseFromMenu(r.id, action);
+  if (action === "change") {
+    await clickById("schedule-dialog-day-2026-10-27");
+    await clickById("schedule-dialog-commit");
+  }
+  await settle(3);
+  expect((need("scheduled-edit-body") as HTMLTextAreaElement).value).toBe("금지 낱말");
+  expect(need("scheduled-edit-dialog").textContent).toContain("금칙어가 있어요: 금지");
+  expect(need("scheduled-edit-dialog").querySelector(".underline")?.textContent).toBe("금지");
 });

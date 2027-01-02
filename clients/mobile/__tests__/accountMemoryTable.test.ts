@@ -43,6 +43,7 @@ const TREE: Rows = [
 const KEYED: Rows = [
   ['core:features/auth/signedControl.ts', 'unconfirmedInputs', '워크스페이스 · 세션 · 글'],
   ['core:features/channels/dmLeave.ts', 'foldedAbsent', '워크스페이스'],
+  ['core:features/moderation/wordFilter.ts', 'writers', '로그인의 세대 · 서버 · 멤버 · 워크스페이스. 저장이 도는 동안만 든다'],
   ['core:lib/api.ts', 'rotations bindPending', '계정의 칸 그 자체'],
   ['features/attachments/content.ts', 'measuredSizes', '첨부. 가로세로의 숫자뿐이다'],
   ['features/attachments/draftStore.ts', 'surfaces files inflight pumping sessionGeneration', '워크스페이스 · 대화. 화면이 내려가면 올리던 것을 멈추고, 그 계정의 로그인이 끝나면 비운다'],

@@ -156,6 +156,10 @@ const DEV_ROOT = `/v1/workspaces/${WS}/dev-access`;
 
 function installFetch(): void {
   globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/workspaces/' + WS + '/settings')) {
+      if (init?.method === 'PATCH') return jsonResponse(200, JSON.parse(String(init.body)));
+      return jsonResponse(200, {message_word_filter: ['연필']});
+    }
     if (url.includes(DEV_ROOT)) {
       const pathname = new URL(url).pathname;
       const pick = (reply: DevAccessReply) =>
@@ -789,6 +793,7 @@ describe('설정 페이지', () => {
 describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는 왼쪽 위: 설정 페이지 전수 (#4691)', () => {
   // 안쪽 장이 하나 늘면 이 표가 타입 오류를 낸다 — 새 장의 머리도 같은 약속을 지켜야 한다.
   const SUB_PAGES: Record<SettingsSubPage, true> = {
+    wordFilter: true,
     aiConsent: true,
     language: true,
     releaseNotes: true,
@@ -812,7 +817,7 @@ describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는
     readDevice: () => ({languages: ['ko-KR'], timeZone: 'Asia/Seoul'}),
   }});
 
-  async function mountPage(initialPage: SettingsPageName) {
+  async function mountPage(initialPage: SettingsPageName, role?: RosterMember['role']) {
     queryClient = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
     });
@@ -823,7 +828,7 @@ describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는
           <SettingsPage
             workspaceId={WS}
             member={SELF}
-            directory={makeDirectory(ROSTER as unknown as RosterMember[])}
+            directory={makeDirectory(ROSTER.map(item => ({...item, role})) as unknown as RosterMember[])}
             connected
             onSignOut={() => {}}
             onClose={() => {}}
@@ -835,6 +840,26 @@ describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는
     );
     await screen.findByTestId(initialPage === 'main' ? 'settings-header' : 'settings-sub-header');
   }
+
+  it('관리자 설정에서 금칙어 장을 열고 더하고 빼요', async () => {
+    await mountPage('main', 'admin');
+    fireEvent.press(await screen.findByTestId('settings-word-filter'));
+    const input = await screen.findByTestId('word-input');
+    expect(screen.getByTestId('settings-sub-title')).toHaveTextContent('금칙어');
+    fireEvent.changeText(input, '책상、가방,한');
+    await screen.findByText('두 글자부터 넣을 수 있어요');
+    expect(input.props.value).toBe('한');
+    fireEvent.press(screen.getByLabelText('연필 빼기'));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/settings'),
+      expect.objectContaining({method: 'PATCH', body: JSON.stringify({message_word_filter: ['책상', '가방']})})));
+    fireEvent.press(screen.getByTestId('settings-back'));
+    await waitFor(() => expect(screen.getByTestId('settings-word-filter')).toHaveTextContent('금칙어2개'));
+  });
+
+  it('일반 멤버에게 금칙어 줄을 보이지 않아요', async () => {
+    await mountPage('main', 'member');
+    expect(screen.queryByText('금칙어')).toBeNull();
+  });
 
   /** 머리의 세 칸([왼쪽, 제목, 오른쪽])에 서 있는 단추의 이름. 칸이 셋이 아니면 제목이 가운데에 서지 않는다. */
   function buttonsBySlot(headerTestID: string): string[][] {

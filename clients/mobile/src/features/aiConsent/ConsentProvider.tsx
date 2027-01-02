@@ -1,3 +1,4 @@
+import { WordDraftContext, type WordDrafts } from '../moderation/wordDrafts';
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { nonSecretStore, NON_SECRET_KEYS } from '../../storage/kv';
 import { useQueryClient } from '@tanstack/react-query';
@@ -114,5 +115,10 @@ export const useConsent = () => useContext(ConsentContext);
 
 export function ConsentProvider({ children, ...viewer }: Viewer & { children: ReactNode }) {
   const state = useConsentState(viewer);
-  return <ConsentContext.Provider value={state}>{children}</ConsentContext.Provider>;
+  const [drafts] = useState<WordDrafts>(() => new Map());
+  return (
+    <ConsentContext.Provider value={state}>
+      <WordDraftContext.Provider value={drafts}>{children}</WordDraftContext.Provider>
+    </ConsentContext.Provider>
+  );
 }
