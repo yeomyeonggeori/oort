@@ -1,7 +1,6 @@
 import { ChevronRight, Lock, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/design/ui/button";
-import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { ExternalAgentLocked } from "./personalRegistration";
 
@@ -52,7 +51,6 @@ export function ExternalAgentLockedRow({ entry, place }: { entry: ExternalAgentL
                 {formatMessage(entry.actionKey)}
                 <ChevronRight aria-hidden="true" />
               </Button>
-              <PermissionIndicator scope="workspaceAdmin" />
             </span>
           )}
         </div>

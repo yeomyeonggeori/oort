@@ -18,5 +18,8 @@
   "getApp.phone.openOnMac": "맥에서 이 주소를 열어 주세요.",
   "getApp.phone.copy": "주소 복사",
   "getApp.phone.copied": "복사했어요",
-  "getApp.phone.copyFailed": "복사하지 못했어요"
+  "getApp.phone.copyFailed": "복사하지 못했어요",
+  "getApp.openIn.label": "앱에서 열기",
+  "getApp.openIn.elsewhere": "이 대화가 있는 워크스페이스에 아직 로그인하지 않았어요.",
+  "getApp.openIn.gone": "이 대화가 없어졌거나 볼 권한이 없어요."
 }

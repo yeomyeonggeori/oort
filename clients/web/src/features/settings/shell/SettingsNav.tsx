@@ -34,7 +34,7 @@ import {
 } from "../settingsNav";
 
 // 설정 목록 (#3578 S1). 앱 사이드바와 **같은 행 문법**이다(`sidebar-row` ·
-// `sidebar-row-selected`: 34px, 아이콘 18, 선택은 흰 면 + rest 그림자). 그룹은 라벨과
+// `sidebar-row-selected`: 34px, 아이콘 18, 선택은 `--selected-row` 면). 그룹은 라벨과
 // 위 여백뿐이고 선·상자가 없다(앞 판의 세로선·구분 상자가 허공에 떴다).
 //
 // 아이콘은 lucide 정적 named import다(ADR-0172). 의미는 라벨이 지고 아이콘은 훑어

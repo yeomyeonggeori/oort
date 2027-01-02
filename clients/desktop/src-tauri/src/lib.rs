@@ -277,6 +277,7 @@ pub fn run() {
             locale::locale_preference_write,
             locale::locale_menu_set,
             deeplink::deep_link_take_pending,
+            deeplink::deep_link_take_open,
             discovery::discovery_start,
             discovery::discovery_stop,
             notification::notification_permission,

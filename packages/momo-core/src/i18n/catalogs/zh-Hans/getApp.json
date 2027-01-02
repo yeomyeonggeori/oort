@@ -18,5 +18,8 @@
   "getApp.phone.openOnMac": "请在 Mac 上打开这个地址。",
   "getApp.phone.copy": "复制地址",
   "getApp.phone.copied": "已复制",
-  "getApp.phone.copyFailed": "未能复制"
+  "getApp.phone.copyFailed": "未能复制",
+  "getApp.openIn.label": "在应用中打开",
+  "getApp.openIn.elsewhere": "你还没有登录这个对话所在的工作区。",
+  "getApp.openIn.gone": "这个对话已不存在，或你没有查看权限。"
 }

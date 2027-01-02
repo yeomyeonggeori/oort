@@ -102,7 +102,7 @@ describe("관리 화면 공용 부품 ② (시안 10 H9, #6625)", () => {
         title: "에이전트",
         titleId: "head-agents",
         count: "3명",
-        trailing: createElement(PermissionIndicator, { scope: "workspaceAdmin" }),
+        trailing: createElement(PermissionIndicator, { scope: "workspaceAdmin", canChange: false }),
         testId: "card-head",
       })
     );
@@ -171,6 +171,19 @@ describe("관리 화면 공용 부품 ② (시안 10 H9, #6625)", () => {
     expect(neutral.querySelectorAll("button")).toHaveLength(0);
   });
 
+  it("PermissionIndicator: 바꿀 수 있는 사람과 아직 모르는 때에는 아무것도 서지 않는다 (#8092)", () => {
+    for (const canChange of [true, null]) {
+      const el = mount(
+        createElement("div", null, ...(["operator", "workspaceAdmin"] as const).map((scope) => createElement(PermissionIndicator, { key: scope, scope, canChange })))
+      );
+      expect(el.firstElementChild!.childNodes, String(canChange)).toHaveLength(0);
+      act(() => root?.unmount());
+      el.remove();
+      root = null;
+      host = null;
+    }
+  });
+
   it("PermissionIndicator: 자물쇠 12 + 글 12 흐림, 낱말은 정확히 둘뿐이고 섞이지 않는다", () => {
     expect(Object.keys(PERMISSION_INDICATOR_SCOPES).sort()).toEqual(["operator", "workspaceAdmin"]);
 
@@ -178,8 +191,8 @@ describe("관리 화면 공용 부품 ② (시안 10 H9, #6625)", () => {
       createElement(
         "div",
         null,
-        createElement(PermissionIndicator, { scope: "operator", testId: "perm-op" }),
-        createElement(PermissionIndicator, { scope: "workspaceAdmin", testId: "perm-ws" })
+        createElement(PermissionIndicator, { scope: "operator", canChange: false, testId: "perm-op" }),
+        createElement(PermissionIndicator, { scope: "workspaceAdmin", canChange: false, testId: "perm-ws" })
       ),
       koLocale
     );
@@ -201,8 +214,8 @@ describe("관리 화면 공용 부품 ② (시안 10 H9, #6625)", () => {
       createElement(
         "div",
         null,
-        createElement(PermissionIndicator, { scope: "operator", testId: "perm-op" }),
-        createElement(PermissionIndicator, { scope: "workspaceAdmin", testId: "perm-ws" })
+        createElement(PermissionIndicator, { scope: "operator", canChange: false, testId: "perm-op" }),
+        createElement(PermissionIndicator, { scope: "workspaceAdmin", canChange: false, testId: "perm-ws" })
       ),
       enLocale
     );

@@ -34,7 +34,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 유틸리티가 아무 규칙도 갖지 않으므로 목록 밀도는 그대로다.
 //
 // 기하는 `sidebar-row`(tokens.css, 시안 A `.a-srow`: 34 · 반경 10 · 아이콘 18)가
-// 진다. 선택 행은 흰 면 + rest 그림자로 뜬다(`sidebar-row-selected`). 호박색
+// 진다. 선택 행은 `--selected-row` 면이다(`sidebar-row-selected`). 호박색
 // (`signal-soft`)으로 칠하지 않는다: 호박색은 안 읽음·멘션 신호에만 쓴다
 // (owner 결정 2026-09-26, #2738 검수 M4). 선택 행은 띠(노을띠) 위에서도 흰 면이라
 // 원래 글자 역할을 되찾는다(`band-surface`).

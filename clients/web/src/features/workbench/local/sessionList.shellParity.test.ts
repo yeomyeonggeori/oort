@@ -63,12 +63,12 @@ describe("작업 탭 좌측 패널은 사이드바와 같은 말을 쓴다 (#327
     expect(px(/min-block-size:\s*\d+px/.exec(hd)![0])).toBe(4 + logo + 10);
   });
 
-  it("줄·선택은 사이드바 행의 반경과 선택 문법(흰 면 + rest 그림자)이다", () => {
+  it("줄·선택은 사이드바 행의 반경과 선택 문법(면 · 테 · 그림자)이다", () => {
     expect(TOKENS).toMatch(/--session-radius-row:\s*var\(--radius-md\);/);
     const selected = block(LIST_CSS, '.sl-row[aria-current="true"]');
-    expect(selected).toMatch(/background-color:\s*var\(--surface\)/);
-    // 다크 선택 줄 대비(#3282 Medium): 사이드바 선택 행과 같은 안쪽 고리 토큰을 읽는다.
-    expect(selected).toMatch(/var\(--elevation-rest\),\s*inset 0 0 0 1px var\(--selected-edge\)/);
+    expect(selected).toMatch(/background-color:\s*var\(--selected-row\)/);
+    // 사이드바 선택 행과 같은 세 토큰을 읽는다.
+    expect(selected).toMatch(/var\(--selected-row-rest\),\s*inset 0 0 0 1px var\(--selected-edge\)/);
   });
 
   it("레일·목록 열은 탭마다 바뀌지 않는다: 작업 레일 토큰·이탈 전이가 없고, 「내 작업」은 열 폭을 건드리지 않는다 (#3280, #3334)", () => {

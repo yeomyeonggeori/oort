@@ -54,7 +54,7 @@
   color: var(--ink);
 }
 .pane-link[data-child] { min-block-size: 29px; font-size: var(--text-code); }
-.pane-link[aria-current] { background: var(--surface); box-shadow: var(--elevation-rest), inset 0 0 0 1px var(--selected-edge); }
+.pane-link[aria-current] { background: var(--selected-row); box-shadow: var(--selected-row-rest), inset 0 0 0 1px var(--selected-edge); }
 .pane-link[data-offline] { color: var(--ink-muted); }
 .pane-link > [role="status"] { max-inline-size: 55%; overflow-wrap: anywhere; }
 .work-home.pane-contents { max-inline-size: 720px; gap: 14px; }

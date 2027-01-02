@@ -45,6 +45,24 @@ export const catalog: MessageCatalog = {
       "value": "アプリを入手"
     }
   ],
+  "getApp.openIn.elsewhere": [
+    {
+      "type": 0,
+      "value": "この会話があるワークスペースには、まだサインインしていません。"
+    }
+  ],
+  "getApp.openIn.gone": [
+    {
+      "type": 0,
+      "value": "この会話は削除されたか、見る権限がありません。"
+    }
+  ],
+  "getApp.openIn.label": [
+    {
+      "type": 0,
+      "value": "アプリで開く"
+    }
+  ],
   "getApp.phone.copied": [
     {
       "type": 0,

@@ -45,6 +45,24 @@ export const catalog: MessageCatalog = {
       "value": "Obtener la app"
     }
   ],
+  "getApp.openIn.elsewhere": [
+    {
+      "type": 0,
+      "value": "Aún no iniciaste sesión en el espacio de trabajo de esta conversación."
+    }
+  ],
+  "getApp.openIn.gone": [
+    {
+      "type": 0,
+      "value": "Esta conversación ya no existe o no tienes permiso para verla."
+    }
+  ],
+  "getApp.openIn.label": [
+    {
+      "type": 0,
+      "value": "Abrir en la app"
+    }
+  ],
   "getApp.phone.copied": [
     {
       "type": 0,

@@ -169,7 +169,7 @@ export function AiDefaultsTable({
                     {formatMessage(aiDefaultFeatureRow(groupRows[0]!.id).servesTextKey)}
                   </h3>
                   {serves === "team" ? (
-                    <PermissionIndicator scope="operator" testId="ai-defaults-group-team-permission" />
+                    <PermissionIndicator scope="operator" canChange={operator} testId="ai-defaults-group-team-permission" />
                   ) : (
                     <span className="text-meta text-ink-muted" data-testid="ai-defaults-group-me-note">
                       {formatMessage("aiHub.modelsKeys.groupMineNote")}

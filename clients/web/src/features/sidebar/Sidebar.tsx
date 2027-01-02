@@ -92,6 +92,7 @@ import { SidebarRow, SidebarSection } from "./SidebarRow";
 import { sidebarRowLabel } from "./sidebarRowLabel";
 import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
 import { openChannelId } from "./openChannel";
+import { OpenInApp } from "@/features/getApp/OpenInApp";
 import { roveSidebarRows } from "./sidebarRoving";
 import { askTarget } from "@momo/core/features/quickAsk/model";
 import { useChosenAskAgent } from "@/features/quickAsk/askAgentStore";
@@ -506,6 +507,9 @@ export function Sidebar({
       dms,
       shown: (channelId) => dmVisibility.verdictOf(channelId).state === "shown",
     })
+  );
+  const openInApp = (placement: "row" | "rail") => (
+    <OpenInApp placement={placement} workspaceId={workspaceId} channelId={openId} leaveDrawer={asDrawer ? closeDrawer : undefined} />
   );
   // 닫기는 행마다 `dmCloseOffered`(코어) 가 정한다(호버 X 와 메뉴 항목이 같은 함수를 읽는다): **읽음 투영이 준비된 뒤에만**(닫을
   // 때 `seenSeq` 로 서버의 최신 seq 를 적는데, 투영이 오기 전에는 그 기준이 없다), **안 읽은 메시지(멘션 포함)가 없을 때만**(소유자
@@ -1102,6 +1106,7 @@ export function Sidebar({
               {/* 「업데이트」의 접은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
                   레일은 위(목적지)와 아래(아바타)에 붙어 있고 그 사이 빈 칸이 이 자리를 받으므로 뜨고 질 때 아무것도 움직이지 않는다. */}
               {railCollapsed && <UpdateButton placement="rail" />}
+              {railCollapsed && openInApp("rail")}
               {/* 접힘(⌘B)에서만 프로필이 레일에 아바타로 선다. 펼친 동안은 목록 끝의 한 줄이다(#3574). */}
               {railCollapsed && profileCard(true)}
             </div>
@@ -1797,6 +1802,8 @@ export function Sidebar({
             {/* 「업데이트」 한 줄(#8126 물음 ③ C): 새 버전이 있는 동안만 프로필 바로 위에 선다. 프로필 줄 안에 있던 때는 내 이름을
                 밀어냈다(97 가운데 40만 보임). 위에 쌓이므로 뜨고 져도 프로필 줄의 자리는 같다. 접힘에서는 레일 아바타 위의 접은 모양이 대신 선다. */}
             {!railCollapsed && <UpdateButton />}
+            {/* 웹의 「앱에서 열기」(#8092): 내 이름 바로 위에 늘 선다. 떴다 지는 줄(멈춤 · 연결 · 통화)은 모두 이 위에 쌓인다. */}
+            {!railCollapsed && openInApp("row")}
             <div
               className="flex items-center gap-1 pt-2"
               data-testid="sidebar-profile-foot"

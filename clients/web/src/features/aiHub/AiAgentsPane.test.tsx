@@ -326,8 +326,17 @@ describe("에이전트 만들기 2종", () => {
       expect(option.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
     }
     expect(q("create-kind-external")?.textContent).toContain("직접 운영하는 에이전트를 초대해요");
-    expect(q("create-agent-permission")?.getAttribute("data-permission-scope")).toBe("workspaceAdmin");
+    // 만들 수 있는 사람에게는 자물쇠가 없다(#8092).
+    expect(q("create-agent-permission")).toBeNull();
     expect(q("create-agent-chooser")?.querySelectorAll("button[data-testid^='create-kind-']")).toHaveLength(2);
+  });
+
+  it("만들 수 없는 사람이 주소로 연 창은 누가 만드는지 말한다 (#8092)", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue(ROSTER("member"));
+    mount("/ai/agents?create=1");
+    await until("create-agent-chooser");
+    await until("create-agent-permission");
+    expect(q("create-agent-permission")?.textContent).toBe("소유자·관리자만 바꿔요");
   });
 
   it("팀 에이전트를 고르면 기존 만들기 창이 열린다", async () => {
