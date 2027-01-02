@@ -204,6 +204,7 @@ pub mod subscription;
 pub mod subscription_transition;
 pub mod team_ai_roles;
 pub mod team_ai_task;
+mod team_key_models;
 pub mod team_lifecycle;
 pub mod team_memory_grant;
 pub mod team_subscription;
@@ -524,11 +525,12 @@ pub use provisioning::{
     agent_owner_in_tx, create_agent_identity_in_tx, default_enabled_tools,
     is_agent_admin_paused_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
     lock_agent_pause_state_in_tx, normalized_model, normalized_system_prompt,
-    reject_credential_shaped_fields, set_agent_model_source_in_tx, set_agent_paused_in_tx,
-    set_agent_paused_with_admin_flag_in_tx, set_agent_thread_reply_wake_in_tx,
-    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentCreation,
-    AgentMember, AgentPauseMutation, AgentPauseState, AgentProfile, AgentProfileSpec,
-    AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
+    reject_credential_shaped_fields, set_agent_model_only_in_tx, set_agent_model_source_in_tx,
+    set_agent_paused_in_tx, set_agent_paused_with_admin_flag_in_tx,
+    set_agent_thread_reply_wake_in_tx, upsert_agent_profile_in_tx, validate_agent_profile,
+    validated_config, AgentCreation, AgentMember, AgentModelPolicy, AgentPauseMutation,
+    AgentPauseState, AgentProfile, AgentProfileSpec, AgentSpecInvalid, ModelSource, NewAgentMember,
+    DEFAULT_ENABLED_TOOLS,
 };
 pub use routing::{
     validate_request_routing, RequestedRouting, RoutingInvalid, MAX_ROUTING_MODEL_LENGTH,

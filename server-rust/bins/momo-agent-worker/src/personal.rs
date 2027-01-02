@@ -163,6 +163,7 @@ impl AgentWorker {
                 link_updated_at_ms: None,
                 link_vault_meta: None,
                 key_ref_id: Some(stored.link_id),
+                relay: None,
             }),
             stored.owner_member_id,
         )

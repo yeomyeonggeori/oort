@@ -27,6 +27,8 @@ use crate::model_vault::{
     open_stored_model_secret, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
     ModelOpenError, ModelVaultReader, StoredRowBindingInput, MODEL_ENVELOPE_FORMAT_LEGACY,
 };
+use crate::oauth::LinkCredential;
+use crate::presets::ProviderFormat;
 use crate::provider::{redacted_endpoint_label, ProviderMode};
 
 /// Upper bound on configured fallback hops (Swift :34). A cascade is an
@@ -123,9 +125,24 @@ pub struct DecryptedChainEntry {
     pub id: Uuid,
     pub position: i32,
     pub base_url: String,
+    /// What is presented: the key itself, whatever it is sealed in.
     pub bearer: String,
+    /// What the key is, and with it the wire it speaks (#8099): an Anthropic key never rides as a Bearer.
+    pub credential: LinkCredential,
     pub mode: ProviderMode,
     pub enabled: bool,
+}
+
+/// What a hop's sealed plaintext is. Only an Anthropic key is told apart from the opaque bearer a hop has always been; a
+/// row that says so in its format and holds a bare key is one too.
+fn hop_credential(plaintext: String, format: Option<&str>) -> LinkCredential {
+    match LinkCredential::parse(&plaintext) {
+        LinkCredential::AnthropicKey(key) => LinkCredential::AnthropicKey(key),
+        _ if format == Some(ProviderFormat::Anthropic.as_str()) => {
+            LinkCredential::AnthropicKey(plaintext)
+        }
+        _ => LinkCredential::Bearer(plaintext),
+    }
 }
 
 /// The desired state of one hop as the operator supplied it.
@@ -174,6 +191,8 @@ pub struct CascadeHop {
     pub source: CascadeSource,
     pub base_url: String,
     pub bearer: String,
+    /// A hop from position 1 on whose key is Anthropic's. What the head holds is the caller's to know.
+    pub anthropic: bool,
     pub mode: ProviderMode,
     pub enabled: bool,
 }
@@ -267,6 +286,7 @@ pub fn cascade_plan(head: &ResolvedProvider, chain: &[DecryptedChainEntry]) -> V
         },
         base_url: head.config.base_url.clone(),
         bearer: head.config.bearer.clone(),
+        anthropic: false,
         mode: head.config.mode,
         enabled: true,
     }];
@@ -277,6 +297,7 @@ pub fn cascade_plan(head: &ResolvedProvider, chain: &[DecryptedChainEntry]) -> V
         source: CascadeSource::Chain,
         base_url: entry.base_url.clone(),
         bearer: entry.bearer.clone(),
+        anthropic: matches!(entry.credential, LinkCredential::AnthropicKey(_)),
         mode: entry.mode,
         enabled: entry.enabled,
     }));
@@ -300,11 +321,13 @@ pub fn decrypt_chain_entry(
         return None;
     }
     let bearer = open_bearer(&stored.bearer_ciphertext, master_key).ok()?;
+    let credential = hop_credential(bearer, stored.provider_format.as_deref());
     Some(DecryptedChainEntry {
         id: stored.id,
         position: stored.position,
         base_url: stored.base_url.clone(),
-        bearer,
+        bearer: credential.presentable_bearer().to_string(),
+        credential,
         mode: ProviderMode::from_label(&stored.mode).unwrap_or(ProviderMode::LocalMock),
         enabled: stored.enabled,
     })
@@ -335,11 +358,13 @@ pub fn decrypt_chain_entry_for_vault(
     let bearer = opened
         .into_plaintext()
         .map_err(ModelOpenError::VaultClosed)?;
+    let credential = hop_credential(bearer, stored.provider_format.as_deref());
     Ok(DecryptedChainEntry {
         id: stored.id,
         position: stored.position,
         base_url: stored.base_url.clone(),
-        bearer,
+        bearer: credential.presentable_bearer().to_string(),
+        credential,
         mode: ProviderMode::from_label(&stored.mode).unwrap_or(ProviderMode::LocalMock),
         enabled: stored.enabled,
     })
@@ -575,6 +600,7 @@ mod tests {
             position,
             base_url: format!("https://hop{position}.example.com/v1"),
             bearer: bearer.into(),
+            credential: LinkCredential::Bearer(bearer.into()),
             mode: ProviderMode::ExternalHermes,
             enabled,
         }

@@ -52,6 +52,7 @@ use crate::classification::{
 use crate::mention::resolve_agent_model;
 use crate::provisioning::ModelSource;
 use crate::subscription::SubscriptionHarness;
+use crate::team_key_models::{load_team_key_models_in_tx, TeamKeyModels, ANSWERS_ON_TEAM_KEYS_SQL};
 use crate::teammate_call::TEAMMATES_OPEN_SQL;
 
 /// Audit action when a workspace admin grants team memory reading to an agent (R55).
@@ -315,6 +316,7 @@ pub struct TeamMemoryGrantModelInput<'a> {
     pub base_model_source: ModelSource,
     pub model_pref: Option<&'a str>,
     pub workspace_settings: &'a Value,
+    pub team_key_models: Option<&'a TeamKeyModels>,
     pub hermes_pin_model_provider: Option<&'a str>,
     pub hermes_pin_model_id: Option<&'a str>,
     /// Single `model_id` column returned by the restricted definer function
@@ -397,6 +399,7 @@ pub fn resolve_team_memory_grant_model_with_policy(
                     input.base_model_source,
                     input.model_pref,
                     input.workspace_settings,
+                    input.team_key_models,
                     None,
                 )
                 .expect("resolve_agent_model with requested_model=None is infallible");
@@ -1944,6 +1947,7 @@ async fn load_views_with_policy_in_tx(
                 a.uses_owner_key, a.personal_agent, \
                 a.model AS base_model, a.model_source, \
                 ap.model_pref, w.settings AS workspace_settings, \
+                {ANSWERS_ON_TEAM_KEYS_SQL} AS answers_on_team_keys, \
                 a.classification, a.classification_status, a.classification_pending_reason, \
                 CASE WHEN a.classification_status = 'classified' \
                       AND a.classification = 'team' \
@@ -2020,6 +2024,7 @@ async fn load_views_with_policy_in_tx(
     .await?;
 
     let mut cached_team_default_ai_model: Option<Option<String>> = None;
+    let mut team_keys = None;
     let mut views = Vec::with_capacity(rows.len());
     for row in &rows {
         let agent_member_id: Uuid = row.try_get("agent_id")?;
@@ -2036,6 +2041,11 @@ async fn load_views_with_policy_in_tx(
             ModelSource::from_column(&row.try_get::<String, _>("model_source")?);
         let model_pref: Option<String> = row.try_get("model_pref")?;
         let workspace_settings: Value = row.try_get("workspace_settings")?;
+        let on_team_keys: bool = row.try_get("answers_on_team_keys")?;
+        if on_team_keys && model_pref.is_some() && team_keys.is_none() {
+            team_keys = Some(load_team_key_models_in_tx(conn).await?);
+        }
+        let team_key_models = team_keys.as_deref().filter(|_| on_team_keys);
         let stored_classification: Option<String> = row.try_get("classification")?;
         let stored_status: String = row.try_get("classification_status")?;
         let pending_reason: Option<String> = row.try_get("classification_pending_reason")?;
@@ -2124,6 +2134,7 @@ async fn load_views_with_policy_in_tx(
                 base_model_source,
                 model_pref.as_deref(),
                 &workspace_settings,
+                team_key_models,
                 None,
             )
             .expect("resolve_agent_model with requested_model=None is infallible")
@@ -2150,6 +2161,7 @@ async fn load_views_with_policy_in_tx(
                 base_model_source,
                 model_pref: model_pref.as_deref(),
                 workspace_settings: &workspace_settings,
+                team_key_models,
                 hermes_pin_model_provider: hermes_pin_model_provider.as_deref(),
                 hermes_pin_model_id: hermes_pin_model_id.as_deref(),
                 team_default_ai_model_id,
@@ -4017,6 +4029,7 @@ mod tests {
             base_model_source: ModelSource::InstanceDefault,
             model_pref: Some("claude-opus-4-6"),
             workspace_settings: &allow_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4037,6 +4050,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: Some("disallowed-model"),
             workspace_settings: &allow_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4057,6 +4071,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4077,6 +4092,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: Some("gpt-5.6-luna"),
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4097,6 +4113,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: Some("anthropic"),
             hermes_pin_model_id: Some("claude-sonnet-4-6"),
             team_default_ai_model_id: None,
@@ -4124,6 +4141,7 @@ mod tests {
                 base_model_source: ModelSource::Agent,
                 model_pref: Some("claude-opus-4-6"),
                 workspace_settings: &allow_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: prov,
                 hermes_pin_model_id: model,
                 team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4151,6 +4169,7 @@ mod tests {
                 base_model_source: ModelSource::InstanceDefault,
                 model_pref: pref,
                 workspace_settings: &allow_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: None,
                 hermes_pin_model_id: None,
                 team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4171,6 +4190,7 @@ mod tests {
                     base_model_source: ModelSource::InstanceDefault,
                     model_pref: pref,
                     workspace_settings: &allow_settings,
+                    team_key_models: None,
                     hermes_pin_model_provider: None,
                     hermes_pin_model_id: None,
                     team_default_ai_model_id: absent,
@@ -4191,6 +4211,7 @@ mod tests {
                 base_model_source: ModelSource::InstanceDefault,
                 model_pref: pref,
                 workspace_settings: &allow_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: None,
                 hermes_pin_model_id: None,
                 team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4214,6 +4235,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4232,6 +4254,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4251,6 +4274,7 @@ mod tests {
                 base_model_source: ModelSource::InstanceDefault,
                 model_pref: None,
                 workspace_settings: &empty_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: None,
                 hermes_pin_model_id: None,
                 team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4269,6 +4293,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4290,6 +4315,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4308,6 +4334,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &empty_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: None,
@@ -4331,6 +4358,7 @@ mod tests {
                 base_model_source: ModelSource::Agent,
                 model_pref: None,
                 workspace_settings: &empty_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: None,
                 hermes_pin_model_id: None,
                 team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4355,6 +4383,7 @@ mod tests {
                 base_model_source: ModelSource::Agent,
                 model_pref: None,
                 workspace_settings: &empty_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: None,
                 hermes_pin_model_id: None,
                 team_default_ai_model_id: Some("gpt-team-default-live"),
@@ -4386,6 +4415,7 @@ mod tests {
                 base_model_source: ModelSource::Agent,
                 model_pref: None,
                 workspace_settings: &empty_settings,
+                team_key_models: None,
                 hermes_pin_model_provider: None,
                 hermes_pin_model_id: None,
                 team_default_ai_model_id: None,
@@ -4406,6 +4436,7 @@ mod tests {
                     base_model_source: ModelSource::Agent,
                     model_pref: None,
                     workspace_settings: &empty_settings,
+                    team_key_models: None,
                     hermes_pin_model_provider: Some("anthropic"),
                     hermes_pin_model_id: Some(placeholder),
                     team_default_ai_model_id: None,
@@ -4425,6 +4456,7 @@ mod tests {
                     base_model_source: ModelSource::InstanceDefault,
                     model_pref: None,
                     workspace_settings: &empty_settings,
+                    team_key_models: None,
                     hermes_pin_model_provider: None,
                     hermes_pin_model_id: None,
                     team_default_ai_model_id: Some(placeholder),
@@ -4469,6 +4501,7 @@ mod tests {
             base_model_source: ModelSource::Agent,
             model_pref: None,
             workspace_settings: &allow_settings,
+            team_key_models: None,
             hermes_pin_model_provider: None,
             hermes_pin_model_id: None,
             team_default_ai_model_id: Some("m-team-default-live"),

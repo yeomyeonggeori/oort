@@ -34,6 +34,7 @@ use momo_image_model::{
     Branch, GenerateRequest, GuardedImageModel, ImageModelClient, ImageModelConfig,
     ImageModelError, ImageProvider, Photo,
 };
+use momo_settings::key_relay::{self, KeyListChange};
 use momo_settings::{
     acquire_vault_epoch_lock, check_personal_issue_fingerprints_precomputed_in_tx,
     collect_candidate_fingerprints, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
@@ -82,7 +83,7 @@ const MAX_REPLAY_ENTRIES: usize = 4096;
 /// Advisory-lock domain serializing model vault cutover checks against v2 writes so a
 /// concurrent switch-OFF worker cannot pass a pre-seal check and downgrade a newly
 /// committed v2 row back to legacy format 1 (ADR-0228 D4 / #7759).
-pub const MODEL_VAULT_CUTOVER_LOCK_DOMAIN: &str = "model-vault-cutover";
+pub const MODEL_VAULT_CUTOVER_LOCK_DOMAIN: &str = momo_settings::key_relay::KEY_LIST_LOCK;
 
 /// What the replay table says about a nonce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -683,6 +684,7 @@ async fn handle_seal(
                 &mode,
                 plaintext,
                 expected_updated_at_ms,
+                request.list.as_ref(),
             )
             .await
         }
@@ -697,6 +699,7 @@ async fn handle_seal(
                 &request.audit,
                 entries,
                 expected_updated_at_ms,
+                request.list.as_ref(),
             )
             .await
         }
@@ -1130,6 +1133,40 @@ async fn handle_probe(
         (link, chain)
     };
 
+    if request.list {
+        let reader = (state.provider_link_master_key.as_deref())
+            .and_then(|key| Some((key, state.model_vault.reader(key).ok()?)));
+        let Some((master_key, reader)) = reader else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_closed",
+                "model vault envelope is closed",
+            );
+        };
+        let reader = reader.with_legacy_read_enabled(state.legacy_read_enabled);
+        let opener = crate::key_list::Opener {
+            master_key,
+            reader: &reader,
+            legacy: state.legacy_read_enabled,
+        };
+        let looks = crate::key_list::looks(&opener, stored_link.as_ref(), &stored_chain, |at| {
+            request.positions.contains(&at)
+        });
+        crate::key_list::look(&state.pool, &state.probe.probe, looks).await;
+        let nothing = momo_settings::ModelVaultProbeResponse {
+            head: None,
+            entries: Vec::new(),
+        };
+        return signed_json_response(
+            StatusCode::OK,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            serde_json::to_vec(&nothing).unwrap_or_default(),
+        );
+    }
+
     let outcome = execute_probe_cascade_with_policy(
         &state.probe,
         &state.model_vault,
@@ -1441,10 +1478,12 @@ async fn handle_revoke(
 
     let outcome = match request.target {
         RevokeTarget::TeamPrimary => {
-            execute_revoke_team_primary(&state, expected_inst, &request.audit).await
+            let list = request.list.as_ref();
+            execute_revoke_team_primary(&state, expected_inst, &request.audit, list).await
         }
         RevokeTarget::TeamFallbackChain => {
-            execute_revoke_team_fallback_chain(&state, expected_inst, &request.audit).await
+            let list = request.list.as_ref();
+            execute_revoke_team_fallback_chain(&state, expected_inst, &request.audit, list).await
         }
         RevokeTarget::PersonalAssigned {
             workspace_id,
@@ -1511,10 +1550,52 @@ async fn handle_revoke(
     }
 }
 
+/// The team's keys as they are under the lock, if they are what the writer saw (#8099).
+async fn team_keys_before(
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+    change: Option<&KeyListChange>,
+) -> Result<Vec<(i32, Uuid)>, (StatusCode, SealErrorBody)> {
+    let there = key_relay::read_list(tx).await.map_err(|_| {
+        tracing::error!("model vault door failed to read the list of team keys");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to read the team keys",
+        )
+    })?;
+    if change.is_some_and(|change| !key_relay::is_the_list(&there, &change.expected)) {
+        return Err(err_response(
+            StatusCode::CONFLICT,
+            "credential_revision_mismatch",
+            "the team keys changed before this write",
+        ));
+    }
+    Ok(there)
+}
+
+/// Their order after the write, in its transaction.
+async fn team_keys_after(
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+    before: &[(i32, Uuid)],
+    change: Option<&KeyListChange>,
+    audit: &momo_settings::SealAuditContext,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    let settled = key_relay::settle_list(tx, before, change, audit.actor_member_id).await;
+    settled.map_err(|_| {
+        tracing::error!("model vault door failed to keep the order of the team keys");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to store the order of the team keys",
+        )
+    })
+}
+
 async fn execute_revoke_team_primary(
     state: &VaultSealDoorState,
     installation_id: &str,
     audit: &momo_settings::SealAuditContext,
+    list: Option<&KeyListChange>,
 ) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
     let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
         Some(_) => Some(
@@ -1546,6 +1627,7 @@ async fn execute_revoke_team_primary(
             None => None,
         };
         acquire_cutover_lock_in_tx(&mut tx).await?;
+        let before = team_keys_before(&mut tx, list).await?;
         let removed_id = delete_link_returning_id(&mut tx).await.map_err(|_| {
             tracing::error!("model vault revoke failed to delete provider_link row");
             err_response(
@@ -1554,6 +1636,7 @@ async fn execute_revoke_team_primary(
                 "failed to delete provider link",
             )
         })?;
+        team_keys_after(&mut tx, &before, list, audit).await?;
         let staged_epoch = if let Some(cred_id) = removed_id {
             write_audit(
                 &mut tx,
@@ -1618,6 +1701,7 @@ async fn execute_revoke_team_fallback_chain(
     state: &VaultSealDoorState,
     installation_id: &str,
     audit: &momo_settings::SealAuditContext,
+    list: Option<&KeyListChange>,
 ) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
     let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
         Some(_) => Some(
@@ -1657,6 +1741,7 @@ async fn execute_revoke_team_fallback_chain(
             .map_err(|_| {
                 err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed")
             })?;
+        let before = team_keys_before(&mut tx, list).await?;
         let removed_ids = delete_all_chain_entries_returning_ids(&mut tx)
             .await
             .map_err(|_| {
@@ -1667,6 +1752,7 @@ async fn execute_revoke_team_fallback_chain(
                     "failed to clear chain",
                 )
             })?;
+        team_keys_after(&mut tx, &before, list, audit).await?;
         let deleted_count = removed_ids.len() as u64;
         let staged_epoch = if !removed_ids.is_empty() {
             write_audit(
@@ -2027,6 +2113,7 @@ async fn execute_team_primary(
     mode: &str,
     plaintext: momo_settings::SealPlaintext,
     expected_updated_at_ms: Option<i64>,
+    list: Option<&KeyListChange>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
         err_response(
@@ -2154,6 +2241,7 @@ async fn execute_team_primary(
             return Err(write_held_error());
         }
         check_expected_revision(locked.map(|(_, ms, _)| ms), expected_updated_at_ms)?;
+        let before = team_keys_before(&mut tx, list).await?;
 
         let saved = match sealed {
             PrimarySealed::Legacy(ct) => {
@@ -2191,6 +2279,7 @@ async fn execute_team_primary(
                 "failed to store provider link",
             )
         })?;
+        team_keys_after(&mut tx, &before, list, audit).await?;
 
         write_audit(
             &mut tx,
@@ -2295,6 +2384,16 @@ async fn execute_team_primary(
     ))
 }
 
+/// What is sealed for a hop: an opaque bearer as it is, an Anthropic key in the envelope that names its kind, as the
+/// primary's is (#8099).
+fn hop_plaintext(format: ProviderFormat, key: &str) -> String {
+    match format {
+        ProviderFormat::Openai => LinkCredential::Bearer(key.to_string()),
+        ProviderFormat::Anthropic => LinkCredential::AnthropicKey(key.to_string()),
+    }
+    .to_sealed_plaintext()
+}
+
 async fn execute_team_fallback_chain(
     state: &VaultSealDoorState,
     installation_id: &str,
@@ -2302,6 +2401,7 @@ async fn execute_team_fallback_chain(
     audit: &momo_settings::SealAuditContext,
     mut entries: Vec<momo_settings::TeamFallbackSealEntry>,
     expected_updated_at_ms: Option<i64>,
+    list: Option<&KeyListChange>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     entries.sort_by_key(|entry| entry.position);
 
@@ -2309,6 +2409,7 @@ async fn execute_team_fallback_chain(
         KeepExisting,
         Legacy {
             ciphertext: Vec<u8>,
+            provider_format: Option<String>,
         },
         EnvelopeV2 {
             row_id: Uuid,
@@ -2374,8 +2475,9 @@ async fn execute_team_fallback_chain(
                     })?
                     .trim();
                 let last4 = masked_tail(raw);
+                let sealed = hop_plaintext(format, raw);
                 state.seal_count.fetch_add(1, Ordering::SeqCst);
-                let ct = seal_bearer(raw, master_key).map_err(|_| {
+                let ct = seal_bearer(&sealed, master_key).map_err(|_| {
                     err_response(
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "seal_failed",
@@ -2383,7 +2485,12 @@ async fn execute_team_fallback_chain(
                     )
                 })?;
                 fresh_tails.insert(entry.position, last4);
-                PreparedHopSecret::Legacy { ciphertext: ct }
+                // A v1 row has no binding to say its format in. Anthropic's is written down, for whoever may not open it.
+                PreparedHopSecret::Legacy {
+                    ciphertext: ct,
+                    provider_format: (format == ProviderFormat::Anthropic)
+                        .then(|| format.as_str().to_string()),
+                }
             }
             (Some(pt), Some(active_key)) => {
                 let raw = pt
@@ -2408,13 +2515,14 @@ async fn execute_team_fallback_chain(
                     body_generation: 1,
                     scope: ModelCredentialScope::Installation,
                 };
-                let envelope = seal_v2(raw, &binding, active_key).map_err(|_| {
-                    err_response(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "seal_failed",
-                        "v2 chain seal failed",
-                    )
-                })?;
+                let envelope =
+                    seal_v2(&hop_plaintext(format, raw), &binding, active_key).map_err(|_| {
+                        err_response(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            "seal_failed",
+                            "v2 chain seal failed",
+                        )
+                    })?;
                 fresh_tails.insert(entry.position, last4);
                 PreparedHopSecret::EnvelopeV2 {
                     row_id: entry.credential_row_id,
@@ -2492,13 +2600,35 @@ async fn execute_team_fallback_chain(
             existing.iter().map(|row| row.updated_at_ms).max(),
             expected_updated_at_ms,
         )?;
+        let before = team_keys_before(&mut tx, list).await?;
 
         let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(prepared.len());
         let mut origin_changes: Vec<serde_json::Value> = Vec::new();
         for hop in prepared {
             let stored = existing.iter().find(|row| row.position == hop.position);
+            // The older route has no word for the shape of a key, so what it writes speaks OpenAI's. Over a key of
+            // Anthropic's own shape that would be one nobody can use.
+            if list.is_none()
+                && !matches!(hop.secret, PreparedHopSecret::KeepExisting)
+                && stored.is_some_and(|row| {
+                    row.provider_format.as_deref() == Some(ProviderFormat::Anthropic.as_str())
+                        && same_origin(&row.base_url, &hop.base_url)
+                })
+            {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "provider_key_format_unsupported",
+                    "this key is replaced in the list of team keys",
+                ));
+            }
             let write_entry = match (hop.secret, stored) {
-                (PreparedHopSecret::Legacy { ciphertext }, stored) => {
+                (
+                    PreparedHopSecret::Legacy {
+                        ciphertext,
+                        provider_format,
+                    },
+                    stored,
+                ) => {
                     if let Some(stored) =
                         stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
                     {
@@ -2515,7 +2645,7 @@ async fn execute_team_fallback_chain(
                         bearer_ciphertext: Some(ciphertext),
                         mode: hop.mode,
                         enabled: hop.enabled,
-                        provider_format: None,
+                        provider_format,
                         envelope: ModelEnvelopeColumns::legacy_unmigrated(),
                     }
                 }
@@ -2620,6 +2750,7 @@ async fn execute_team_fallback_chain(
                     "failed to save chain",
                 )
             })?;
+        team_keys_after(&mut tx, &before, list, audit).await?;
 
         write_audit(
             &mut tx,
@@ -3845,6 +3976,7 @@ mod tests {
     fn primary_req(inst: &str, ws: Option<Uuid>, owner: Option<Uuid>) -> ModelVaultSealRequest {
         ModelVaultSealRequest {
             installation_id: inst.to_string(),
+            list: None,
             purpose: ModelCredentialPurpose::InstanceTeamPrimary,
             workspace_id: ws,
             owner_member_id: owner,
@@ -4007,6 +4139,7 @@ mod tests {
             primary_req(INST_ID, None, Some(Uuid::from_u128(20))),
             ModelVaultSealRequest {
                 installation_id: INST_ID.to_string(),
+                list: None,
                 purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
                 workspace_id: Some(Uuid::from_u128(1)),
                 owner_member_id: None,
@@ -4168,6 +4301,7 @@ mod tests {
             installation_id: inst.to_string(),
             workspace_id: ws,
             positions: vec![0],
+            list: false,
         };
         let good_body = serde_json::to_vec(&make_req(INST_ID, None)).unwrap();
         // With a valid signature but no master, close before the DB, cache or provider.
@@ -4294,6 +4428,7 @@ mod tests {
 
         let revoke_req = ModelVaultRevokeRequest {
             installation_id: INST_ID.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: Uuid::from_u128(1),
                 actor_member_id: Uuid::from_u128(2),
@@ -4348,6 +4483,7 @@ mod tests {
 
         let good_body = serde_json::to_vec(&ModelVaultRevokeRequest {
             installation_id: INST_ID.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,
@@ -4367,6 +4503,7 @@ mod tests {
         // 2. Wrong installation_id -> 403 installation_id_mismatch.
         let other_body = serde_json::to_vec(&ModelVaultRevokeRequest {
             installation_id: "inst-other".to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,
@@ -4395,6 +4532,7 @@ mod tests {
         // 3. Cross-workspace scope mismatch -> 400 scope_purpose_mismatch.
         let mismatch_body = serde_json::to_vec(&ModelVaultRevokeRequest {
             installation_id: INST_ID.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: Uuid::from_u128(99),
                 actor_member_id: actor,
@@ -4431,6 +4569,7 @@ mod tests {
         // 5. Cross-workspace `WorkspaceTeam` revoke -> 400 scope_purpose_mismatch (#7852).
         let ws_mismatch_body = serde_json::to_vec(&ModelVaultRevokeRequest {
             installation_id: INST_ID.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: Uuid::from_u128(99),
                 actor_member_id: actor,
@@ -4466,6 +4605,7 @@ mod tests {
         );
         let ws_valid_body = serde_json::to_vec(&ModelVaultRevokeRequest {
             installation_id: INST_ID.to_string(),
+            list: None,
             audit: SealAuditContext {
                 audit_workspace_id: ws,
                 actor_member_id: actor,

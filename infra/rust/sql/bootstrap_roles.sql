@@ -5301,6 +5301,78 @@ BEGIN
   END LOOP;
 END $$;
 -- END ai-consent-lockdown
+-- BEGIN provider-key-state-lockdown (#8099, ADR-0135 증보 2027-01-02 KR). Identical in 363_provider_key_relay.sql,
+-- bootstrap_roles.sql and bootstrap_runtime_roles.sql; a test compares the text between the markers.
+-- 키의 차례 · 상태 · 모델 이름만 있어요. 앱 서버와 워커만 쓰고, 함수의 주인은 차례와 모델 이름만 읽어요.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  may boolean;
+BEGIN
+  IF to_regclass('public.provider_key_state') IS NULL OR to_regclass('public.provider_model_seen') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH t IN ARRAY ARRAY['provider_key_state', 'provider_model_seen'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN
+      ('momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+       'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'mem_definer') LOOP
+      may := r IN ('momo_app', 'momo_worker');
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF may THEN
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO %I', t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p)
+           IS DISTINCT FROM (may AND p IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) THEN
+          RAISE EXCEPTION 'unexpected % on % for %', p, t, r;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'momo_vault_ref_definer') THEN
+    REVOKE ALL ON TABLE public.provider_key_state, public.provider_model_seen FROM momo_vault_ref_definer;
+    GRANT SELECT (key_id, sort_order, is_head, models, models_partial, models_read_at)
+      ON public.provider_key_state TO momo_vault_ref_definer;
+    GRANT SELECT (model_id) ON public.provider_model_seen TO momo_vault_ref_definer;
+    -- 공간이 제 팀 키를 두었는지만 봐요.
+    GRANT SELECT (workspace_id) ON public.workspace_provider_link TO momo_vault_ref_definer;
+    -- 차례 함수는 같은 스키마의 주소 함수를 불러요.
+    GRANT USAGE ON SCHEMA momo_vault_private TO momo_vault_ref_definer;
+  END IF;
+  IF to_regprocedure('momo_vault_private.provider_key_order()') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION momo_vault_private.provider_key_order() FROM PUBLIC;
+    FOR r IN SELECT rolname FROM pg_roles WHERE starts_with(rolname, 'momo_') OR rolname = 'mem_definer' LOOP
+      CONTINUE WHEN r = 'momo_vault_ref_definer';
+      EXECUTE format('REVOKE ALL ON FUNCTION momo_vault_private.provider_key_order() FROM %I', r);
+      IF r = 'momo_app' THEN
+        GRANT EXECUTE ON FUNCTION momo_vault_private.provider_key_order() TO momo_app;
+      END IF;
+      IF has_function_privilege(r, 'momo_vault_private.provider_key_order()', 'EXECUTE')
+         IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'unexpected EXECUTE on provider_key_order() for %', r;
+      END IF;
+    END LOOP;
+  END IF;
+  IF to_regprocedure('public.team_key_models()') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.team_key_models() FROM PUBLIC;
+    FOR r IN SELECT rolname FROM pg_roles WHERE starts_with(rolname, 'momo_') OR rolname = 'mem_definer' LOOP
+      CONTINUE WHEN r = 'momo_vault_ref_definer';
+      may := r IN ('momo_app', 'momo_worker');
+      EXECUTE format('REVOKE ALL ON FUNCTION public.team_key_models() FROM %I', r);
+      IF may THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION public.team_key_models() TO %I', r);
+      END IF;
+      IF has_function_privilege(r, 'public.team_key_models()', 'EXECUTE') IS DISTINCT FROM may THEN
+        RAISE EXCEPTION 'unexpected EXECUTE on team_key_models() for %', r;
+      END IF;
+    END LOOP;
+  END IF;
+END $$;
+-- END provider-key-state-lockdown
+
 -- BEGIN project-pane-lockdown (#8091, ADR-0250 D10). Only the API may use these tables.
 DO $$
 DECLARE

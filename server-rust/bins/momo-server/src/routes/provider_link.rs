@@ -108,7 +108,7 @@ pub const OPERATOR_PROBE_WINDOW: Duration = Duration::from_secs(60);
 /// provider directly (#7436).
 pub struct ProviderProbeState {
     probe: Arc<dyn ProviderProbe>,
-    operators: SlidingWindowRateLimiter,
+    pub(super) operators: SlidingWindowRateLimiter,
 }
 
 impl ProviderProbeState {
@@ -214,6 +214,13 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                 if let Some(position) = position {
                     return ChainKeyRefusal::NewPosition(position).into_api_error();
                 }
+            }
+            if code == "provider_key_format_unsupported" {
+                return ApiError::coded(
+                    StatusCode::CONFLICT,
+                    "provider_key_format_unsupported",
+                    "이 자리의 키는 Anthropic 꼴이라 여기서 바꿀 수 없어요. 키 목록에서 바꿔 주세요.",
+                );
             }
             if code == "owner_not_human" {
                 return ApiError::bad_request(
@@ -760,6 +767,7 @@ pub async fn put(
     let installation_id = require_seal_installation_id(&state)?;
     let seal_request = ModelVaultSealRequest {
         installation_id: installation_id.to_string(),
+        list: None,
         purpose: ModelCredentialPurpose::InstanceTeamPrimary,
         workspace_id: None,
         owner_member_id: None,
@@ -806,6 +814,7 @@ pub async fn delete(
     let installation_id = require_seal_installation_id(&state)?;
     let revoke_request = ModelVaultRevokeRequest {
         installation_id: installation_id.to_string(),
+        list: None,
         audit: SealAuditContext {
             audit_workspace_id: principal.workspace_id,
             actor_member_id: principal.member_id,
@@ -1193,6 +1202,7 @@ pub async fn test(
                 installation_id: installation_id.to_string(),
                 workspace_id: None,
                 positions: plan.door_positions,
+                list: false,
             })
             .await
             .map_err(map_probe_client_error)?;
@@ -1318,6 +1328,7 @@ pub async fn put_chain(
         .collect();
     let seal_request = ModelVaultSealRequest {
         installation_id: installation_id.to_string(),
+        list: None,
         purpose: ModelCredentialPurpose::InstanceTeamFallback,
         workspace_id: None,
         owner_member_id: None,
@@ -1359,6 +1370,7 @@ pub async fn delete_chain(
     let installation_id = require_seal_installation_id(&state)?;
     let revoke_request = ModelVaultRevokeRequest {
         installation_id: installation_id.to_string(),
+        list: None,
         audit: SealAuditContext {
             audit_workspace_id: principal.workspace_id,
             actor_member_id: principal.member_id,

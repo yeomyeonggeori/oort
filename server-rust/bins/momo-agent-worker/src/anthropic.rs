@@ -478,6 +478,13 @@ impl MessageStream {
             return;
         }
 
+        // `message_start` says how much was read: from there on it may be charged for.
+        if matches!(
+            kind.as_str(),
+            "message_start" | "content_block_start" | "content_block_delta"
+        ) {
+            crate::key_relay::note_began();
+        }
         match kind.as_str() {
             "message_start" => {
                 if let Some(usage) = event.pointer("/message/usage") {
@@ -763,6 +770,7 @@ fn error_from(payload: &Value) -> ProviderError {
         .map(str::trim)
         .filter(|message| !message.is_empty())
         .unwrap_or("the provider reported an error with no message");
+    crate::key_relay::note_ruled(kind);
     match kind {
         "overloaded_error" | "api_error" => {
             ProviderError::Unreachable(format!("{kind}: {message}"))

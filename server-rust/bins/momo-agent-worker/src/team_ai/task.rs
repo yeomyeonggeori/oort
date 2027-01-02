@@ -395,12 +395,13 @@ impl AgentWorker {
         let agent = payload.agent_member_id;
         let channel_id = payload.channel_id;
         let limits = self.config.team_ai_task;
-        let model = payload.model_or(&self.config.default_model).to_string();
+        let mut model = payload.model_or(&self.config.default_model).to_string();
         let wire = transport.endpoint.wire;
         let mut trace = TurnTrace {
             model: model.clone(),
             wire: wire.as_str(),
             task_step: Some(step),
+            model_swap: transport.model_swap(),
             ..TurnTrace::default()
         };
         trace.reads.record_roster(payload.team_ai_roster_read);
@@ -570,7 +571,7 @@ impl AgentWorker {
         // The same single reading of "may this search" the first turn uses (ADR-0201 증보 v4 P2, #5369): the
         // administrator's switch and the operator's `0` before the wire. A task that has read the workspace
         // then loses an otherwise-available search to `AfterRead`.
-        let web = match WebSearch::judge(
+        let mut web = match WebSearch::judge(
             gathered.state.web_search,
             caps.search_off(),
             wire_searches(wire),
@@ -584,10 +585,8 @@ impl AgentWorker {
         // set — whatever `SENSITIVE_ACTION_IDS` holds — is never offered inside one), and neither is
         // the `card_suggest` work-request card (B8 C1: the tool list below carries no `card_suggest`,
         // and a call of it is off-script). The two empty lists are also what makes the prompt say so.
-        let mut messages = vec![
-            // #6794: the same persona the task's first turn carried (KM12 — every turn of the default
-            // identity). `system_prompt_with_task` with `Persona::Off` is what this built before.
-            ChatMessage::system(team_ai::system_prompt_as(
+        let system = |web| {
+            team_ai::system_prompt_as(
                 &gathered.roster,
                 web,
                 &[],
@@ -600,7 +599,12 @@ impl AgentWorker {
                 false,
                 &HermesPrompt::Off,
                 gathered.persona,
-            )),
+            )
+        };
+        let mut messages = vec![
+            // #6794: the same persona the task's first turn carried (KM12 — every turn of the default
+            // identity). `system_prompt_with_task` with `Persona::Off` is what this built before.
+            ChatMessage::system(system(web)),
             ChatMessage::user(team_ai::task_user_turn(
                 &gathered.trigger_text,
                 step,
@@ -612,7 +616,7 @@ impl AgentWorker {
         // has what the ones before it left.
         let map_served = self.config.messenger_map.enabled && !payload.is_signal();
         let mut map_left = true;
-        let prompt = messages[0].content.clone();
+        let mut prompt = messages[0].content.clone();
         let mut spend: Option<Spend> = None;
         let mut read_used = false;
         let started = Instant::now();
@@ -680,9 +684,38 @@ impl AgentWorker {
                 .config
                 .team_ai_model_timeout
                 .min(deadline.saturating_sub(elapsed));
-            let attempt =
-                tokio::time::timeout(cut, self.provider.complete(&transport.endpoint, &request))
-                    .await;
+            let signs = Signs::of(transport);
+            let ask = self.provider.complete(&transport.endpoint, &request);
+            let attempt = tokio::time::timeout(cut, key_relay::watched(&signs, ask)).await;
+            // #8099: the next key, or the next model, from the top.
+            let standing = Standing {
+                workspace_id,
+                run_id: Some(run_id),
+                requester: Some(requester.member_id),
+                left: deadline.saturating_sub(started.elapsed()),
+                images: false,
+                first_try: job.attempts <= 1,
+                waited: false,
+                same_company: false,
+                again: None,
+            };
+            if let Some((next, paid)) = self
+                .relay_goes_on(transport, &attempt, &signs, standing)
+                .await
+            {
+                if paid {
+                    trace.model_calls += 1;
+                    spend = Spend::add(spend, Spend::of(None, prompt_chars, ceiling));
+                    self.note_request_spend(job, payload, run_id, spend, &next, trace.web_searches);
+                }
+                trace.goes_on(transport, &next);
+                model = next;
+                if web == WebSearch::Available && !wire_searches(transport.endpoint.wire) {
+                    web = WebSearch::NotSupported;
+                    prompt = system(web);
+                }
+                continue;
+            }
             trace.model_calls += 1;
             let completion = match attempt {
                 Ok(Ok(completion))

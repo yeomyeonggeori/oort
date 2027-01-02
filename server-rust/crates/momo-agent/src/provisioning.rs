@@ -27,10 +27,13 @@
 use momo_db::DbError;
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::classification::AgentRegistrationMetadata;
 use crate::effort::{known_level, supports, MAX_EFFORT_LENGTH};
+use crate::mention::{allowed_agent_models, profile_may_hold};
+use crate::team_key_models::{load_team_key_models_in_tx, TeamKeyModels, ANSWERS_ON_TEAM_KEYS_SQL};
 
 /// Fragments that make a JSON key credential-shaped — Swift
 /// `AgentCredentialFieldPolicy.forbiddenFragments` (:5-9), verbatim.
@@ -513,6 +516,9 @@ pub struct AgentProfile {
     /// stored (`off` · `status` · `free`), `None` = follow the workspace. The **effective** value is
     /// the narrower of this and the workspace's; this is the stored one, for the profile screen.
     pub agent_reactions: Option<String>,
+    /// `agent.model_only` (ADR-0135 증보 2027-01-02 KR6, #8099) — answer on the chosen model or not at all: no other model
+    /// of its company stands in, and no other company.
+    pub model_only: bool,
 }
 
 fn decode_profile(
@@ -554,6 +560,9 @@ fn decode_profile(
             .try_get::<Option<bool>, _>("thread_reply_wake")?
             .unwrap_or(true),
         agent_reactions: row.try_get("agent_reactions")?,
+        model_only: row
+            .try_get::<Option<bool>, _>("model_only")?
+            .unwrap_or(false),
     })
 }
 
@@ -575,6 +584,24 @@ pub async fn set_agent_thread_reply_wake_in_tx(
     .bind(enabled)
     .execute(&mut *conn)
     .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Set `agent.model_only` (#8099). `false` when no such agent exists in the workspace (the caller's 404); called before the
+/// profile's upsert, like its neighbours here.
+pub async fn set_agent_model_only_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    only: bool,
+) -> Result<bool, DbError> {
+    let done =
+        sqlx::query("UPDATE agent SET model_only = $3 WHERE workspace_id = $1 AND member_id = $2")
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .bind(only)
+            .execute(&mut *conn)
+            .await?;
     Ok(done.rows_affected() == 1)
 }
 
@@ -608,7 +635,10 @@ const PROFILE_COLS: &str = "instructions, model_pref, effort_pref, enabled_tools
          AND a.workspace_id = agent_profile.workspace_id) AS thread_reply_wake, \
      (SELECT a.agent_reactions FROM agent a \
        WHERE a.member_id = agent_profile.agent_member_id \
-         AND a.workspace_id = agent_profile.workspace_id) AS agent_reactions";
+         AND a.workspace_id = agent_profile.workspace_id) AS agent_reactions, \
+     (SELECT a.model_only FROM agent a \
+       WHERE a.member_id = agent_profile.agent_member_id \
+         AND a.workspace_id = agent_profile.workspace_id) AS model_only";
 
 /// The agent's own `agent.model` + its workspace's `settings` — the two inputs
 /// the ADR-0131 D2 allow-list needs, read inside the transaction that is about
@@ -621,25 +651,55 @@ pub async fn load_agent_model_policy_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
-) -> Result<Option<(String, Value)>, DbError> {
-    let row = sqlx::query(
-        "SELECT a.model, w.settings \
+) -> Result<Option<AgentModelPolicy>, DbError> {
+    let row = sqlx::query(&format!(
+        "SELECT a.model, w.settings, {ANSWERS_ON_TEAM_KEYS_SQL} AS answers_on_team_keys \
            FROM agent a \
            JOIN member m ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
            JOIN workspace w ON w.id = a.workspace_id \
           WHERE a.workspace_id = $1 AND a.member_id = $2 \
             AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
-          LIMIT 1",
-    )
+          LIMIT 1"
+    ))
     .bind(workspace_id)
     .bind(agent_member_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    Ok(Some((
-        row.try_get("model").map_err(DbError::from)?,
-        row.try_get("settings").map_err(DbError::from)?,
-    )))
+    let team_keys = match row.try_get("answers_on_team_keys").map_err(DbError::from)? {
+        true => Some(load_team_key_models_in_tx(conn).await?),
+        false => None,
+    };
+    Ok(Some(AgentModelPolicy {
+        base_model: row.try_get("model").map_err(DbError::from)?,
+        settings: row.try_get("settings").map_err(DbError::from)?,
+        team_keys,
+    }))
+}
+
+/// What one agent's model may be.
+pub struct AgentModelPolicy {
+    pub base_model: String,
+    pub settings: Value,
+    team_keys: Option<Arc<TeamKeyModels>>,
+}
+
+impl AgentModelPolicy {
+    /// What may be picked now.
+    pub fn allowed(&self) -> Vec<String> {
+        allowed_agent_models(&self.base_model, &self.settings, self.team_keys.as_deref())
+    }
+
+    /// May its profile be written with `model`, where it held `before`?
+    pub fn may_hold(&self, model: &str, before: Option<&str>) -> bool {
+        profile_may_hold(
+            &self.base_model,
+            &self.settings,
+            self.team_keys.as_deref(),
+            model,
+            before.map(str::trim) == Some(model),
+        )
+    }
 }
 
 /// `agent.owner_human_id` for an **active** agent — the input to

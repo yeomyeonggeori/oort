@@ -17,7 +17,7 @@ pub(super) struct Saved {
     pub evidence: Vec<EvidenceRef>,
 }
 
-pub(super) fn recipient(url: &str, origins: &str) -> Option<AiRecipient> {
+pub(crate) fn recipient(url: &str, origins: &str) -> Option<AiRecipient> {
     let target = resolve_ai_recipient(AiDestination::Address(url))?;
     if target.key.ends_with(".invalid") {
         return None;

@@ -2,6 +2,7 @@
 
 - 상태: **Accepted** (성재 승인 2026-07-22 — "537은 승인할게. 최적의 형태로 구현 진행")
 - 증보 2 (2026-12-10, `#6709`, **Accepted** 2026-12-11, `#6833` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0(같은 기안의 검수, [ADR-0235](0235-signals-inbound-triage-auto-pr.md) Status), 채택됨): D4가 「후속」으로 남긴 웹훅 트리거는 [ADR-0235](0235-signals-inbound-triage-auto-pr.md)가 닫는다. 프로필의 `triggers` 칸은 바꾸지 않고 시작 조건을 들어오는 주소 설정에 둔다(파일 끝 「증보 2」 절). 본문은 고치지 않았다.
+- [ADR-0135 증보 2027-01-02](0135-provider-cascade-quota-probe.md#key-relay) KR10 (#8099, **Accepted**) — 공간이 허용 모델을 정하지 않았을 때 설치 팀 키의 모델 목록에 있는 이름도 고를 수 있어요
 - 날짜: 2026-07-22
 - 발단: 성재 — "우리쪽 간편 생성 레벨에서 사용자가 원하는 에이전트를 제공할 수 있는가"(research/20-01 §2 T-B). 업계 수렴(OpenAI Workspace Agents·Notion Custom Agents)은 "이름·지시문·도구·트리거를 가진 공유 에이전트"이며, oort는 실행 런타임(AgentWorker+Context Packet)과 생성 API(X-7)를 이미 보유 — 빠진 것은 에이전트별 인격 정의 원장뿐.
 

@@ -53,17 +53,17 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_agent::{
-    agent_editor_authorizes, allowed_agent_models, authorize_agent_registration,
-    create_agent_identity_in_tx, decide_personal_agent_pause, decide_team_agent_lifecycle,
-    default_enabled_tools, load_agent_edit_subject_in_tx, load_agent_model_policy_in_tx,
-    load_agent_profile_in_tx, load_agent_subject_any_status_in_tx, lock_agent_pause_state_in_tx,
+    agent_editor_authorizes, authorize_agent_registration, create_agent_identity_in_tx,
+    decide_personal_agent_pause, decide_team_agent_lifecycle, default_enabled_tools,
+    load_agent_edit_subject_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
+    load_agent_subject_any_status_in_tx, lock_agent_pause_state_in_tx,
     lock_team_agent_lifecycle_in_tx, member_qualification_in_tx, normalized_model,
-    normalized_system_prompt, set_agent_model_source_in_tx, set_agent_paused_with_admin_flag_in_tx,
-    set_agent_thread_reply_wake_in_tx, sync_team_agent_rest_lifecycle_in_tx,
-    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentClassification,
-    AgentClassificationStatus, AgentCreation, AgentProfile, AgentProfileSpec,
-    AgentRegistrationPlan, AgentSpecInvalid, ModelSource, NewAgentMember, PersonalPauseDecision,
-    RegistrationCallerRole, RegistrationRefusal, TeamAgentLifecycleAction,
+    normalized_system_prompt, set_agent_model_only_in_tx, set_agent_model_source_in_tx,
+    set_agent_paused_with_admin_flag_in_tx, set_agent_thread_reply_wake_in_tx,
+    sync_team_agent_rest_lifecycle_in_tx, upsert_agent_profile_in_tx, validate_agent_profile,
+    validated_config, AgentClassification, AgentClassificationStatus, AgentCreation, AgentProfile,
+    AgentProfileSpec, AgentRegistrationPlan, AgentSpecInvalid, ModelSource, NewAgentMember,
+    PersonalPauseDecision, RegistrationCallerRole, RegistrationRefusal, TeamAgentLifecycleAction,
     TeamAgentLifecycleDecision, CODE_PERSONAL_AGENT_ADMIN_PAUSED,
     CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, CODE_TEAM_AGENT_ARCHIVED,
     CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE,
@@ -152,6 +152,7 @@ fn diff_agent_profile_changes(
     }
     if prev_model_pref != after.model_pref.as_deref()
         || prev_effort_pref != after.effort_pref.as_deref()
+        || before.is_some_and(|prev| prev.model_only != after.model_only)
     {
         items.push(TeamProfileChangedItem::Model);
     }
@@ -194,6 +195,7 @@ fn profile_dto(profile: &AgentProfile) -> AgentProfileDto {
         model_source: profile.model_source.as_str(),
         thread_reply_wake: profile.thread_reply_wake,
         agent_reactions: profile.agent_reactions.clone(),
+        model_only: profile.model_only,
     }
 }
 
@@ -400,10 +402,7 @@ pub async fn create(
                     if let Some(model_pref) = profile.model_pref.as_deref() {
                         let policy =
                             load_agent_model_policy_in_tx(conn, workspace_id, agent.id).await?;
-                        let allowed = policy
-                            .map(|(base, settings)| allowed_agent_models(&base, &settings))
-                            .unwrap_or_default();
-                        if !allowed.iter().any(|entry| entry == model_pref) {
+                        if !policy.is_some_and(|policy| policy.may_hold(model_pref, None)) {
                             return Ok(Err(spec_error(AgentSpecInvalid::ModelPrefNotAllowed)));
                         }
                     }
@@ -803,6 +802,7 @@ pub async fn put_profile(
         .map(parse_model_source)
         .transpose()?;
     let thread_reply_wake = request.thread_reply_wake;
+    let model_only = request.model_only;
     // ADR-0200 증보 8 L10 (#6067): the agent's own reaction switch — one of three words or null
     // (follow the workspace). Taken only from a person's full app session; a value wider than the
     // workspace's is stored as sent and read narrowed (LA5), never refused for being wider.
@@ -872,16 +872,18 @@ pub async fn put_profile(
                     None
                 };
                 if let Some(model_pref) = spec.model_pref.as_deref() {
-                    let Some((base, settings)) =
+                    let Some(policy) =
                         load_agent_model_policy_in_tx(conn, workspace_id, agent_member_id).await?
                     else {
                         return Ok(Err(ApiError::not_found("agent profile target not found")));
                     };
+                    let before = previous_profile.as_ref();
+                    let before = before.and_then(|profile| profile.model_pref.as_deref());
                     if is_shared_runner {
                         if !momo_agent::shared_runner_model_is_allowed(
                             model_pref,
                             &runner_models,
-                            &settings,
+                            &policy.settings,
                         ) {
                             return Ok(Err(ApiError::coded(
                                 StatusCode::BAD_REQUEST,
@@ -899,15 +901,19 @@ pub async fn put_profile(
                         .execute(&mut *conn)
                         .await
                         .map_err(momo_db::DbError::from)?;
-                    } else if !allowed_agent_models(&base, &settings)
-                        .iter()
-                        .any(|entry| entry == model_pref)
-                    {
+                    } else if !policy.may_hold(model_pref, before) {
                         return Ok(Err(spec_error(AgentSpecInvalid::ModelPrefNotAllowed)));
                     }
                 }
                 if let Some(source) = model_source {
                     if !set_agent_model_source_in_tx(conn, workspace_id, agent_member_id, source)
+                        .await?
+                    {
+                        return Ok(Err(ApiError::not_found("agent profile target not found")));
+                    }
+                }
+                if let Some(only) = model_only {
+                    if !set_agent_model_only_in_tx(conn, workspace_id, agent_member_id, only)
                         .await?
                     {
                         return Ok(Err(ApiError::not_found("agent profile target not found")));
@@ -991,6 +997,7 @@ pub async fn put_profile(
                     "model_source": stored.model_source.as_str(),
                     "mention_enabled": true,
                     "thread_reply_wake": stored.thread_reply_wake,
+                    "model_only": stored.model_only,
                     "agent_reactions_changed": agent_reactions.is_some(),
                     "changed_fields": changed_keys,
                 });
@@ -1590,7 +1597,7 @@ pub async fn allowed_models(
                         return Ok(Err(ApiError::forbidden("agent owner required")));
                     }
                 }
-                let Some((base, settings)) =
+                let Some(policy) =
                     load_agent_model_policy_in_tx(conn, workspace_id, agent_member_id).await?
                 else {
                     return Ok(Err(ApiError::not_found("agent profile target not found")));
@@ -1600,10 +1607,10 @@ pub async fn allowed_models(
                 {
                     return Ok(Ok(momo_agent::shared_runner_allowed_models(
                         &runner_models,
-                        &settings,
+                        &policy.settings,
                     )));
                 }
-                Ok(Ok(allowed_agent_models(&base, &settings)))
+                Ok(Ok(policy.allowed()))
             })
         })
         .await,
@@ -1733,6 +1740,7 @@ mod tests {
             model_source: None,
             thread_reply_wake: None,
             agent_reactions: None,
+            model_only: None,
         };
         let error = validated_profile(&unusable, &[]).expect_err("hermes-fast cannot do max");
         assert_eq!(error.status, StatusCode::BAD_REQUEST);
@@ -1755,6 +1763,7 @@ mod tests {
             model_source: None,
             thread_reply_wake: None,
             agent_reactions: None,
+            model_only: None,
         };
         let spec = validated_profile(&input, &[]).expect("valid");
         assert_eq!(spec.triggers, json!({"mention": true}));
@@ -1907,6 +1916,7 @@ mod tests {
             model_source: ModelSource::Agent,
             thread_reply_wake: false,
             agent_reactions: Some("free".to_string()),
+            model_only: true,
         };
 
         let non_editor = serde_json::to_value(AgentPauseResponse {
@@ -1929,6 +1939,7 @@ mod tests {
             "modelSource",
             "threadReplyWake",
             "agentReactions",
+            "modelOnly",
             "updatedBy",
             "updatedAtMs",
         ] {
@@ -1975,6 +1986,7 @@ mod tests {
             model_source: ModelSource::Agent,
             thread_reply_wake: true,
             agent_reactions: None,
+            model_only: false,
         };
 
         // Identical (including reordered tools) -> empty diff (0 notifications).
