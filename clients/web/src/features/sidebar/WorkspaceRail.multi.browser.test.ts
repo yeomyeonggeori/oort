@@ -1155,9 +1155,12 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
                 expect(tile!.bottom, tag).toBeLessThanOrEqual(me!.top);
                 const pill = await rectOf(page, "update-pill");
                 if (pill === null) continue;
-                // 바로 아래 이웃. 앱에는 프로필이고, 이 시험이 도는 브라우저에는 「앱에서 열기」(#8092)가 그 사이에 늘 선다.
-                const below = (await rectOf(page, "open-in-app"))!;
-                expect(below.bottom, tag).toBeLessThanOrEqual(me!.top);
+                // 바로 아래 이웃. 앱에는 프로필이고, 이 시험이 도는 브라우저에는 「앱에서 열기」(#8092)가 그 사이에 선다. 펼친 줄은 낮은 창에서 물러난다.
+                const open = await rectOf(page, "open-in-app");
+                const shown = open !== null && open.height > 0;
+                expect(shown, `${tag}: 앱에서 열기`).toBe(collapsed || height >= 480);
+                const below = shown ? open : me!;
+                if (shown) expect(below.bottom, tag).toBeLessThanOrEqual(me!.top);
                 // 펼치면 찾기 칸과 같은 폭의 한 줄, 접으면 44 × 36.
                 const find = await rectOf(page, "open-quick-switcher");
                 expect([pill.width, pill.height], tag).toEqual([collapsed ? 44 : find!.width, 36]);
