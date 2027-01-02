@@ -298,6 +298,17 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   let placed: number | null = null;
   /** 스크롤 이벤트에서 「곧 올 ResizeObserver 에게 맡긴」 내용 높이. 다음 스크롤 이벤트까지 그대로면 관찰자는 오지 않는다. */
   let deferredContent: number | null = null;
+  /**
+   * 바닥에 붙은 채 관찰자에게 맡긴 것이 있다 (#8448). 가상 목록은 바닥에 선 순간 아직 재지 않은 줄을 걷어 어림 높이로 세고, 브라우저가 짧아진 바닥으로 당기면
+   * 같은 프레임에 그 줄을 다시 그린다. 상자의 크기는 그대로라 관찰자가 스스로 오지 않아 줄어든 만큼 위에 굳었다(리눅스 WebKit 의 첫 열기, 137px).
+   */
+  let owed = false;
+  const owe = () => {
+    if (!wasAtBottom) return;
+    owed = true;
+    observer.unobserve(scroller);
+    observer.observe(scroller);
+  };
 
   /** 휠 · 터치가 마지막으로 온 때. 사람의 손이 움직인 스크롤과 스크립트가 옮긴 스크롤을 가른다. */
   let lastHandInputAt = Number.NEGATIVE_INFINITY;
@@ -573,6 +584,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const stillAtBottom = wasAtBottom && (Math.abs(top - lastTop) < 1 || pulled || (grown < lastContent && options.atBottom(scroller)));
     if ((own || stillAtBottom) && grown !== lastContent && deferredContent !== grown) {
       deferredContent = grown;
+      owe();
       return;
     }
     if (own) {
@@ -664,7 +676,9 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     }
     const viewport = scroller.clientHeight;
     const content = scroller.scrollHeight;
-    if (wasAtBottom && (viewport < lastViewport || content !== lastContent || scroller.clientWidth !== lastWidth)) {
+    const slipped = owed && distanceToBottom(scroller) > 0.5;
+    owed = false;
+    if (wasAtBottom && (slipped || viewport < lastViewport || content !== lastContent || scroller.clientWidth !== lastWidth)) {
       place(scroller.scrollHeight);
       remember();
       armSettle("bottom");
