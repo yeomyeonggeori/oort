@@ -34,6 +34,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::stickers::StickerBlocks;
 use momo_db::DbError;
 use serde_json::json;
 use sqlx::PgConnection;
@@ -251,6 +252,7 @@ pub struct AgentReactionOutcome {
 pub async fn set_agent_reaction_in_tx(
     conn: &mut PgConnection,
     write: &AgentReactionWrite,
+    blocks: &StickerBlocks,
 ) -> Result<Result<AgentReactionOutcome, AgentReactionRefused>, DbError> {
     // R5 — read under the request's agent, so the agent read boundary applies; the lock serialises a
     // second call on the same message (another run of the same agent) behind this one.
@@ -319,6 +321,7 @@ pub async fn set_agent_reaction_in_tx(
         write.agent_member_id,
         &emoji,
         write.action,
+        blocks,
     )
     .await?
     {

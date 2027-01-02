@@ -242,6 +242,7 @@ async fn b11_no_interaction_consumes_a_channel_seq() {
                 other,
                 "👍",
                 ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .expect("a channel member may react");
@@ -252,6 +253,7 @@ async fn b11_no_interaction_consumes_a_channel_seq() {
                 other,
                 "👍",
                 ReactionAction::Removed,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .expect("…and un-react");
@@ -391,6 +393,7 @@ async fn b11_delete_is_soft_and_sweeps_the_messages_reactions() {
                 other,
                 "👍",
                 ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .expect("react");
@@ -506,6 +509,7 @@ async fn b11_a_duplicate_reaction_is_idempotent_and_an_agent_reacts_like_anyone(
                 agent,
                 "👍",
                 ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .expect("an agent member may react");
@@ -516,6 +520,7 @@ async fn b11_a_duplicate_reaction_is_idempotent_and_an_agent_reacts_like_anyone(
                 agent,
                 "👍",
                 ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .expect("a duplicate PUT is a success");
@@ -526,6 +531,7 @@ async fn b11_a_duplicate_reaction_is_idempotent_and_an_agent_reacts_like_anyone(
                 agent,
                 "🎉",
                 ReactionAction::Removed,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .expect("removing one that was never there is a success");
@@ -703,10 +709,10 @@ async fn a_slice_that_asks_for_an_open_answer_is_refused_by_one_that_has_ended()
     })
     .await
     .expect("six slices");
-    let ended = Err(InteractionRefused::StreamClosed);
+    let ended = || Err(InteractionRefused::StreamClosed);
     assert_eq!(
         taken,
-        [Ok(true), Ok(true), Ok(true), ended, ended, Ok(true)]
+        [Ok(true), Ok(true), Ok(true), ended(), ended(), Ok(true)]
     );
 }
 

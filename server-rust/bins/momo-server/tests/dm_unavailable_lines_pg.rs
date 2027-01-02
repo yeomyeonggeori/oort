@@ -31,6 +31,8 @@ mod common;
 mod dm_rooms;
 #[path = "common/moderation_world.rs"]
 mod moderation_world;
+#[path = "common/sql_log.rs"]
+mod sql_log;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -390,6 +392,200 @@ async fn an_answer_stops_with_the_words_it_has() {
         .await;
         assert_eq!(spent, 1, "{what}: what it cost");
     }
+}
+
+/// ADR-0241 D8 (#8175): 워커가 쓰는 답이에요. 금칙어가 두 조각에 나뉘어 와도 저장한 글 · 흘려 보낸 조각 · 뒤에 붙는 보고 카드에
+/// 가리기 전의 말이 없어요. 되돌리면: 고치는 길목, 조각을 보내는 곳, 보고를 붙이는 곳 가운데 하나라도 안 가리면 빨개져요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_blocked_word_is_masked_while_it_is_written() {
+    let _guard = test_lock().await;
+    let rig = Rig::of_two().await;
+    let (left, right) = (&word("")[..9], &word("")[..9]);
+    exec(&rig.w.su, &format!(
+        "UPDATE workspace SET settings = settings || '{{\"message_word_filter\": [\"{left}{right}\"]}}' WHERE id = '{}'",
+        rig.w.ws
+    ))
+    .await;
+    let run = rig.ask(&rig.w.script.handle, "help me").await;
+    let go = Arc::new(Notify::new());
+    let report = json!({"title": format!("{left}{right}"), "summary": "ok"});
+    let model = Arc::new(Model {
+        first: format!("so {left}"),
+        halfway: Some(go.clone()),
+        then: format!("{right} it is\n\n```oort:report\n{report}\n```"),
+        ..Model::default()
+    });
+    let at_work = tokio::spawn(work(model.clone()));
+    let message = rig.growing(run, left).await;
+    go.notify_one();
+    at_work.await.expect("the worker");
+    assert_eq!(rig.end_of(run).await, "succeeded 0");
+    let hidden = "○".repeat(18);
+    assert_eq!(
+        rig.standing(message).await,
+        format!("so {hidden} it is|false")
+    );
+    let title: Option<String> = one(
+        &rig.w.su,
+        &format!("SELECT props ->> 'title' FROM message WHERE id = '{message}'"),
+    )
+    .await;
+    assert_eq!(title.as_deref(), Some(hidden.as_str()));
+    let in_the_list = vec![("workspace".to_string(), 1)];
+    assert_eq!(mentions(&rig.w.su, right).await, in_the_list);
+}
+
+impl Rig {
+    async fn filter(&self, word: &str) {
+        exec(&self.w.su, &format!(
+            "UPDATE workspace SET settings = settings || jsonb_build_object('message_word_filter', jsonb_build_array('{word}')) WHERE id = '{}'",
+            self.w.ws
+        ))
+        .await;
+    }
+
+    /// 방에 저장된 글과 방에 나간 것에 이 낱말이 몇 번 있는지, 가린 것은 몇 번인지예요.
+    async fn in_the_room(&self, words: &str) -> (i64, i64) {
+        let hidden = "○".repeat(words.chars().count());
+        let count = |text: String| async move {
+            one::<i64>(&self.w.su, &format!(
+                "SELECT (SELECT count(*) FROM message WHERE workspace_id = '{0}' AND concat_ws(' ', body, props #- '{{arguments}}') LIKE '%{text}%') \
+                      + (SELECT count(*) FROM outbox WHERE workspace_id = '{0}' AND kind = 'broadcast' AND (payload #- '{{data,payload,props,arguments}}')::text LIKE '%{text}%')",
+                self.w.ws
+            ))
+            .await
+        };
+        (count(words.to_string()).await, count(hidden).await)
+    }
+}
+
+/// 바깥에서 도는 에이전트가 가져오는 것마다, 방에 저장된 값과 방에 나간 값에 금칙어가 없어요. 되돌리면: 길 하나가 안 가리면
+/// 빨개져요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_an_agent_outside_brings_back_is_masked() {
+    let _guard = test_lock().await;
+    for what in [
+        "an event",
+        "a question",
+        "a suggestion",
+        "a post",
+        "an answer",
+        "its failure",
+    ] {
+        let rig = Rig::of_two().await;
+        let w = &rig.w;
+        exec(&w.su, &format!(
+            "UPDATE hosted_agent_connection SET approved_scopes = approved_scopes || 'workspace:propose'::text WHERE agent_member_id = '{0}'; \
+             UPDATE token SET scopes = scopes || 'workspace:propose'::text WHERE actor_member_id = '{0}'",
+            w.bot.id
+        ))
+        .await;
+        let words = word("bad");
+        rig.filter(&words).await;
+        rig.ask(&w.bot.handle, "help me").await;
+        let lease = w.claim().await;
+        let answer = brings_back(&rig, what, &lease, &words).await;
+        let done = answer.get("error").is_none() && answer["result"]["isError"] != json!(true);
+        assert!(done, "{what}: {answer}");
+        let (told, hidden) = rig.in_the_room(&words).await;
+        assert_eq!(told, 0, "{what}: {:?}", mentions(&w.su, &words).await);
+        // 조각은 내보내지 않아요. 나머지는 저장한 줄 하나와 나간 것 하나예요.
+        assert_eq!(hidden >= 2, what != "an event", "{what}: {hidden}");
+    }
+}
+
+/// 도구의 이름은 기계가 읽는 이름이라 어디서나 그대로이고, 도구가 낸 말은 가려요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_name_of_a_tool_is_kept_and_what_came_of_it_is_masked() {
+    let _guard = test_lock().await;
+    let rig = Rig::of_two().await;
+    let w = &rig.w;
+    exec(&w.su, &format!(
+        "UPDATE agent_profile SET enabled_tools = '[\"work.session.end\"]' WHERE agent_member_id = '{}'",
+        w.script.id
+    ))
+    .await;
+    rig.filter("session").await;
+    let run = rig.ask_in(w.room, &w.script.handle, "help me").await;
+    let asks = Model {
+        asks_for: Some(json!({"session_id": Uuid::new_v4()}).to_string()),
+        ..Model::default()
+    };
+    work(Arc::new(asks)).await;
+    assert_eq!(rig.end_of(run).await, "awaiting_approval 0");
+    let card: Uuid = one(
+        &w.su,
+        &format!("SELECT id FROM approval WHERE run_id = '{run}'"),
+    )
+    .await;
+    let body = json!({"approval_id": card, "approve": true, "client_decision_id": Uuid::new_v4()});
+    let path = format!("/approvals/{card}/decision");
+    let pressed = w.call(&w.member.jwt, Method::POST, &path, Some(body)).await;
+    assert_eq!(pressed.status, 200, "{}", pressed.text);
+    work(Arc::new(Model::default())).await;
+    let called: (String, String) = one_row(
+        &w.su,
+        &format!(
+        "SELECT body, props ->> 'name' FROM message WHERE run_id = '{run}' AND type = 'tool_call'"
+    ),
+    )
+    .await;
+    assert_eq!(called.0, "Tool call: work.session.end");
+    assert_eq!(called.1, "work.session.end");
+    let named: i64 = one(&w.su, &format!(
+        "SELECT count(*) FROM outbox WHERE payload #>> '{{data,type}}' = 'agent.partial' AND lower(payload #>> '{{data,payload,run_id}}') = '{run}' \
+            AND payload #>> '{{data,payload,tool_call_name}}' = 'work.session.end'"
+    ))
+    .await;
+    assert_eq!(named, 1, "무엇을 하는지 그대로 보여요");
+    let came: (String, String) = one_row(&w.su, &format!(
+        "SELECT body, props ->> 'output' FROM message WHERE run_id = '{run}' AND type = 'tool_result'"
+    ))
+    .await;
+    assert_eq!(came.0, came.1);
+    assert!(
+        came.0.contains("○○○○○○○") && !came.0.to_lowercase().contains("session"),
+        "{}",
+        came.0
+    );
+}
+
+async fn one_row(su: &momo_db::PgPool, sql: &str) -> (String, String) {
+    momo_db::sqlx::query_as(sql)
+        .fetch_one(su)
+        .await
+        .expect("a row")
+}
+
+/// DM에서는 답을 올리기 전에 방의 순번부터 잡아요. 워커도 긴 답을 그 앞에서 한 번만 견줘요. 되돌리면: 닫는 조각이 답을 다시 훑거나,
+/// 순번을 잡은 뒤에 견주면 빨개져요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_worker_reads_an_answer_before_it_takes_the_counter() {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let _guard = test_lock().await;
+    let rig = Rig::of_two().await;
+    let bad = word("bad");
+    rig.filter(&bad).await;
+    let run = rig.ask(&rig.w.script.handle, "help me").await;
+    let log = sql_log::Log::default();
+    let capture = tracing_subscriber::registry()
+        .with(log.clone())
+        .set_default();
+    let model = Model {
+        first: format!("so {bad}"),
+        ..Model::default()
+    };
+    work(Arc::new(model)).await;
+    log.assert_words_come_before_the_counter("워커의 답");
+    drop(capture);
+    assert_eq!(rig.end_of(run).await, "succeeded 0");
+    assert_eq!(rig.in_the_room(&bad).await.0, 0);
 }
 
 /// What a model says before its first word opens no message, but whoever has the room open sees that somebody writes there.
@@ -1158,6 +1354,38 @@ async fn work_on_a_computer_goes_on_and_says_nothing() {
         ))
         .await;
         assert_eq!(card, "ended", "{what}");
+    }
+}
+
+/// 작업이 하는 말도 저장한 줄과 나간 사건이 모두 가려져요. 이 길은 조각이 곧 방에 남는 글이라 조각마다 가려서 내보내요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_work_on_a_computer_tells_is_masked() {
+    let _guard = test_lock().await;
+    let rig = Rig::of_two().await;
+    let w = &rig.w;
+    let computer = rig.computer().await;
+    let session = rig.at_work(&computer, w.group).await;
+    let words = word("bad");
+    rig.filter(&words).await;
+    for (kind, more) in [
+        (
+            "agent.partial",
+            json!({"text_delta": format!("so {words}")}),
+        ),
+        (
+            "agent.status",
+            json!({"phase": "thinking", "run_status": "running", "detail": format!("at {words}")}),
+        ),
+    ] {
+        let (_, before) = rig.in_the_room(&words).await;
+        let told = event(session, w.group, kind, more);
+        let taken = rig.told_by(&computer, session, told).await;
+        assert_eq!(taken.status, 200, "{kind}: {}", taken.text);
+        let (told, hidden) = rig.in_the_room(&words).await;
+        assert_eq!(told, 0, "{kind}: {:?}", mentions(&w.su, &words).await);
+        // 저장한 줄, 새 글의 방송, 사건의 방송이에요.
+        assert!(hidden >= before + 3, "{kind}: {before} → {hidden}");
     }
 }
 

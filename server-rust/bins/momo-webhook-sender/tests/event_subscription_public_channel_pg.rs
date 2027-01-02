@@ -1780,6 +1780,7 @@ async fn acc_message_created_tx_body_controls_switch_conversion_and_rls() {
                 ws.owner,
                 "👍",
                 momo_messaging::ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
             )
             .await?
             .unwrap();
