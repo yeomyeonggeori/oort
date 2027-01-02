@@ -177,6 +177,9 @@ pub struct RunProgressRow {
     /// Only for whoever may call the agent again for it, and only while they may. The pure assembly leaves it `None`; the route
     /// fills it.
     pub recall: Option<RecallOffer>,
+    /// Only for whoever may call the agent again for it: nothing wakes the agent and it does not look (ADR-0162 증보 30). The
+    /// pure assembly leaves it `None`; the route fills it.
+    pub asleep: Option<crate::wake_state::Asleep>,
     /// What the run has spent, **only for a team-AI task run** (ADR-0201 증보 v3 B12; one run, never
     /// a person — [`crate::team_ai_task::RunSpent`]). The pure assembly leaves it `None`; the route
     /// fills it from the ledger in the same transaction as the read.
@@ -826,6 +829,7 @@ pub fn assemble_run_progress(
                 turns_ahead: turns_ahead.get(&run.summary.id).copied().filter(|_| !guest),
                 waiting_reason: None,
                 recall: None,
+                asleep: None,
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,

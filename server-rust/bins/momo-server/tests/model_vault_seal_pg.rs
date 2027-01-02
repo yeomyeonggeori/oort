@@ -1087,6 +1087,7 @@ async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules()
 
     let make_primary = |inst: &str, ws: Option<Uuid>, owner: Option<Uuid>| ModelVaultSealRequest {
         installation_id: inst.to_string(),
+        list: None,
         purpose: ModelCredentialPurpose::InstanceTeamPrimary,
         workspace_id: ws,
         owner_member_id: owner,
@@ -1203,6 +1204,7 @@ async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules()
         make_primary(INSTALLATION_ID, None, Some(fx.owner)),
         ModelVaultSealRequest {
             installation_id: INSTALLATION_ID.to_string(),
+            list: None,
             purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
             workspace_id: Some(fx.workspace),
             owner_member_id: None,
@@ -1222,6 +1224,7 @@ async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules()
         },
         ModelVaultSealRequest {
             installation_id: INSTALLATION_ID.to_string(),
+            list: None,
             purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
             workspace_id: None,
             owner_member_id: Some(fx.owner),
@@ -2234,6 +2237,7 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
         installation_id: inst.to_string(),
         workspace_id: ws,
         positions: vec![0],
+        list: false,
     };
     let good_probe_body = serde_json::to_vec(&make_door_req(INSTALLATION_ID, None)).unwrap();
     // (a) Missing signature -> 401

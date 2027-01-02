@@ -35,6 +35,8 @@ pub struct DoorbellProjection {
     pub secret_masked: String,
     pub last_fired_at: Option<DateTime<Utc>>,
     pub last_status: Option<String>,
+    /// When this address and key were registered. Another registration of the same connection has another.
+    pub registered_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,7 +300,7 @@ pub async fn register_doorbell_in_tx(
             last_fired_at = NULL, \
             last_status = NULL, \
             updated_at = now() \
-         RETURNING url, secret_masked, last_fired_at, last_status",
+         RETURNING url, secret_masked, last_fired_at, last_status, registered_at",
     )
     .bind(workspace_id)
     .bind(connection_id)
@@ -312,6 +314,32 @@ pub async fn register_doorbell_in_tx(
     Ok(Ok(decode_projection(&row)?))
 }
 
+/// Whether a doorbell that was just registered is rung to try it (ADR-0171 증보, #8092).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstRing {
+    /// The sender's next drain rings it.
+    Asked,
+    /// This connection was rung too lately. It is registered all the same.
+    TooSoon { next_allowed_at: DateTime<Utc> },
+}
+
+/// Ask for the ring that tries a new registration, in its transaction. The caller holds the doorbell's row, having just written
+/// it. It is counted with the rings people ask for ([`RingWindow`]): registering again and again is not a way around the bound.
+pub async fn ask_first_ring_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<FirstRing, DbError> {
+    let window = ring_window_in_tx(conn, workspace_id, connection_id).await?;
+    if let Some(next_allowed_at) = window.next_allowed_at() {
+        return Ok(FirstRing::TooSoon { next_allowed_at });
+    }
+    rearm_doorbell_in_tx(conn, workspace_id, connection_id).await?;
+    record_ring_in_tx(conn, workspace_id, connection_id, actor_member_id, window).await?;
+    Ok(FirstRing::Asked)
+}
+
 pub async fn unregister_doorbell_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -320,7 +348,7 @@ pub async fn unregister_doorbell_in_tx(
     let row = sqlx::query(
         "DELETE FROM hosted_agent_doorbell \
           WHERE workspace_id = $1 AND connection_id = $2 \
-        RETURNING url, secret_masked, last_fired_at, last_status",
+        RETURNING url, secret_masked, last_fired_at, last_status, registered_at",
     )
     .bind(workspace_id)
     .bind(connection_id)
@@ -627,7 +655,7 @@ pub async fn load_doorbell_projection_in_tx(
     connection_id: Uuid,
 ) -> Result<Option<DoorbellProjection>, DbError> {
     let row = sqlx::query(
-        "SELECT url, secret_masked, last_fired_at, last_status \
+        "SELECT url, secret_masked, last_fired_at, last_status, registered_at \
            FROM hosted_agent_doorbell \
           WHERE workspace_id = $1 AND connection_id = $2",
     )
@@ -646,7 +674,7 @@ pub async fn list_doorbell_projections_in_tx(
     workspace_id: Uuid,
 ) -> Result<Vec<(Uuid, DoorbellProjection)>, DbError> {
     let rows = sqlx::query(
-        "SELECT connection_id, url, secret_masked, last_fired_at, last_status \
+        "SELECT connection_id, url, secret_masked, last_fired_at, last_status, registered_at \
            FROM hosted_agent_doorbell WHERE workspace_id = $1",
     )
     .bind(workspace_id)
@@ -665,6 +693,7 @@ fn decode_projection(row: &sqlx::postgres::PgRow) -> Result<DoorbellProjection, 
         secret_masked: row.try_get("secret_masked")?,
         last_fired_at: row.try_get("last_fired_at")?,
         last_status: row.try_get("last_status")?,
+        registered_at: row.try_get("registered_at")?,
     })
 }
 
@@ -891,10 +920,13 @@ pub async fn consume_for_fire_in_tx(
     Ok(())
 }
 
+/// How a ring went. Only for the registration that was rung (`secret_sealed`, sealed anew by each): while the ring was under way
+/// somebody may have registered another address or key, and it says nothing about that one.
 pub async fn record_doorbell_fire_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
+    secret_sealed: &[u8],
     last_status: &str,
 ) -> Result<(), DbError> {
     sqlx::query(
@@ -902,11 +934,12 @@ pub async fn record_doorbell_fire_in_tx(
             SET last_fired_at = now(), \
                 last_status = $3, \
                 updated_at = now() \
-          WHERE workspace_id = $1 AND connection_id = $2",
+          WHERE workspace_id = $1 AND connection_id = $2 AND secret_sealed = $4",
     )
     .bind(workspace_id)
     .bind(connection_id)
     .bind(last_status)
+    .bind(secret_sealed)
     .execute(&mut *conn)
     .await?;
     Ok(())

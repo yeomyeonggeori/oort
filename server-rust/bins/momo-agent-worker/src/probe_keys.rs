@@ -460,6 +460,8 @@ pub(crate) async fn execute_probe_cascade_with_policy(
         selected_hops.push(hop);
         let credential = if hop.position == 0 {
             hop_credential(hop, head_credential)
+        } else if hop.anthropic {
+            Some(ProbeCredential::AnthropicKey(hop.bearer.clone()))
         } else {
             hop_credential(hop, None)
         };

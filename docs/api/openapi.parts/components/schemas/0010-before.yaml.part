@@ -6079,6 +6079,12 @@
             agent starts with it on). Off means a person's reply without a
             mention in a thread this agent opened does not wake it; mentions
             are unaffected.
+        modelOnly:
+          type: boolean
+          description: >-
+            On a profile PUT (ADR-0135 증보 2027-01-02 KR6, #8099): answer on
+            the chosen model or not at all; omitted leaves it unchanged.
+            Ignored on create (a new agent starts with it off).
         agentReactions:
           type: string
           nullable: true
@@ -6136,9 +6142,14 @@
       type: object
       required:
         [agentMemberId, workspaceId, instructions, enabledTools, triggers, paused,
-         version, updatedBy, updatedAtMs, modelSource, threadReplyWake, agentReactions]
+         version, updatedBy, updatedAtMs, modelSource, threadReplyWake, agentReactions, modelOnly]
       properties:
         modelSource: {$ref: "#/components/schemas/AgentModelSource"}
+        modelOnly:
+          type: boolean
+          description: >-
+            ADR-0135 증보 2027-01-02 KR6 (#8099) — true = no other model
+            answers in place of the chosen one.
         agentReactions:
           type: string
           nullable: true
@@ -6511,6 +6522,20 @@
           description: >
             The same, from this moment on: the call has not waited three minutes, or the agent was
             called again lately. Never beside `canRecall`.
+        asleep:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 30 (#8092). The agent is asleep now: nobody has taken the call for 90 seconds, oort sends
+            the agent no signal (no event subscription, no doorbell), and it was not heard of for three minutes.
+            Told to those `canRecall` is told to. Absent otherwise, never false: an agent that holds another job,
+            is paused, or comes by itself at regular times and is not late, is not said to be asleep.
+        asleepAtMs:
+          type: integer
+          format: int64
+          description: >
+            It will be asleep from this moment on if nothing changes. Read the run again then, and say it only
+            when `asleep` is there. Never beside `asleep`.
         planDone:
           type: integer
           minimum: 0
@@ -7595,6 +7620,33 @@
         registeredAtMs: {type: integer, format: int64}
         lastFiredAtMs: {type: integer, format: int64}
         lastStatus: {type: string}
+        ring: {$ref: "#/components/schemas/HostedDoorbellFirstRing"}
+
+    HostedDoorbellFirstRing:
+      type: object
+      additionalProperties: false
+      required: [result]
+      description: How the ring that tries a new registration went (ADR-0171, #8092).
+      properties:
+        result:
+          type: string
+          enum: [delivered, failed, pending, limited]
+          description: >
+            `delivered` = the receiver took it; `failed` = it refused or was not reached (`status` says how);
+            `pending` = not known within the wait, the connection's `doorbellLastStatus` will say; `limited` = not
+            rung, because this connection was rung too lately (`nextAllowedAtMs`).
+        status: {type: string, description: "With `delivered` and `failed`: as `lastStatus`, e.g. ok_200, http_401, timeout."}
+        nextAllowedAtMs: {type: integer, format: int64, description: With `limited`.}
+
+    AgentProduct:
+      type: object
+      additionalProperties: false
+      required: [product]
+      properties:
+        product:
+          type: [string, "null"]
+          enum: [muse, dots, grokbot, pickle, hermes, null]
+          description: Which product the agent is (ADR-0193 D28). Null when nobody says.
 
     HostedDmApprovalRow:
       type: object
@@ -8575,6 +8627,90 @@
           description: False when the pinned link is gone or changed. The agent's turns are refused until re-picked.
         pinnedBy: {type: string, format: uuid}
         updatedAtMs: {type: integer, format: int64}
+    AddProviderKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [company, key]
+      properties:
+        company: {type: string, enum: [anthropic, openai, openrouter, xai, other]}
+        key: {type: string, writeOnly: true}
+        baseUrl: {type: string, description: 'Only with company "other". Same gate as `PUT /v1/provider/link`.'}
+        format: {type: string, enum: [openai, anthropic], description: 'Only with company "other". Default openai.'}
+    ReplaceProviderKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key: {type: string, writeOnly: true}
+    OrderProviderKeysRequest:
+      type: object
+      additionalProperties: false
+      required: [keyIds]
+      properties:
+        keyIds: {type: array, items: {type: string, format: uuid}}
+    CheckProviderKeysRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        again: {type: boolean, default: false}
+    ProviderKeysResponse:
+      type: object
+      required: [schema, relayEnabled, keys, models, attention]
+      properties:
+        schema: {type: string, enum: [momo.provider.keys.v0]}
+        relayEnabled: {type: boolean}
+        changedKeyId: {type: string}
+        keys: {type: array, items: {$ref: "#/components/schemas/ProviderKey"}}
+        models: {type: array, items: {$ref: "#/components/schemas/ProviderKeyModel"}}
+        attention: {type: array, items: {$ref: "#/components/schemas/ProviderKeyAttention"}}
+    ProviderKey:
+      type: object
+      required: [id, linkPosition, company, label, endpointLabel, format, last4, enabled, editable,
+        status, reason, statusAtMs, retryAtMs, inUse, keyExpiresAtMs, modelsReadAtMs, modelsPartial]
+      properties:
+        id: {type: string, description: "A UUID, or environment for the key of the server's own settings."}
+        linkPosition: {type: integer, description: "What `PUT /v1/provider/default-ai` takes as linkPosition."}
+        company: {type: string}
+        label: {type: string}
+        endpointLabel: {type: string}
+        format: {type: string, enum: [openai, anthropic]}
+        last4: {type: string, nullable: true}
+        enabled: {type: boolean}
+        editable: {type: boolean}
+        status: {type: string, enum: [ok, rejected, no_credit, unknown]}
+        reason:
+          type: string
+          nullable: true
+          description: >
+            Why the status is unknown: not_checked, no_answer, busy,
+            address_refused, unreadable or unexpected.
+        statusAtMs: {type: integer, nullable: true, format: int64}
+        retryAtMs: {type: integer, nullable: true, format: int64}
+        inUse: {type: boolean, description: "Asked first now. While the relay is off, the key 「기본 AI」 points at, or the first position."}
+        keyExpiresAtMs: {type: integer, nullable: true, format: int64}
+        modelsReadAtMs: {type: integer, nullable: true, format: int64}
+        modelsPartial: {type: boolean}
+    ProviderKeyModel:
+      type: object
+      required: [id, label, company, keyIds, isNew, firstSeenAtMs]
+      properties:
+        id: {type: string}
+        label: {type: string}
+        company: {type: string}
+        keyIds: {type: array, items: {type: string}}
+        isNew: {type: boolean, description: "First seen within seven days, and not in the first list read of the key."}
+        firstSeenAtMs: {type: integer, nullable: true, format: int64}
+    ProviderKeyAttention:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [key_rejected, key_no_credit, model_gone]}
+        keyId: {type: string}
+        sinceMs: {type: integer, nullable: true, format: int64}
+        modelId: {type: string}
+        label: {type: string}
+        roles: {type: array, items: {type: string, enum: [team_agent, summary]}}
+        agentMemberIds: {type: array, items: {type: string, format: uuid}}
     ProviderDefaultAiResponse:
       type: object
       additionalProperties: false

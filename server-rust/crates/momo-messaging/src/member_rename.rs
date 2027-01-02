@@ -389,6 +389,28 @@ async fn enqueue_member_renamed(
     Ok(broadcast_outbox_ids)
 }
 
+/// Tell the rooms an agent sits in that its roster row changed though its name did not: what people see of it, its product or
+/// its picture (ADR-0162 증보 28 PR1 · PR4, #8092). The rail of a rename with the name it has, so an app that reads the roster
+/// again for one reads it again for the other.
+pub async fn announce_member_face_changed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<(), DbError> {
+    let named: Option<(String, String)> = sqlx::query_as(
+        "SELECT display_name, handle FROM member \
+          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((display_name, handle)) = named {
+        enqueue_member_renamed(conn, workspace_id, member_id, &display_name, &handle).await?;
+    }
+    Ok(())
+}
+
 /// Load-bearing name: the handle-change test's include_str names this call.
 /// Sabotage: delete the call in [`change_own_handle_in_tx`].
 async fn enqueue_handle_change_fanout(

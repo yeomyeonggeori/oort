@@ -29,6 +29,11 @@ pub const ISSUER: &str = "https://oort.events-conformance.test";
 const CONSENT_URL: &str = "https://app.oort.events-conformance.test/oauth/consent";
 pub const CLIENT_ID: &str = "events-conformance-client";
 pub const REDIRECT_URI: &str = "https://client.events-conformance.test/callback";
+/// What its vendor publishes for every app of a person's account there: the client and where it takes the code.
+pub const CHATGPT: (&str, &str) = (
+    "https://chatgpt.com/oauth/client.json",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+);
 /// RFC 7636 appendix B: the pair a host proves the code exchange with.
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
@@ -99,10 +104,12 @@ pub async fn start_server_with(
         oauth: AgentPortOauthConfig::for_tests(
             ISSUER,
             CONSENT_URL,
-            vec![RegisteredOauthClient {
-                client_id: CLIENT_ID.to_string(),
-                redirect_uris: vec![REDIRECT_URI.to_string()],
-            }],
+            [(CLIENT_ID, REDIRECT_URI), CHATGPT]
+                .map(|(client_id, redirect_uri)| RegisteredOauthClient {
+                    client_id: client_id.to_string(),
+                    redirect_uris: vec![redirect_uri.to_string()],
+                })
+                .to_vec(),
         ),
     })
     .with_webhook(WebhookSettings {
@@ -113,7 +120,9 @@ pub async fn start_server_with(
         // doorbell side; nothing here registers a doorbell otherwise.
         doorbell_enabled: true,
         per_installation_limit: 60,
-    });
+    })
+    // Whether anybody rings is not asked here.
+    .with_doorbell_first_ring_wait(std::time::Duration::ZERO);
     let app = build_app(tune(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -598,6 +607,11 @@ fn carried(address: &str, name: &str) -> String {
 
 /// The host opens the person's browser: the signed request the consent screen gets.
 pub async fn sign_in_request(base: &str) -> String {
+    sign_in_request_from(base, (CLIENT_ID, REDIRECT_URI)).await
+}
+
+/// As [`sign_in_request`], for the host with this client id and address.
+pub async fn sign_in_request_from(base: &str, (client_id, redirect_uri): (&str, &str)) -> String {
     let browser = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -606,8 +620,8 @@ pub async fn sign_in_request(base: &str) -> String {
         .get(format!("{base}/v1/oauth/authorize"))
         .query(&[
             ("response_type", "code"),
-            ("client_id", CLIENT_ID),
-            ("redirect_uri", REDIRECT_URI),
+            ("client_id", client_id),
+            ("redirect_uri", redirect_uri),
             ("scope", SCOPES.join(" ").as_str()),
             ("code_challenge", CHALLENGE),
             ("code_challenge_method", "S256"),

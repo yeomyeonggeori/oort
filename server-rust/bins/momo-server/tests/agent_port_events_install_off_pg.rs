@@ -49,6 +49,7 @@ async fn as_t3_an_approval_moves_no_switch_where_the_install_switch_is_off() {
     assert_eq!(status, 200, "{shown}");
     assert_eq!(shown["turnsOnSignals"], false, "{shown}");
     assert_eq!(shown["signalsReachOthers"], 0, "{shown}");
+    assert_eq!(shown["signalsNeedAdmin"], false, "no admin can: {shown}");
     let (status, decision) = consent_decision(
         &base,
         hosted.workspace,

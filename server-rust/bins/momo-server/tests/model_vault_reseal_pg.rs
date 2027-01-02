@@ -935,6 +935,7 @@ async fn slice3_revocation_race_channel_archive_private_expiry_and_concurrent_id
     let (door_base, door_stop) = spawn_door(door_state).await;
     let req_body = serde_json::to_vec(&ModelVaultSealRequest {
         installation_id: INST_ID.into(),
+        list: None,
         purpose: ModelCredentialPurpose::InstanceTeamPrimary,
         workspace_id: None,
         owner_member_id: None,
@@ -1325,6 +1326,7 @@ async fn slice4_isolated_restore_epoch_gate_and_queued_revoked_job_7793() {
         installation_id: INST_ID.into(),
         workspace_id: None,
         positions: vec![0],
+        list: false,
     })
     .unwrap();
     let now = chrono::Utc::now().timestamp();

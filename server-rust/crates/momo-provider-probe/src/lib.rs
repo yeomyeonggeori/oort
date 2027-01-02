@@ -275,6 +275,12 @@ impl ProbeReport {
 #[async_trait]
 pub trait ProviderProbe: Send + Sync {
     async fn probe(&self, target: &ProbeTarget) -> ProbeReport;
+
+    /// Is the key good, and which models does its company list for it — all of them, as far as it goes (#8099, ADR-0135
+    /// 증보 2027-01-02 KR9). Free and read-only like [`ProviderProbe::probe`], which stays what the button asks.
+    async fn list(&self, target: &ProbeTarget) -> ProbeReport {
+        self.probe(target).await
+    }
 }
 
 /// The sole destination for unattended installation key checks (ADR-0147).
@@ -350,8 +356,36 @@ fn plan(base_url: &str) -> Option<(ProbeMethod, String, String)> {
 #[async_trait]
 impl ProviderProbe for GuardedProviderProbe {
     async fn probe(&self, target: &ProbeTarget) -> ProbeReport {
-        self.read(target, true).await
+        self.read(target, Ask::Check { account: true }).await
     }
+
+    async fn list(&self, target: &ProbeTarget) -> ProbeReport {
+        let mut report = self.read(target, Ask::List).await;
+        if report.method == ProbeMethod::Key && report.outcome == ProbeOutcome::Ok {
+            // The key is good. OpenRouter keeps its list of one key at an address of its own, and may refuse that to a
+            // good key: then there is no list, and nothing is said of the key.
+            let listed = self.read(target, Ask::ListOfOpenRouter).await;
+            if listed.outcome == ProbeOutcome::Ok {
+                report.model_count = listed.model_count;
+                report.model_ids = listed.model_ids;
+                report.model_ids_truncated = listed.model_ids_truncated;
+            }
+        }
+        report
+    }
+}
+
+/// What a request is for. The address and the credential are the target's either way.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ask {
+    Check {
+        account: bool,
+    },
+    /// Every model in one page: Anthropic gives 20 unless asked for more (1,000 at most,
+    /// <https://platform.claude.com/docs/en/api/models/list>, read 2027-01-02).
+    List,
+    /// <https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails>
+    ListOfOpenRouter,
 }
 
 impl GuardedProviderProbe {
@@ -366,18 +400,34 @@ impl GuardedProviderProbe {
                 base_url: base.to_owned(),
                 credential: ProbeCredential::Bearer(bearer),
             },
-            false,
+            Ask::Check { account: false },
         )
         .await
     }
 
-    async fn read(&self, target: &ProbeTarget, include_account: bool) -> ProbeReport {
-        let Some((method, url, host)) = plan(&target.base_url) else {
+    async fn read(&self, target: &ProbeTarget, ask: Ask) -> ProbeReport {
+        let include_account = ask == Ask::Check { account: true };
+        let Some((mut method, mut url, host)) = plan(&target.base_url) else {
             return ProbeReport::failed(
                 ProbeMethod::Models,
                 ProbeOutcome::Unreachable,
                 UNREACHABLE_REASON,
             );
+        };
+        match (ask, &target.credential) {
+            (Ask::List, ProbeCredential::AnthropicKey(_)) => url.push_str("?limit=1000"),
+            (Ask::ListOfOpenRouter, _) => {
+                method = ProbeMethod::Models;
+                url = format!(
+                    "{}/models/user",
+                    target.base_url.trim().trim_end_matches('/')
+                );
+            }
+            _ => {}
+        }
+        let most_ids = match ask {
+            Ask::Check { .. } => MAX_PROBE_MODEL_IDS,
+            Ask::List | Ask::ListOfOpenRouter => momo_settings::key_relay::MAX_LISTED_MODELS,
         };
         match tokio::time::timeout(self.timeout, self.guard.precheck_host(&host)).await {
             Ok(Ok(())) => {}
@@ -481,7 +531,8 @@ impl GuardedProviderProbe {
                         }
                         if method == ProbeMethod::Models {
                             if let Some(value) = parsed.as_ref() {
-                                let (ids, truncated) = model_ids(value, target.credential.secret());
+                                let (ids, truncated) =
+                                    model_ids_up_to(value, target.credential.secret(), most_ids);
                                 report.model_ids = Some(ids);
                                 report.model_ids_truncated = truncated;
                             }
@@ -717,10 +768,17 @@ pub(crate) fn id_repeats_secret(id: &str, secret: &str) -> bool {
 }
 
 pub fn model_ids(value: &serde_json::Value, secret: &str) -> (Vec<String>, bool) {
+    model_ids_up_to(value, secret, MAX_PROBE_MODEL_IDS)
+}
+
+fn model_ids_up_to(value: &serde_json::Value, secret: &str, most: usize) -> (Vec<String>, bool) {
     let paginated = value
         .get("has_more")
         .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false);
+        .unwrap_or(false)
+        || value
+            .pointer("/links/next")
+            .is_some_and(serde_json::Value::is_string);
     let Some(items) = value.get("data").and_then(serde_json::Value::as_array) else {
         return (Vec::new(), paginated);
     };
@@ -741,7 +799,7 @@ pub fn model_ids(value: &serde_json::Value, secret: &str) -> (Vec<String>, bool)
         if leaks(&id) || ids.contains(&id) {
             continue;
         }
-        if ids.len() == MAX_PROBE_MODEL_IDS {
+        if ids.len() == most {
             truncated = true;
             break;
         }

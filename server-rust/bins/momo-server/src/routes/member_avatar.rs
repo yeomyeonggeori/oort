@@ -6,16 +6,22 @@
 //! POST   …/workspaces/{ws}/members/me/avatar/{id}/complete   → complete
 //! DELETE …/workspaces/{ws}/members/me/avatar                 → remove
 //! GET    …/workspaces/{ws}/members/{member}/avatar/content   → content
+//!
+//! POST   …/workspaces/{ws}/agents/{agent}/avatar/uploads       → create_agent_upload
+//! POST   …/workspaces/{ws}/agents/{agent}/avatar/{id}/complete → complete_agent
+//! DELETE …/workspaces/{ws}/agents/{agent}/avatar               → remove_agent
 //! ```
 //!
 //! ## What differs from the workspace avatar
 //!
-//! * **Who may set: the member themself, and only themself.** There is no
-//!   `{member}` in any write path — `me` is the entire addressing scheme, so no
-//!   request can name another member (same discipline as `sidebar_prefs`). The
-//!   media row is looked up by `(id, caller)` at `complete`, so a pending upload
-//!   someone else started is invisible; migration 111's composite FK is the
-//!   backstop that makes a pointer at another member's media impossible.
+//! * **Who may set: a person their own, and an agent's whoever may edit it.** No
+//!   write path names another person: `me` is the entire addressing scheme for
+//!   people (same discipline as `sidebar_prefs`). An agent is named in its own three
+//!   paths (ADR-0162 증보 28 PR4, #8092), for the people who may rename it, and a
+//!   person's id there is no agent ([`Whose`]). The media row is looked up by
+//!   `(id, whose picture it is)` at `complete`, so a pending upload for anybody else
+//!   is invisible; migration 111's composite FK is the backstop that makes a pointer
+//!   at another member's media impossible.
 //! * **Humans only.** `require_human` here, and the agent-bearer allow-list
 //!   (`auth.rs::required_agent_scope`) does not list these paths, so an agent
 //!   credential is refused before the database.
@@ -36,15 +42,17 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_messaging::{
-    activate_member_avatar_upload_in_tx, active_workspace_role, clear_own_member_avatar_in_tx,
-    image_dimensions, load_own_member_avatar_media_in_tx, read_current_avatar_image_in_tx,
-    read_current_member_avatar_media_in_tx, reserve_member_avatar_upload_in_tx,
-    settle_member_avatar_upload_in_tx, sniff_image_mime, validate_avatar_name,
-    validate_member_avatar_mime, MemberAvatarMedia, IMAGE_HEADER_PREFIX_BYTES,
-    MAX_MEMBER_AVATAR_DIMENSION, MAX_MEMBER_AVATAR_UPLOADS_PER_HOUR, MAX_WORKSPACE_AVATAR_BYTES,
+    activate_member_avatar_upload_in_tx, active_workspace_role, announce_member_face_changed_in_tx,
+    clear_member_avatar_in_tx, image_dimensions, load_own_member_avatar_media_in_tx,
+    read_current_avatar_image_in_tx, read_current_member_avatar_media_in_tx,
+    reserve_member_avatar_upload_in_tx, settle_member_avatar_upload_in_tx, sniff_image_mime,
+    validate_avatar_name, validate_member_avatar_mime, AvatarActor, MemberAvatarMedia,
+    IMAGE_HEADER_PREFIX_BYTES, MAX_MEMBER_AVATAR_DIMENSION, MAX_MEMBER_AVATAR_UPLOADS_PER_HOUR,
+    MAX_WORKSPACE_AVATAR_BYTES,
 };
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dto::{AvatarUploadResponse, CreateAvatarUploadRequest, MemberAvatarResponse};
 use crate::error::ApiError;
 use crate::routes::attachments::drive_error;
@@ -91,29 +99,68 @@ fn response(media: &MemberAvatarMedia, status: &str) -> MemberAvatarResponse {
     }
 }
 
-/// The caller must be a live member of the workspace. A platform-scope or
-/// departed principal has a valid token but no member row to put a picture on.
-async fn require_active_member(
-    state: &AppState,
-    workspace_id: Uuid,
-    member_id: Uuid,
-) -> Result<(), ApiError> {
-    let role = settle_db(
-        "member_avatar.authorize",
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-            Box::pin(async move {
-                Ok(Ok(
-                    active_workspace_role(conn, workspace_id, member_id).await?
-                ))
-            })
-        })
-        .await,
-    )?;
-    if role.is_some() {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden("not a workspace member"))
+/// Whose picture a request is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    /// The caller's own.
+    Own,
+    /// An agent's. Whoever may rename the agent may give it a picture, whether it has come in yet or not.
+    Agent(Uuid),
+}
+
+impl Whose {
+    fn member_id(self, actor: AvatarActor) -> Uuid {
+        match self {
+            Whose::Own => actor.member_id,
+            Whose::Agent(agent) => agent,
+        }
     }
+
+    /// May the actor change this picture? Asked in every transaction that reads or writes it: between two of them is a call to
+    /// the archive, and the actor may have left the workspace, or the agent may have another owner, by the time it answers.
+    async fn authorize_in_tx(
+        self,
+        conn: &mut momo_db::PgConnection,
+        workspace_id: Uuid,
+        actor: AvatarActor,
+    ) -> DbRejectable<()> {
+        match self {
+            // A platform-scope or departed principal has a valid token but no member row to put a picture on.
+            Whose::Own => Ok(
+                match active_workspace_role(conn, workspace_id, actor.member_id).await? {
+                    Some(_) => Ok(()),
+                    None => Err(ApiError::forbidden("not a workspace member")),
+                },
+            ),
+            Whose::Agent(agent) => {
+                crate::routes::agents::require_agent_editor_in_tx(
+                    conn,
+                    workspace_id,
+                    agent,
+                    actor.member_id,
+                )
+                .await
+            }
+        }
+    }
+}
+
+fn own(principal: &Principal) -> Result<AvatarActor, ApiError> {
+    require_human(principal, HUMANS_ONLY)?;
+    Ok(AvatarActor {
+        member_id: principal.member_id,
+        via_token_id: audit_via_token_id(principal),
+    })
+}
+
+fn for_agent(
+    principal: &Principal,
+    session: Option<Extension<FullPersonSession>>,
+    agent: &str,
+) -> Result<(AvatarActor, Whose), ApiError> {
+    let actor = crate::routes::agent_face::person_in_the_app(principal, session)?;
+    let agent = path_uuid(agent, "invalid agent id")?;
+    Ok((actor, Whose::Agent(agent)))
 }
 
 /// `POST /v1/workspaces/{ws}/members/me/avatar/uploads`
@@ -126,8 +173,41 @@ pub async fn create_upload(
     Json(request): Json<CreateAvatarUploadRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_human(&principal, HUMANS_ONLY)?;
+    let actor = own(&principal)?;
+    start_upload(
+        &state,
+        workspace_id,
+        (actor, Whose::Own),
+        &uri,
+        &headers,
+        request,
+    )
+    .await
+}
 
+/// `POST /v1/workspaces/{ws}/agents/{agent}/avatar/uploads`
+pub async fn create_agent_upload(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, agent)): Path<(String, String)>,
+    uri: Uri,
+    headers: HeaderMap,
+    Json(request): Json<CreateAvatarUploadRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let by = for_agent(&principal, session, &agent)?;
+    start_upload(&state, workspace_id, by, &uri, &headers, request).await
+}
+
+async fn start_upload(
+    state: &AppState,
+    workspace_id: Uuid,
+    (actor, whose): (AvatarActor, Whose),
+    uri: &Uri,
+    headers: &HeaderMap,
+    request: CreateAvatarUploadRequest,
+) -> Result<(StatusCode, Json<AvatarUploadResponse>), ApiError> {
     // Shape first, before any connection is taken.
     let name = validate_avatar_name(&request.name)
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
@@ -140,21 +220,17 @@ pub async fn create_upload(
         ));
     }
 
-    let member_id = principal.member_id;
-    let via_token_id = audit_via_token_id(&principal);
+    let member_id = whose.member_id(actor);
 
-    // Membership, the rate limit and the reservation row in ONE transaction,
-    // serialized behind a lock on the caller's member row — so a burst of
+    // The permission, the rate limit and the reservation row in ONE transaction,
+    // serialized behind a lock on the member row the picture is for — so a burst of
     // concurrent requests cannot overshoot the hourly limit. The Drive round trip
     // happens after this commits (a network call must not hold a connection).
     let (reserve_name, reserve_mime, reserve_size) = (name.clone(), mime.clone(), request.size);
     let reserved: DbRejectable<Uuid> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            if active_workspace_role(conn, workspace_id, member_id)
-                .await?
-                .is_none()
-            {
-                return Ok(Err(ApiError::forbidden("not a workspace member")));
+            if let Err(refused) = whose.authorize_in_tx(conn, workspace_id, actor).await? {
+                return Ok(Err(refused));
             }
             match reserve_member_avatar_upload_in_tx(
                 conn,
@@ -190,16 +266,19 @@ pub async fn create_upload(
         .await
         .map_err(drive_error)?;
     let upload_url =
-        state.advertised_local_upload_url(&headers, uri.scheme_str(), session.upload_url)?;
+        state.advertised_local_upload_url(headers, uri.scheme_str(), session.upload_url)?;
 
     let activated: DbRejectable<bool> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if let Err(refused) = whose.authorize_in_tx(conn, workspace_id, actor).await? {
+                return Ok(Err(refused));
+            }
             Ok(Ok(activate_member_avatar_upload_in_tx(
                 conn,
                 workspace_id,
                 member_id,
                 media_id,
-                via_token_id,
+                actor,
                 &session.drive_file_id,
                 &name,
                 &mime,
@@ -238,16 +317,39 @@ pub async fn complete(
     Path((workspace, media)): Path<(String, String)>,
 ) -> Result<Json<MemberAvatarResponse>, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_human(&principal, HUMANS_ONLY)?;
-    let media_id = path_uuid(&media, "invalid avatar id")?;
-    let member_id = principal.member_id;
-    let via_token_id = audit_via_token_id(&principal);
-    require_active_member(&state, workspace_id, member_id).await?;
+    let actor = own(&principal)?;
+    finish_upload(&state, workspace_id, (actor, Whose::Own), &media).await
+}
+
+/// `POST /v1/workspaces/{ws}/agents/{agent}/avatar/{id}/complete` — as [`complete`]. Whoever may edit the agent may finish an
+/// upload another of them started.
+pub async fn complete_agent(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, agent, media)): Path<(String, String, String)>,
+) -> Result<Json<MemberAvatarResponse>, ApiError> {
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let by = for_agent(&principal, session, &agent)?;
+    finish_upload(&state, workspace_id, by, &media).await
+}
+
+async fn finish_upload(
+    state: &AppState,
+    workspace_id: Uuid,
+    (actor, whose): (AvatarActor, Whose),
+    media: &str,
+) -> Result<Json<MemberAvatarResponse>, ApiError> {
+    let media_id = path_uuid(media, "invalid avatar id")?;
+    let member_id = whose.member_id(actor);
 
     let loaded: DbRejectable<(MemberAvatarMedia, bool)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                // Owner-scoped: an upload someone else started is invisible (404).
+                if let Err(refused) = whose.authorize_in_tx(conn, workspace_id, actor).await? {
+                    return Ok(Err(refused));
+                }
+                // Scoped to whose picture it is: an upload for anybody else is invisible (404).
                 let Some(media) = load_own_member_avatar_media_in_tx(
                     conn,
                     media_id,
@@ -346,6 +448,9 @@ pub async fn complete(
     let settled: DbRejectable<MemberAvatarMedia> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                if let Err(refused) = whose.authorize_in_tx(conn, workspace_id, actor).await? {
+                    return Ok(Err(refused));
+                }
                 let locked = load_own_member_avatar_media_in_tx(
                     conn,
                     media_id,
@@ -373,12 +478,15 @@ pub async fn complete(
                     workspace_id,
                     media_id,
                     member_id,
-                    via_token_id,
+                    actor,
                     matched,
                     (&expected_mime, expected_size),
                     (&actual_mime, actual_size),
                 )
                 .await?;
+                if matched && whose != Whose::Own {
+                    announce_member_face_changed_in_tx(conn, workspace_id, member_id).await?;
+                }
                 Ok(Ok(locked))
             })
         })
@@ -404,19 +512,38 @@ pub async fn remove(
     Path(workspace): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_human(&principal, HUMANS_ONLY)?;
-    let member_id = principal.member_id;
-    let via_token_id = audit_via_token_id(&principal);
+    let actor = own(&principal)?;
+    take_off(&state, workspace_id, (actor, Whose::Own)).await
+}
 
+/// `DELETE /v1/workspaces/{ws}/agents/{agent}/avatar` — clear the agent's picture, uploaded or asked for by itself (back to
+/// its product's, else initials). Idempotent, as [`remove`].
+pub async fn remove_agent(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, agent)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let by = for_agent(&principal, session, &agent)?;
+    take_off(&state, workspace_id, by).await
+}
+
+async fn take_off(
+    state: &AppState,
+    workspace_id: Uuid,
+    (actor, whose): (AvatarActor, Whose),
+) -> Result<StatusCode, ApiError> {
+    let member_id = whose.member_id(actor);
     let cleared: DbRejectable<()> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            if active_workspace_role(conn, workspace_id, member_id)
-                .await?
-                .is_none()
-            {
-                return Ok(Err(ApiError::forbidden("not a workspace member")));
+            if let Err(refused) = whose.authorize_in_tx(conn, workspace_id, actor).await? {
+                return Ok(Err(refused));
             }
-            clear_own_member_avatar_in_tx(conn, workspace_id, member_id, via_token_id).await?;
+            let had_one = clear_member_avatar_in_tx(conn, workspace_id, member_id, actor).await?;
+            if had_one && whose != Whose::Own {
+                announce_member_face_changed_in_tx(conn, workspace_id, member_id).await?;
+            }
             Ok(Ok(()))
         })
     })
@@ -483,8 +610,8 @@ pub async fn content(
 
     // An **agent's approved image avatar** (ADR-0186 증보 2026-10-13, V3-2a) is
     // stored in Postgres, already re-encoded by this server; a member's own upload
-    // is in Drive. A member has at most one of the two (an agent cannot upload
-    // through `/members/me`, a person has no `avatar_image_id`).
+    // is in Drive, and so is the one a person uploaded for an agent. A member has at
+    // most one of the two (`member_avatar_exclusive_ck`), the one given last.
     let found: DbRejectable<CurrentAvatar> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {

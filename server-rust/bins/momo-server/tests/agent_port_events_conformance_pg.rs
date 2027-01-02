@@ -25,7 +25,7 @@ use fixture::{
     waiting_connection, workspace_switch, Era, Hosted, CALLBACK, CLIENT_ID, ERAS, EVENT_NAME,
     ISSUER, PATH, RECEIVER_HOST, REDIRECT_URI, SCOPES, SECRET,
 };
-use fixture::{jwt_secret, start_server_with};
+use fixture::{jwt_secret, sign_in_request_from, start_server_with, CHATGPT};
 use momo_auth::agent_wake::{make_wake_address_in_tx, AgentWakeKeys, WakeAddressVia};
 use momo_db::sqlx;
 use momo_db::PgPool;
@@ -1031,6 +1031,7 @@ async fn as_t1_an_admins_approval_opens_the_switch_and_the_host_subscribes() {
             consent_preview(&base, hosted.workspace, &hosted.human_jwt, &request).await;
         assert_eq!(status, 200, "{shown}");
         assert_eq!(shown["turnsOnSignals"], true, "{nth}: {shown}");
+        assert_eq!(shown["signalsNeedAdmin"], false, "{nth}: {shown}");
         assert_eq!(switch_row(&su, hosted.workspace).await, before, "{nth}");
         let (status, decision) = consent_decision(
             &base,
@@ -1106,6 +1107,7 @@ async fn as_t2_a_switch_an_admin_has_set_stays_as_it_is() {
         let (_, shown) =
             consent_preview(&base, hosted.workspace, &hosted.human_jwt, &request).await;
         assert_eq!(shown["turnsOnSignals"], chosen, "{shown}");
+        assert_eq!(shown["signalsNeedAdmin"], false, "it is an admin: {shown}");
         assert_eq!(shown["signalsReachOthers"], i64::from(chosen), "{shown}");
         let (status, decision) = consent_decision(
             &base,
@@ -1300,7 +1302,8 @@ async fn as_t4_a_decision_that_does_not_stand_moves_nothing() {
 /// AS2 · ADR-0229 R93: the switch is the admins' alone. A member who approves the sign-in of an agent
 /// of their own does not move it, and the screen says nothing will be sent. Control: the same member's
 /// screen says it will, once an admin has turned it on, and does not count the connections of others
-/// (R04). RED: dropping `approver_is_admin` from either half, or from the count.
+/// (R04). 증보 29: where it will not, both answers say that an admin has to turn it on. RED: dropping
+/// `approver_is_admin` from either half, from the count, or from `need_admin`.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn as_t1_an_approval_by_somebody_who_is_no_admin_moves_nothing() {
@@ -1329,6 +1332,7 @@ async fn as_t1_an_approval_by_somebody_who_is_no_admin_moves_nothing() {
             assert_eq!(status, 200, "{shown}");
             assert_eq!(shown["turnsOnSignals"], on, "{shown}");
             assert_eq!(shown["signalsReachOthers"], 0, "{shown}");
+            assert_eq!(shown["signalsNeedAdmin"], !on, "{shown}");
         }
     };
     workspace_switch(&su, &hosted, true).await;
@@ -1350,6 +1354,7 @@ async fn as_t1_an_approval_by_somebody_who_is_no_admin_moves_nothing() {
     )
     .await;
     assert_eq!(status, 200, "{decision}");
+    assert_eq!(decision["signalsNeedAdmin"], true, "{decision}");
     assert_eq!(switch_row(&su, hosted.workspace).await, None);
     assert_eq!(switch_lines(&su, hosted.workspace).await, []);
 }
@@ -1678,4 +1683,58 @@ async fn stopped_before_it_makes_an_address(
     looking.rollback().await.expect("it is there");
     until_waiting(su, "FOR NO KEY UPDATE", 1).await;
     (tool, making)
+}
+
+/// ADR-0162 증보 28: what an agent is, is a person's word. A sign-in that came from a vendor's own address does not say it: every
+/// app of that vendor comes from there. And an approval leaves what a person chose before it. RED: writing `product` by the
+/// client's id or address in `decide`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn an_approval_never_says_what_an_agent_is() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, true).await;
+    for chosen in [None, Some("grokbot")] {
+        let connection = waiting_connection(&base, &hosted).await;
+        if let Some(product) = chosen {
+            let agent: uuid::Uuid = sqlx::query_scalar(
+                "SELECT agent_member_id FROM hosted_agent_connection WHERE id = $1",
+            )
+            .bind(connection)
+            .fetch_one(&su)
+            .await
+            .expect("its agent");
+            let put = reqwest::Client::new()
+                .put(format!(
+                    "{base}/v1/workspaces/{}/agents/{agent}/product",
+                    hosted.workspace
+                ))
+                .bearer_auth(&hosted.human_jwt)
+                .json(&json!({ "product": product }))
+                .send()
+                .await
+                .expect("choose");
+            assert_eq!(put.status().as_u16(), 200);
+        }
+        let request = sign_in_request_from(&base, CHATGPT).await;
+        let (status, decision) = consent_decision(
+            &base,
+            hosted.workspace,
+            &hosted.human_jwt,
+            "approve",
+            &request,
+            connection,
+            &SCOPES,
+        )
+        .await;
+        assert_eq!(status, 200, "{decision}");
+        let back = decision["redirectTo"].as_str().expect("redirectTo");
+        assert!(back.starts_with(CHATGPT.1), "{back}");
+        let product: Option<String> =
+            sqlx::query_scalar("SELECT product FROM hosted_agent_connection WHERE id = $1")
+                .bind(connection)
+                .fetch_one(&su)
+                .await
+                .expect("the connection");
+        assert_eq!(product.as_deref(), chosen);
+    }
 }

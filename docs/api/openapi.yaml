@@ -3133,6 +3133,99 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {description: Caller is the last active owner, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/product:
+    put:
+      tags: [agents]
+      operationId: setAgentProduct
+      summary: Say which product an outside agent is, or take that back (ADR-0162 증보 28, #8092).
+      description: >
+        For the agent's face alone; no permission, call or waking reads it. Whoever may rename the agent
+        (`renameAgent`) may choose, in a person's own app session: an agent bearer, a developer connection and a
+        narrow token are 403. Works for an agent whose connection has ended. The roster's `product` changes at once,
+        each room the agent sits in gets one `member.renamed` broadcast with the name unchanged, and the audit
+        row is `agent.product.set`. Choosing what is chosen already writes nothing. The server never fills this in
+        by itself. Offered where `WorkspaceDto.agentProductEditable` is true.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AgentProduct"}}}
+      responses:
+        "200": {description: What the agent is now., content: {application/json: {schema: {$ref: "#/components/schemas/AgentProduct"}}}}
+        "400": {description: The body is not an object with a known `product` or null and nothing else., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such live agent (told to workspace admins only)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: The agent never had an outside connection (`error.code` `agent_has_no_connection`)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/avatar/uploads:
+    post:
+      tags: [agents]
+      operationId: createAgentAvatarUpload
+      summary: Open an upload session for an agent's picture (ADR-0162 증보 28, #8092).
+      description: >
+        `createMyAvatarUpload` for an agent: the same body, answer, formats, size and limit (20 sessions an hour for
+        one agent, whoever opens them). Whoever may rename the agent may, in a person's own app session, also
+        before the agent has come in. Offered where `WorkspaceDto.agentAvatarEditable` is true.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CreateMemberAvatarUploadRequest"}}}
+      responses:
+        "201": {description: Pending row and resumable capability URL created., content: {application/json: {schema: {$ref: "#/components/schemas/AttachmentUploadResponse"}}}}
+        "400": {description: Invalid name or a mime outside the allow-list., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such live agent (told to workspace admins only)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "413": {description: Declared size is 0 or above 5 MiB., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "429": {description: Too many upload sessions for this agent in the last hour., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "503": {description: Drive archive is not configured (`error.code` `drive_not_configured`)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/avatar/{mediaId}/complete:
+    post:
+      tags: [agents]
+      operationId: completeAgentAvatarUpload
+      summary: Verify the uploaded bytes and make them the agent's picture (ADR-0162 증보 28, #8092).
+      description: >
+        `completeMyAvatarUpload` for an agent. Whoever may rename the agent may finish it, also when somebody else
+        began it; `memberId` in the answer is the agent. It takes the place of a picture the agent asked for itself.
+        Each room the agent sits in gets one `member.renamed` broadcast with the name unchanged.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: mediaId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: The picture is set., content: {application/json: {schema: {$ref: "#/components/schemas/MemberAvatarResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such upload for this agent, or no such live agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: As `completeMyAvatarUpload`., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "422": {description: Image dimensions are unreadable or exceed 4096x4096., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/avatar:
+    delete:
+      tags: [agents]
+      operationId: removeAgentAvatar
+      summary: Remove an agent's picture (ADR-0162 증보 28, #8092).
+      description: >
+        Uploaded or asked for by the agent itself. The face falls back to its product's, otherwise to initials.
+        Idempotent. Whoever may rename the agent may, in a person's own app session.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceId"}
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Picture cleared (or there was none).}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not someone who may rename the agent; the same whether or not there is such an agent., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No such live agent (told to workspace admins only)., content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/members/me/avatar/uploads:
     post:
       tags: [membership]
@@ -10064,7 +10157,14 @@ paths:
         Tenant-scoped. Stores `doorbellUrl` plus an AEAD-sealed Bearer.
         Responses never echo the secret (mask only). Closed unless
         `MOMO_DOORBELL_ENABLED` is the exact lowercase word `true` — otherwise
-        this path answers empty 404, the same as an unknown route.
+        this path answers empty 404, the same as an unknown route
+        (`WorkspaceDto.doorbellEnabled` says which).
+
+        A registration is tried at once (#8092): the sender rings it one time, and
+        the answer waits up to 12 seconds to say how that went in `ring`. 200 is
+        that it is registered, whatever `ring` says. The ring counts towards the
+        limit of `ringHostedAgentDoorbell`; over it the doorbell is registered and
+        not rung.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10074,7 +10174,7 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/RegisterHostedDoorbellRequest"}}}
       responses:
         "200":
-          description: Doorbell registered. Secret is write-only.
+          description: Doorbell registered. Secret is write-only. `ring` is present here and nowhere else.
           headers:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
@@ -10425,7 +10525,11 @@ paths:
         and the agent's own model is the evidence of which upstream this
         instance reaches. A workspace that HAS configured the key, including an
         explicit empty list, gets exactly agent.model plus what it configured;
-        a gateway-handle model (hermes-*) is never widened.
+        a gateway-handle model (hermes-*) is not widened this way.
+
+        With the key absent, an agent that answers on the installation's team
+        keys also gets the names on the complete model lists of the keys in use
+        (ADR-0135 증보 2027-01-02 KR10, #8099).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10535,7 +10639,10 @@ paths:
         enabledTools only narrows existing grants. mention=true is fixed and
         schedule is reserved data with no v0 executor. modelPref must be inside
         workspace.settings.allowed_agent_models or equal to the agent's own model
-        (ADR-0131 D2); an explicit write of anything else is a 400, while a value
+        (ADR-0131 D2), or, where that key is absent, on the model list of a team
+        key the agent answers on (ADR-0135 증보 2027-01-02 KR10); a name that
+        left the list may be written again only by the agent that holds it.
+        An explicit write of anything else is a 400, while a value
         stored before the allow-list narrowed is still read back unchanged and
         stays a silent run-time ignore.
       security: [{bearerAuth: []}]
@@ -26194,6 +26301,11 @@ paths:
             stored at that position. Nothing is written; resubmit the entry with
             the key for the new provider. The message carries the position and
             redacted endpoint labels, never a key.
+            `provider_key_format_unsupported` — a new bearer for a position
+            whose stored key speaks Anthropic's own format, which this route
+            cannot say; use `PUT /v1/provider/keys/{keyId}` (#8099).
+            `credential_revision_mismatch` — somebody else changed the keys
+            meanwhile.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -26214,6 +26326,209 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ProviderChainResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/provider/keys:
+    get:
+      tags: [agents]
+      operationId: listProviderKeys
+      summary: The installation's team AI keys as one list, in the order they are asked.
+      description: >
+        #8099 (ADR-0135 증보 2027-01-02 KR8). The same operator boundary as
+        `/v1/provider/link`, and the same stored keys. Reads the tables only; no
+        company is asked. No answer holds a key: at most its last four characters.
+        `relayEnabled: false` means that no key takes over from another; which one
+        is used then is `inUse` (the one 「기본 AI」 points at, or the first
+        position).
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: The list, the models the keys have, and what the operator has to know.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeysResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+    post:
+      tags: [agents]
+      operationId: addProviderKey
+      summary: Add a key and look at it.
+      description: >
+        The server knows the address of `anthropic`, `openai`, `openrouter` and
+        `xai`; `other` takes `baseUrl` and `format`. The new key is the last to be
+        asked. A key that fails the look is stored all the same, and its `status`
+        says so.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AddProviderKeyRequest"}
+      responses:
+        "201":
+          description: "Stored. `changedKeyId` is the new key."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeysResponse"}
+        "400":
+          description: An unknown company, an empty key, or an address the server does not allow.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: "`provider_keys_full`, or `credential_revision_mismatch` when somebody else changed the keys meanwhile."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: The worker that seals keys cannot be reached or holds writes back (`model_vault_*`), as on `PUT /v1/provider/link`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/provider/keys/{keyId}:
+    put:
+      tags: [agents]
+      operationId: replaceProviderKey
+      summary: Put another key in the place of this one and look at it.
+      description: >
+        The company, the address, the position and the order stay. The id changes:
+        what is learnt late of the old key says nothing of the new one.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: keyId
+          in: path
+          required: true
+          description: The key's id as the list answers it.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReplaceProviderKeyRequest"}
+      responses:
+        "200":
+          description: "Replaced. `changedKeyId` is the new id."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeysResponse"}
+        "400":
+          description: An empty key.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`provider_key_not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: "`provider_key_not_editable` (the key of the server's environment) or `credential_revision_mismatch`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: The worker that seals keys cannot be reached or holds writes back (`model_vault_*`), as on `PUT /v1/provider/link`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+    delete:
+      tags: [agents]
+      operationId: removeProviderKey
+      summary: Take a key out.
+      description: >
+        The other keys keep their ids, positions and order.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: keyId
+          in: path
+          required: true
+          description: The key's id as the list answers it.
+          schema: {type: string}
+      responses:
+        "200":
+          description: The list without it.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeysResponse"}
+        "404":
+          description: "`provider_key_not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: "`provider_key_not_editable` or `credential_revision_mismatch`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: The worker that seals keys cannot be reached or holds writes back (`model_vault_*`), as on `PUT /v1/provider/link`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/provider/keys/order:
+    put:
+      tags: [agents]
+      operationId: orderProviderKeys
+      summary: Set the order the keys are asked in.
+      description: >
+        No key is typed again and nothing is sealed again. `keyIds` names every key
+        of the list once.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/OrderProviderKeysRequest"}
+      responses:
+        "200":
+          description: The list in its new order.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeysResponse"}
+        "409":
+          description: "`provider_key_order_stale`: the list is another one by now."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/provider/keys/check:
+    post:
+      tags: [agents]
+      operationId: checkProviderKeys
+      summary: Look at the keys that were not looked at for an hour, or at all of them.
+      description: >
+        One free read of each company's list of models; no model is called. Without
+        `again` nothing is read while the relay is off. At most six times a minute
+        for one operator.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CheckProviderKeysRequest"}
+      responses:
+        "200":
+          description: The list after the look.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeysResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/ProviderOperatorForbidden"}
         "429": {$ref: "#/components/responses/RateLimited"}
@@ -34638,6 +34953,12 @@ components:
             agent starts with it on). Off means a person's reply without a
             mention in a thread this agent opened does not wake it; mentions
             are unaffected.
+        modelOnly:
+          type: boolean
+          description: >-
+            On a profile PUT (ADR-0135 증보 2027-01-02 KR6, #8099): answer on
+            the chosen model or not at all; omitted leaves it unchanged.
+            Ignored on create (a new agent starts with it off).
         agentReactions:
           type: string
           nullable: true
@@ -34695,9 +35016,14 @@ components:
       type: object
       required:
         [agentMemberId, workspaceId, instructions, enabledTools, triggers, paused,
-         version, updatedBy, updatedAtMs, modelSource, threadReplyWake, agentReactions]
+         version, updatedBy, updatedAtMs, modelSource, threadReplyWake, agentReactions, modelOnly]
       properties:
         modelSource: {$ref: "#/components/schemas/AgentModelSource"}
+        modelOnly:
+          type: boolean
+          description: >-
+            ADR-0135 증보 2027-01-02 KR6 (#8099) — true = no other model
+            answers in place of the chosen one.
         agentReactions:
           type: string
           nullable: true
@@ -35070,6 +35396,20 @@ components:
           description: >
             The same, from this moment on: the call has not waited three minutes, or the agent was
             called again lately. Never beside `canRecall`.
+        asleep:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 30 (#8092). The agent is asleep now: nobody has taken the call for 90 seconds, oort sends
+            the agent no signal (no event subscription, no doorbell), and it was not heard of for three minutes.
+            Told to those `canRecall` is told to. Absent otherwise, never false: an agent that holds another job,
+            is paused, or comes by itself at regular times and is not late, is not said to be asleep.
+        asleepAtMs:
+          type: integer
+          format: int64
+          description: >
+            It will be asleep from this moment on if nothing changes. Read the run again then, and say it only
+            when `asleep` is there. Never beside `asleep`.
         planDone:
           type: integer
           minimum: 0
@@ -36154,6 +36494,33 @@ components:
         registeredAtMs: {type: integer, format: int64}
         lastFiredAtMs: {type: integer, format: int64}
         lastStatus: {type: string}
+        ring: {$ref: "#/components/schemas/HostedDoorbellFirstRing"}
+
+    HostedDoorbellFirstRing:
+      type: object
+      additionalProperties: false
+      required: [result]
+      description: How the ring that tries a new registration went (ADR-0171, #8092).
+      properties:
+        result:
+          type: string
+          enum: [delivered, failed, pending, limited]
+          description: >
+            `delivered` = the receiver took it; `failed` = it refused or was not reached (`status` says how);
+            `pending` = not known within the wait, the connection's `doorbellLastStatus` will say; `limited` = not
+            rung, because this connection was rung too lately (`nextAllowedAtMs`).
+        status: {type: string, description: "With `delivered` and `failed`: as `lastStatus`, e.g. ok_200, http_401, timeout."}
+        nextAllowedAtMs: {type: integer, format: int64, description: With `limited`.}
+
+    AgentProduct:
+      type: object
+      additionalProperties: false
+      required: [product]
+      properties:
+        product:
+          type: [string, "null"]
+          enum: [muse, dots, grokbot, pickle, hermes, null]
+          description: Which product the agent is (ADR-0193 D28). Null when nobody says.
 
     HostedDmApprovalRow:
       type: object
@@ -37134,6 +37501,90 @@ components:
           description: False when the pinned link is gone or changed. The agent's turns are refused until re-picked.
         pinnedBy: {type: string, format: uuid}
         updatedAtMs: {type: integer, format: int64}
+    AddProviderKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [company, key]
+      properties:
+        company: {type: string, enum: [anthropic, openai, openrouter, xai, other]}
+        key: {type: string, writeOnly: true}
+        baseUrl: {type: string, description: 'Only with company "other". Same gate as `PUT /v1/provider/link`.'}
+        format: {type: string, enum: [openai, anthropic], description: 'Only with company "other". Default openai.'}
+    ReplaceProviderKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key: {type: string, writeOnly: true}
+    OrderProviderKeysRequest:
+      type: object
+      additionalProperties: false
+      required: [keyIds]
+      properties:
+        keyIds: {type: array, items: {type: string, format: uuid}}
+    CheckProviderKeysRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        again: {type: boolean, default: false}
+    ProviderKeysResponse:
+      type: object
+      required: [schema, relayEnabled, keys, models, attention]
+      properties:
+        schema: {type: string, enum: [momo.provider.keys.v0]}
+        relayEnabled: {type: boolean}
+        changedKeyId: {type: string}
+        keys: {type: array, items: {$ref: "#/components/schemas/ProviderKey"}}
+        models: {type: array, items: {$ref: "#/components/schemas/ProviderKeyModel"}}
+        attention: {type: array, items: {$ref: "#/components/schemas/ProviderKeyAttention"}}
+    ProviderKey:
+      type: object
+      required: [id, linkPosition, company, label, endpointLabel, format, last4, enabled, editable,
+        status, reason, statusAtMs, retryAtMs, inUse, keyExpiresAtMs, modelsReadAtMs, modelsPartial]
+      properties:
+        id: {type: string, description: "A UUID, or environment for the key of the server's own settings."}
+        linkPosition: {type: integer, description: "What `PUT /v1/provider/default-ai` takes as linkPosition."}
+        company: {type: string}
+        label: {type: string}
+        endpointLabel: {type: string}
+        format: {type: string, enum: [openai, anthropic]}
+        last4: {type: string, nullable: true}
+        enabled: {type: boolean}
+        editable: {type: boolean}
+        status: {type: string, enum: [ok, rejected, no_credit, unknown]}
+        reason:
+          type: string
+          nullable: true
+          description: >
+            Why the status is unknown: not_checked, no_answer, busy,
+            address_refused, unreadable or unexpected.
+        statusAtMs: {type: integer, nullable: true, format: int64}
+        retryAtMs: {type: integer, nullable: true, format: int64}
+        inUse: {type: boolean, description: "Asked first now. While the relay is off, the key 「기본 AI」 points at, or the first position."}
+        keyExpiresAtMs: {type: integer, nullable: true, format: int64}
+        modelsReadAtMs: {type: integer, nullable: true, format: int64}
+        modelsPartial: {type: boolean}
+    ProviderKeyModel:
+      type: object
+      required: [id, label, company, keyIds, isNew, firstSeenAtMs]
+      properties:
+        id: {type: string}
+        label: {type: string}
+        company: {type: string}
+        keyIds: {type: array, items: {type: string}}
+        isNew: {type: boolean, description: "First seen within seven days, and not in the first list read of the key."}
+        firstSeenAtMs: {type: integer, nullable: true, format: int64}
+    ProviderKeyAttention:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [key_rejected, key_no_credit, model_gone]}
+        keyId: {type: string}
+        sinceMs: {type: integer, nullable: true, format: int64}
+        modelId: {type: string}
+        label: {type: string}
+        roles: {type: array, items: {type: string, enum: [team_agent, summary]}}
+        agentMemberIds: {type: array, items: {type: string, format: uuid}}
     ProviderDefaultAiResponse:
       type: object
       additionalProperties: false
@@ -43648,6 +44099,21 @@ components:
           description: >
             ADR-0193 D28 (#8092). The values `product` takes when a person invites or connects an outside
             agent. Absent on older servers, which refuse the field: send `product` only when it is listed here.
+        agentProductEditable:
+          type: boolean
+          description: >
+            ADR-0162 증보 28 (#8092). true: `setAgentProduct` is here. Absent on older servers, and absent means the
+            same as false.
+        agentAvatarEditable:
+          type: boolean
+          description: >
+            ADR-0162 증보 28 (#8092). true: `createAgentAvatarUpload` and its two neighbours are here. Absent on
+            older servers, and absent means the same as false.
+        doorbellEnabled:
+          type: boolean
+          description: >
+            ADR-0171 (#8092). Whether a doorbell can be registered on this server (MOMO_DOORBELL_ENABLED). Absent
+            on older servers, which do not say: absent is not false.
         appRunsEnabled:
           type: boolean
           description: >

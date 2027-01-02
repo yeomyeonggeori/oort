@@ -533,6 +533,8 @@ pub(crate) struct SignalsAfterApproval {
     pub on: bool,
     /// How many other sign-in connections it reaches: they are attached already.
     pub reach_others: i64,
+    /// It stays off, and whoever approves cannot change that: an admin has to (ADR-0162 증보 29).
+    pub need_admin: bool,
 }
 
 /// ADR-0162 증보 23 AS1: what the consent screen says about the signals before the button. An admin's
@@ -556,7 +558,11 @@ pub(crate) async fn signals_after_approval_in_tx(
     } else {
         0
     };
-    Ok(SignalsAfterApproval { on, reach_others })
+    Ok(SignalsAfterApproval {
+        on,
+        reach_others,
+        need_admin: install().enabled && !on && !approver_is_admin,
+    })
 }
 
 /// ADR-0162 증보 23 AS2 · AS5: what [`signals_after_approval_in_tx`] promised, in the transaction of an

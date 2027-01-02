@@ -141,14 +141,16 @@ impl AgentWorker {
         due.len()
     }
 
+    /// `sends`: as in [`Self::summary_model_for`].
     pub(super) async fn listen_model(
         &self,
         ws: Uuid,
+        sends: bool,
     ) -> Result<(ResolvedTransport, String), WhyNot> {
         if !self.config.listens() {
             return Err(WhyNot::Off);
         }
-        match self.resolve_summary_model_for_workspace(ws).await {
+        match self.summary_model_for(ws, sends, false).await {
             SummaryModel::Ready { transport, model } => Ok((transport, model)),
             _ => Err(WhyNot::NoModel),
         }
@@ -165,7 +167,7 @@ impl AgentWorker {
             Ok(ready) => ready,
             Err(why) => return self.say_nothing_to(heard, why).await,
         };
-        let (mut transport, model) = match self.listen_model(heard.workspace_id).await {
+        let (mut transport, mut model) = match self.listen_model(heard.workspace_id, true).await {
             Ok(pair) => pair,
             Err(why) => return self.say_nothing_to(heard, why).await,
         };
@@ -187,7 +189,14 @@ impl AgentWorker {
         let Some(lines) = lines else {
             return self.say_nothing_to(heard, WhyNot::LineGone).await;
         };
-        let asked = self.ask_the_gate(&transport, &model, &name, &lines).await;
+        let asked = self
+            .ask_the_gate(
+                heard,
+                &mut transport,
+                &mut model,
+                (line.author_member_id, &name, &lines),
+            )
+            .await;
         let yes = asked.said == Some(true);
         // An address nobody here knows is an operator's own, and stands in no row a workspace can read.
         let company = preset_at(&transport.endpoint.base_url).map(|company| company.label);
@@ -244,12 +253,12 @@ impl AgentWorker {
 
     async fn ask_the_gate(
         &self,
-        transport: &ResolvedTransport,
-        model: &str,
-        name: &str,
-        lines: &[HeardLine],
+        heard: Heard,
+        transport: &mut ResolvedTransport,
+        model: &mut String,
+        (asked_by, name, lines): (Uuid, &str, &[HeardLine]),
     ) -> Asked {
-        let request = gate_request(model, team_ai_listen::question(name, lines));
+        let mut request = gate_request(model, team_ai_listen::question(name, lines));
         let prompt_chars = request
             .messages
             .iter()
@@ -257,8 +266,30 @@ impl AgentWorker {
             .sum();
         let ceiling = output_ceiling(&transport.endpoint, &request, GATE_WORDS);
         let started = Instant::now();
-        let asking = self.provider.complete(&transport.endpoint, &request);
-        let answer = tokio::time::timeout(Duration::from_secs(GATE_WITHIN_SECS), asking).await;
+        // #8099: one question and one time for it, whoever answers.
+        let answer = loop {
+            let left = Duration::from_secs(GATE_WITHIN_SECS).saturating_sub(started.elapsed());
+            let signs = Signs::of(transport);
+            let asking = self.provider.complete(&transport.endpoint, &request);
+            let answer = tokio::time::timeout(left, key_relay::watched(&signs, asking)).await;
+            let standing = Standing {
+                workspace_id: heard.workspace_id,
+                run_id: None,
+                requester: Some(asked_by),
+                left: Duration::from_secs(GATE_WITHIN_SECS).saturating_sub(started.elapsed()),
+                images: false,
+                first_try: true,
+                waited: false,
+                same_company: true,
+                again: None,
+            };
+            let next = self.relay_goes_on(transport, &answer, &signs, standing);
+            let Some((next, _)) = next.await else {
+                break answer;
+            };
+            request.model.clone_from(&next);
+            *model = next;
+        };
         let spend = |usage| Some(Spend::of(usage, prompt_chars, ceiling));
         let (said, outcome, spend) = match answer {
             // A tool was not on offer: whoever calls one has not answered.
@@ -344,7 +375,7 @@ impl AgentWorker {
     /// The person who wrote the line is the one it is answered for, and nobody is said to have called: no eye, no 「일하는 중」
     /// until it begins, and nothing a call may do.
     async fn give_it_a_turn(&self, heard: Heard) -> Result<Result<Uuid, WhyNot>, DbError> {
-        if let Err(why) = self.listen_model(heard.workspace_id).await {
+        if let Err(why) = self.listen_model(heard.workspace_id, false).await {
             return Ok(Err(why));
         }
         let shared_runner_models = self.config.shared_runner_allowed_models.clone();

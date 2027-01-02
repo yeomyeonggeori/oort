@@ -1,6 +1,7 @@
 //! ADR-0251 3·6절에 따라 내 답과 공간의 적용일을 따로 다뤄요.
 mod recipients;
 mod sending;
+pub(crate) use recipients::first_key_in_tx;
 use recipients::Audience;
 pub(crate) use sending::{Config, RosterTargets};
 

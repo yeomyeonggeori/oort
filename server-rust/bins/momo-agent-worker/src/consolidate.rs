@@ -38,6 +38,8 @@
 //! and `legal/THIRD_PARTY_NOTICES.md` (ADR-0196 D2).
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -479,12 +481,15 @@ impl AgentWorker {
         let end = match judge {
             Judging::Yes => {
                 let mut calls = 0usize;
-                let end = self.judge_channel(ws, ch, stats, &mut calls).await;
+                // Who will read it is settled before it is put together, for this channel and this time.
+                let to = self.company_to_ask(ws).await;
+                let to = to.as_deref();
+                let end = self.judge_channel(ws, ch, to, stats, &mut calls).await;
                 if end == JudgeEnd::Finished && cfg.topics_enabled {
                     // The topic pass spends its own call budget (same limit, separate count): a channel full of
                     // near-duplicates must not use up the calls that assignment and summaries need.
                     let mut topic_calls = 0usize;
-                    self.topic_pass(ws, ch, stats, &mut topic_calls).await
+                    self.topic_pass(ws, ch, to, stats, &mut topic_calls).await
                 } else {
                     end
                 }
@@ -643,6 +648,7 @@ impl AgentWorker {
         &self,
         ws: Uuid,
         ch: Uuid,
+        to: Option<&str>,
         stats: &mut ConsolidateStats,
         calls: &mut usize,
     ) -> JudgeEnd {
@@ -709,9 +715,17 @@ impl AgentWorker {
                 }
                 *calls += 1;
                 stats.llm_calls += 1;
-                let ready = self.model_to_ask(ws).await;
-                let reply = match self.call_model(ready, prompt, max_output).await {
+                let ready = self.model_of(ws, to).await;
+                let again = || -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+                    Box::pin(self.channel_still_eligible(ws, ch))
+                };
+                let asked = self.call_model(ws, ready, prompt, max_output, &again);
+                let reply = match asked.await {
                     Ok(reply) => reply,
+                    Err(CallError::Moved) => {
+                        self.settle_tokens(ws, -estimate).await;
+                        return JudgeEnd::Stopped;
+                    }
                     Err(CallError::NotConfigured { reason, .. }) => {
                         self.settle_tokens(ws, -estimate).await;
                         stats.not_configured = Some(reason);

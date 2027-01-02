@@ -1024,6 +1024,21 @@
           description: >
             ADR-0193 D28 (#8092). The values `product` takes when a person invites or connects an outside
             agent. Absent on older servers, which refuse the field: send `product` only when it is listed here.
+        agentProductEditable:
+          type: boolean
+          description: >
+            ADR-0162 증보 28 (#8092). true: `setAgentProduct` is here. Absent on older servers, and absent means the
+            same as false.
+        agentAvatarEditable:
+          type: boolean
+          description: >
+            ADR-0162 증보 28 (#8092). true: `createAgentAvatarUpload` and its two neighbours are here. Absent on
+            older servers, and absent means the same as false.
+        doorbellEnabled:
+          type: boolean
+          description: >
+            ADR-0171 (#8092). Whether a doorbell can be registered on this server (MOMO_DOORBELL_ENABLED). Absent
+            on older servers, which do not say: absent is not false.
         appRunsEnabled:
           type: boolean
           description: >

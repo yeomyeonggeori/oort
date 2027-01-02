@@ -1,10 +1,12 @@
 # Explicit methods, including optional mounts. Layers are listed from inner to outer.
 # method	path	handler	router route_layer(s)	method route_layer(s)
 DELETE	/v1/auth/devices/{id}	routes::device_link::revoke_device	auth::require_principal	-
+DELETE	/v1/provider/keys/{key}	routes::provider_keys::remove	auth::require_principal	-
 DELETE	/v1/provider/link	routes::provider_link::delete	auth::require_principal	-
 DELETE	/v1/provider/link/chain	routes::provider_link::delete_chain	auth::require_principal	-
 DELETE	/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}	routes::dm_agents::remove	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_cancel	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/agents/{agent}/avatar	routes::member_avatar::remove_agent	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_cancel	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::revoke	auth::require_principal	-
@@ -71,6 +73,7 @@ GET	/v1/integrations/github/setup	routes::github_ingress::setup	-	rate_limit::pe
 GET	/v1/oauth/authorize	routes::agent_port_oauth::authorize	-	-
 GET	/v1/provider/default-ai	routes::provider_default_ai::get	auth::require_principal	-
 GET	/v1/provider/effort-table	routes::provider_settings::get_effort_table	auth::require_principal	-
+GET	/v1/provider/keys	routes::provider_keys::list	auth::require_principal	-
 GET	/v1/provider/limits	routes::provider_limits::get	auth::require_principal	-
 GET	/v1/provider/link	routes::provider_link::get	auth::require_principal	-
 GET	/v1/provider/link/chain	routes::provider_link::get_chain	auth::require_principal	-
@@ -331,6 +334,8 @@ POST	/v1/mcp/agent-port	routes::agent_port::post	-	-
 POST	/v1/mcp/me	routes::human_mcp::post	routes::human_mcp::door	-
 POST	/v1/oauth/revoke	routes::agent_port_oauth::revoke	-	-
 POST	/v1/oauth/token	routes::agent_port_oauth::token	-	-
+POST	/v1/provider/keys	routes::provider_keys::add	auth::require_principal	-
+POST	/v1/provider/keys/check	routes::provider_keys::check	auth::require_principal	-
 POST	/v1/provider/link/test	routes::provider_link::test	auth::require_principal	-
 POST	/v1/webhooks/{ws}/{installation}	routes::webhook_ingress::receive_native	-	-
 POST	/v1/workspaces	routes::workspaces::create	auth::require_principal	-
@@ -345,6 +350,8 @@ POST	/v1/workspaces/{ws}/agents	routes::agents::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}/complete	routes::login_relay::app_complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/archive	routes::team_agent_lifecycle::archive	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/avatar/uploads	routes::member_avatar::create_agent_upload	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/avatar/{id}/complete	routes::member_avatar::complete_agent	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/classification-confirmations	routes::agent_classification::confirm	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/credentials/{credential}/revoke	routes::agent_credentials::revoke	auth::require_principal	-
@@ -532,6 +539,8 @@ PUT	/v1/agent-media/{ws}/{token}	routes::agent_media::write	-	rate_limit::per_ip
 PUT	/v1/agent-uploads/{ws}/{token}	routes::agent_uploads::upload	-	rate_limit::per_ip_agent_uploads+rate_limit::agent_uploads_ceiling
 PUT	/v1/integrations/github/app	routes::github_app::paste	auth::require_principal	-
 PUT	/v1/provider/default-ai	routes::provider_default_ai::put	auth::require_principal	-
+PUT	/v1/provider/keys/order	routes::provider_keys::set_order	auth::require_principal	-
+PUT	/v1/provider/keys/{key}	routes::provider_keys::replace	auth::require_principal	-
 PUT	/v1/provider/limits/budget	routes::provider_limits::put_budget	auth::require_principal	-
 PUT	/v1/provider/link	routes::provider_link::put	auth::require_principal	-
 PUT	/v1/provider/link/chain	routes::provider_link::put_chain	auth::require_principal	-
@@ -540,6 +549,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/connector-owner	routes::agent_connector_o
 PUT	/v1/workspaces/{ws}/agents/{agent}/connector-trial	routes::cohosted_agent::put_connector_trial	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/pause	routes::agents::put_pause	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/agents/{agent}/product	routes::agent_face::put_product	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/profile	routes::agents::put_profile	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider_pin::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/subscription-fee	routes::usage::put_subscription_fee	auth::require_principal	-

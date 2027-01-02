@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use momo_db::{sqlx, DbError, PgConnection};
 use momo_messaging::members_visible_to_viewer_in_tx;
-use momo_settings::{resolve_ai_recipient, same_origin, AiDestination, AiRecipient};
+use momo_settings::{key_relay, resolve_ai_recipient, same_origin, AiDestination, AiRecipient};
 use serde::Serialize;
 use sqlx::{postgres::PgRow, Row};
 use uuid::Uuid;
@@ -127,6 +127,58 @@ async fn installed(
     conn: &mut PgConnection,
     me: Uuid,
 ) -> Result<BTreeMap<i32, Option<String>>, DbError> {
+    let server = as_requester(
+        conn,
+        me,
+        "SELECT slot, origin FROM momo_vault_private.ai_consent_origins()",
+    );
+    let server: Vec<(i32, Option<String>)> = server.await?;
+    Ok(server.into_iter().collect())
+}
+
+/// 이어 쓰는 키 가운데 먼저 묻는 곳이에요(ADR-0135 증보 2027-01-02 KR7). 고른 모델이 그 회사의 것인지도 함께 답해요.
+/// 구독 로그인이 첫 자리면 이어 쓰지 않아요.
+pub(crate) async fn first_key_in_tx(
+    conn: &mut PgConnection,
+    me: Uuid,
+    picked: Option<&str>,
+) -> Result<Option<(String, bool)>, DbError> {
+    let keys: Vec<(i32, String, Option<i32>)> = as_requester(
+        conn,
+        me,
+        "SELECT slot, origin, sort_order FROM momo_vault_private.provider_key_order()",
+    )
+    .await?;
+    if keys
+        .iter()
+        .any(|(slot, origin, _)| *slot == 0 && same_origin("https://chatgpt.com", origin))
+    {
+        return Ok(None);
+    }
+    let keys = key_relay::in_order(keys, |(slot, _, order)| (*order, *slot));
+    let facts: Vec<_> = keys
+        .iter()
+        .map(|(_, origin, _)| key_relay::KeyFacts {
+            base_url: origin.clone(),
+            models: Vec::new(),
+            models_partial: true,
+        })
+        .collect();
+    let plan = key_relay::plan(&facts, picked, false, None, "");
+    Ok(plan.into_iter().next().map(|(at, model)| {
+        let has_it = picked == Some(model.as_str());
+        (keys[at].1.clone(), has_it)
+    }))
+}
+
+async fn as_requester<T>(
+    conn: &mut PgConnection,
+    me: Uuid,
+    read: &'static str,
+) -> Result<Vec<T>, DbError>
+where
+    T: for<'r> sqlx::FromRow<'r, PgRow> + Send + Unpin,
+{
     // 예약 게시와 초대 미리 보기에는 로그인 세션이 없어요. 설치 주소를 읽는 동안만
     // 서버가 확인한 글쓴이나 초대 발급자를 묶고, 답을 읽기 전에 원래대로 돌려요.
     let held: String =
@@ -136,11 +188,7 @@ async fn installed(
     if held.is_empty() {
         super::bind_requester(conn, &me.to_string()).await?;
     }
-    let server = sqlx::query_as("SELECT slot, origin FROM momo_vault_private.ai_consent_origins()")
-        .fetch_all(&mut *conn)
-        .await?
-        .into_iter()
-        .collect();
+    let server = sqlx::query_as(read).fetch_all(&mut *conn).await?;
     if held.is_empty() {
         super::bind_requester(conn, "").await?;
     }
@@ -210,8 +258,10 @@ pub(crate) async fn load(
             team.summaries.extend(recipient);
         };
         if keys.is_empty() {
-            let fallback = env.filter(|_| !server.contains_key(&0));
-            if server.contains_key(&0) || fallback.is_some() {
+            // 이어 쓰면 첫 자리가 비어도 남은 키가 답해요. 그동안 환경 변수의 키는 쓰지 않아요(ADR-0135 증보 2027-01-02 KR7).
+            let listed = state.key_relay && !server.is_empty();
+            let fallback = env.filter(|_| !server.contains_key(&0) && !listed);
+            if server.contains_key(&0) || listed || fallback.is_some() {
                 for (&slot, origin) in &server {
                     reply(slot_address(
                         &mut unavailable,
@@ -223,9 +273,22 @@ pub(crate) async fn load(
                     reply(slot_address(&mut unavailable, None, Some(url)));
                 }
             }
+            if state.key_relay && wants_summary {
+                // 앞의 키가 안 되면 다음 회사가 요약해요. 갈 수 있는 곳을 모두 말해요.
+                for (&slot, origin) in &server {
+                    summarize(slot_address(
+                        &mut unavailable,
+                        Some(slot),
+                        origin.as_deref(),
+                    ));
+                }
+            }
             let summary = if wants_summary {
-                let fallback = fallback.map(str::to_owned);
-                crate::routes::memory::unasked_work_address_in_tx(conn, ws, me, fallback).await?
+                let links = crate::routes::memory::ServerLinks {
+                    env: fallback.map(str::to_owned),
+                    relay: state.key_relay,
+                };
+                crate::routes::memory::unasked_work_address_in_tx(conn, ws, me, links).await?
             } else {
                 None
             };
@@ -250,6 +313,8 @@ pub(crate) async fn load(
                 }
             }
         }
+        // 답할 키가 있는데 받는 곳을 하나도 모르면 허락 없이 지나가지 않아요.
+        team.reply_unread |= state.key_relay && !server.is_empty() && team.replies.is_empty();
         if everything {
             for summary in &team.summaries {
                 add(&mut targets, Some(summary.clone()), None);

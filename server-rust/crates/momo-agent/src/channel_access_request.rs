@@ -1185,6 +1185,7 @@ mod tests {
             max_run_steps: 20,
             enabled_tools: vec![],
             workspace_settings: json!({}),
+            team_key_models: None,
             paused: false,
             hosted_delivery_disabled: false,
             hosted_active_connection_id: None,

@@ -18,6 +18,8 @@ pub(crate) struct Config {
     pub(super) ai_consent: AiConsentSettings,
     pub(super) env_address: Option<String>,
     pub(super) hosted: bool,
+    /// 설치의 키를 한 목록으로 이어 써요(#8099).
+    pub(super) key_relay: bool,
 }
 
 impl Config {
@@ -27,6 +29,7 @@ impl Config {
             ai_consent: state.ai_consent.clone(),
             env_address: provider.key_configured().then(|| provider.base_url.clone()),
             hosted: state.agent_port.config.hosted_delivery_enabled,
+            key_relay: state.key_relay_enabled,
         }
     }
 

@@ -122,6 +122,8 @@ mod job_tx;
 mod live_key_failover;
 pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
 mod key_expiry;
+mod key_list;
+mod key_relay;
 mod map_look;
 pub mod oauth;
 pub mod partial;
@@ -636,6 +638,8 @@ pub struct ResolvedTransport {
     /// Database key reference UUID (`provider_link.credential_id`, `provider_link_chain.id`,
     /// or `personal_provider_link.id`); `None` for environment or vault-closed transports.
     pub(crate) key_ref_id: Option<Uuid>,
+    /// The team's other keys, while they may take over (#8099). `None` wherever this one is the only one to ask.
+    pub(crate) relay: Option<Box<key_relay::Relay>>,
 }
 
 /// #6773 — a [`ResolvedTransport`] and whether it is a guess (`provider_link` could not be read
@@ -661,6 +665,16 @@ impl ResolvedTransport {
 
     pub fn is_oauth(&self) -> bool {
         self.oauth().is_some()
+    }
+
+    pub(crate) fn with_relay(mut self, relay: key_relay::Relay) -> Self {
+        self.relay = Some(Box::new(relay));
+        self
+    }
+
+    /// `props.model_swap` of an answer given here (ADR-0135 증보 2027-01-02 KR6).
+    pub(crate) fn model_swap(&self) -> Option<Value> {
+        self.relay.as_ref()?.swap()
     }
 
     /// Which wire this turn will speak (B5.4b) — the endpoint's, so there is one
@@ -1749,9 +1763,36 @@ impl AgentWorker {
                         .await;
                 }
                 WorkspaceTeamTransport::NoWorkspaceKeys => {
-                    let checked = Box::pin(self.resolve_transport_checked()).await;
-                    link_read_failed = checked.read_failed;
-                    checked.transport
+                    let follows = payload.follows_instance_default();
+                    let asking = key_relay::Asking {
+                        workspace_id: job.workspace_id,
+                        model: payload.model.clone(),
+                        row: follows.then(|| default_ai_role(&payload)),
+                        agent: Some(payload.agent_member_id),
+                        allowed: shared_runner_allowed_models.clone(),
+                        requester: payload.author_member_id,
+                        picks_by_recipient: false,
+                        sends: true,
+                    };
+                    match Box::pin(self.relay_first(asking)).await {
+                        key_relay::First::Ready(transport, picked) => {
+                            if let Some(picked) = picked {
+                                payload.model = picked;
+                            }
+                            *transport
+                        }
+                        key_relay::First::Closed => Self::vault_closed_transport(),
+                        key_relay::First::ReadFailed(error) => {
+                            tracing::warn!(error, "the team keys could not be read");
+                            link_read_failed = true;
+                            Self::vault_closed_transport()
+                        }
+                        key_relay::First::NotHere => {
+                            let checked = Box::pin(self.resolve_transport_checked()).await;
+                            link_read_failed = checked.read_failed;
+                            checked.transport
+                        }
+                    }
                 }
             }
         };
@@ -1805,7 +1846,9 @@ impl AgentWorker {
         let default_ai = if owner_key_turn
             || pinned
             || transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
+            || transport.relay.is_some()
         {
+            // #8099: a transport with a relay has read the row already.
             // The team's row (and the chain hop it may point at) is the installation team
             // key: it must not reroute a personal agent (billing confusion), a pinned agent
             // (#3873), or a workspace-scoped team key (#7794 — never fall back to installation
@@ -1847,6 +1890,10 @@ impl AgentWorker {
         // #8097: where this turn goes is settled, and with it the name its model is asked for by. Whoever
         // reads the payload from here on — the request, 코메토's lane, the ledger — reads that one.
         payload.sent_model = Some(self.model_to_send(&transport.endpoint, &payload.model));
+        if let Some(relay) = &transport.relay {
+            payload.sent_model = Some(relay.model().to_string());
+            payload.model_swap = relay.swap();
+        }
 
         // #7791 (ADR-0228 D2 · 로8): re-check the final effective model after pin / default-AI
         // resolution and before marking the run running or calling any provider.
@@ -2747,6 +2794,19 @@ impl AgentWorker {
             None
         };
 
+        // #8099: the next key may have to answer this. What an app gave, or a tool has done, stays with the key it was for.
+        let mut moved = false;
+        if transport.relay.is_some()
+            && self
+                .detect_app_content_read(job.workspace_id, &payload)
+                .await
+                .unwrap_or(true)
+        {
+            if let Some(relay) = transport.relay.as_mut() {
+                relay.lock();
+            }
+        }
+
         let completion = loop {
             if iteration > 0 {
                 // Re-check wall-clock deadline and DB liveness (cancelled /
@@ -3153,15 +3213,28 @@ impl AgentWorker {
                 }
                 let mut sink = None;
                 let mut pump = None;
+                let signs = key_relay::Signs::of(&transport);
+                // An answer another key could still give is waited for half the time if nothing of it comes, where a wire
+                // shows that it does.
+                let patience = transport
+                    .relay
+                    .as_ref()
+                    .filter(|relay| {
+                        iteration == 0
+                            && !moved
+                            && job.attempts <= 1
+                            && relay.could_move_on()
+                            && transport.endpoint.wire == ProviderWire::AnthropicMessages
+                    })
+                    .map(|_| turn_deadline / 2);
+                // All the keys share the one time of an answer.
+                let cut = moved.then(|| turn_deadline.saturating_sub(turn_started.elapsed()));
                 let mut attempt = if no_stream {
                     if iteration > 0 {
                         let remaining = turn_deadline.saturating_sub(turn_started.elapsed());
-                        match tokio::time::timeout(
-                            remaining,
-                            self.provider.complete(&transport.endpoint, &request),
-                        )
-                        .await
-                        {
+                        let ask = self.provider.complete(&transport.endpoint, &request);
+                        let ask = key_relay::watched(&signs, ask);
+                        match tokio::time::timeout(remaining, ask).await {
                             Ok(result) => result,
                             Err(_) => {
                                 return self
@@ -3174,7 +3247,8 @@ impl AgentWorker {
                             }
                         }
                     } else {
-                        self.provider.complete(&transport.endpoint, &request).await
+                        let ask = self.provider.complete(&transport.endpoint, &request);
+                        key_relay::within(cut, key_relay::watched_for(&signs, patience, ask)).await
                     }
                 } else {
                     let (delta_sink, deltas) = partial::delta_channel();
@@ -3202,10 +3276,13 @@ impl AgentWorker {
                         partial::PARTIAL_WINDOW,
                         answer,
                     ));
-                    let attempt = self
-                        .provider
-                        .complete_streaming(&transport.endpoint, &request, &delta_sink)
-                        .await;
+                    let ask = (self.provider).complete_streaming(
+                        &transport.endpoint,
+                        &request,
+                        &delta_sink,
+                    );
+                    let attempt =
+                        key_relay::within(cut, key_relay::watched_for(&signs, patience, ask)).await;
                     sink = Some(delta_sink);
                     attempt
                 };
@@ -3306,8 +3383,43 @@ impl AgentWorker {
                         );
                         return self.settle_silent_answer(&job, &payload, run_id).await;
                     }
-                    Ok(completion) => completion,
+                    Ok(completion) => {
+                        self.relay_answered(job.workspace_id, &mut transport).await;
+                        completion
+                    }
                     Err(error) => {
+                        let standing = key_relay::Standing {
+                            workspace_id: job.workspace_id,
+                            run_id: Some(run_id),
+                            requester: payload.author_member_id,
+                            left: turn_deadline.saturating_sub(turn_started.elapsed()),
+                            images: false,
+                            first_try: job.attempts <= 1,
+                            waited: false,
+                            same_company: false,
+                            again: None,
+                        };
+                        let sent_to = transport.endpoint.clone();
+                        let next = self.relay_next(&mut transport, Some(&error), &signs, standing);
+                        if let Some(model) = Box::pin(next).await {
+                            if matches!(error, ProviderError::TimedOut(_)) {
+                                // It may have been paid for, and nobody said how much.
+                                let ceiling = output_ceiling(
+                                    &sent_to,
+                                    &request,
+                                    self.config.max_output_tokens,
+                                );
+                                loop_usage.add(
+                                    Some(key_relay::lost_call(prompt_chars, ceiling)),
+                                    prompt_chars,
+                                );
+                            }
+                            request.model.clone_from(&model);
+                            payload.sent_model = Some(model);
+                            payload.model_swap = transport.model_swap();
+                            moved = true;
+                            continue;
+                        }
                         let reason = redact_secrets(&error.to_string(), &transport.endpoint.bearer);
                         tracing::warn!(
                             outbox_id = job.id,
@@ -6527,7 +6639,23 @@ impl AgentWorker {
                 }
             }
         }
-        if !self.provider_is_configured(&transport)
+        // #8099: one of the team's other keys may be there, and then nothing below is about the first.
+        let relays = key_relay::Asking {
+            workspace_id: job.workspace_id,
+            model: payload.model.clone(),
+            row: (payload.follows_instance_default()).then(|| default_ai_role(payload)),
+            agent: None,
+            allowed: None,
+            requester: payload.author_member_id,
+            picks_by_recipient: false,
+            sends: false,
+        };
+        let relays = matches!(
+            Box::pin(self.relay_first(relays)).await,
+            key_relay::First::Ready(..)
+        );
+        if !relays
+            && !self.provider_is_configured(&transport)
             && !self.greets_on_the_workspaces_own_key(job, payload).await
         {
             if checked.read_failed && default_identity {
@@ -6545,7 +6673,7 @@ impl AgentWorker {
         // the welcome speaks on does not resolve. The default identity still greets from the closed
         // list (A1 · A2), never with the line for a call (A4), and before the opener run exists —
         // the opener key stays unspent for the awakening once the row resolves.
-        if default_identity && payload.follows_instance_default() {
+        if !relays && default_identity && payload.follows_instance_default() {
             match self
                 .resolve_default_ai_role(DefaultAiRole::Summary, None, &transport)
                 .await
@@ -7638,12 +7766,8 @@ impl AgentWorker {
         if !payload.follows_instance_default() {
             return DefaultAiOutcome::NotApplicable;
         }
-        let role = if payload.is_welcome() {
-            DefaultAiRole::Summary
-        } else {
-            DefaultAiRole::TeamAgent
-        };
-        self.resolve_default_ai_role(role, Some(run_id), head).await
+        self.resolve_default_ai_role(default_ai_role(payload), Some(run_id), head)
+            .await
     }
 
     /// The 「기본 AI」 row that answers for `role` ([`answering_row`]: for the summary, the
@@ -7741,17 +7865,17 @@ impl AgentWorker {
             hop_transport: Some(ResolvedTransport {
                 endpoint: ProviderEndpoint {
                     base_url: hop.base_url,
-                    bearer: hop.bearer.clone(),
+                    bearer: hop.bearer,
                     source: ProviderSource::Database.as_str(),
-                    // Chain hops are bearer keys; the wire is the legacy one.
-                    wire: ProviderWire::ChatCompletions,
+                    wire: ProviderWire::for_credential(&hop.credential),
                     account_id: None,
                 },
-                credential: LinkCredential::Bearer(hop.bearer),
+                credential: hop.credential,
                 // A hop is never re-sealed by a turn.
                 link_updated_at_ms: None,
                 link_vault_meta: None,
                 key_ref_id: Some(entry.id),
+                relay: None,
             }),
             model_id: row.model_id,
         }
@@ -7968,17 +8092,17 @@ impl AgentWorker {
                     Box::new(ResolvedTransport {
                         endpoint: ProviderEndpoint {
                             base_url: hop.base_url,
-                            bearer: hop.bearer.clone(),
+                            bearer: hop.bearer,
                             source: ProviderSource::Database.as_str(),
-                            // Chain hops are bearer keys; the wire is the legacy one.
-                            wire: ProviderWire::ChatCompletions,
+                            wire: ProviderWire::for_credential(&hop.credential),
                             account_id: None,
                         },
-                        credential: LinkCredential::Bearer(hop.bearer),
+                        credential: hop.credential,
                         // A hop is never re-sealed by a turn.
                         link_updated_at_ms: None,
                         link_vault_meta: None,
                         key_ref_id: Some(entry.id),
+                        relay: None,
                     }),
                     None,
                     pin.kind,
@@ -8070,6 +8194,7 @@ impl AgentWorker {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: None,
+            relay: None,
         }
     }
 
@@ -8086,6 +8211,7 @@ impl AgentWorker {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: None,
+            relay: None,
         }
     }
 
@@ -9085,6 +9211,7 @@ impl AgentWorker {
             self.run_stats_retention_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
             self.run_key_expiry_loop(stop_rx.clone()),
+            self.run_key_list_loop(stop_rx.clone()),
             self.run_github_gate_job_loop(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );
@@ -9978,6 +10105,7 @@ fn transport_or_env(
                 link_updated_at_ms: updated_at_ms,
                 link_vault_meta: Some(Box::new(link.vault_meta)),
                 key_ref_id,
+                relay: None,
             }
         }
         None => env_transport(),
@@ -10037,6 +10165,15 @@ fn redact_report_props(props: &mut serde_json::Map<String, Value>, bearer: &str)
     }
 }
 
+/// Whose row of 「기본 AI」 a job goes by.
+fn default_ai_role(payload: &AgentJobPayload) -> DefaultAiRole {
+    if payload.is_welcome() {
+        DefaultAiRole::Summary
+    } else {
+        DefaultAiRole::TeamAgent
+    }
+}
+
 fn success_props(payload: &AgentJobPayload, run_id: Uuid) -> Value {
     let mut props = json!({
         "run_id": run_id,
@@ -10058,6 +10195,9 @@ fn success_props(payload: &AgentJobPayload, run_id: Uuid) -> Value {
     if let Some(attribution) = payload.source_attribution.clone() {
         object.insert("source_attribution".into(), attribution);
     }
+    if let Some(swap) = payload.model_swap.clone() {
+        object.insert("model_swap".into(), swap);
+    }
     props
 }
 
@@ -10078,6 +10218,7 @@ fn failure_props(payload: &AgentJobPayload, run_id: Uuid, code: &str) -> Value {
     let mut props = success_props(payload, run_id);
     let object = props.as_object_mut().expect("json object");
     object.remove("welcome_kind");
+    object.remove("model_swap");
     let source = if code == PROVIDER_AUTH_FAILED {
         "agent_worker.provider_auth_failure.v0"
     } else {
@@ -10827,6 +10968,7 @@ mod tests {
             link_updated_at_ms: Some(1),
             link_vault_meta: None,
             key_ref_id: None,
+            relay: None,
         };
         assert!(!transport.is_oauth());
         assert!(!transport.needs_refresh(i64::MAX));
@@ -10848,6 +10990,7 @@ mod tests {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: None,
+            relay: None,
         };
         assert_eq!(
             transport(ProviderWire::ChatCompletions).wire(),
@@ -10871,6 +11014,7 @@ mod tests {
             link_updated_at_ms: updated_at,
             link_vault_meta: None,
             key_ref_id: None,
+            relay: None,
         };
 
         let fresh_link = transport(&credential, Some(7));
@@ -10991,6 +11135,7 @@ mod tests {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: None,
+            relay: None,
         };
         assert!(transport_is_configured(&env_t, &env_provider));
 
@@ -11171,6 +11316,7 @@ mod tests {
                 body_generation: Some(1),
             })),
             key_ref_id: Some(Uuid::from_u128(0x6456_0002)),
+            relay: None,
         };
 
         let captured = Arc::new(Mutex::new(String::new()));
@@ -11483,6 +11629,7 @@ mod tests {
             link_updated_at_ms: None,
             link_vault_meta: None,
             key_ref_id: Some(Uuid::from_u128(8097)),
+            relay: None,
         };
         worker
             .refresh_and_reseal(&mut transport)
@@ -11850,6 +11997,7 @@ mod tests {
             link_updated_at_ms: Some(1),
             link_vault_meta: None,
             key_ref_id: Some(Uuid::from_u128(7794)),
+            relay: None,
         };
         assert!(
             transport_is_configured(&ws_ok, &unconfigured_env),
@@ -11891,6 +12039,7 @@ mod tests {
             link_updated_at_ms: Some(1),
             link_vault_meta: None,
             key_ref_id: Some(Uuid::from_u128(7795)),
+            relay: None,
         };
         assert!(
             !transport_is_configured(&ws_oauth, &unconfigured_env),

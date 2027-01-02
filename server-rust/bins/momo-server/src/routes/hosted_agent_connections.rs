@@ -313,7 +313,7 @@ fn requested_hosted_classification(
 /// The calls the beat is estimated from. A beat is something to SHOW, so a read that failed or
 /// timed out (the loader runs it in a savepoint, see `load_agent_call_times_in_tx`) reads
 /// `unknown` instead of failing the route: the admin reaches "disconnect" through these GETs.
-async fn cadence_calls(
+pub(super) async fn cadence_calls(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     agent_ids: &[Uuid],
@@ -342,7 +342,7 @@ async fn cadence_calls(
 /// Anything else is `unknown`, never a promise. The ONE place that rule lives. The routes also skip
 /// the read for the others (no wasted query), so a route-level test cannot tell the two apart:
 /// `an_inactive_connection_is_promised_no_beat_whatever_it_did` pins this check on its own.
-fn cadence_for(
+pub(super) fn cadence_for(
     now: chrono::DateTime<chrono::Utc>,
     comes: bool,
     calls: Option<&Vec<chrono::DateTime<chrono::Utc>>>,

@@ -391,6 +391,44 @@ pub async fn latest_hosted_connection_for_agent_in_tx(
         .transpose()
 }
 
+/// Choose what an agent is, or with `None` take the choice back (ADR-0162 증보 28 PR1, #8092). `None`: it never had a
+/// connection. Otherwise what it was before, as the roster has it.
+///
+/// The choice stands on the newest connection, ended or not. The others lose theirs: the roster shows the newest choice there
+/// is, so one left on an older connection would come back when this one is taken back.
+pub async fn choose_agent_product_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    product: Option<&str>,
+) -> Result<Option<Option<String>>, sqlx::Error> {
+    let connections: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT id, product FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+          ORDER BY created_at DESC, id DESC FOR NO KEY UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some((newest, _)) = connections.first() else {
+        return Ok(None);
+    };
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET product = CASE WHEN id = $3 THEN $4 END \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+            AND product IS DISTINCT FROM CASE WHEN id = $3 THEN $4 END",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(newest)
+    .bind(product)
+    .execute(&mut *conn)
+    .await?;
+    Ok(Some(connections.into_iter().find_map(|(_, chosen)| chosen)))
+}
+
 pub async fn list_hosted_connections_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

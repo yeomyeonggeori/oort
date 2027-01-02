@@ -64,6 +64,7 @@ fn workspace_dto(
     agent_invites_enabled: bool,
     app_runs_enabled: bool,
     group_dm_enabled: bool,
+    doorbell_enabled: bool,
     operator_contact_url: Option<String>,
 ) -> WorkspaceDto {
     WorkspaceDto {
@@ -91,6 +92,9 @@ fn workspace_dto(
         agent_invite_classifications: agent_invites_enabled
             .then_some(super::agent_invites::CLASSIFICATIONS),
         hosted_agent_products: super::agent_invites::PRODUCTS,
+        agent_product_editable: true,
+        agent_avatar_editable: true,
+        doorbell_enabled,
         app_runs_enabled,
         group_dm_enabled,
         operator_contact_url,
@@ -129,6 +133,7 @@ pub async fn get(
             state.agent_invites_open(),
             state.app_runs_enabled,
             state.group_dm_enabled,
+            state.webhook.doorbell_enabled,
             state.operator_contact_url.clone(),
         ),
     }))
@@ -220,6 +225,7 @@ pub async fn rename(
             state.agent_invites_open(),
             state.app_runs_enabled,
             state.group_dm_enabled,
+            state.webhook.doorbell_enabled,
             state.operator_contact_url.clone(),
         ),
     }))
@@ -587,6 +593,7 @@ mod tests {
                 false,
                 false,
                 false,
+                false,
                 None,
             ),
         })
@@ -691,6 +698,7 @@ mod tests {
             false,
             true,
             true,
+            true,
             Some("mailto:operator@example.com".into()),
         );
         let url = dto.avatar_url.as_deref().expect("avatar url present");
@@ -709,6 +717,7 @@ mod tests {
         );
         assert_eq!(serialized["appRunsEnabled"], true);
         assert_eq!(serialized["groupDmEnabled"], true);
+        assert_eq!(serialized["doorbellEnabled"], true);
         assert_eq!(
             serialized["operatorContactUrl"],
             "mailto:operator@example.com"
