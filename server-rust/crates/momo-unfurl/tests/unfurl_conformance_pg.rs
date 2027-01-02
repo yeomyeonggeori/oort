@@ -133,11 +133,13 @@ impl UnfurlHttp for CountingHttp {
                 body: self.html.as_bytes().to_vec(),
             }),
             // `Source` (an imported picture link) is fetched like an image; so is a site icon.
-            FetchKind::Image | FetchKind::Source | FetchKind::Icon => Ok(Fetched {
-                final_url: url.to_string(),
-                content_type: "image/png".into(),
-                body: vec![0x89, 0x50, 0x4e, 0x47],
-            }),
+            FetchKind::Image | FetchKind::Source | FetchKind::Icon | FetchKind::Sticker { .. } => {
+                Ok(Fetched {
+                    final_url: url.to_string(),
+                    content_type: "image/png".into(),
+                    body: vec![0x89, 0x50, 0x4e, 0x47],
+                })
+            }
         }
     }
 }

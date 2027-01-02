@@ -457,7 +457,8 @@ pub async fn post_scripted_in_tx(
     let slots = SlotValues::new(self_display.as_deref(), post.name, post.handle);
     let body = scripted_body(post.line, &slots);
     let props = scripted_props(post.line, &slots, &post.doors, post.extra_props);
-    send_run_line_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         post.workspace_id,
         NewMessage {
@@ -474,7 +475,8 @@ pub async fn post_scripted_in_tx(
             hlc_count: None,
         },
     )
-    .await
+    .await?;
+    send_run_line_in_tx(conn, post.workspace_id, line).await
 }
 
 /// Is `agent_member_id` this workspace's **default identity** — the member that speaks from the

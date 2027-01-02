@@ -1805,6 +1805,26 @@ async fn dm_expiry_and_stall_lines_run_as_the_production_notifier_without_member
         !may_update,
         "membership remains SELECT-only for the notifier"
     );
+    // ADR-0241 D8 (#8175): 이 공간의 금칙어가 시간 초과 줄에 있는 말이에요. 서버가 쓰는 줄은 금칙어에 대 보지 않고, 이 역할은
+    // 설정을 읽지 못해요. 그래서 줄은 적힌 그대로 들어가요.
+    sqlx::query("UPDATE workspace SET settings = settings || '{\"message_word_filter\": [\"에이전트가 응답\"]}' WHERE id=$1")
+        .bind(seeded.workspace)
+        .execute(&db.su)
+        .await
+        .unwrap();
+    for sql in [
+        "SELECT settings FROM workspace LIMIT 1",
+        "SELECT settings -> 'message_word_filter' FROM workspace LIMIT 1",
+    ] {
+        let refused = sqlx::query(sql)
+            .fetch_optional(&notifier)
+            .await
+            .expect_err("the notifier reads no settings");
+        let code = refused
+            .as_database_error()
+            .and_then(|e| e.code().map(|code| code.to_string()));
+        assert_eq!(code.as_deref(), Some("42501"), "{sql}: {refused}");
+    }
     let expired = approval_sweep::sweep_expired_approvals(&notifier, 32)
         .await
         .unwrap();
@@ -1853,6 +1873,12 @@ async fn dm_expiry_and_stall_lines_run_as_the_production_notifier_without_member
             .bind(seeded.channel).bind(seeded.agent).bind(run).fetch_one(&db.su).await.unwrap();
         assert_eq!(lines, 1, "one durable agent-authored line for each sweep");
     }
+    let told: String = sqlx::query_scalar("SELECT body FROM message WHERE run_id=$1")
+        .bind(stalled)
+        .fetch_one(&db.su)
+        .await
+        .unwrap();
+    assert!(told.contains("에이전트가 응답"), "{told}");
     notifier.close().await;
     db.finish().await;
 }

@@ -722,6 +722,30 @@ DB_VOLUME_NAME=oort-lab-pgdata
 같은 시점에 보관소 볼륨을 복사한다. 절차 한 줄은
 [`runbooks/selfhost-pg-dump-restore.md`](runbooks/selfhost-pg-dump-restore.md).
 
+## 이모티콘 세트
+
+세트를 골라 그림을 한 번에 더할 수 있어요(ADR-0218 §23). 기본은 꺼져 있어요. 켜려면 env에 아래 값을 적고 `api`를 다시 띄워요.
+
+```sh
+MOMO_STICKER_SETS_ENABLED=true
+```
+
+그림은 이 프로젝트의 공개 릴리스에서 받아요. `api`에 `MOMO_UNFURL_ENABLED=1`도 있어야 해요.
+**Compose 기본 설치에서는 이 값을 `api`에 넘기지 않아 목록과 미리 보기만 볼 수 있고 세트를 받을 수 없어요.**
+
+그림을 모든 공간에서 막으려면 `세트/번호`를 적어요. 세트 기능을 꺼도 차단은 유지돼요.
+
+```sh
+MOMO_STICKERS_BLOCKED=cats/3,cats/12
+```
+
+`api`와 도는 notifier를 모두 다시 띄워요(`notifier`와 `huddle-notifier`가 함께 돌면 둘 다예요).
+목록을 같게 맞추면 다시 띄우는 차례는 상관없어요. `api`는 자기 목록과 공간에 마지막으로 맞춘 목록을 합쳐서 읽어요.
+공간에 기록된 차단은 notifier가 그 공간의 목록을 맞춘 뒤에 풀려요. notifier가 없으면 앱은 다음에 전체 목록을 읽을 때 차단한 그림을 내려요.
+`oort doctor`는 값의 형식을 확인해요(`env.stickers_blocked`). 목록에 없는 번호는 시작할 때 경고로 남겨요.
+
+**차단이 하나라도 있으면 361 이전 이미지로 돌아가기 전에 그 그림을 공간마다 지우거나 숨겨요. 못 하면 돌아가지 않아요.**
+
 ## 링크 미리보기 (언퍼얼)
 
 메시지에 붙은 http(s) 링크의 제목·설명·이미지를 서버가 가져와 카드로

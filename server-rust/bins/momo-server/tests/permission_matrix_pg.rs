@@ -8,7 +8,7 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (20 rows):
+//! Covered `verified` rows (21 rows):
 //!   - `R16` (`r16_co_owner_transfer_and_revert_matrix`, #7787)
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
 //!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
@@ -29,6 +29,7 @@
 //!   - `R126` (`r126_reports_desk_matrix`, #8175)
 //!   - `R127` (`r127_reported_message_matrix`, #8175)
 //!   - `R128` (`r128_blocking_matrix`, #8175)
+//!   - `R136` (`r136_word_filter_matrix`, #8175)
 //!
 //! Measured but still `unverified` (other paths of the row are not built yet):
 //!   - `R57` automatic loading only (`r57_team_memory_serving_follows_the_agent_grant`, #7353)
@@ -6947,6 +6948,67 @@ async fn r130_agent_memory_default_matrix() {
         assert_eq!(counts, if allowed { (1, 1) } else { (0, 0) });
     }
     assert_all_seven_roles_measured("R130", &tested);
+}
+
+#[tokio::test]
+#[ignore = "격리한 PostgreSQL에서 확인해요."]
+async fn r136_word_filter_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R136", "r136_word_filter_matrix");
+    let rig = boot_rig("words").await;
+    let ws = rig.actors.workspace;
+    let admin = &rig.actors.workspace_admin;
+    seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "words-room",
+    )
+    .await;
+    let dev = issue_dev_token(&rig.su, ws, admin.0.id, &momo_auth::DEV_SCOPES, None).await;
+    let url = format!("{}/v1/workspaces/{ws}/settings", rig.base);
+    let mut tested = BTreeSet::new();
+    // 공간 관리자가 먼저 정해서, 나머지가 읽을 것이 있어요.
+    for (role, token) in [
+        ("workspace_admin", &admin.1),
+        ("channel_admin", &rig.actors.channel_admin.1),
+        ("member", &rig.actors.member.1),
+        ("guest", &rig.actors.guest.1),
+        ("owner", &rig.actors.owner.1),
+        ("self_agent", &rig.actors.self_agent.1),
+        ("operator", &rig.actors.operator.1),
+        ("developer", &dev),
+        ("operator_member", &rig.actors.ws_member_operator.1),
+    ] {
+        let allowed = role == "workspace_admin";
+        if !matches!(role, "developer" | "operator_member") {
+            expect_verdict(&row, role, if allowed { "○" } else { "×" }, &mut tested);
+        }
+        let words = json!({"message_word_filter": [if allowed { "숨길낱말" } else { "다른낱말" }]});
+        let (status, body) =
+            call_json(&rig.http, Method::PATCH, url.clone(), token, Some(words)).await;
+        assert_eq!(status, if allowed { 200 } else { 403 }, "{role}: {body}");
+        assert_eq!(
+            body.to_string().contains("숨길낱말"),
+            allowed,
+            "{role}: {body}"
+        );
+        // 읽는 것도 같아요. 공간 관리자의 개발자 연결에도 설정의 문은 닫혀 있어요.
+        let (status, body) = call_json(&rig.http, Method::GET, url.clone(), token, None).await;
+        assert_eq!(status, if allowed { 200 } else { 403 }, "{role}: {body}");
+        let shown = body.to_string().contains("숨길낱말");
+        assert_eq!(shown, allowed, "{role}: {body}");
+        let kept: serde_json::Value = sqlx::query_scalar(
+            "SELECT settings -> 'message_word_filter' FROM workspace WHERE id = $1",
+        )
+        .bind(ws)
+        .fetch_one(&rig.su)
+        .await
+        .unwrap();
+        assert_eq!(kept, json!(["숨길낱말"]), "{role}");
+    }
+    assert_all_seven_roles_measured("R136", &tested);
 }
 
 #[tokio::test]

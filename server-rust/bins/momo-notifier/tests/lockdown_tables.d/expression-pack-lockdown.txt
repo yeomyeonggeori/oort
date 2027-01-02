@@ -1,0 +1,6 @@
+# expression-pack-lockdown (#8090, ADR-0218 §23.3): only the API appends sticker set links and moves a set in or out of the picker
+expression_pack
+expression_pack_item
+allow expression_pack momo_app SELECT,INSERT
+col-update expression_pack momo_app in_picker,changed_at
+allow expression_pack_item momo_app SELECT,INSERT

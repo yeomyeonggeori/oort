@@ -40,7 +40,8 @@ pub use config::UnfurlConfig;
 pub use extract::{extract_urls, MAX_URLS_PER_MESSAGE};
 pub use fetch::{
     FetchError, FetchKind, Fetched, SafeUnfurlTransport, UnfurlHttp, HTML_MAX_BYTES,
-    ICON_MAX_BYTES, IMAGE_MAX_BYTES, MAX_REDIRECTS, UNFURL_USER_AGENT,
+    ICON_MAX_BYTES, IMAGE_MAX_BYTES, MAX_REDIRECTS, STICKER_ASSET_HOST, STICKER_DEADLINE,
+    STICKER_HOST, STICKER_MAX_BYTES, UNFURL_USER_AGENT,
 };
 pub use normalize::{normalize_url, NormalizeError};
 pub use parse::parse_card;
