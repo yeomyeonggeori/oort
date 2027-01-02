@@ -761,6 +761,8 @@ describe('꾹 누른 메뉴와 되돌리기 줄', () => {
     expect(until).toBeGreaterThan(Date.now());
     expect(until - Date.now()).toBeLessThanOrEqual(33 * 3_600_000);
     expect(screen.getByTestId('home-toast')).toHaveTextContent(/내일 오전 9:00까지 조용해요/);
+    // 뒤집힌 띠가 아니라 메뉴와 같은 떠 있는 면이다(확정 시안 2장 A).
+    expect(StyleSheet.flatten(screen.getByTestId('home-toast').props.style).backgroundColor).toBe(homeLook(lightPalette).lift);
 
     // 조용한 동안 메뉴는 「알림 켜기」이고, 곁에 끝나는 때가 선다. 펼칠 것은 없다.
     hold('dm-jian');

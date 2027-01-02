@@ -2317,7 +2317,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             onExitComplete={welcome.onExitComplete}
           />
         )}
-        {stressCount === 0 && channelId !== null && <LongPressHint />}
+        {stressCount === 0 && channelId !== null && !door.locked && <LongPressHint />}
         {stressCount === 0 && archived && channel && (
           <ArchivedChannelFoot key={channel.id} workspaceId={workspaceId} channel={channel} selfRole={memberFor(directory, session.member.id)?.role} />
         )}

@@ -65,6 +65,7 @@ import {
 import PushPresentationSync from '../push/PushPresentationSync';
 import PushProvider from '../push/PushProvider';
 import {useNotificationTapRouting} from '../push/useNotificationTapRouting';
+import {useOpenLinkRouting} from '../deeplink/useOpenLinkRouting';
 import {usePushStuckNotice} from '../push/usePushStuckNotice';
 import {RealtimeProvider} from '../realtime/RealtimeProvider';
 import AgentDetailScreen from '../screens/AgentDetailScreen';
@@ -368,18 +369,21 @@ export function Shell({
     tab: nav.tab,
     conversation: nav.conversation,
   });
+  // 웹의 「앱에서 열기」가 부른 대화 (#8092).
+  const {notice: openLinkNotice, dismissNotice: dismissOpenLinkNotice} = useOpenLinkRouting(dispatch);
   const {notice: pushNotice, dismissNotice: dismissPushNotice} = tapRouting;
   const {
     notice: liveActivityNotice,
     dismissNotice: dismissLiveActivityNotice,
   } = liveActivityTap;
   const {notice: pushStuckNotice, dismissNotice: dismissPushStuckNotice} = usePushStuckNotice();
-  const combinedNotificationNotice = liveActivityNotice ?? pushNotice ?? pushStuckNotice;
+  const combinedNotificationNotice = openLinkNotice ?? liveActivityNotice ?? pushNotice ?? pushStuckNotice;
   const dismissCombinedNotificationNotice = useCallback(() => {
+    dismissOpenLinkNotice();
     dismissLiveActivityNotice();
     dismissPushNotice();
     dismissPushStuckNotice();
-  }, [dismissLiveActivityNotice, dismissPushNotice, dismissPushStuckNotice]);
+  }, [dismissOpenLinkNotice, dismissLiveActivityNotice, dismissPushNotice, dismissPushStuckNotice]);
   // 홈 왼쪽 위 로고가 여는 워크스페이스 시트와 그 시트가 여는 장(#4289).
   const {accounts, canAdd} = useAccounts();
   const [workspaces, setWorkspaces] = useState(false);

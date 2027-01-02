@@ -49,6 +49,7 @@ import type {
   GitReadResult,
 } from "@momo/core/features/workbench/gitRead";
 import type { AppRunLine } from "@momo/core/features/appRuns/model";
+import type { OpenLink } from "@momo/core/features/auth/deepLink";
 
 /** True when the native commands below can actually do something. */
 export function isDesktop(): boolean {
@@ -59,6 +60,8 @@ export function isDesktop(): boolean {
 export const DESKTOP_EVENT = {
   /** One accepted `momo://join` link. */
   deepLink: "momo:deep-link",
+  /** An `oort://open` link is waiting (#8092). Carries nothing: `takeOpenLink` reads it. */
+  openLink: "momo:open-link",
   /** The full current set of discovered servers. */
   discovery: "momo:discovery",
   /** Bytes downloaded so far while an update installs. */
@@ -94,7 +97,7 @@ function windowApi(): Promise<WindowModule> {
   return windowPromise;
 }
 
-/** Calls a shell command. Exported for `tauriAppIcon.ts` and `tauriRepoAttach.ts` alone: every other caller of the shell stands in this file. */
+/** Calls a shell command. Exported for `tauriAppIcon.ts`, `tauriRepoAttach.ts` and `tauriDictation.ts` alone: every other caller of the shell stands in this file. */
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke: call } = await core();
   return call<T>(command, args);
@@ -362,6 +365,17 @@ export function onDeepLink(handler: (link: DeepLinkJoin) => void): Promise<() =>
 export async function takePendingDeepLinks(): Promise<DeepLinkJoin[]> {
   if (!IS_TAURI) return [];
   return invoke<DeepLinkJoin[]>("deep_link_take_pending");
+}
+
+/** Listen for `oort://open` links (#8092). The link itself is read with `takeOpenLink`. */
+export function onOpenLink(handler: () => void): Promise<() => void> {
+  return listen<null>(DESKTOP_EVENT.openLink, handler);
+}
+
+/** The conversation the last `oort://open` link asked for, once. Null when nothing is waiting. */
+export async function takeOpenLink(): Promise<OpenLink | null> {
+  if (!IS_TAURI) return null;
+  return invoke<OpenLink | null>("deep_link_take_open");
 }
 
 // ---- LAN server discovery ---------------------------------------------------

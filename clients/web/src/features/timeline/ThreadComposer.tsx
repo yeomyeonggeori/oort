@@ -1,13 +1,12 @@
 import { dmAutoReplyAgent } from "@momo/core/features/workspace/directory";
 import { useConsentSend } from "@/features/aiConsent/useConsentSend";
 import { useExpressions } from "@/features/expressions/context";
-import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
 import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
 import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
-import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
+import { rowWhileListening, useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import { caretOnFirstVisualLine } from "@/features/chat/caretLine";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   clearThreadDraft,
   readThreadDraft,
@@ -64,12 +63,16 @@ import { useComposerFormat } from "@/features/chat/useComposerFormat";
 import { ComposerFormatTray } from "@/features/chat/ComposerFormatTray";
 import {
   COMPOSER_TEXTAREA_CLASS,
+  ComposerTextArea,
   ComposerCard,
   ComposerSend,
   ComposerTools,
 } from "@/features/chat/ComposerCard";
 import { ComposerLinkPreview } from "@/features/chat/ComposerLinkPreview";
 import { useComposerLinkPreview } from "@/features/chat/useComposerLinkPreview";
+import { useDictation } from "@/features/dictation/useDictation";
+import { VoiceMicButton } from "@/features/dictation/VoiceMicButton";
+import { VoiceParts } from "@/features/dictation/LazyVoiceParts";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import {
   sendBlockKey,
@@ -277,29 +280,15 @@ export function ThreadComposer({
     rootId,
     text: draft,
     inputRef: ref,
-    enabled: !offline && !sending && pendingExpression === null && autocomplete.kind === null,
+    enabled: !offline && !sending && autocomplete.kind === null,
     replaceValue: autocomplete.replaceValue,
     pending: pendingExpression,
     setPending: (expression) => setPicked(expression === null ? null : { scope, expression }),
+    onSend: () => submit(),
   });
   // 채널 입력창과 같다(#8136): 창은 방금 친 말로 열리고, 부탁한 결과는 이 스레드 입력창 위로 돌아온다.
   const [pickerWord, setPickerWord] = useState("");
   const askScope = makeAskScope(viewer.id, workspaceId, channelId, rootId);
-
-  // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 채널 입력창과 같은 훅·같은 카드). 보내면 같은 채널의
-  // 답글로 나가므로 물을 채널은 이 스레드가 선 채널이다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
-  const linkPreview = useComposerLinkPreview({
-    workspaceId,
-    channelId,
-    threadRootId: rootId,
-    text: draft,
-    paused: offline,
-  });
-  /** ✕·Esc: 이번 답글은 미리보기 없이 보낸다. 눌린 버튼이 사라지므로 포커스는 입력창이 받는다. */
-  const dismissLinkPreview = () => {
-    linkPreview.dismiss();
-    ref.current?.focus();
-  };
 
   // 트레이는 **이 스레드의 것**이다. 채널 컴포저와 열쇠가 다르므로, 스레드에 붙인
   // 파일이 패널을 닫는 순간 채널 입력창에 나타나는 일이 없다.
@@ -311,19 +300,84 @@ export function ThreadComposer({
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
-  // 앱이 업데이트로 스스로 다시 실행하기 직전, 쓰던 답글을 저장소로 내린다(#3904).
-  // 스레드 입력창은 입력마다 저장하지 않으므로 이 한 번이 유일한 보호다.
-  useEffect(() => {
-    const flush = () => {
-      try {
-        writeThreadDraft(workspaceId, rootId, draftRef.current, Date.now(), channelId, accountSlot);
-      } catch {
-        /* 저장소가 막힌 환경에서도 다시 실행은 막지 않는다. */
-      }
-    };
-    window.addEventListener(BEFORE_RELAUNCH_EVENT, flush);
-    return () => window.removeEventListener(BEFORE_RELAUNCH_EVENT, flush);
+  /** 듣다가 떠나며 `draftRef`에만 남긴 말이 있다. 아래 효과가 저장한다. */
+  const spokenRef = useRef(false);
+  // 새 말을 할 수 없게 된 1:1이면(ADR-0241 D6) 칸이 통째로 물러난다. 듣던 것도 그 자리에서 그만둔다.
+  const door = useRoomDoor();
+  // 말로 쓰기(#8098): 채널 입력창과 같은 훅이고, 아래 효과보다 먼저 선다. 스레드를 옮기면 확정된 글까지 `draftRef`에 남긴 뒤에 아래 정리가
+  // 떠나는 스레드의 초안으로 저장한다.
+  const voice = useDictation({
+    scope: `${accountSlot}:${scope}`,
+    inputRef: ref,
+    text: draft,
+    readText: () => draftRef.current,
+    replace: autocomplete.replaceValue,
+    keep: (value) => {
+      draftRef.current = value;
+      spokenRef.current = true;
+    },
+    onStart: () => {
+      autocomplete.close();
+      format.dismiss();
+    },
+    names: () => [
+      ...directory.members.map((member) => ({ id: member.id, name: member.displayName, member })),
+      ...channels.flatMap(({ id, name }) => (name ? [{ id, name }] : [])),
+    ],
+    blocked: sending,
+    locked: door.locked,
+  });
+  // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 채널 입력창과 같은 훅·같은 카드). 보내면 같은 채널의
+  // 답글로 나가므로 물을 채널은 이 스레드가 선 채널이다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다. 말하는 동안에도 쉰다(#8098).
+  const linkPreview = useComposerLinkPreview({
+    workspaceId,
+    channelId,
+    threadRootId: rootId,
+    text: draft,
+    paused: offline || voice.phase !== "idle",
+  });
+  /** ✕·Esc: 이번 답글은 미리보기 없이 보낸다. 눌린 버튼이 사라지므로 포커스는 입력창이 받는다. */
+  const dismissLinkPreview = () => {
+    linkPreview.dismiss();
+    ref.current?.focus();
+  };
+  // 쓰던 답글은 그 스레드의 것이다. 패널은 스레드를 옮겨도 이 입력창을 다시 올리지 않으므로(`key="thread-panel"`) 떠나는 스레드의 열쇠로 남기고
+  // 들어온 스레드의 것을 꺼낸다(#8098). 스레드 입력창은 입력마다 저장하지 않으므로, 앱이 업데이트로 스스로 다시 실행하기 직전(#3904)에도 내린다.
+  // 입력창이 내려갈 때 친 답글은 예전처럼 남기지 않는다: 대화에서 나가며 지운 초안이 되살아나지 않게. 듣다가 내려간 말만 남긴다.
+  const closeAutocomplete = useRef(autocomplete.close);
+  closeAutocomplete.current = autocomplete.close;
+  const saveDraft = useCallback(() => {
+    try {
+      writeThreadDraft(workspaceId, rootId, draftRef.current, Date.now(), channelId, accountSlot);
+    } catch {
+      /* 저장소가 막힌 환경에서도 다시 실행은 막지 않는다. */
+    }
   }, [workspaceId, rootId, channelId, accountSlot]);
+  const shown = useRef({ scope, saveDraft });
+  useEffect(() => {
+    if (shown.current.scope !== scope) {
+      shown.current.saveDraft();
+      const restored = readThreadDraft(workspaceId, rootId, Date.now(), accountSlot);
+      draftRef.current = restored;
+      setDraft(restored);
+      setError(null);
+      setSecretBlocks(0);
+      closeAutocomplete.current();
+    }
+    shown.current = { scope, saveDraft };
+    const saveSpoken = () => {
+      if (!spokenRef.current) return;
+      spokenRef.current = false;
+      saveDraft();
+    };
+    window.addEventListener("pagehide", saveSpoken);
+    window.addEventListener(BEFORE_RELAUNCH_EVENT, saveDraft);
+    return () => {
+      window.removeEventListener("pagehide", saveSpoken);
+      window.removeEventListener(BEFORE_RELAUNCH_EVENT, saveDraft);
+      saveSpoken();
+    };
+  }, [scope, workspaceId, rootId, accountSlot, saveDraft]);
   useEffect(() => {
     const onSeed = (event: Event) => {
       const detail = (event as CustomEvent<ThreadComposerSeed>).detail;
@@ -356,7 +410,6 @@ export function ThreadComposer({
   // 답글도 한 줄로 끝나지 않는다. 메인 컴포저가 1행에서 6행까지 자라는 것과 같은
   // 규칙이다 (R2 M4) — 다른 것은 이 창이 320px 패널 안에 있어서 접히는 줄이 더
   // 빨리 생긴다는 점뿐이다.
-  const door = useRoomDoor();
   useAutoGrow(ref, door.locked ? "" : draft, { minRows: 1, maxRows: COMPOSER_MAX_ROWS });
   useReturnToInput(door.locked, ref);
 
@@ -384,6 +437,7 @@ export function ThreadComposer({
   });
   const canSend =
     !consent.blocked &&
+    !voice.holding &&
     !sending &&
     !offline &&
     attachBlock === null &&
@@ -453,8 +507,7 @@ export function ThreadComposer({
   const sendOnLine = (
     messages: readonly SendBundleMessage[],
     sent: ReturnType<typeof peekSent>,
-    suppressUnfurl: boolean,
-    sentText: string
+    suppressUnfurl: boolean
   ) => {
     const line = lineRef.current?.line;
     if (line === undefined) return;
@@ -479,7 +532,7 @@ export function ThreadComposer({
     });
     if (consent.editorDraft) line.consent.remember(rows, consent.editorDraft);
     const sendNormally = () => {
-      postReply(line, rows, messages, sent, suppressUnfurl, sentText);
+      postReply(line, rows, messages, sent, suppressUnfurl);
       if (rowsShown) clearSubmitted();
     };
     if (consent.beforeSend) return consent.beforeSend(rows, line, sendNormally);
@@ -488,7 +541,7 @@ export function ThreadComposer({
 
   function postReply(
     line: SendLineHandle["line"], rows: readonly PendingMessage[], messages: readonly SendBundleMessage[],
-    sent: ReturnType<typeof peekSent>, suppressUnfurl: boolean, sentText: string
+    sent: ReturnType<typeof peekSent>, suppressUnfurl: boolean
   ) {
     // 실패한 뒤 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(#6804 `retryPlan`): 줄에 실패로 남은 글은 다시 세우고(새 5분), 아직 날아가는 글은
     // 그대로 기다리며, 줄이 모르는 글만 새로 올린다. 같은 열쇠라 서버가 받고 답만 잃은 답글이 두 번 서지 않는다.
@@ -548,11 +601,8 @@ export function ThreadComposer({
               if (scopeRef.current === where) setError(formatMessage(replyFailureKey(end.cause)));
               return;
             }
-            if (scopeRef.current !== where) {
-              // 다른 스레드로 옮겨도 입력창은 다시 올라오지 않아 보낸 글이 그대로 남아 있을 수 있다. 그 글이 보낸 글 그대로일 때만 비운다(새로 쓴 글은 둔다).
-              if (sentText !== "" && draftRef.current.trim() === sentText) setDraft("");
-              return;
-            }
+            // 다른 스레드로 옮겼으면 지금 칸의 글은 그 스레드의 것이다. 보낸 스레드의 초안은 위의 `store`가 비웠다.
+            if (scopeRef.current !== where) return;
             setDraft("");
             setPicked(null);
             autocomplete.close();
@@ -600,7 +650,7 @@ export function ThreadComposer({
     }
     failedReplyRef.current = null;
     setError(null);
-    sendOnLine(messages, sent, suppressUnfurl, draft.trim());
+    sendOnLine(messages, sent, suppressUnfurl);
   };
 
   function clearSubmitted() {
@@ -637,7 +687,7 @@ export function ThreadComposer({
       data-testid="thread-composer"
     >
       {/* 이모티콘 추천 줄(#8109): 채널 입력창과 같은 부품이 같은 자리(독의 첫 자식)에 선다. */}
-      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} testId="thread-composer-expression-suggest" />
+      <ComposerExpressionSuggest ref={suggest.rowRef} {...rowWhileListening(suggest.row, voice.live)} picked={livePending ?? pendingExpression} gone={expressionGone} testId="thread-composer-expression-suggest" />
       {/* 보내기 전 링크 미리보기(#5016): 입력 그릇 위, 그릇 밖의 한 줄이다. 줄은 그릇 밖이라
           ✕가 답글을 보내지 않고, 그릇을 눌러 캐럿을 돌려주는 규칙에 카드 링크가 섞이지 않는다. 채널 입력창과 한
           화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. 첨부 줄(#5200)은 이 줄이 아니라 그릇 **안**이다. */}
@@ -647,17 +697,7 @@ export function ThreadComposer({
         onDismiss={dismissLinkPreview}
         testId="thread-composer-link-preview"
       />
-      {/* 미리 본 이모티콘(#5487): 채널 입력창과 같은 자리·같은 부품이다(링크 카드 바로 아래, 입력 그릇 위의 한 줄). 그림과 작은 ✕ 뿐이고 보이는 글이 없다.
-          채널 입력창과 한 화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. */}
       <ComposerMakeAsk scope={askScope} onRegistered={suggest.reread} onDismiss={() => ref.current?.focus()} />
-      {pendingExpression !== null && (
-        <ComposerExpressionPreview
-          expression={livePending ?? pendingExpression}
-          gone={expressionGone}
-          onCancel={suggest.dismissPreview}
-          testId="thread-composer-expression-preview"
-        />
-      )}
       <div className="p-3" data-dock-body="">
         {/* 이 스레드의 예약 배너(UI 명세 1.6 (b), 1.1): 이 호스트의 확인은 ③ 지속 배너가 맡는다. 「이 스레드에 예약된
             메시지 1개」가 생기거나 숫자가 오르는 것이 확인이고, 보내지 못한 예약이 있으면 실패 어조 한 줄이 대신 선다. */}
@@ -724,9 +764,11 @@ export function ThreadComposer({
             inputRef={ref}
             warn={secretBlocked}
             sending={sending}
+            listening={voice.live ? <VoiceParts voice={voice} place="row" text={draft} testIdPrefix="thread-composer" /> : null}
             tools={
               <ComposerTools
                 testIdPrefix="thread-composer"
+                mic={voice.on}
                 onPickFiles={onFiles}
                 attachDisabled={sending}
                 toolsDisabled={sending}
@@ -759,9 +801,11 @@ export function ThreadComposer({
                 title={offline ? blockedLine : (attachBlockCopy ?? formatMessage("timeline.thread.sendReply"))}
                 showsSchedule={showsSchedule}
                 schedule={schedule.menuProps}
+                mic={<VoiceMicButton voice={voice} disabled={sending} settledWhenDisabled={sending} testId="thread-composer-mic" />}
               />
             }
           >
+            {voice.notice !== null && <VoiceParts voice={voice} place="above" text={draft} testIdPrefix="thread-composer" />}
             {/* 첨부 줄(ADR-0151 D2, #5200): 채널 입력창과 같은 컴포넌트가 그릇 **안**, 글 칸 위에 선다. 카드를 뺀 뒤
                 초점은 옆 카드나 이 글 칸으로 간다. */}
             <AttachmentTray
@@ -774,8 +818,11 @@ export function ThreadComposer({
               onAcknowledgeNotices={() => acknowledgeNotices(trayKey)}
               returnFocus={() => ref.current?.focus()}
             />
-            <textarea
+            {voice.live && <VoiceParts voice={voice} place="text" text={draft} testIdPrefix="thread-composer" />}
+            <ComposerTextArea
+              mark={voice.live ? null : suggest.mark}
               ref={ref}
+              hidden={voice.live}
               value={draft}
               disabled={sending}
               // 공유 문구는 아직 「답글 쓰기」만 말한다. C-1 코어 파도와 충돌하지
@@ -830,7 +877,7 @@ export function ThreadComposer({
                 format.onBlur(event);
               }}
               onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-                suggest.onKeyDown();
+                if (suggest.onKeyDown(event)) return;
                 if (!keyKeepsCompositionGuard(event.key)) {
                   compositionEndedAtRef.current = null;
                 }
@@ -858,8 +905,8 @@ export function ThreadComposer({
                     mentionsOpen: autocomplete.visible,
                     justComposed,
                     enterSends: !isMobile,
-                    // 입력창 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 차례로 하나씩 치운다.
-                    previewOpen: linkPreview.cards.length > 0 || pendingExpression !== null,
+                    // 입력창 위에 링크 카드가 떠 있다(저절로 떴다). Esc 는 이모티콘의 것(비슷한 것 → 고른 그림 → 추천 줄) → 링크 카드 차례로 하나씩 치운다.
+                    previewOpen: linkPreview.cards.length > 0,
                     ...suggest.keys(),
                     caretOnFirstLine: () => caretOnFirstVisualLine(event.currentTarget),
                   }
@@ -869,19 +916,20 @@ export function ThreadComposer({
                   return;
                 }
                 if (closesPreview(intent)) {
-                  // 멘션 목록 다음이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다. 링크 카드가 먼저, 없으면 미리 본 이모티콘이다.
+                  // 멘션 목록 다음이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다.
                   event.preventDefault();
-                  if (linkPreview.cards.length > 0) dismissLinkPreview();
-                  else suggest.dismissPreview();
+                  dismissLinkPreview();
                   return;
                 }
                 if (intent !== "send") return;
                 event.preventDefault();
-                submit();
+                // 누르고 있는 Enter의 되풀이는 보내기가 아니다(#8098, 대화의 입력창과 같다).
+                if (!event.repeat) submit();
               }}
               // 포커스 표시는 한 컨트롤인 바깥 그릇이 진다(글 칸의 옷은 채널 입력창과 한 벌이다).
               className={COMPOSER_TEXTAREA_CLASS}
             />
+            {voice.near !== null && <VoiceParts voice={voice} place="near" text={draft} testIdPrefix="thread-composer" />}
           </ComposerCard>
         </div>
         {followHint !== undefined && (

@@ -12,7 +12,7 @@ import {useTimeline} from '../src/features/conversation/useTimeline';
 
 // =============================================================================
 // #4888 → #5324 — 폰: 대화(본류)에는 스레드 답글이 서지 않는다. 「대화에도 보내기」는 화면에서 빠졌고, 옛날에 켜고 보낸 답글(서버 필드는 그대로
-// 온다)도 **스레드에만** 보인다 — 본류의 행도 「↳ ○○님 스레드에 답글」 한 줄 요약도 없다. 서버가 스레드 요약을 모르는 옛 서버에서는 오늘 동작
+// 온다)도 **스레드에만** 보인다 — 본류의 행도 「↳ ○○ 님 스레드에 답글」 한 줄 요약도 없다. 서버가 스레드 요약을 모르는 옛 서버에서는 오늘 동작
 // (답글 전부)을 지킨다. 스레드 화면은 전부. 밀어서 보낸 답글이 실패하면 대화 화면에서 알린다(같은 `client_msg_id` 로 다시 보내기).
 // 규칙의 단위 시험은 코어 `threadHome.test.ts`; 여기서는 진짜 `Timeline`·`useTimeline` 이 그 규칙을 **따르는지**를 잰다.
 // =============================================================================
@@ -105,7 +105,7 @@ describe('대화(본류)에 서는 행', () => {
     expect(screen.queryByText('스레드로만 가요')).toBeNull();
     expect(screen.queryByText('옛날에 대화에도 보낸 답글')).toBeNull();
     expect(screen.queryByTestId('reply-marker')).toBeNull();
-    expect(screen.queryByText('↳ 김인턴님 스레드에 답글')).toBeNull();
+    expect(screen.queryByText('↳ 김인턴 님 스레드에 답글')).toBeNull();
   });
 
   it('서버에 남은 옛 「대화에도 보낸」 답글만 있는 창(요약 없음)도 새 서버의 증거라서 그 답글은 본류에 서지 않는다', () => {
@@ -166,7 +166,7 @@ describe('대화(본류)에 서는 행', () => {
     );
     const marker = screen.getByTestId('reply-marker');
     expect(marker.props.accessibilityRole).toBe('button');
-    expect(marker.props.accessibilityLabel).toBe('김인턴님 스레드에 답글, 그건 배포 뒤에 봅시다');
+    expect(marker.props.accessibilityLabel).toBe('김인턴 님 스레드에 답글, 그건 배포 뒤에 봅시다');
     expect(marker.props.accessibilityHint).toBe('이 답글이 달린 스레드 열기');
     fireEvent.press(marker);
     expect(onOpenThread).toHaveBeenCalledTimes(1);
@@ -203,7 +203,7 @@ describe('보내지 못한 스레드 답글의 에코', () => {
     for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     expect(screen.getByText('보내지 못했어요')).toBeTruthy();
     // 어느 스레드로 가는 답글인지 에코도 같은 줄로 말한다.
-    expect(screen.getByText('↳ 김인턴님 스레드에 답글')).toBeTruthy();
+    expect(screen.getByText('↳ 김인턴 님 스레드에 답글')).toBeTruthy();
     fireEvent.press(screen.getByTestId('pending-resend'));
     expect(onResendPending).toHaveBeenCalledWith('client-1');
     fireEvent.press(screen.getByTestId('pending-discard'));

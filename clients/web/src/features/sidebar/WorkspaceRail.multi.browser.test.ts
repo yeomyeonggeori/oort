@@ -1076,7 +1076,7 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
         await seedUpdate(page, UPDATE_STATES[1].state);
         await page.getByTestId("add-workspace").focus();
         const walked: Array<[string | null, string | null]> = [];
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 9; i++) {
           // 맥 WebKit은 기본 설정에서 Tab이 링크를 건너뛴다.
           await page.keyboard.press(rig.engine === "webkit" ? "Alt+Tab" : "Tab");
           // 초점을 받은 칸이 가려져 있었으면 묶음이 굴러가고 이름표가 따라간다: 칸 바로 오른쪽에 설 때까지 본다.
@@ -1089,7 +1089,7 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
           walked.push([await page.evaluate(() => document.activeElement!.getAttribute("data-testid")), await page.evaluate(beside)]);
         }
         expect(walked.slice(0, 6), rig.engine).toEqual(RAIL_ORDER.map((id, i) => [id, ["찾기", "대화", "인박스", "업무", "AI", "멤버"][i]]));
-        expect(walked.slice(6).map(([id]) => id), rig.engine).toEqual(["update-pill", "profile-card"]);
+        expect(walked.slice(6).map(([id]) => id), rig.engine).toEqual(["update-pill", "open-in-app", "profile-card"]);
 
         // 받기가 끝나 저절로 선 카드가 낮은 창에서 메뉴 옆을 덮는다: 그 자리의 이름표는 물러난다.
         await seedUpdate(page, UPDATE_STATES[3].state);
@@ -1155,11 +1155,17 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
                 expect(tile!.bottom, tag).toBeLessThanOrEqual(me!.top);
                 const pill = await rectOf(page, "update-pill");
                 if (pill === null) continue;
-                // 프로필 바로 위: 펼치면 찾기 칸과 같은 폭의 한 줄, 접으면 44 × 36.
+                // 바로 아래 이웃. 앱에는 프로필이고, 이 시험이 도는 브라우저에는 「앱에서 열기」(#8092)가 그 사이에 선다. 펼친 줄은 낮은 창에서 물러난다.
+                const open = await rectOf(page, "open-in-app");
+                const shown = open !== null && open.height > 0;
+                expect(shown, `${tag}: 앱에서 열기`).toBe(collapsed || height >= 480);
+                const below = shown ? open : me!;
+                if (shown) expect(below.bottom, tag).toBeLessThanOrEqual(me!.top);
+                // 펼치면 찾기 칸과 같은 폭의 한 줄, 접으면 44 × 36.
                 const find = await rectOf(page, "open-quick-switcher");
                 expect([pill.width, pill.height], tag).toEqual([collapsed ? 44 : find!.width, 36]);
-                expect(pill.bottom, tag).toBeLessThanOrEqual(me!.top);
-                expect(me!.top - pill.bottom, tag).toBeLessThanOrEqual(12);
+                expect(pill.bottom, tag).toBeLessThanOrEqual(below.top);
+                expect(below.top - pill.bottom, tag).toBeLessThanOrEqual(12);
                 if (collapsed) {
                   // 가운데 메뉴만 굴러간다: 마지막 칸까지 굴리면 업데이트 위에 온전히 보인다.
                   const places = (await rectOf(page, "rail-destinations"))!;

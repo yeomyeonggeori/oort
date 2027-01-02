@@ -7,6 +7,9 @@ export const messageKeys = [
   "getApp.computer.stepMove",
   "getApp.computer.stepOpen",
   "getApp.menu.open",
+  "getApp.openIn.elsewhere",
+  "getApp.openIn.gone",
+  "getApp.openIn.label",
   "getApp.phone.copied",
   "getApp.phone.copy",
   "getApp.phone.copyFailed",
@@ -30,6 +33,9 @@ export const argumentSpecs = {
   "getApp.computer.stepMove": {},
   "getApp.computer.stepOpen": {},
   "getApp.menu.open": {},
+  "getApp.openIn.elsewhere": {},
+  "getApp.openIn.gone": {},
+  "getApp.openIn.label": {},
   "getApp.phone.copied": {},
   "getApp.phone.copy": {},
   "getApp.phone.copyFailed": {},
@@ -53,6 +59,9 @@ export interface MessageArgs {
   "getApp.computer.stepMove": Record<string, never>;
   "getApp.computer.stepOpen": Record<string, never>;
   "getApp.menu.open": Record<string, never>;
+  "getApp.openIn.elsewhere": Record<string, never>;
+  "getApp.openIn.gone": Record<string, never>;
+  "getApp.openIn.label": Record<string, never>;
   "getApp.phone.copied": Record<string, never>;
   "getApp.phone.copy": Record<string, never>;
   "getApp.phone.copyFailed": Record<string, never>;

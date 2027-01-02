@@ -183,7 +183,7 @@ describe('스레드 안에서는 그리지 않는다', () => {
       />,
     );
     expect(screen.getAllByTestId('reply-marker')).toHaveLength(1);
-    expect(screen.getByText('↳ 김인턴님 스레드에 답글')).toBeTruthy();
+    expect(screen.getByText('↳ 김인턴 님 스레드에 답글')).toBeTruthy();
   });
 });
 
@@ -268,7 +268,7 @@ describe('스레드 화면에서 개수는 원글과 답글 사이 한 줄에만
   });
 
   it.each([
-    ['윤서님과의 대화', '윤서님과의 대화, 코메토 함께'],
+    ['윤서 님과의 대화', '윤서 님과의 대화, 코메토 함께'],
     ['#배송', '#배송, 에이전트 1'],
   ])('에이전트가 있는 곳(%s)에서도 제목의 낭독은 「스레드」이고, 에이전트는 장소가 말한다', async (place, spoken) => {
     await renderPanel([SERVED_ROOT, REPLY], {place, agents: {agents: [DIRECTORY.members[1]!], spoken}});

@@ -1,0 +1,2 @@
+# Upstream's source is kept byte for byte (ORIGIN.md), so the repository's `cargo fmt --all` leaves this crate alone.
+disable_all_formatting = true

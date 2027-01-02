@@ -18,5 +18,8 @@
   "getApp.phone.openOnMac": "Ouvrez cette adresse sur votre Mac.",
   "getApp.phone.copy": "Copier l’adresse",
   "getApp.phone.copied": "Copiée",
-  "getApp.phone.copyFailed": "Copie impossible"
+  "getApp.phone.copyFailed": "Copie impossible",
+  "getApp.openIn.label": "Ouvrir dans l’app",
+  "getApp.openIn.elsewhere": "Vous n’êtes pas encore connecté à l’espace de travail de cette conversation.",
+  "getApp.openIn.gone": "Cette conversation n’existe plus ou vous n’y avez pas accès."
 }

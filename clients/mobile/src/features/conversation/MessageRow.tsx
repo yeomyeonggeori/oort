@@ -3118,7 +3118,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     lastAnnouncedRenotify.current = key;
     AccessibilityInfo.announceForAccessibility(renotifyInline.text);
   }, [isHeld, renotifyInline, renotifyState.notice]);
-  // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
+  // 한 접근성 원소가 읽는 답글 머리(「○○ 님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
     isMarkedReply && !deleted && !replyHomeRedundant && message.rootId !== undefined
       ? verdictOf(message.rootId, replyParent ?? null) !== null ? formatMessage('moderation.hidden.replied') : replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
@@ -5437,7 +5437,7 @@ export function PendingRow({
   quoteAttachmentCount?: number;
   /**
    * 이 전송이 스레드 답글이면 그 스레드(#4888): 대화에 서는 답글의 에코 — 보내지 못해 실패를 여기서 알려야
-   * 하는 것(밀어서 보낸 답글) — 가 확정본과 같은 「↳ ○○님 스레드에 답글」 줄을 먼저 그린다. 없으면(`undefined`) 채널 글이다. 루트를 못 불러왔으면 `root` 가 `null`이다.
+   * 하는 것(밀어서 보낸 답글) — 가 확정본과 같은 「↳ ○○ 님 스레드에 답글」 줄을 먼저 그린다. 없으면(`undefined`) 채널 글이다. 루트를 못 불러왔으면 `root` 가 `null`이다.
    */
   replyHome?: {rootId: string; root: Message | null};
   onResend?: (clientMsgId: string) => void;
@@ -5846,7 +5846,7 @@ export function PendingRow({
 /** 내 글에 딸린 것(#6413)이 말풍선과 같은 오른쪽 끝에 서는 자리. 폭 상한(`maxWidth: mineMax`)은 부르는 곳이 얹는다. */
 const MINE_END = {alignSelf: 'flex-end'} as const;
 
-/** 이름 줄에서 핸들 · 「○○님이 관리」가 이름보다 먼저 줄어드는 비율. 이름(`flexShrink: 1`)은 이들이 다 줄어든 뒤에야 줄어든다. */
+/** 이름 줄에서 핸들 · 「○○ 님이 관리」가 이름보다 먼저 줄어드는 비율. 이름(`flexShrink: 1`)은 이들이 다 줄어든 뒤에야 줄어든다. */
 const AUTHOR_NOTE_SHRINK = 1000;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
@@ -5975,7 +5975,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubbleAuthorRow: {paddingLeft: space.md, alignItems: 'center', flexWrap: 'nowrap'},
   bubbleAuthor: {fontWeight: '600', fontSize: font.label, lineHeight: line.label, color: color.textMuted, flexShrink: 1},
   authorNameAgent: {color: color.agent},
-  // 자리가 모자라면 이름보다 먼저 줄어든다: 접히지 않는 줄(`authorRowNoWrap`)에서 큰 글자로 보면 이름이 0이 되고 「○○님이 관리」만 남았다.
+  // 자리가 모자라면 이름보다 먼저 줄어든다: 접히지 않는 줄(`authorRowNoWrap`)에서 큰 글자로 보면 이름이 0이 되고 「○○ 님이 관리」만 남았다.
   authorHandle: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
   authorMeta: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
   // 앱이 말하는 문장이다 — 구분축은 `appVoice.ts` 의 `※` 가 든다. 인용 안의

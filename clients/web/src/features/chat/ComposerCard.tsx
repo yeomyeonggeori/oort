@@ -1,4 +1,4 @@
-import { forwardRef, type ComponentPropsWithoutRef, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { forwardRef, type ComponentPropsWithoutRef, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { ArrowUp, AtSign, Smile } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
@@ -14,9 +14,47 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { warmOn } from "@/lib/lazyPart";
 
-export const ComposerTextArea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef<"textarea">>(
-  function ComposerTextArea(props, ref) {
-    return <textarea ref={ref} {...props} />;
+/**
+ * 글 칸. `mark` 는 물들일 글자의 자리다(#8110, 이모티콘 추천이 읽은 낱말).
+ *
+ * textarea 안의 글자 일부만 칠하는 길은 없다. 그래서 물들일 것이 있는 동안만 같은 옷을 입은 글을 그 위에 겹치고, textarea 의 글자는 칠만 비운다(`composer-marked`). 캐럿·선택·
+ * 조합·높이·접근성은 모두 textarea 의 것 그대로다: 겹친 글은 누를 수도 읽을 수도 없고, 물들일 것이 없으면 DOM 에도 없다.
+ */
+export const ComposerTextArea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef<"textarea"> & { mark?: readonly [number, number] | null }>(
+  function ComposerTextArea({ mark = null, className, onScroll, ...props }, ref) {
+    const field = useRef<HTMLDivElement>(null);
+    const tinted = useRef<HTMLDivElement>(null);
+    const text = String(props.value ?? "");
+    const [markStart, markEnd] = mark ?? [0, 0];
+    const follow = () => {
+      const input = field.current?.querySelector("textarea");
+      if (input && tinted.current) tinted.current.scrollTop = input.scrollTop;
+    };
+    // 글이 상한을 넘어 안에서 스크롤되는 동안에도 겹친 글이 같은 줄에 선다.
+    useLayoutEffect(follow);
+    return (
+      <div ref={field} className="relative min-w-0">
+        <textarea
+          ref={ref}
+          {...props}
+          className={cn(className, mark !== null && "composer-marked")}
+          onScroll={(event) => {
+            follow();
+            onScroll?.(event);
+          }}
+        />
+        {mark !== null && (
+          // 입력 칸 글자의 바닥(폰 폭 16px)까지 같이 받아야 글자와 줄바꿈이 어긋나지 않는다.
+          <div ref={tinted} aria-hidden="true" data-composer-mark="" data-field-adornment="" className={cn(className, "composer-mark text-ink")}>
+            {text.slice(0, markStart)}
+            <span className="text-signal-text">{text.slice(markStart, markEnd)}</span>
+            {text.slice(markEnd)}
+            {/* 줄바꿈으로 끝난 글의 빈 마지막 줄도 키를 갖는다. */}
+            {"\u200b"}
+          </div>
+        )}
+      </div>
+    );
   }
 );
 
@@ -61,6 +99,7 @@ export function ComposerCard({
   tools,
   meta,
   send,
+  listening = null,
   children,
 }: {
   testIdPrefix: "composer" | "thread-composer";
@@ -76,6 +115,8 @@ export function ComposerCard({
   meta?: ReactNode;
   /** 도구 줄의 오른쪽 알약(`ComposerSend`). */
   send: ReactNode;
+  /** 말로 쓰는 동안 도구 줄 자리에 대신 서는 듣는 줄(#8098). 그동안 도구도 보내기도 없다. */
+  listening?: ReactNode;
   /** 글 칸 위의 것들(맥락 띠·첨부 줄)과 글 칸. */
   children: ReactNode;
 }) {
@@ -95,14 +136,16 @@ export function ComposerCard({
       onClick={(event) => focusInputUnlessControl(event, inputRef)}
     >
       {children}
-      <div
-        className="flex items-center justify-between gap-2 pb-2 pl-1 pr-2"
-        data-testid={`${testIdPrefix}-actions`}
-      >
-        {tools}
-        {meta}
-        {send}
-      </div>
+      {listening ?? (
+        <div
+          className="flex items-center justify-between gap-2 pb-2 pl-1 pr-2"
+          data-testid={`${testIdPrefix}-actions`}
+        >
+          {tools}
+          {meta}
+          {send}
+        </div>
+      )}
     </div>
   );
 }
@@ -119,6 +162,7 @@ export function ComposerTools({
   settledWhenDisabled = false,
   onInsertMention,
   onOpenEmoji,
+  mic = false,
   format,
 }: {
   testIdPrefix: "composer" | "thread-composer";
@@ -132,6 +176,8 @@ export function ComposerTools({
   onInsertMention: () => void;
   /** 눌린 이모지 단추(`event.currentTarget`)를 피커의 열림 자리로 넘긴다. */
   onOpenEmoji: (opener: HTMLButtonElement) => void;
+  /** 오른쪽에 마이크가 선다(맥 앱). 가장 좁은 카드에서는 이모지 단추가 그 자리를 내준다: 글 칸에 :를 쳐도 같은 것을 찾는다. */
+  mic?: boolean;
   /** `useComposerFormat` 에서 온 값. `hasText` 가 거짓이면 단추는 흐리고 눌러도 아무 일이 없다. */
   format: { available: boolean; open: boolean; hasText: boolean; onPress: () => void };
 }) {
@@ -159,21 +205,23 @@ export function ComposerTools({
           </Button>
         </Tooltip>
       </span>
-      <Tooltip label={formatMessage("chat.composer.insertEmoticon")} side="top">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={cn("tap-target shrink-0", settled)}
-          disabled={toolsDisabled}
-          aria-label={formatMessage("chat.composer.insertEmoticon")}
-          data-testid={`${testIdPrefix}-emoji-trigger`}
-          onClick={(event) => onOpenEmoji(event.currentTarget)}
-          {...WARM_PICKER}
-        >
-          <Smile aria-hidden="true" />
-        </Button>
-      </Tooltip>
+      <span className={mic ? "composer-yields-to-mic" : "contents"}>
+        <Tooltip label={formatMessage("chat.composer.insertEmoticon")} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("tap-target shrink-0", settled)}
+            disabled={toolsDisabled}
+            aria-label={formatMessage("chat.composer.insertEmoticon")}
+            data-testid={`${testIdPrefix}-emoji-trigger`}
+            onClick={(event) => onOpenEmoji(event.currentTarget)}
+            {...WARM_PICKER}
+          >
+            <Smile aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </span>
       {/* 카드가 xs(320px)보다 좁으면(접히지 않은 사이드바 옆 600폭, 스레드 패널) 서식 단추부터 접는다: 단추를 더 얹으면 ▾가 카드 밖으로
           나간다. 서식은 ⌘B·⌘I 로도 닿는다. */}
       <span className="contents @max-xs:hidden">
@@ -206,6 +254,7 @@ export function ComposerSend({
   title,
   showsSchedule,
   schedule,
+  mic,
 }: {
   testIdPrefix: "composer" | "thread-composer";
   type: "submit" | "button";
@@ -220,10 +269,13 @@ export function ComposerSend({
   title: string;
   showsSchedule: boolean;
   schedule: ScheduleSendMenuProps;
+  /** 시계 왼쪽의 마이크(`VoiceMicButton`). 맥 앱에서만 그려진다. */
+  mic?: ReactNode;
 }) {
   const scheduleMenuRef = useRef<ScheduleSendMenuHandle | null>(null);
   return (
     <div className="flex shrink-0 items-center gap-1">
+      {mic}
       <ScheduleSendMenu {...schedule} handleRef={scheduleMenuRef} />
       <span
         className="inline-flex"

@@ -659,13 +659,13 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
       expect(chip.textContent?.trim().length).toBeGreaterThan(0);
     }
 
-    // 모델 고르개 앞에 보이는 라벨 0, 권한 표시는 「운영자만 바꿔요」, 다른 에이전트 줄 존재(이름만, 누르면 상세)
+    // 모델 고르개 앞에 보이는 라벨 0, 바꿀 수 있는 사람이라 권한 표시 0(#8092), 다른 에이전트 줄 존재(이름만, 누르면 상세)
     const modelRow = el.querySelector('[data-testid="ai-cohosted-model-current"]')!;
     const select = modelRow.querySelector('[data-testid="ai-cohosted-model-select"]')!;
     expect(modelRow.querySelectorAll("label")).toHaveLength(0);
     expect(modelRow.firstElementChild?.contains(select)).toBe(true);
     expect(select.getAttribute("aria-label")).toBe("답하는 모델 고르기");
-    expect(el.querySelector('[data-testid="ai-cohosted-model-permission"]')?.textContent).toBe("운영자만 바꿔요");
+    expect(el.querySelector("[data-permission-indicator]")).toBeNull();
     expect(el.querySelector('[data-testid="ai-cohosted-other-agents"]')?.textContent).toContain("다른 에이전트");
     const others = [...el.querySelectorAll<HTMLAnchorElement>('[data-testid="ai-cohosted-other-list"] a')];
     expect(others.map((a) => a.querySelector("span.truncate")?.textContent)).toEqual(["팀 도우미"]);

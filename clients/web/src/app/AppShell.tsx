@@ -118,6 +118,8 @@ const ConnectedTerminalDock = lazyScreen(
 // 아무것도 그리지 않는 맥 앱의 일꾼 둘. 브라우저에는 일이 없어 받지 않는다(#8029).
 const NOTHING = { frame: () => null };
 const TrayStatus = lazyScreen(() => import("@/features/notifications/TrayStatus").then((m) => m.TrayStatus), NOTHING);
+/** 웹에서 누른 「앱에서 열기」가 닿는 자리(#8092). 맥 앱에만 일이 있다. */
+const OpenLinkHost = lazyScreen(() => import("@/features/getApp/OpenLinkHost").then((m) => m.OpenLinkHost), NOTHING);
 const RestartWorkWatch = lazyScreen(() => import("@/features/updates/localWorkSource").then((m) => m.RestartWorkWatch), NOTHING);
 
 // =============================================================================
@@ -538,6 +540,7 @@ export function AppShell({
                   onDismiss={dismissWorkspaceSwitchError}
                 />
               )}
+              {!stress && isDesktop() && <OpenLinkHost quiet={isSettingsSurface} />}
               {/* 두 번 쓰인 초대(#8079, 시안 A). 연결이 끊긴 것과 공간을 못 옮긴 것 다음이고 관제 요약보다 앞이다: 앞의 둘이 서 있으면
                * 확인하기도 닿지 않을 수 있고, 관제는 읽을거리다. 설정에서는 이웃 띠처럼 비켜 서고(맥 앱의 창 단추 자리다) 나오면 다시 선다. */}
               {!stress && !isSettingsSurface && <InviteReuseBand />}

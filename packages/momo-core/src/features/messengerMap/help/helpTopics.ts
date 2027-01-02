@@ -612,15 +612,21 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       en: ["by voice", "voice input", "dictate", "dictation", "microphone"],
     },
     what: {
-      ko: "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
-      en: "Speak on the phone and it turns into text on the device. You read it and send it yourself. No audio is kept, and it does not send audio to a conversation.",
+      ko: "폰이나 맥 앱에서 말하면 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+      en: "Speak on the phone or in the Mac app and it turns into text. You read it and send it yourself. No audio is kept, and it does not send audio to a conversation.",
     },
-    desktop: null,
+    desktop: {
+      ko: "맥 앱의 입력칸에서 마이크(「{{dictation.mic.label}}」)를 눌러요. 지금은 한국어만 돼요.",
+      en: "In the Mac app, press the microphone (“{{dictation.mic.label}}”) in the message box. Only Korean works for now.",
+    },
     phone: {
       ko: "아래쪽 가운데 코메토를 누르고 마이크(「{{quickAsk.voice.start}}」)를 눌러요.",
       en: "Tap Cometto at the bottom center, then the microphone (“{{quickAsk.voice.start}}”).",
     },
-    evidence: ["clients/mobile/src/features/quickAsk/QuickAskLayer.tsx"],
+    evidence: [
+      "clients/web/src/features/dictation/VoiceMicButton.tsx",
+      "clients/mobile/src/features/quickAsk/QuickAskLayer.tsx",
+    ],
     related: [],
     requires: [],
   },

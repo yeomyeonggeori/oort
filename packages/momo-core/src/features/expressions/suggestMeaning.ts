@@ -13,6 +13,7 @@ import { EXPRESSION_LIMITS } from "./types";
 //   · pred: [밑말, 이어진 꼴, 지난 꼴] · hada: 「~하다」가 붙는 이름말 · deuri: 「~드리다」 · cop: 「~이다」 · only: 앞에 이 말이 붙어야만 넣는 밑말
 //   · stems: chatEndings에 있는 끝말만 붙이는 줄기. en은 영어 낱말·구절 그대로만, neighbors는 그림이 모자랄 때 한 단계만 본다.
 //   · standalone: 글 전체가 해당 구절일 때만 읽는 뜻(뜻 안의 설정) 또는 낱말(표 위쪽 목록)
+//   · asked: 물음표로 끝나면 되묻는 말이 되는 대답(네? · 예?). 표의 낱말과 뜻이 갈린다
 //   · sure: 그대로 적은 확실한 낱말 · soft: 이름말로도 쓰여 손이 쉴 때만 띄우는 낱말
 //   · 끝말은 문장을 맺는 꼴뿐이다. 꾸미는 꼴(웃긴)과 전하는 꼴(감사하다고)은 일부러 없다. 「~지」는 「~지 않아」와 못 갈라 뺐다.
 // 표에 없는 꼬리표(충전·회식)와 지금 규칙(`canonicalKeyword`)으로 똑같은 꼬리표·이름은 그대로 맞는다.
@@ -38,6 +39,15 @@ const MEANINGS: Readonly<Record<string, MeaningEntry>> = lexicon.meanings;
 
 const STANDALONE = new Set(lexicon.standalone);
 const SOFT_ENDINGS = new Set(lexicon.softEndings);
+const ASKED = new Map(Object.entries(lexicon.asked));
+/** 물음표가 없을 때의 뜻(대답). 되묻는 그림은 이 뜻으로 서지 않는다. */
+const ANSWER = "ok";
+/** 되묻는 「네?」인가. 그러면 뜻이 대답(「네」)이 아니고, 맞추는 꼴도 물음표까지다. */
+function askedForm(raw: string): { keyword: string; meaning: string } | null {
+  const word = /^(\S+?)[?？]+$/u.exec(raw.normalize("NFC").trim())?.[1];
+  const meaning = word === undefined ? undefined : ASKED.get(word);
+  return meaning === undefined ? null : { keyword: `${word}?`, meaning };
+}
 
 // ── 한글 낱자 ──
 const INITIALS = [...lexicon.jamo.initials];
@@ -346,6 +356,8 @@ function readByTable(raw: string, isTag: IsTag, finished: boolean): Reading {
 
 /** 지금 규칙(`canonicalKeyword`)으로 꼬리표·이름과 똑같으면 표가 모르는 낱말도 맞는다. */
 function readWord(raw: string, isTag: IsTag, finished: boolean): Reading {
+  const asked = askedForm(raw);
+  if (asked) return wordOf({ meaning: asked.meaning, sure: false }, asked.keyword);
   const reading = readByTable(raw, isTag, finished);
   const keyword = canonicalKeyword(raw);
   if (keyword === "" || !isTag(keyword)) return reading;
@@ -360,6 +372,8 @@ const SHORT_TEXT = 64;
 export interface ExpressionSuggestReading {
   /** 방금 친 낱말이 몇째 낱말인가(0부터). */
   at: number;
+  /** 맞은 말이 차지하는 낱말들: 첫 낱말과 마지막 낱말(0부터). 앞말과 붙여 읽었으면(회의 중이에요) 둘이 다르다. */
+  span: readonly [number, number];
   /** 방금 친 낱말. `pending` = 아는 낱말의 앞부분이라 아직 모른다. */
   word: Reading;
   /** 방금 친 낱말의 글자 그대로. */
@@ -386,7 +400,7 @@ export function readExpressionSuggestText(
   const words = (head + rest).split(/\s+/u).filter(Boolean);
   const at = Math.max(0, words.length - 1);
   const raw = words[at] ?? "";
-  const answer = (word: Reading): ExpressionSuggestReading => ({ at, word, raw, blank });
+  const answer = (word: Reading, from = at, to = at): ExpressionSuggestReading => ({ at, span: [from, to], word, raw, blank });
   if (raw === "" || (head.match(/`/gu)?.length ?? 0) % 2 === 1 || /^[@#:/]|:\/\/|\w\.\w/u.test(raw)) return answer(null);
 
   const { isTag } = index;
@@ -404,16 +418,23 @@ export function readExpressionSuggestText(
     if (!start && !hasFollowing) return false;
     return (STANDALONE.has(word.keyword) || MEANINGS[word.meaning]?.standalone === true) && !isTag(whole);
   };
+  const last = at + (hasFollowing ? after.slice(blank ? 0 : (/^\S*/u.exec(after)?.[0].length ?? 0)).split(/\s+/u).filter(Boolean).length : 0);
   /** 꼬리표와 대 볼 꼴은 긴 것부터 고른다: 글 전체 → 앞말과 붙인 것 → 낱말. 뜻은 읽은 그대로다. */
-  const found = (word: ExpressionSuggestWord): ExpressionSuggestReading => {
-    const keyword = [whole, canonicalKeyword(joined), canonicalKeyword(raw)].find((key) => key !== "" && isTag(key));
-    return answer(keyword === undefined ? word : { ...word, keyword });
+  const found = (word: ExpressionSuggestWord, from = at): ExpressionSuggestReading => {
+    if (askedForm(raw)) return answer(word);
+    const keys = [whole, canonicalKeyword(joined), canonicalKeyword(raw)];
+    const hit = keys.findIndex((key) => key !== "" && isTag(key));
+    if (hit < 0) return answer(word, from);
+    const keyword = keys[hit];
+    // 낱말 하나로도 같은 꼴이면 그 낱말만 맞은 것이다(한 낱말짜리 글의 「글 전체」).
+    if (keyword === keys[2]) return answer({ ...word, keyword }, from);
+    return hit === 0 ? answer({ ...word, keyword }, 0, last) : answer({ ...word, keyword }, Math.min(from, at - 1));
   };
   // 영어 구절은 짧은 답변 전체만 대 본다. 공백을 없애면 「o k」까지 「ok」로 읽게 된다.
   if (at > 0 && !hasFollowing && text.length <= SHORT_TEXT && /[a-z]/iu.test(raw) && !/^[@#:/]/u.test(words[0])) {
     const phrase = englishKey(text);
     const pair = known.get(phrase);
-    if (pair) return found(wordOf(pair, phrase));
+    if (pair) return found(wordOf(pair, phrase), 0);
   }
   // 긴 구절이 먼저다(생일 축하해, 사실 안 괜찮아, 새해 복 많이 받으세요).
   // 앞뒤 낱말을 무작정 합쳐 영단어·주소·멘션을 만들지 않는다.
@@ -435,8 +456,9 @@ export function readExpressionSuggestText(
     if (match) {
       if (reject(match, matchStart)) return answer(null);
       // 「안 괜찮아」에 「괜찮아」 그림이 섞이지 않게 구절 자체의 꼬리표만 대 본다.
-      const key = [whole, canonicalKeyword(match.keyword)].find((value) => value && isTag(value));
-      return answer(key ? { ...match, keyword: key } : match);
+      const own = canonicalKeyword(match.keyword);
+      if (whole && whole !== own && isTag(whole)) return answer({ ...match, keyword: whole }, 0, last);
+      return answer(isTag(own) ? { ...match, keyword: own } : match, matchStart);
     }
   }
   const negated = lexicon.negate.includes(before);
@@ -444,7 +466,7 @@ export function readExpressionSuggestText(
   if (word && word !== "pending" && (negated || reject(word, at))) word = null;
   if (word === null && !blank && joined !== "" && isPrefix(joined)) word = "pending";
   if (word !== null && word !== "pending") return found(word);
-  return answer(whole !== "" && isTag(whole) ? wordOf({ meaning: known.get(whole)?.meaning ?? tagMeaning(whole), sure: false }, whole) : word);
+  return whole !== "" && isTag(whole) ? answer(wordOf({ meaning: known.get(whole)?.meaning ?? tagMeaning(whole), sure: false }, whole), 0, last) : answer(word);
 }
 
 // ── 보관함 색인 ──
@@ -468,6 +490,8 @@ export interface ExpressionSuggestIndex<T> {
 export function expressionMeaningForTag(tag: string): string | null {
   const key = tag.trim().toLowerCase();
   if (Object.hasOwn(MEANINGS, key)) return key;
+  const asked = askedForm(tag);
+  if (asked) return asked.meaning;
   if (/[a-z]/u.test(key)) return forms().words.get(englishKey(key))?.meaning ?? null;
   const normalized = normalizeKeyword(tag);
   const plain = JAMO_ONLY.test(normalized) ? foldJamo(normalized) : normalized;
@@ -485,18 +509,21 @@ export function indexExpressionSuggest<T extends ExpressionSuggestCandidate>(cat
     if (items.has(item.id) || expressionKindOf(item) === "emoji" || (item.status !== undefined && item.status !== "active")) continue;
     items.set(item.id, item);
     const labels: Array<[string, number]> = [...item.tags.map((tag): [string, number] => [tag, TIER_TAG]), [item.displayName, TIER_NAME], [item.name, TIER_NAME]];
+    // 되묻는 그림(「네?」)은 꼬리표에 「ㅇㅋ」가 있어도 대답의 뜻으로는 서지 않는다. 그 꼬리표를 그대로 치면 선다.
+    const asks = labels.some(([label]) => askedForm(label) !== null);
     for (const [label, tier] of labels) {
+      const asked = askedForm(label);
       const normalized = normalizeKeyword(label);
       const plain = JAMO_ONLY.test(normalized) ? foldJamo(normalized) : normalized;
       const canonical = canonicalKeyword(label);
-      for (const keyword of new Set([canonical, plain])) {
+      for (const keyword of asked ? [asked.keyword] : new Set([canonical, plain])) {
         if (keyword === "") continue;
         const hits = byKeyword.get(keyword) ?? new Map<string, number>();
         hits.set(item.id, Math.min(tier, hits.get(item.id) ?? tier));
         byKeyword.set(keyword, hits);
       }
       const meaning = expressionMeaningForTag(label);
-      if (meaning === null) continue;
+      if (meaning === null || (asks && !asked && meaning === ANSWER)) continue;
       const same = byMeaning.get(meaning) ?? new Set<string>();
       same.add(item.id);
       byMeaning.set(meaning, same);
@@ -541,6 +568,8 @@ function ranked<T extends ExpressionSuggestCandidate>(
 
 const NEIGHBOR_LIMIT = 2;
 const PER_SET = 2;
+/** 여섯째부터의 목록이 담는 수. 줄이 다섯 칸씩 넘기므로 처음 다섯을 더해 여섯 묶음이다. */
+export const EXPRESSION_SUGGEST_MORE_LIMIT = EXPRESSION_SUGGEST_LIMIT * 5;
 
 interface LineOptions<T> {
   previous?: readonly T[];
@@ -548,13 +577,16 @@ interface LineOptions<T> {
   exactOnly?: boolean;
 }
 
-/** 새 낱말 → 앞 낱말 → 새 낱말의 이웃. 합친 줄 하나에 세트 상한과 GIF 섞기를 적용한다. */
+/**
+ * 새 낱말 → 앞 낱말 → 새 낱말의 이웃. 합친 줄 하나에 세트 상한과 GIF 섞기를 적용한다.
+ * `more` 는 여섯째부터다: 뜻이 같은데 다섯 칸에 못 든 그림을 같은 차례로 잇는다. 이웃은 넣지 않는다.
+ */
 export function expressionSuggestLine<T extends ExpressionSuggestCandidate>(
   index: ExpressionSuggestIndex<T>,
   word: MatchWord,
   use: ExpressionSuggestUse,
   { previous = [], muted = [], exactOnly = false }: LineOptions<T> = {},
-): { items: T[]; directCount: number } {
+): { items: T[]; directCount: number; more: T[] } {
   const tiers = new Map<string, number>(index.byKeyword.get(word.keyword) ?? []);
   // `#꼬리표` 로 읽은 낱말은 그 꼬리표의 그림이 같은 뜻이다.
   const same = word.meaning.startsWith("#") ? index.byKeyword.get(word.meaning.slice(1))?.keys() : index.byMeaning.get(word.meaning);
@@ -566,7 +598,7 @@ export function expressionSuggestLine<T extends ExpressionSuggestCandidate>(
       for (const id of index.byMeaning.get(neighbor) ?? []) if (!tiers.has(id)) nearby.set(id, TIER_MEANING);
     }
   }
-  if (!tiers.size && !nearby.size) return { items: [], directCount: 0 };
+  if (!tiers.size && !nearby.size) return { items: [], directCount: 0, more: [] };
 
   const direct = ranked(index, tiers, word.meaning, use);
   for (const item of previous) {
@@ -606,13 +638,30 @@ export function expressionSuggestLine<T extends ExpressionSuggestCandidate>(
   take(direct, EXPRESSION_SUGGEST_LIMIT);
   const directCount = items.length;
   if (directCount < EXPRESSION_SUGGEST_LIMIT) take(neighbors, Math.min(EXPRESSION_SUGGEST_LIMIT, directCount + NEIGHBOR_LIMIT));
-  return { items, directCount };
+  const more = direct.filter((item) => !items.includes(item)).slice(0, EXPRESSION_SUGGEST_MORE_LIMIT);
+  return { items, directCount, more };
 }
 
 export function expressionSuggestItems<T extends ExpressionSuggestCandidate>(
   index: ExpressionSuggestIndex<T>, word: MatchWord, use: ExpressionSuggestUse = {},
 ): T[] {
   return expressionSuggestLine(index, word, use).items;
+}
+
+/**
+ * 이 그림과 비슷한 그림들(이 그림이 맨 앞)과 그것을 부르는 말. 추천 줄 없이 고른 그림(이모티콘 창에서 고른 것)의 「비슷한 것」이다:
+ * 꼬리표에서 처음으로 읽히는 뜻의 그림을 모으고, 읽히는 뜻이 없으면 첫 꼬리표가 같은 그림을 모은다.
+ */
+export function expressionsLike<T extends ExpressionSuggestCandidate>(
+  index: ExpressionSuggestIndex<T>, id: string, use: ExpressionSuggestUse = {},
+): { keyword: string; items: T[] } {
+  const own = index.items.get(id);
+  if (!own) return { keyword: "", items: [] };
+  const labels = [...own.tags, own.displayName].filter((label) => label.trim() !== "");
+  const label = labels.find((one) => expressionMeaningForTag(one) !== null) ?? labels[0] ?? own.name;
+  const keyword = canonicalKeyword(label);
+  const line = expressionSuggestLine(index, { meaning: expressionMeaningForTag(label) ?? tagMeaning(keyword), keyword }, use, { exactOnly: true });
+  return { keyword: label, items: [own, ...[...line.items, ...line.more].filter((item) => item.id !== id)] };
 }
 
 // ── 없는 낱말로 만들기 (#8136) ──
@@ -635,7 +684,7 @@ export function expressionsForWord<T extends ExpressionSuggestCandidate>(index: 
 /** 새로 만들 이모티콘의 꼬리표 제안: 이름 그대로가 앞이고, 낱말표가 아는 뜻이면 그 말의 다른 꼴이 뒤따른다. */
 export function expressionTagsForName(name: string, max: number = EXPRESSION_SUGGEST_LIMIT): string[] {
   const own = name.normalize("NFC").replace(/\s+/gu, "");
-  const form = findForm(normalizeKeyword(own), () => false);
+  const form = askedForm(own) ?? findForm(normalizeKeyword(own), () => false);
   const entry = form === null ? undefined : MEANINGS[form.meaning];
   const tags = [own];
   if (entry) {

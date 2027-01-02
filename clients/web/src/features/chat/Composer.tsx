@@ -1,11 +1,10 @@
 import type { EditorDraft } from "@/features/aiConsent/consentLine";
 import { useConsentSend, type BeforeSend } from "@/features/aiConsent/useConsentSend";
-import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
 import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
 import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
 import { useExpressions } from "@/features/expressions/context";
-import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
+import { rowWhileListening, useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates } from "@momo/core/features/agents/dmAdmission";
 import { dmSeatsAgent } from "@momo/core/features/workspace/directory";
@@ -135,6 +134,9 @@ import {
   composerFormatHasPendingLink,
 } from "@/features/chat/composerFormat";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
+import { useDictation } from "@/features/dictation/useDictation";
+import { VoiceMicButton } from "@/features/dictation/VoiceMicButton";
+import { VoiceParts } from "@/features/dictation/LazyVoiceParts";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { canOpenChannelAgentInvite } from "@momo/core/features/hostedAgents/quickAdd";
 import { AddChannelMemberOpenContext } from "@/features/channels/useAddChannelMember";
@@ -409,24 +411,20 @@ export function Composer({
   // 서버에 닿지 못함)에 따라 연결 상태 모델이 사전 키를 고르고(`connection.composer.*`), 이 파일은 읽기만 한다. 한 줄과 단추 `title`이
   // 같은 값을 쓴다.
   const blockedLine = useComposerBlockedLine();
-  // 링크를 넣고 멈추면 입력칸 위에 카드가 뜬다(#5005). 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
-  const linkPreview = useComposerLinkPreview({
-    workspaceId,
-    channelId,
-    text,
-    paused: offline,
-  });
-  // 치는 동안 입력창 위에 맞는 이모티콘·GIF 추천이 뜬다(#5476 → #8109). 맞추기는 기기 안에서만 한다(네트워크 없음). 이미 미리 본 그림이 있거나(큰 그림은 하나),
-  // 오프라인이거나(그림을 받을 수 없다), 멘션·채널·`:` 후보나 `/` 명령을 치는 중이면(`autocomplete.kind`) 줄이 서지 않는다.
+  // 치는 동안 입력창 위에 맞는 이모티콘·GIF 추천이 뜬다(#5476 → #8109). 맞추기는 기기 안에서만 한다(네트워크 없음). 고른 뒤에도 줄이 남아 다른 칸으로 바꾸거나
+  // 한 번 더 눌러 보낸다(#8110). 오프라인이거나(그림을 받을 수 없다), 멘션·채널·`:` 후보나 `/` 명령을 치는 중이면(`autocomplete.kind`) 줄이 서지 않는다.
   const suggest = useComposerSuggest({
     workspaceId,
     channelId,
     text,
     inputRef,
-    enabled: !offline && pendingExpression === null && autocomplete.kind === null && parseSlashCommand(text) === null,
+    enabled: !offline && autocomplete.kind === null && parseSlashCommand(text) === null,
     replaceValue: autocomplete.replaceValue,
     pending: pendingExpression,
     setPending: setPendingExpression,
+    onSend: () => {
+      if (canSend && !schedule.busy) trySend();
+    },
   });
   // 이모티콘 창은 방금 친 말로 열리고(#8136), 그 말로 부탁한 결과는 이 입력창 위로 돌아온다.
   const [pickerWord, setPickerWord] = useState("");
@@ -559,6 +557,34 @@ export function Composer({
   // 그것을 부르지 않기 때문이고, 그 차이만큼 글이 사라진다.
   const textRef = useRef(text);
   textRef.current = text;
+  // 말로 쓰기(#8098). 바로 아래 효과보다 먼저 선다: 대화를 옮길 때 듣던 글을 `textRef`에 남긴 뒤에 아래 정리가 저장한다.
+  const voice = useDictation({
+    scope: `${accountSlot}:${workspaceId}:${channelId}`,
+    inputRef,
+    text,
+    readText: () => textRef.current,
+    replace: autocomplete.replaceValue,
+    keep: (value) => {
+      textRef.current = value;
+    },
+    onStart: () => {
+      autocomplete.close();
+      format.dismiss();
+    },
+    names: () => [
+      ...directory.members.map((member) => ({ id: member.id, name: member.displayName, member })),
+      ...channels.flatMap(({ id, name }) => (name ? [{ id, name }] : [])),
+    ],
+    locked: door.locked,
+  });
+  // 링크를 넣고 멈추면 입력칸 위에 카드가 뜬다(#5005). 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다. 말하는 동안에도 쉰다: 그동안 이 입력창에서
+  // 밖으로 나가는 요청은 없다(ADR-0232 증보 2). 「끝」 뒤의 글은 친 글과 같다.
+  const linkPreview = useComposerLinkPreview({
+    workspaceId,
+    channelId,
+    text,
+    paused: offline || voice.phase !== "idle",
+  });
   useEffect(() => {
     const restored = readDraft(workspaceId, channelId, Date.now(), accountSlot);
     setText(restored);
@@ -631,6 +657,7 @@ export function Composer({
   });
   const canSend =
     !consent.blocked &&
+    !voice.holding &&
     !offline &&
     attachBlock === null &&
     !expressionGone &&
@@ -799,7 +826,7 @@ export function Composer({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    suggest.onKeyDown();
+    if (suggest.onKeyDown(event)) return;
     // Self-healing: only Enter and Tab can be the key that commits a
     // composition, so any other key proves we are past one. Without this a
     // composition ended by something other than a keystroke (clicking send
@@ -834,9 +861,9 @@ export function Composer({
         justComposed,
         enterSends: !isMobile,
         quoteOpen: quote !== null,
-        // 입력칸 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 → 인용 차례로 하나씩 치운다.
-        previewOpen: linkPreview.cards.length > 0 || pendingExpression !== null,
-        // #5476 - 입력칸 위 이모티콘 추천 줄. Esc 는 이 줄을 먼저 닫고, ↑ 는 (캐럿이 첫 줄이면) 이 줄로 들어간다. Enter 는 이 줄과 상관없이 보내기다.
+        // 입력칸 위에 링크 카드가 떠 있다(저절로 떴다). Esc 는 이모티콘의 것(비슷한 것 → 고른 그림 → 추천 줄) → 링크 카드 → 인용 차례로 하나씩 치운다.
+        previewOpen: linkPreview.cards.length > 0,
+        // #5476 · #8110 - 고른 이모티콘과 추천 줄. Esc 는 이것을 먼저 치우고, ↑ 는 (캐럿이 첫 줄이면) 이 줄로 들어간다. Enter 는 이 줄과 상관없이 보내기다.
         ...suggest.keys(),
         // 캐럿이 첫 **화면** 줄일 때만(#5489 M1): 길게 감긴 한 문단의 아래 줄에서는 ↑ 가 글 안에서 움직인다. 재는 일은 거울을 만들어 배치를 읽는 것이라 함수로 넘기고,
         // 코어가 줄이 떠 있는 맨 ↑ 에서만 부른다.
@@ -846,7 +873,7 @@ export function Composer({
       }
     );
 
-    // 멘션 목록 다음이 추천 줄(Esc 닫기 · ↑ 들어가기), 그 다음이 링크 카드·미리 본 이모티콘·인용이다(`composerKeys.ts`가 순서와 이유를 적는다).
+    // 멘션 목록 다음이 고른 이모티콘과 추천 줄(Esc 치우기 · ↑ 들어가기), 그 다음이 링크 카드·인용이다(`composerKeys.ts`가 순서와 이유를 적는다).
     if (autocomplete.handleIntent(intent) || suggest.handleIntent(intent)) {
       event.preventDefault();
       return;
@@ -855,14 +882,14 @@ export function Composer({
     switch (intent) {
       case "send": {
         event.preventDefault();
-        if (canSend && !schedule.busy) trySend();
+        // 누르고 있는 Enter의 되풀이는 보내기가 아니다: 말을 끝낸 Enter에서 손을 떼기 전에 돌아온 글이 나가지 않게(#8098).
+        if (!event.repeat && canSend && !schedule.busy) trySend();
         return;
       }
       case "preview-dismiss":
-        // 멘션 목록 다음, 인용 앞이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다. 링크 카드가 먼저, 없으면 미리 본 이모티콘이다.
+        // 멘션 목록 다음, 인용 앞이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다.
         event.preventDefault();
-        if (linkPreview.cards.length > 0) dismissLinkPreview();
-        else suggest.dismissPreview();
+        dismissLinkPreview();
         return;
       case "edit-last":
         // 열었을 때만 키를 먹는다. 고칠 글이 없으면 ↑ 는 textarea 의 것으로 남는다(빈 입력칸이라 눈에 보이는 일이 없다).
@@ -913,8 +940,9 @@ export function Composer({
       data-testid="composer"
     >
       {/* 이모티콘 추천 줄(#5476)은 **독의 첫 자식**이다(#5489 H1): 줄의 기준 상자(높이 0)가 독 맨 위에 서야 줄이 아래의 레일·예약 배너·상태 줄·링크 카드·미리 보기를
-          덮지 않고 대화 목록 위에만 뜬다. 입력 폼 안에 두면 폼 앞의 그 줄들 위로 떨어진다. 절대 위치라 줄이 서고 져도 독·입력창은 움직이지 않는다. */}
-      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} />
+          덮지 않고 대화 목록 위에만 뜬다. 입력 폼 안에 두면 폼 앞의 그 줄들 위로 떨어진다. 절대 위치라 줄이 서고 져도 독·입력창은 움직이지 않는다.
+          고른 이모티콘의 판(#8110)도 이 안에 떠 있다. */}
+      <ComposerExpressionSuggest ref={suggest.rowRef} {...rowWhileListening(suggest.row, voice.live)} picked={livePending ?? pendingExpression} gone={expressionGone} />
       {/* 인용 칩(ADR-0148)은 카드 안 맥락 띠로 옮겼다(#4317). 읽는 순서는 그대로 맥락 -> 처리 -> 입력이다.
           첨부 줄(ADR-0151 D2)도 이제 입력 카드 **안**, 글 칸 바로 위에 선다(#5200). */}
       {agentNotice !== null && (
@@ -978,13 +1006,6 @@ export function Composer({
         onDismiss={dismissLinkPreview}
       />
       <ComposerMakeAsk scope={askScope} onRegistered={suggest.reread} onDismiss={() => inputRef.current?.focus()} />
-      {pendingExpression !== null && (
-        <ComposerExpressionPreview
-          expression={livePending ?? pendingExpression}
-          gone={expressionGone}
-          onCancel={suggest.dismissPreview}
-        />
-      )}
       <form
         onSubmit={onSubmit}
         className="relative p-3 pb-0 data-rail:pt-0"
@@ -1058,9 +1079,11 @@ export function Composer({
           testIdPrefix="composer"
           inputRef={inputRef}
           warn={secretBlocked}
+          listening={voice.live ? <VoiceParts voice={voice} place="row" text={text} testIdPrefix="composer" /> : null}
           tools={
             <ComposerTools
               testIdPrefix="composer"
+              mic={voice.on}
               onPickFiles={onFiles}
               attachDisabled={offline}
               onInsertMention={autocomplete.insertTrigger}
@@ -1128,9 +1151,11 @@ export function Composer({
               }
               showsSchedule={showsSchedule}
               schedule={schedule.menuProps}
+              mic={<VoiceMicButton voice={voice} testId="composer-mic" />}
             />
           }
         >
+          {voice.notice !== null && <VoiceParts voice={voice} place="above" text={text} testIdPrefix="composer" />}
           {bandShows && (
             <ComposerContextBand>
               {quote && (
@@ -1168,8 +1193,11 @@ export function Composer({
           <label className="sr-only" htmlFor="composer-input">
             {composerFieldLabel(formatMessage, channelLabel, recipient)}
           </label>
+          {voice.live && <VoiceParts voice={voice} place="text" text={text} testIdPrefix="composer" />}
           <ComposerTextArea
+            mark={voice.live ? null : suggest.mark}
             id="composer-input"
+            hidden={voice.live}
             ref={inputRef}
             value={text}
             // `rows`는 최소 높이만 정한다. 실제 높이는 `useAutoGrow`가 내용에서 재고,
@@ -1250,6 +1278,7 @@ export function Composer({
             // 포커스 표시는 한 컨트롤인 바깥 그릇이 진다(글 칸의 옷은 스레드 입력창과 한 벌이다).
             className={COMPOSER_TEXTAREA_CLASS}
           />
+          {voice.near !== null && <VoiceParts voice={voice} place="near" text={text} testIdPrefix="composer" />}
         </ComposerCard>
         <TypingLine blocked={offline ? blockedLine : null} />
       </form>

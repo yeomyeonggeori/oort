@@ -10,7 +10,8 @@
 //      dressed as a communication notification (`PushCommunicationDescriptor`). Everything the design
 //      table (#4316 설계 1) and the two switches (설계 3) decide is decided here, and `sim-check` runs it.
 //   2. `PushPresentationAssembler` — reads the roster/message, the channel name, the switches and finds the
-//      sender's photo in the fixed order cache → one bounded REST read → a drawn initial.
+//      sender's photo in the fixed order cache → one bounded REST read → the agent's official face from this
+//      bundle (only when nobody uploaded a picture, #8092) → a drawn initial.
 //   3. `PushCommunicationPresenter` (iOS only, Intents) — donates the interaction and applies it to the
 //      content. It re-asks the switch AFTER the donation: a person who turned 「보낸 사람 표시」 off while
 //      the extension was working must not end up with a donated interaction and a named notification.
@@ -28,7 +29,10 @@
 //     donation or a failed update delivers the ordinary content instead of dropping the notification.
 //   · added: layers 1 and 2, the switches, the photo order, the sender-hiding look.
 // =============================================================================
+import CoreGraphics
 import Foundation
+import ImageIO
+import ImageIO
 
 // MARK: - words
 
@@ -180,6 +184,8 @@ public enum PushAvatarSource: Equatable, Sendable {
     case cache
     /// Read from the server within the bound, and stored.
     case download
+    /// The official face of this agent, from the extension's own bundle (#8092).
+    case bundled
     /// The phone's own initial, drawn here.
     case generated
     /// Nothing at all: the system draws its own monogram.
@@ -251,17 +257,60 @@ public struct PushAvatarURLSessionDownloader: PushAvatarDownloading {
     }
 }
 
+/// The official faces (#8092): the very files the app's own list and timeline draw, one small size of each.
+public enum PushBrandFaceArt {
+    public typealias Read = @Sendable (PushBrandFace) -> Data?
+
+    /// The extension's bundle. `Bundle.main` is the .appex inside a notification extension.
+    public static let bundled: Read = { face in
+        Bundle.main.url(forResource: face.rawValue, withExtension: "png").flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// The face on a white plate: most of the files have see-through corners, and the system puts whatever
+    /// it likes behind them. Claude's mark keeps the margin the app gives it (`MARK_RATIO` in `Avatar.tsx`).
+    /// Never drawn larger than the file is.
+    static func png(_ face: PushBrandFace, from data: Data) -> Data? {
+        guard let edge = MomoPushPresentationImage.longestEdge(of: data), edge > 0,
+              edge <= MomoPushPresentationContract.extensionSourceMaxEdge,
+              let source = CGImageSourceCreateWithData(data as CFData, nil)
+        else { return nil }
+        let side = min(edge, MomoPushPresentationContract.avatarMaxPixels)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+        ]
+        guard let art = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let context = CGContext(
+                  data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        let plate = CGRect(x: 0, y: 0, width: side, height: side)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(plate)
+        context.interpolationQuality = .high
+        let margin = face == .claude ? CGFloat(side) * 0.18 : 0
+        context.draw(art, in: plate.insetBy(dx: margin, dy: margin))
+        return context.makeImage().flatMap(MomoPushPresentationImage.encodePNG)
+    }
+}
+
 public struct PushAvatarSourcing: Sendable {
     private let cache: MomoPushPresentationCache?
     private let downloader: (any PushAvatarDownloading)?
+    private let readFace: PushBrandFaceArt.Read
 
-    public init(cache: MomoPushPresentationCache?, downloader: (any PushAvatarDownloading)?) {
+    public init(
+        cache: MomoPushPresentationCache?, downloader: (any PushAvatarDownloading)?,
+        readFace: @escaping PushBrandFaceArt.Read = PushBrandFaceArt.bundled
+    ) {
         self.cache = cache
         self.downloader = downloader
+        self.readFace = readFace
     }
 
-    /// The order is the design's (#4316 설계 2): the App Group cache, then one bounded read, then a drawn
-    /// initial. A photo is only worth its time while the extension has time: with less than
+    /// The order is the design's (#4316 설계 2): the App Group cache, then one bounded read, then the official
+    /// face of an agent nobody gave a picture (#8092), then a drawn initial. The official face is not written to
+    /// the cache: it is already in the bundle, and the cache speaks of uploaded pictures. A photo is only worth its time while the extension has time: with less than
     /// `downloadBudget` seconds left the read is skipped, and the notification goes out with an initial
     /// rather than late.
     public func png(
@@ -288,6 +337,9 @@ public struct PushAvatarSourcing: Sendable {
                 return (png, .download)
             }
         }
+        if author.avatar == nil, let face = author.face, let png = readFace(face).flatMap({ PushBrandFaceArt.png(face, from: $0) }) {
+            return (png, .bundled)
+        }
         let initial = MomoPushPresentationAvatar.initial(of: author.displayName)
         if let drawn = MomoPushPresentationAvatar.png(initial: initial, kind: author.isAgent ? .agent : .human) {
             return (drawn, .generated)
@@ -310,14 +362,17 @@ public struct PushPresentationAssembler: Sendable {
     private let resolver: PushNotificationResolver
     private let container: MomoPushPresentationContainer?
     private let downloader: (any PushAvatarDownloading)?
+    private let readFace: PushBrandFaceArt.Read
     private let clock: @Sendable () -> Date
 
     public init(
         resolver: PushNotificationResolver,
         container: MomoPushPresentationContainer?,
         downloader: (any PushAvatarDownloading)?,
+        readFace: @escaping PushBrandFaceArt.Read = PushBrandFaceArt.bundled,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
+        self.readFace = readFace
         self.resolver = resolver
         self.container = container
         self.downloader = downloader
@@ -341,7 +396,7 @@ public struct PushPresentationAssembler: Sendable {
         guard plain.communication != nil, let author = resolution.author else {
             return PushPresentationResult(presentation: plain, avatarSource: .none)
         }
-        let sourcing = PushAvatarSourcing(cache: container?.cache, downloader: downloader)
+        let sourcing = PushAvatarSourcing(cache: container?.cache, downloader: downloader, readFace: readFace)
         let photo = await sourcing.png(for: author, session: session, remaining: remaining, now: clock())
         let dressed = PushPresentationPlanner.plan(
             envelope: envelope, resolution: resolution, settings: settings, channel: channel, avatarPNG: photo.data)

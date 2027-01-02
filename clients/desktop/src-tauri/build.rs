@@ -31,6 +31,9 @@ const APP_COMMANDS: &[&str] = &[
     "locale_preference_write",
     "locale_menu_set",
     "deep_link_take_pending",
+    // The conversation an `oort://open` link asks for (#8092). Granted to the main window in
+    // capabilities/default.json.
+    "deep_link_take_open",
     "discovery_start",
     "discovery_stop",
     "notification_permission",
@@ -76,6 +79,12 @@ const APP_COMMANDS: &[&str] = &[
     "app_runs_unsent",
     "app_runs_seal",
     "app_runs_keep_pending",
+    // Writing by voice on this Mac (#8098, ADR-0232 증보 2): start, finish, cancel, status. Granted only by
+    // capabilities/dictation.json.
+    "dictation_start",
+    "dictation_finish",
+    "dictation_cancel",
+    "dictation_status",
     "keychain_available",
     // Desktop: the webview's handle for the stored token (#3106).
     "keychain_refresh_token_handle",

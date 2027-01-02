@@ -538,7 +538,7 @@ describe("liveTypists", () => {
       isEligible: humansOnly,
     }).map((id) => names[id]);
     expect(ordered).toEqual(["이도현", "박지우"]);
-    expect(sentenceOf(ordered, WEB_TYPING_KEYS)).toBe("이도현님, 박지우님이 작성 중…");
+    expect(sentenceOf(ordered, WEB_TYPING_KEYS)).toBe("이도현 님, 박지우 님이 작성 중…");
     expect(sentenceOf(ordered, PHONE_TYPING_KEYS)).toBe("이도현, 박지우 작성 중");
   });
 
@@ -582,9 +582,9 @@ describe("typingLineParts", () => {
   it("names one person, two people, and collapses from three on (fixed rule)", () => {
     expect(TYPING_AGGREGATE_THRESHOLD_FALLBACK).toBe(3);
     // 웹 키 (기본)
-    expect(sentenceOf(["이도현"])).toBe("이도현님이 작성 중…");
-    expect(sentenceOf(["이도현", "김민서"])).toBe("이도현님, 김민서님이 작성 중…");
-    expect(sentenceOf(["이도현", "김민서", "박지우"])).toBe("이도현님 외 2명이 작성 중…");
+    expect(sentenceOf(["이도현"])).toBe("이도현 님이 작성 중…");
+    expect(sentenceOf(["이도현", "김민서"])).toBe("이도현 님, 김민서 님이 작성 중…");
+    expect(sentenceOf(["이도현", "김민서", "박지우"])).toBe("이도현 님 외 2명이 작성 중…");
     // 폰 키 — 한국어는 예전 글과 글자째 같다(1명 · 2명 · 3명 이상)
     expect(sentenceOf(["이도현"], PHONE_TYPING_KEYS)).toBe("이도현 작성 중");
     expect(sentenceOf(["이도현", "김민서"], PHONE_TYPING_KEYS)).toBe("이도현, 김민서 작성 중");
@@ -596,20 +596,20 @@ describe("typingLineParts", () => {
     expect(typingLineParts(ko, ["이도현"], WEB_TYPING_KEYS)).toEqual({
       lead: [
         { text: "이도현", name: true },
-        { text: "님이", name: false },
+        { text: " 님이", name: false },
       ],
       tail: " 작성 중…",
-      label: "이도현님이 작성 중",
+      label: "이도현 님이 작성 중",
     });
     expect(typingLineParts(ko, ["이도현", "김민서"], WEB_TYPING_KEYS)).toEqual({
       lead: [
         { text: "이도현", name: true },
-        { text: "님, ", name: false },
+        { text: " 님, ", name: false },
         { text: "김민서", name: true },
-        { text: "님이", name: false },
+        { text: " 님이", name: false },
       ],
       tail: " 작성 중…",
-      label: "이도현님, 김민서님이 작성 중",
+      label: "이도현 님, 김민서 님이 작성 중",
     });
     expect(typingLineParts(ko, ["이도현", "김민서"], PHONE_TYPING_KEYS)).toEqual({
       lead: [
@@ -655,8 +655,8 @@ describe("typingLineParts", () => {
   });
 
   it("strips the trailing ellipsis from the assistive label (M-2)", () => {
-    expect(typingLineParts(ko, ["이도현"], WEB_TYPING_KEYS)?.label).toBe("이도현님이 작성 중");
-    expect(typingLineParts(ko, ["이도현", "김민서", "박지우"], WEB_TYPING_KEYS)?.label).toBe("이도현님 외 2명이 작성 중");
+    expect(typingLineParts(ko, ["이도현"], WEB_TYPING_KEYS)?.label).toBe("이도현 님이 작성 중");
+    expect(typingLineParts(ko, ["이도현", "김민서", "박지우"], WEB_TYPING_KEYS)?.label).toBe("이도현 님 외 2명이 작성 중");
     expect(typingLineParts(ko, ["이도현", "김민서", "박지우"], PHONE_TYPING_KEYS)?.label).toBe("이도현 외 2명 작성 중");
     expect(typingLineParts(en, ["Alice"], WEB_TYPING_KEYS)?.label).toBe("Alice is typing");
   });
@@ -880,9 +880,9 @@ describe("typingLeadCells — 이름마다 한 칸 (#5582 R2-M1)", () => {
       { text: "이하늘", name: true },
     ]);
     expect(cells(["김민수", "이하늘"], WEB_TYPING_KEYS, ko)).toEqual([
-      { text: "김민수님,", name: true },
+      { text: "김민수 님,", name: true },
       { text: " ", name: false },
-      { text: "이하늘님이", name: true },
+      { text: "이하늘 님이", name: true },
     ]);
     expect(cells(["Alice", "Bob"], PHONE_TYPING_KEYS, en)).toEqual([
       { text: "Alice", name: true },

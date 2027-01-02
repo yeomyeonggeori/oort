@@ -120,11 +120,14 @@
   --control-line: light-dark(color-mix(in srgb, var(--ink) 32%, transparent), color-mix(in srgb, var(--ink) 20%, transparent));
   /* 눌리지 않는 꼬리표의 옅은 채움(업무 화면). 어느 면 위에서도 한 단 갈리게 투명한 잉크로 둔다. */
   --tag-fill: color-mix(in srgb, var(--ink) 6%, transparent);
-  /* 선택 행의 안쪽 고리 (#3280, #3282 Medium 「다크 선택 줄 대비」). 다크에서 선택 행의 면
-   * (--surface #1b1e25)이 창 바닥(#171a20~#0f141c) 위에 서면 면 차이가 약 1.1:1이라 선택이
-   * 그림자 하나에만 기댔다. 다크에서만 --line-strong(3:1) 1px 고리를 두르고, 라이트는 투명이라
-   * 그대로다. `sidebar-row-selected`·현재 워크스페이스 타일·세션 목록 선택 줄이 같은 토큰을 읽는다. */
-  --selected-edge: light-dark(transparent, var(--line-strong));
+  /* 목록에서 고른 줄 (owner 2027-01-02, #8092). 밝게는 흰 면에 가는 테와 그림자, 어둡게는 테도 그림자도 없이 한 단 밝은 면 하나다
+   * (새벽하늘에서 #2c2f37, 시안 A #2b2f38). 섞어서 만들어 다른 테마에서도 그 테마의 색으로 밝아진다. 대비를 높인 화면에서만 3:1
+   * 테두리를 두른다(아래 `prefers-contrast`). 사이드바 · 설정 목록 · 현재 워크스페이스 타일 · 세션 목록 · 프로젝트 목록이 이 셋을 함께 읽는다. */
+  --selected-row: light-dark(var(--surface), color-mix(in srgb, var(--line-strong) 19%, var(--surface)));
+  --selected-row-rest:
+    0 0 0 1px light-dark(color-mix(in srgb, var(--ink) 8%, transparent), transparent),
+    0 1px 2px light-dark(rgba(40,30,20,.05), transparent);
+  --selected-edge: transparent;
   /* 대화 머리의 구분 그림자 (#4591, owner 2026-10-26). 머리 아래 1px 선(`--line`) 대신 판 위에 옅게
    * 드리우는 두 겹이다: 머리 가장자리에 붙는 좁은 그림자 하나, 한 뼘 아래로 번지는 그림자 하나.
    * **고도 단이 아니다.** ADR-0179 D6의 고도는 rest·float 두 단이고 3단을 들이지 않는다(§2.6). 이 값은 떠 있는
@@ -2276,6 +2279,12 @@
   }
 }
 
+@media (prefers-contrast: more) {
+  :root {
+    --selected-edge: var(--line-strong);
+  }
+}
+
 :root {
   --ink-base: var(--ink);
   --ink-muted-base: var(--ink-muted);
@@ -2435,6 +2444,9 @@
   @media (height <= 780px) {
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* 고른 줄의 테가 설 자리(#8092). 낮은 창에서는 이 열이 구르는 상자다. */
+    padding-inline: 2px;
+    margin-inline: -2px;
     /* 스크롤 단서(#3358 검수 M)는 아래 `sidebar-list-cue`가 마스크로 맡는다(#3574). */
   }
 }
@@ -2457,6 +2469,8 @@
   /* 마지막 줄을 고르면 그 줄의 테와 그림자(rest, #8107)가 스크롤 상자 끝에서 잘린다. 자리는 그대로 두고 상자만 그만큼 넓힌다. */
   padding-block-end: 2px;
   margin-block-end: -2px;
+  padding-inline: 2px;
+  margin-inline: -2px;
 
   @media (height <= 780px) {
     max-block-size: none;
@@ -2466,6 +2480,9 @@
 @utility sidebar-list-body {
   flex: 1 1 0%;
   min-block-size: 0;
+  /* 고른 줄의 테가 좌우에서 잘리지 않게(#8092). 세로로 구르는 상자는 가로도 자른다. 줄의 자리는 그대로다. */
+  padding-inline: 2px;
+  margin-inline: -2px;
 
   @media (height <= 780px) {
     flex: none;
@@ -2538,8 +2555,8 @@
 }
 
 /* 행 (시안 `.a-srow`): 높이 34 · 좌우 10 · 반경 10 · 간격 10 · 14 글자 ·
- * 아이콘 18. 안 읽음은 굵기(700)와 잉크 아이콘이다. 선택 행은 흰 면 + rest
- * 그림자로 띄운다(`sidebar-row-selected`, owner 결정 2026-09-26: 호박색으로
+ * 아이콘 18. 안 읽음은 굵기(700)와 잉크 아이콘이다. 선택 행은 `--selected-row`
+ * 면이다(`sidebar-row-selected`, owner 결정 2026-09-26: 호박색으로
  * 칠하지 않는다. 호박색은 안 읽음·멘션 신호에만). */
 @utility sidebar-row {
   display: flex;
@@ -2604,20 +2621,14 @@
   }
 }
 @utility sidebar-row-selected {
-  background-color: var(--surface);
+  background-color: var(--selected-row);
   box-shadow:
-    var(--elevation-rest),
+    var(--selected-row-rest),
     inset 0 0 0 1px var(--selected-edge);
   font-weight: 700;
 
   & [data-row-icon] {
     color: var(--ink);
-  }
-
-  @media (prefers-contrast: more) {
-    box-shadow:
-      var(--elevation-rest),
-      inset 0 0 0 1px var(--line-strong);
   }
 }
 
@@ -2725,10 +2736,11 @@
   min-block-size: var(--rail-places-floor);
   gap: var(--spacing-1);
 }
-/* 현재 워크스페이스 타일 (#3280): 선택 행과 같은 문법(rest 그림자 + 다크 안쪽 고리). */
+/* 현재 워크스페이스 타일 (#3280): 선택 행과 같은 면 · 테 · 그림자. */
 @utility rail-tile-current {
+  background-color: var(--selected-row);
   box-shadow:
-    var(--elevation-rest),
+    var(--selected-row-rest),
     inset 0 0 0 1px var(--selected-edge);
 }
 /* 다중 워크스페이스 레일 막대 · 타일 (시안 5 K1 · #6657).
@@ -5077,10 +5089,10 @@
   font-size: calc(var(--spacing-avatar-hero) * 0.4);
   line-height: 1;
   /* 판(`--ground`) 위에서 면이 묻히지 않게: rest 그림자(가는 테 포함), 다크에서는 거기에
-   * 3:1 링(`--selected-edge`)을 덧댄다. */
+   * 3:1 링을 덧댄다. 고른 표시가 아니라 얼굴의 윤곽이라 `--selected-edge`를 읽지 않는다. */
   box-shadow:
     var(--elevation-rest),
-    inset 0 0 0 1px var(--selected-edge);
+    inset 0 0 0 1px light-dark(transparent, var(--line-strong));
   /* 선은 글자만 있는 얼굴의 윤곽이다. 그림이 서면 걷는다(#8126). */
   &:has(img) {
     box-shadow: none;
@@ -5398,7 +5410,7 @@
 
 /* 설정 섹션 목록 (#1867, #3064, #3578). 넓은 창에서는 240 열이고 **선이 없다**:
  * 목록은 창 바닥(그라데이션) 위에 자기 바탕 없이 서고, 선택 행은 앱 사이드바와 같은
- * `sidebar-row-selected`(흰 면 + rest 그림자)다. 600 미만에서는 본문 위의 **한 줄**이다.
+ * `sidebar-row-selected`(`--selected-row` 면)다. 600 미만에서는 본문 위의 **한 줄**이다.
  *
  * 한 줄인 이유(#3064): 앞 판은 폰에서 목록을 세로로 두고 높이를 308로 잘랐다
  * (#1867 M-1). 그러면 390×844에서 목록과 본문이 위아래로 포개진 두 스크롤 판이
@@ -5438,6 +5450,9 @@
     gap: var(--spacing-2);
     overflow-x: auto;
     overflow-y: hidden;
+    /* 위아래 2: 고른 칸의 선과 그림자가 잘리지 않을 자리(#8092). 바깥으로 되돌려 줄의 높이는 그대로다. */
+    padding-block: 2px;
+    margin-block: -2px;
     padding-inline: var(--spacing-6);
     scroll-padding-inline: var(--tap-target);
     mask-image: linear-gradient(
@@ -6565,6 +6580,58 @@
  * (`exerciseHeadClauseBand`). 절 단위 생략이 먼저 도는 덕분에 이 줄은
  * **평소에는 아무 일도 하지 않는다**: 드는 폭에서는 접힐 것이 없고, 안 드는
  * 폭에서는 이미 절이 하나뿐이다. */
+/* 글 칸의 낱말 물들이기 (#8110). 겹친 글이 보이는 동안 textarea 는 글자의 **칠만** 비운다: `color` 는 그대로라 캐럿과 조합 밑줄, 고른 글의 바탕은 그대로 보인다.
+ * 겹친 글은 textarea 의 줄바꿈을 그대로 따른다(`pre-wrap` + 낱말이 길면 아무 데서나). */
+@utility composer-marked {
+  -webkit-text-fill-color: transparent;
+
+  &::selection {
+    -webkit-text-fill-color: transparent;
+  }
+}
+@utility composer-mark {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+/* 말로 쓰기 (#8098). 글 칸 자리에 서는 읽기 전용 글은 글 칸과 같은 높이까지 자란다(다섯 줄, `COMPOSER_MAX_ROWS`). */
+@utility voice-text {
+  max-block-size: calc(5lh + var(--spacing-4));
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 말이 서는 자리. 깜빡이지 않는다: 움직이는 것은 들어오는 글과 물결이다. */
+@utility voice-caret {
+  display: inline-block;
+  inline-size: 2px;
+  block-size: 1.2em;
+  margin-inline: 1px;
+  vertical-align: text-bottom;
+  border-radius: 1px;
+  background: var(--signal);
+}
+@utility voice-wave {
+  block-size: 26px;
+}
+@utility voice-progress {
+  display: inline-flex;
+  /* 좁으면 글보다 먼저 줄어든다: 안내가 여러 줄로 접히지 않게. */
+  flex: 0 1000 160px;
+  min-inline-size: 40px;
+}
+/* 마이크가 선 도구 줄이 가장 좁은 카드(대화 옆 스레드)에서 넘칠 때 이모지 단추가 물러난다. */
+@utility composer-yields-to-mic {
+  display: contents;
+
+  @container (width < 208px) {
+    display: none;
+  }
+}
+
 @utility composer-placeholder {
   &::placeholder {
     max-block-size: 1lh;
@@ -7308,6 +7375,79 @@
     border: 1px solid var(--line-strong);
   }
 }
+/* 「앱에서 열기」 (#8092, owner 2027-01-02): 내 이름 위에 늘 서는 낮은 판. 그림자 없이 옅은 잉크 한 겹과 가는 테로 바탕에 얹힌다. 면과 테를 이
+ * 자리에서 섞는 까닭은 `rail-item`과 같다: 띠 위에서는 `--ink`가 띠의 글자색으로 다시 묶인다. 접힌 옆줄에서는 앱 아이콘만 남는다. */
+@utility open-in-app {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--ink);
+  text-decoration: none;
+
+  & > img {
+    flex: none;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    /* 앱 아이콘 타일의 모서리. 그림도 같은 모서리로 잘려 있다. */
+    border-radius: 22.5%;
+  }
+  & > svg {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    color: var(--icon);
+  }
+  &[data-placement="row"] {
+    --open-plate: var(--band-fill, light-dark(color-mix(in srgb, var(--surface) 62%, transparent), color-mix(in srgb, var(--ink) 5%, transparent)));
+    --open-plate-hover: var(--band-fill-strong, light-dark(var(--surface), color-mix(in srgb, var(--ink) 9%, transparent)));
+    gap: 10px;
+    inline-size: 100%;
+    min-block-size: var(--spacing-control-lg);
+    @media (width < 600px) {
+      min-block-size: var(--tap-target);
+    }
+    margin-block-start: var(--spacing-2);
+    padding-inline: 8px 10px;
+    border-radius: 12px;
+    background-color: var(--open-plate);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
+    font-weight: 600;
+    &:hover {
+      background-color: var(--open-plate-hover);
+    }
+    &:active {
+      background-color: color-mix(in srgb, var(--ink) 12%, transparent);
+    }
+    /* 낮은 창에서는 목록의 자리가 먼저다: 연결 안내와 함께 서면 목록에 세 줄도 남지 않는다. */
+    @media (height < 480px) {
+      display: none;
+    }
+  }
+  &[data-placement="rail"] {
+    justify-content: center;
+    inline-size: var(--spacing-control-lg);
+    block-size: var(--spacing-control-lg);
+    border-radius: 12px;
+    & > img {
+      inline-size: 1.75rem;
+      block-size: 1.75rem;
+    }
+    &:hover {
+      background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+    }
+    &:active {
+      background-color: color-mix(in srgb, var(--ink) 13%, transparent);
+    }
+  }
+  @media (prefers-contrast: more) {
+    &[data-placement="row"] {
+      box-shadow: inset 0 0 0 1px var(--line-strong);
+    }
+  }
+}
+
 @utility update-fill {
   position: absolute;
   inset: 0;

@@ -35,6 +35,11 @@ use url::Url;
 /// in `lib/tauri.ts` for no one's benefit. Nobody outside the shell sees it.
 pub const DEEP_LINK_EVENT: &str = "momo:deep-link";
 
+/// Tells the webview that an `oort://open` link is waiting (#8092). It carries nothing: the page asks for
+/// the link with `deep_link_take_open`, so one that arrived before anybody was listening, or while the
+/// person was signed out, is still there.
+pub const OPEN_LINK_EVENT: &str = "momo:open-link";
+
 /// The scheme links are minted with (goal B13, momo -> oort).
 const JOIN_SCHEME: &str = "oort";
 
@@ -44,6 +49,7 @@ const JOIN_SCHEME: &str = "oort";
 /// the OS so both actually reach this parser.
 const ACCEPTED_SCHEMES: [&str; 2] = [JOIN_SCHEME, "momo"];
 const JOIN_ACTION: &str = "join";
+const OPEN_ACTION: &str = "open";
 
 /// A join link the webview can prefill from.
 ///
@@ -88,6 +94,63 @@ pub fn parse_join(url: &Url) -> Option<JoinLink> {
         server,
         code,
     })
+}
+
+/// The conversation a person was looking at in the browser (#8092): two ids and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenLink {
+    pub workspace_id: String,
+    /// `None` when the page was not a conversation.
+    pub channel_id: Option<String>,
+}
+
+/// What an `oort://open` link asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenAsk {
+    /// `oort://open` with no parameters: bring the app forward, as it always did.
+    Forward,
+    Conversation(OpenLink),
+}
+
+/// Parses an open link, or `None` for anything else. A value that is not a UUID drops the whole link.
+pub fn parse_open(url: &Url) -> Option<OpenAsk> {
+    if !ACCEPTED_SCHEMES.contains(&url.scheme()) || resolved_action(url)? != OPEN_ACTION {
+        return None;
+    }
+    let query = url.query().unwrap_or("");
+    if query.is_empty() {
+        return Some(OpenAsk::Forward);
+    }
+    let mut workspace: Option<String> = None;
+    let mut channel: Option<String> = None;
+    for (name, value) in query_pairs(query) {
+        match name.to_ascii_lowercase().as_str() {
+            "ws" if workspace.is_none() => workspace = Some(value),
+            "channel" if channel.is_none() => channel = Some(value),
+            _ => {}
+        }
+    }
+    let workspace_id = uuid(&workspace?)?;
+    let channel_id = match channel.as_deref() {
+        None | Some("") => None,
+        Some(value) => Some(uuid(value)?),
+    };
+    Some(OpenAsk::Conversation(OpenLink {
+        workspace_id,
+        channel_id,
+    }))
+}
+
+/// `value` in lower case when it is written as a UUID.
+fn uuid(value: &str) -> Option<String> {
+    let value = value.trim();
+    let shaped = value.len() == 36
+        && value.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        });
+    shaped.then(|| value.to_ascii_lowercase())
 }
 
 /// The action is the authority (`oort://join`) or, when the link omits the
@@ -136,12 +199,25 @@ fn decode(value: &str) -> String {
 pub struct DeepLinkState {
     pending: Mutex<Vec<JoinLink>>,
     webview_ready: AtomicBool,
+    /// The last open link nobody has taken yet. A newer one replaces it: the person is looking at that one.
+    open: Mutex<Option<OpenLink>>,
 }
 
 impl DeepLinkState {
     /// Route one incoming link: emit it if the webview is listening, buffer it
-    /// otherwise. Links that are not a join link are dropped silently.
+    /// otherwise. Links that are neither a join nor an open link are dropped silently.
     pub fn deliver<R: Runtime>(&self, app: &AppHandle<R>, url: &Url) {
+        if let Some(ask) = parse_open(url) {
+            #[cfg(desktop)]
+            crate::main_window::bring_forward(app);
+            if let OpenAsk::Conversation(link) = ask {
+                if let Ok(mut open) = self.open.lock() {
+                    *open = Some(link);
+                }
+                let _ = app.emit(OPEN_LINK_EVENT, ());
+            }
+            return;
+        }
         let Some(link) = parse_join(url) else {
             return;
         };
@@ -170,9 +246,81 @@ pub fn deep_link_take_pending(state: State<'_, DeepLinkState>) -> Vec<JoinLink> 
         .unwrap_or_default()
 }
 
+/// The open link that is waiting, once. Only the signed-in page asks.
+#[tauri::command]
+pub fn deep_link_take_open(state: State<'_, DeepLinkState>) -> Option<OpenLink> {
+    state.open.lock().ok().and_then(|mut open| open.take())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::Manager;
+
+    const WS: &str = "00000000-0000-7000-8000-0000000000a1";
+    const CHANNEL: &str = "00000000-0000-7000-8000-0000000002b1";
+
+    fn open(raw: &str) -> Option<OpenAsk> {
+        parse_open(&Url::parse(raw).expect("test link parses as a URL"))
+    }
+
+    fn conversation(channel: Option<&str>) -> Option<OpenAsk> {
+        Some(OpenAsk::Conversation(OpenLink {
+            workspace_id: WS.into(),
+            channel_id: channel.map(Into::into),
+        }))
+    }
+
+    #[test]
+    fn an_open_link_carries_two_ids_in_any_order_and_case() {
+        let link = format!("oort://open?ws={WS}&channel={CHANNEL}");
+        assert_eq!(open(&link), conversation(Some(CHANNEL)));
+        let other = format!(
+            "momo:open?utm=x&CHANNEL={}&ws={WS}&ws=second",
+            CHANNEL.to_uppercase()
+        );
+        assert_eq!(open(&other), conversation(Some(CHANNEL)));
+        assert_eq!(open(&format!("oort://open?ws={WS}")), conversation(None));
+        assert_eq!(open("oort://open"), Some(OpenAsk::Forward));
+    }
+
+    #[test]
+    fn a_strange_open_link_is_dropped_whole() {
+        for raw in [
+            format!("oort://open?channel={CHANNEL}"),
+            "oort://open?ws=1".into(),
+            format!("oort://open?ws={WS}&channel=../settings"),
+            format!("oort://open?ws={WS}&channel={CHANNEL}0"),
+            format!("oort://open?ws=%7B{WS}%7D"),
+            format!("https://open?ws={WS}"),
+            format!("oort://work?ws={WS}"),
+        ] {
+            assert_eq!(open(&raw), None, "{raw}");
+        }
+    }
+
+    /// The newest link waits for the page, is handed over once, and never lands in the invite buffer.
+    #[cfg(desktop)]
+    #[test]
+    fn an_open_link_waits_until_it_is_taken_once() {
+        let app = tauri::test::mock_app();
+        app.manage(DeepLinkState::default());
+        let state = app.state::<DeepLinkState>();
+        let before = crate::main_window::forwarded();
+        let deliver = |raw: String| state.deliver(app.handle(), &Url::parse(&raw).unwrap());
+        deliver(format!("oort://open?ws={WS}"));
+        deliver(format!("oort://open?ws={WS}&channel={CHANNEL}"));
+        deliver("oort://open".into());
+        deliver("oort://open?ws=strange".into());
+        assert_eq!(crate::main_window::forwarded(), before + 3);
+        let taken = deep_link_take_open(app.state::<DeepLinkState>());
+        assert_eq!(
+            taken.map(OpenAsk::Conversation),
+            conversation(Some(CHANNEL))
+        );
+        assert_eq!(deep_link_take_open(app.state::<DeepLinkState>()), None);
+        assert!(deep_link_take_pending(app.state::<DeepLinkState>()).is_empty());
+    }
 
     fn parse(raw: &str) -> Option<JoinLink> {
         parse_join(&Url::parse(raw).expect("test link parses as a URL"))

@@ -431,7 +431,7 @@ describe("존칭은 사람에게만", () => {
     searchMessages.mockResolvedValue({ hits: [] });
     const host = await mountAt(`/search?q=배포&channel=${CH_DM}`);
     const empty = host.querySelector('[data-testid="search-empty"]');
-    expect(empty?.textContent).toContain("김인턴님과의 대화에는");
+    expect(empty?.textContent).toContain("김인턴 님과의 대화에는");
   });
 
   it("디렉터리가 안 왔으면 존칭 없는 문장으로 물러난다", async () => {

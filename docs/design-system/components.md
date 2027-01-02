@@ -123,7 +123,7 @@
 | 올림 | 주 · 위험은 흐림 90%(`hover:opacity-90`), 보조는 `--control-fill-hover`, 조용한은 `--surface-hover` 채움. 포인터가 올라가는 기기에서만 | 변형의 `hover:*` |
 | 눌림 | 98%로 줄어든다(`press`, `--motion-instant` 0.12s) | 바탕 줄의 `press` |
 | 초점 | 키보드 초점에서만(`:focus-visible`) 2px 인셋 링. 채움 단추(주 `focus-ring-on-primary` · 위험 `focus-ring-on-fill`)는 바깥 2px 채움을 남기고 안쪽으로 더 당겨(`-4px`) 알약이 작아져 보이지 않게 하며, 보조 · 조용한 단추는 신호색(`-2px`)이다 | `focus-visible:focus-ring` |
-| 잠김 | 흐림 50%, 포인터가 닿지 않고 초점에서 빠진다 | `disabled` |
+| 잠김 | 흐림 50%, 포인터가 닿지 않고 초점에서 빠진다. 초점을 남기는 자리는 `aria-disabled`로 잠그고, 그때도 올림 · 눌림 시각이 서지 않는다 | `disabled` · `aria-disabled` |
 | 진행 중 | 글자 앞에 돌림 표시(`Loader2` 16, `spinner-busy` — 동작 줄이기에서는 8단으로 끊어 돈다) + 부르는 쪽이 넘긴 낱말(「저장 중」). **흐려지지 않고**, 올림 · 눌림 시각이 서지 않으며, 누름이 전달되지 않는다(마우스 · Enter · Space · 폼의 암묵 제출 모두 0회, 위로도 퍼지지 않는다). `aria-busy="true"` · `aria-disabled="true"`가 서고, `disabled`가 아니라서 초점은 그 자리에 남는다 | `busy` (새로) |
 
 **진행 중의 폭과 높이.** 높이는 바뀌지 않는다(잰 값: 기본 38 → 38, 작게 32 → 32, 크게 40 → 40, 원형 34 → 34). 폭은 내용을 따른다. 같은 낱말이면 쉼 폭에 24(돌림 표시 16 + 사이 8)가 더해지고, 낱말이 바뀌면 그 길이 차이도 더해진다(가로 여백이 15이던 때의 잰 값: 기본 크기 「저장」 54.2 → 「저장 중」 93.8). 원형은 글리프 자리를 돌림 표시가 대신해서 34 그대로다. 옆 단추가 밀리면 안 되는 자리라면 부르는 쪽이 `min-w-*`를 준다.
@@ -345,7 +345,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 카드 머리 | `clients/web/src/design/ui/card-head.tsx` (`CardHead`) | 아이콘 칸 36 × 36(`size-admin-tile`, 모서리 10 `rounded-md`, 면 `--surface-muted`, 개인/에이전트 강조는 `--agent-soft`) · 칸과 이름 사이 8(`gap-2`) · 이름 15 / 600(`text-body font-semibold`) · 수 칩(`StatusChip`) · 오른쪽 끝 권한 표시나 단추 하나(`trailing`) | 구획 카드의 첫 줄. 아이콘은 `lucide-react` 16px 정적 import만 |
 | 상태 칩 | `clients/web/src/design/ui/status-chip.tsx` (`StatusChip`, `features/common/chip.ts` 재수출) | 높이 20(`min-h-admin-chip`) · 좌우 안쪽 8(`px-2`) · 모서리 10(`rounded-md`) · 글자 12 / 500(`text-meta font-medium`) · 테두리 없음 | 다섯 뜻: `ok`(좋음, `--ok-soft`/`--ok`) · `warn`(챙길 것, `--warn-soft`/`--warn`) · `neutral`(보통, `--muted-soft`/`--ink-muted`) · `agent`(나만/에이전트, `--agent-soft`/`--agent`) · `danger`(위험, `--danger-soft`/`--danger`). 색만이 아니라 낱말로도 뜻이 읽힌다. 기존 타임라인·워크스트림의 `CHIP_CLASS`(모서리 6 `rounded-sm` · 좌우 8 · 위아래 1 · 글자 11/500)는 기존 화면 시각 유지용으로 남기고 `chipVessel.test.ts`가 계속 지킨다 |
 | 안내 띠 | `clients/web/src/features/common/States.tsx` (`InlineBanner variant="band"`) | 모서리 14(`rounded-lg`) · 안쪽 10 × 12(`py-admin-band-y px-3`) · 아이콘 16(`size-4`) · 글 14(`text-label`) + 보조 글 12 흐림(`detail`, `text-meta text-ink-muted`) · 테두리 없음 · 오른쪽 끝 행동 하나(`Button variant="secondary" size="sm"`) | `tone="warn"`(챙길 것, `--warn-soft`, 아이콘 `--warn`) · `tone="neutral"`(알림, `--surface-muted`, 아이콘 `--ink-muted`). 기본 `variant="bar"`는 기존 판 폭 띠 그대로 |
-| 권한 표시 | `clients/web/src/design/ui/permission-indicator.tsx` (`PermissionIndicator`) | 자물쇠 12(`Lock size-3`) + 글 12 흐림(`text-meta text-ink-muted`) | `scope` 열거형으로 두 낱말만 허용하고 섞지 않는다: `operator`(「운영자만 바꿔요」 — 서버 몫: 키 · Hermes · 팀의 기본 AI) / `workspaceAdmin`(「소유자·관리자만 바꿔요」 — 워크스페이스 몫: 에이전트 만들기 · 외부 연결 · 팀 기억 스위치) |
+| 권한 표시 | `clients/web/src/design/ui/permission-indicator.tsx` (`PermissionIndicator`) | 자물쇠 12(`Lock size-3`) + 글 12 흐림(`text-meta text-ink-muted`) | `scope` 열거형으로 두 낱말만 허용하고 섞지 않는다: `operator`(「운영자만 바꿔요」 — 서버 몫: 키 · Hermes · 팀의 기본 AI) / `workspaceAdmin`(「소유자·관리자만 바꿔요」 — 워크스페이스 몫: 에이전트 만들기 · 외부 연결 · 팀 기억 스위치). **못 바꾸는 사람에게만 선다**: 부르는 쪽이 서버의 답을 `canChange`로 넘기고, `true` 와 `null`(아직 모름)에는 아무것도 그리지 않는다(#8092) |
 
 ### 견본과 시험
 

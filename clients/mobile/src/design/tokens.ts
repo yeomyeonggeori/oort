@@ -866,6 +866,18 @@ export const photoStage = {
   },
 } as const;
 
+/**
+ * 고른 이모티콘이 서는 판(#8110, 확정 시안 「떠 있는 판」). 어느 테마에서든 대화와 확실히 갈리는 어두운 반투명 면이고, 어두운 화면에서는 바탕보다 밝다.
+ * `light`·`dark` 는 유리의 톤(`design/glass.tsx` 의 `GlassTone`)이다. 단추는 그 위의 더 어두운 원이라 글리프(흰색)가 그림 위에서도 선다. `on` 은 켜진 즐겨찾기 별이다.
+ */
+export const expressionPlate = {
+  light: {scheme: 'dark', tint: 'rgba(24, 22, 20, 0.5)', fallback: 'rgba(24, 22, 20, 0.66)', opaque: photoStage.glass.opaque},
+  dark: {scheme: 'dark', tint: 'rgba(62, 66, 76, 0.7)', fallback: 'rgba(62, 66, 76, 0.86)', opaque: '#3E424C'},
+  button: 'rgba(20, 18, 16, 0.5)',
+  ink: photoStage.ink,
+  on: '#FF9A62',
+} as const;
+
 /** 사진 위 글자 전용. 흰 사진에서도 보기 화면의 가장 옅은 판과 같은 대비를 지킨다. */
 export const photoCaption = {
   cover: `rgba(${photoStage.scrim.rgb}, ${photoStage.scrim.plateau[1]})`,

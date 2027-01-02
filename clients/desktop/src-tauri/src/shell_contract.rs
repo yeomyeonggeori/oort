@@ -1457,7 +1457,16 @@ fn the_bundle_carries_the_workd_sidecar() {
         conf["bundle"]["macOS"]["files"],
         serde_json::json!({
             "Helpers/momo-workd.app": "binaries/momo-workd.app",
-            "Helpers/oort-cli.app": "binaries/oort-cli.app"
+            "Helpers/oort-cli.app": "binaries/oort-cli.app",
+            // Texts only (#8098): the microphone prompt in seven languages and the notices of the speech engine.
+            "Resources/THIRD_PARTY_DICTATION.txt": "notices/dictation.txt",
+            "Resources/en.lproj/InfoPlist.strings": "lproj/en.lproj/InfoPlist.strings",
+            "Resources/es-419.lproj/InfoPlist.strings": "lproj/es-419.lproj/InfoPlist.strings",
+            "Resources/fr.lproj/InfoPlist.strings": "lproj/fr.lproj/InfoPlist.strings",
+            "Resources/ja.lproj/InfoPlist.strings": "lproj/ja.lproj/InfoPlist.strings",
+            "Resources/ko.lproj/InfoPlist.strings": "lproj/ko.lproj/InfoPlist.strings",
+            "Resources/zh-Hans.lproj/InfoPlist.strings": "lproj/zh-Hans.lproj/InfoPlist.strings",
+            "Resources/zh-Hant.lproj/InfoPlist.strings": "lproj/zh-Hant.lproj/InfoPlist.strings"
         })
     );
     assert_eq!(crate::work_host::SIDECAR_NAME, "momo-workd");
@@ -1526,6 +1535,7 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             "app-runs.json",
             "default.json",
             "device-key.json",
+            "dictation.json",
             "downloads.json",
             "fonts.json",
             "git-read.json",
@@ -2670,6 +2680,79 @@ fn installed_fonts_list_has_zero_callers_outside_the_webview_command_table() {
         assert!(
             !code.contains("installed_fonts"),
             "{name} calls installed_fonts outside the webview command table"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Writing by voice (#8098, ADR-0232 증보 2)
+// ---------------------------------------------------------------------------
+
+/// Start, finish, cancel and status, for the main webview's bundled origin only, and no fifth command.
+#[test]
+fn tauri_grants_four_dictation_commands_to_the_local_main_webview_only() {
+    let commands = [
+        "dictation_start",
+        "dictation_finish",
+        "dictation_cancel",
+        "dictation_status",
+    ];
+    let named: Vec<_> = quoted_list(BUILD_RS, "const APP_COMMANDS")
+        .into_iter()
+        .filter(|c| c.starts_with("dictation"))
+        .collect();
+    assert_eq!(named, commands);
+    let blocks = handler_blocks(LIB_RS);
+    let desktop = blocks
+        .iter()
+        .find(|b| b.contains(&"updater_check".to_string()))
+        .expect("desktop handler table");
+    let handled: Vec<_> = desktop
+        .iter()
+        .filter(|c| c.starts_with("dictation"))
+        .collect();
+    assert_eq!(handled, commands.iter().collect::<Vec<_>>());
+
+    let cap: Value = serde_json::from_str(include_str!("../capabilities/dictation.json"))
+        .expect("capabilities/dictation.json");
+    assert_eq!(cap.get("webviews"), Some(&serde_json::json!(["main"])));
+    assert_eq!(cap.get("platforms"), Some(&serde_json::json!(["macOS"])));
+    assert_eq!((cap.get("windows"), cap.get("remote")), (None, None));
+    assert!(
+        !CAPABILITY.contains("dictation"),
+        "default.json must not carry it"
+    );
+
+    let mut context = crate::context();
+    let authority = context.runtime_authority_mut();
+    let local = tauri::ipc::Origin::Local;
+    let remote = tauri::ipc::Origin::Remote {
+        url: "https://evil.example/".parse().unwrap(),
+    };
+    for command in commands {
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &local)
+                .is_some(),
+            "{command}"
+        );
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &remote)
+                .is_none(),
+            "{command}"
+        );
+        assert!(
+            authority
+                .resolve_access(command, "other", "other", &local)
+                .is_none(),
+            "{command}"
+        );
+        assert!(
+            authority
+                .resolve_access(command, "main", "embedded", &local)
+                .is_none(),
+            "{command}"
         );
     }
 }

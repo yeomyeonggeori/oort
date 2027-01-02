@@ -357,7 +357,10 @@ describe("사이드바 하단 프로필 (#3574)", () => {
     const rowPill = expanded.querySelector('[data-testid="update-pill"]');
     expect(rowPill?.getAttribute("data-placement")).toBe("row");
     expect(foot.contains(rowPill)).toBe(false);
-    expect(foot.previousElementSibling?.contains(rowPill)).toBe(true);
+    const openInApp = expanded.querySelector('[data-testid="open-in-app"]');
+    // 웹에서는 「앱에서 열기」가 내 이름 바로 위에 늘 서고(#8092), 떴다 지는 줄은 그 위에 쌓인다.
+    const above = (el: Element | null | undefined) => (openInApp !== null && el?.contains(openInApp) ? el.previousElementSibling : el);
+    expect(above(foot.previousElementSibling)?.contains(rowPill)).toBe(true);
     expect(foot.parentElement?.lastElementChild).toBe(foot);
     expect(
       Array.from(foot.querySelectorAll("[data-testid]")).map((n) => n.getAttribute("data-testid"))
@@ -393,7 +396,9 @@ describe("사이드바 하단 프로필 (#3574)", () => {
     // 프로필 카드는 전체가 버튼이라 그 안에 단추를 둘 수 없다: 줄은 카드의 형제이고 프로필 줄의 **앞** 형제다.
     // 프로필 줄이 묶음의 맨 아래(마지막 자식)라서, 줄이 뜨고 져도 프로필 줄의 자리는 움직이지 않는다(#4107).
     expect(foot.contains(banner)).toBe(false);
-    expect(foot.previousElementSibling).toBe(banner);
+    // 「앱에서 열기」(#8092)는 늘 내 이름 바로 위이고, 떴다 지는 줄은 그 위에 쌓인다.
+    expect(foot.previousElementSibling?.querySelector('[data-testid="open-in-app"]')).not.toBeNull();
+    expect(foot.previousElementSibling?.previousElementSibling).toBe(banner);
     expect(foot.parentElement?.lastElementChild).toBe(foot);
     // 안전 영역(홈 인디케이터)은 둘이 함께 진다.
     expect(foot.parentElement?.className).toMatch(/\bsafe-area-bottom\b/);

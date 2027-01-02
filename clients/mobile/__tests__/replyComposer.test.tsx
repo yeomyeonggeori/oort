@@ -180,7 +180,7 @@ afterEach(() => {
 });
 
 describe('머리말', () => {
-  it('밀면 입력칸 위에 머리말이 붙는다 — 「○○님에게 답글」·원문·「답글 입력」, 내 글은 「내 글에 답글」', () => {
+  it('밀면 입력칸 위에 머리말이 붙는다 — 「○○ 님에게 답글」·원문·「답글 입력」, 내 글은 「내 글에 답글」', () => {
     // 글 없는 메시지의 대체 글(사진·파일·이모티콘)은 `replyTarget.test.ts` 가 잰다 — 사진 행을 그리려면 세션·서버 대역이 든다.
     render(<Harness messages={[ROOT, REPLY]} fake={senders()} />);
     expect(screen.queryByTestId('reply-draft-card')).toBeNull();
@@ -188,7 +188,7 @@ describe('머리말', () => {
     expect(screen.getByTestId('composer-input').props.placeholder).not.toBe('답글 입력');
 
     swipeRow(0);
-    expect(screen.getByTestId('reply-draft-header').props.children).toBe('김인턴님에게 답글');
+    expect(screen.getByTestId('reply-draft-header').props.children).toBe('김인턴 님에게 답글');
     expect(screen.getByTestId('reply-draft-excerpt').props.children).toBe('그건 배포 뒤에 봅시다');
     expect(screen.getByTestId('composer-input').props.placeholder).toBe('답글 입력');
     // 두 줄이 한 접근성 원소로 읽힌다.

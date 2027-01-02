@@ -33,9 +33,12 @@
 	     navigator.mediaDevices to the page at all (measured on a signed build,
 	     #2761), so the huddle cannot even ask. The hardened runtime also needs
 	     com.apple.security.device.audio-input, which lives in Entitlements.plist
-	     (tauri.conf.json > bundle > macOS > entitlements). -->
+	     (tauri.conf.json > bundle > macOS > entitlements).
+	     Dictation (#8098, ADR-0232 증보 2) is the second use: the app itself hears
+	     and turns it into text on this Mac. The sentence is exactly the ADR's, and
+	     lproj/ has it in the other languages. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>말하려면 마이크가 필요합니다. oort는 허들에 참가한 동안에만 마이크를 씁니다.</string>
+	<string>허들에서 말할 때와 말을 글로 옮길 때만 마이크를 써요. 글로 바꾸는 일은 이 맥 안에서만 해요.</string>
 	<!-- Downloads folder (#4587). The sentence macOS shows in the privacy prompt the
 	     first time the app writes a received file into Downloads or reveals one
 	     there. Without it the prompt carries only the generic wording. -->

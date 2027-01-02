@@ -20,6 +20,8 @@
 set -euo pipefail
 UDID="${1:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# The official agent faces: the files the Xcode project copies into the extension (#8092).
+ART="$(cd "$HERE/../../../src/design/brand" && pwd)"
 OUT="$(mktemp -d -t momo-push-presentation-sim-check)"
 trap 'rm -rf "$OUT"' EXIT
 SOURCES=(
@@ -31,7 +33,7 @@ SOURCES=(
 if [ -z "$UDID" ]; then
   xcrun --sdk macosx swiftc -O -warnings-as-errors -o "$OUT/push-presentation-sim-check" "${SOURCES[@]}"
   [ -x "$OUT/push-presentation-sim-check" ] || { echo "error: compile failed" >&2; exit 1; }
-  "$OUT/push-presentation-sim-check"
+  "$OUT/push-presentation-sim-check" "$ART"
 else
   SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
   ARCH="$(uname -m)"
@@ -39,5 +41,5 @@ else
     -target "${ARCH}-apple-ios16.4-simulator" -sdk "$SDK" \
     -o "$OUT/push-presentation-sim-check" "${SOURCES[@]}"
   [ -x "$OUT/push-presentation-sim-check" ] || { echo "error: compile failed" >&2; exit 1; }
-  xcrun simctl spawn "$UDID" "$OUT/push-presentation-sim-check"
+  xcrun simctl spawn "$UDID" "$OUT/push-presentation-sim-check" "$ART"
 fi

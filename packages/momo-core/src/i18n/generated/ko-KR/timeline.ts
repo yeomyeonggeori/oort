@@ -4020,7 +4020,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님에게 첫 일을 맡겨보세요."
+      "value": " 님에게 첫 일을 맡겨보세요."
     }
   ],
   "timeline.emptyChannel.dmDetailGroup": [
@@ -4094,7 +4094,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화를 시작하세요."
+      "value": " 님과의 대화를 시작하세요."
     }
   ],
   "timeline.emptyChannel.writeAction": [
@@ -6227,7 +6227,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님 스레드 입력창으로"
+      "value": " 님 스레드 입력창으로"
     }
   ],
   "timeline.send.waitingOnline": [
@@ -7883,7 +7883,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님 외 "
+      "value": " 님 외 "
     },
     {
       "type": 2,
@@ -7902,7 +7902,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님이 작성 중…"
+      "value": " 님이 작성 중…"
     }
   ],
   "timeline.typing.two": [
@@ -7912,7 +7912,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님, "
+      "value": " 님, "
     },
     {
       "type": 1,
@@ -7920,7 +7920,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님이 작성 중…"
+      "value": " 님이 작성 중…"
     }
   ],
   "timeline.unfurl.cancel": [

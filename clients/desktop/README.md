@@ -51,6 +51,9 @@ src-tauri/
                       # files in the app-data folder: `app-icon.json` {"icon","before"} and `last-launch.json` {"version"} (written by an installed app only)
   src/app_icon_made.rs # macOS: the icons made here of a picture an agent drew (#8158, ADR-0240 D5): judged, drawn anew on a Mac icon's
                       # tile, kept as `app-icons/<picture id>.png` in the app-data folder, six at most
+  src/dictation/      # macOS: writing by voice (#8098, ADR-0232 증보 2): the microphone, the engine, the files it needs. The page gets text only
+  crates/tinyasr/     # the speech engine, vendored without a dependency (ORIGIN.md says where from and what changed)
+  lproj/              # the microphone prompt in seven languages, copied into the bundle by tauri.conf.json > bundle.macOS.files
   src/opener.rs       # hand one https URL to the OS browser
   src/downloads.rs    # save an attachment into Downloads; probe / reveal / open it by file name (#4587)
   src/detect.rs       # passive local hosted-agent signatures (T-5)
@@ -80,6 +83,7 @@ src-tauri/
                       # commands, same fence (D3-f, #2878)
                       # downloads.json: the five download_* commands, same fence (#4587)
                       # app-icon.json: the five app_icon_* commands, same fence, macOS only (#8158)
+                      # dictation.json: the four dictation_* commands, same fence, macOS only (#8098)
                       # app-runs.json: the eight app_runs_* commands, same fence, macOS only (#8174)
                       # repo-attach.json: the ten repo_attach_* commands, same fence, macOS only (#8080)
   icons/              # desktop app icons (icns, ico, size PNGs, Windows logos) and `app-icon.png`,
@@ -98,7 +102,7 @@ src-tauri/
 
 **This section is the contract `clients/web` codes against.** The web half lives
 in `clients/web/src/lib/tauri.ts` (typed wrappers, browser-safe fallbacks; the
-`app_icon_*` part is `tauriAppIcon.ts` and the `repo_attach_*` part
+`app_icon_*` part is `tauriAppIcon.ts`, the `dictation_*` part `tauriDictation.ts` and the `repo_attach_*` part
 `tauriRepoAttach.ts` next to it, loaded with the screens that need them) and `clients/web/src/lib/session.ts` (keychain consumer). A renamed command or event
 fails at runtime, not at compile time — change all three together.
 
@@ -133,6 +137,7 @@ interface HostedAgentProbe {
 | Command | Args | Returns | Notes |
 | --- | --- | --- | --- |
 | `deep_link_take_pending` | — | `DeepLinkJoin[]` | Drains links buffered before the webview subscribed **and** marks it ready. Call once. |
+| `deep_link_take_open` | — | `{ workspaceId, channelId \| null } \| null` | The conversation an `oort://open` link asked for, once. The newest link wins. |
 | `discovery_start` | `{ timeoutMs?: number }` | `void` \| error | Default 4000 ms, capped at 30000. Results arrive as events. |
 | `discovery_stop` | — | `void` | Idempotent. |
 | `notification_permission` | — | `"granted" \| "denied" \| "default"` | No prompt. macOS inside an app bundle: the OS decision read through `UNUserNotificationCenter` (`notification_auth.rs`, #2684) — NotDetermined → `default`, Denied → `denied`, Authorized/Provisional → `granted`, and a read that took over 2 s stays `default` instead of falling back to the plugin (#7992). Elsewhere (another OS or a binary outside a `.app`) the plugin's answer, which on desktop is always `"granted"` (#2676). |
@@ -151,6 +156,10 @@ interface HostedAgentProbe {
 | `app_icon_undo` | — | `AppIcon` \| error | Back to the icon worn before this one (kept in the same file). |
 | `app_icon_add` | `{ id: string, picture: string }` | `AppIcon` \| error | Makes an icon of a picture an agent drew, keeps it and wears it (`src/app_icon_made.rs`). `picture` is a PNG in base64 and `id` its attachment's id. Refused with `app-icon-not-a-picture`: over 2 MiB, not square, a side outside 128 to 1,024, moving, or not a PNG that decodes to its end. The size is judged before anything is given room for it. What is kept is drawn anew from the pixels: a 824 tile in the middle of 1,024, corners 22.5%. Six are kept; the oldest go first, never the worn one or the one undo goes back to. |
 | `app_icon_made` | — | `{ id: string, picture: string }[]` | The icons made here, oldest first, each with a 256 px `data:` PNG of the tile. One whose file does not decode is left out. |
+| `dictation_start` | `{ lang: string, settings: boolean, onTold: Channel }` | `{ kind: "listening", id }` \| `{ kind: "getting", total }` \| `{ kind: "noLanguage" \| "denied" \| "noMicrophone" \| "cancelled" }` | One press of the composer's microphone (#8098, ADR-0232 증보 2, `src/dictation/`). In order: a language the app has a model for (`ko`), the person's permission (macOS's prompt once; `settings: true` opens System Settings when it was refused), the files, and only then the microphone. Missing files are fetched from this repository's `dictation-ko-1` release, resumed when cut, checked against the sha256 in `model.rs`, and nothing listens when they are here. `onTold` is this press's own channel: `{ kind: "getting", got, total }`, `{ kind: "got" }`, `{ kind: "halted" }`, `{ kind: "heard", fixed, open, sec, level }` and last `{ kind: "ended", why: "done" \| "limit" \| "away" \| "device", text }`. Text, seconds, bytes and a loudness of ten steps: never sound. It ends by itself after 60 seconds by the clock, on the lock screen, when the Mac sleeps, when the window goes away or the input device changes, and a page load throws it away. All four commands are granted only by `capabilities/dictation.json` (`webviews: ["main"]`, `platforms: ["macOS"]`, local origin only). |
+| `dictation_finish` | `{ id: number }` | — \| error | 「끝」. The microphone is off when it answers; the words come as `ended`. An error: macOS did not let go of the microphone, and the page asks again with `dictation_cancel`. |
+| `dictation_cancel` | `{ what: "talk" \| "download" \| "kept" }` | — \| error | Throws one thing away: what is being said (no `ended` comes; an error when the microphone did not close), the download (what came stays for the next time), or the files kept on this Mac (설정 › 기기; a page that waits for a download hears `halted`). |
+| `dictation_status` | — | `{ kept: number }` | Bytes kept in `dictation/` of the app-data folder. |
 | `keychain_available` | — | `boolean` | Probes the credential store. |
 | `keychain_refresh_token_handle` | — | `string \| null` | `shell:` + 32 hex of the stored token's SHA-256, or `null` (#3106). The token itself never comes back to the webview (`keychain_load_refresh_token` was removed). |
 | `keychain_store_refresh_token` | `{ token: string, origin: string }` | `void` \| error | Rejects an empty token, a `shell:` handle, or a missing/non-http(s) origin. `origin` pins the token to its server: the shell presents it nowhere else (#3106). |
@@ -244,6 +253,14 @@ so both shells prefill identically from the same link.
 - `server` is **not** validated as a base URL here. The join surface re-validates
   it, exactly as macOS does, so that rule keeps one owner.
 - `url` carries the invite code. Do not log it.
+
+### `oort://open` (#8092)
+
+`oort://open?ws=<workspace id>&channel=<channel id>` shows a conversation the person was reading in the browser. Two
+UUIDs and nothing else; anything that is not a UUID drops the link. The shell brings the window forward, keeps the
+newest link, and emits `momo:open-link` (no payload). The signed-in page takes the link with `deep_link_take_open` when
+it mounts and on every event, so a cold start and a signed-out app both work. A bare `oort://open` only brings the app
+forward.
 
 ### The one-shot handshake
 

@@ -346,7 +346,7 @@ describe('네 가지 상태', () => {
       channelKind: 'dm',
       peer: member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
     });
-    expect(screen.getByText('김인턴님과의 대화를 시작하세요.')).toBeTruthy();
+    expect(screen.getByText('김인턴 님과의 대화를 시작하세요.')).toBeTruthy();
   });
 
   it('빈 그룹 DM 은 「둘만 봅니다」라고 말하지 않는다 — 웹과 같은 코어 문구 (#4912)', () => {

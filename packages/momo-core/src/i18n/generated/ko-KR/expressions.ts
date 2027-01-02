@@ -2797,6 +2797,12 @@ export const catalog: MessageCatalog = {
       "value": "이런 말 추천 끄기"
     }
   ],
+  "expressions.suggest.next": [
+    {
+      "type": 0,
+      "value": "다음 이모티콘"
+    }
+  ],
   "expressions.suggest.pick": [
     {
       "type": 1,
@@ -2821,6 +2827,16 @@ export const catalog: MessageCatalog = {
       "value": " 이모티콘으로 바꿨어요"
     }
   ],
+  "expressions.suggest.sendAgain": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 보내기"
+    }
+  ],
   "expressions.suggest.settingHint": [
     {
       "type": 0,
@@ -2831,6 +2847,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이모티콘 추천"
+    }
+  ],
+  "expressions.suggest.similar": [
+    {
+      "type": 0,
+      "value": "비슷한 이모티콘"
     }
   ],
   "expressions.suggest.unmute": [

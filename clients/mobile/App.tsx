@@ -19,6 +19,7 @@ import {useAccountStage} from './src/session/accountMove';
 import {useAuthGate} from './src/session/useSession';
 import AppShell from './src/shell/AppShell';
 import {installJoinLinkInbox} from './src/deeplink/joinLink';
+import {installOpenLinkInbox} from './src/deeplink/openLink';
 import {removeLeftoverAttachFilesSync} from './src/features/attachments/clipboardImage';
 import {forgetAttachmentContent} from './src/features/attachments/content';
 import {startExpressionDiskBoot} from './src/features/expressions/disk/boot';
@@ -85,6 +86,7 @@ function AppChrome(): React.JSX.Element {
     const teardown = installReactQueryBridges();
     const teardownLiveActivityLinks = installLiveActivityLinkInbox();
     const teardownJoinLinks = installJoinLinkInbox();
+    const teardownOpenLinks = installOpenLinkInbox();
     bootSpawnPort();
     let cancelled = false;
     // 지난번에 보내지 않은 채 꺼진 첨부의 임시 파일을 지운다(#6589). 초안은 메모리에만 있어서 지금 남은 것은 모두 주인이 없다.
@@ -109,6 +111,7 @@ function AppChrome(): React.JSX.Element {
     return () => {
       cancelled = true;
       teardownJoinLinks();
+      teardownOpenLinks();
       teardownLiveActivityLinks();
       teardown();
     };

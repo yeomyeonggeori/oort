@@ -35,7 +35,7 @@ describe('보내기 3판 W-10 · P-1 ~ P-9 (#6883)', () => {
     const ko = await korean();
     const en = createMessageService({ messageLocale: 'en-US' });
     expect(ko.formatMessage('timeline.send.toThreadComposerNamed', { name: '작성자' }))
-      .toBe('답글을 작성자님 스레드 입력창으로');
+      .toBe('답글을 작성자 님 스레드 입력창으로');
     expect(en.formatMessage('timeline.send.toThreadComposerNamed', { name: 'Author' }))
       .toBe('Return the reply to the composer in Author’s thread');
     expect(ko.formatMessage('timeline.send.toThreadComposer')).toBe('답글을 스레드 입력창으로');

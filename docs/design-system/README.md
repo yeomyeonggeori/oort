@@ -575,7 +575,7 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 | 카드 | 본문 자리가 카드: `bg-surface-muted` · `rounded-lg`(14) · 폭은 내용 폭, `max-w-pane-lg`(640)까지. 채움에는 그림자·테두리가 없다 | 말풍선 **안** 윗칸이 머리: 머리는 말풍선 가장자리까지 차는 띠(위 두 모서리가 말풍선 반경을 따른다)이고 본문은 안쪽 여백을 따로 진다. 내 말풍선(신호색)·남 말풍선·보내는 중 메아리가 같다 |
 | 머리 | 아이콘 `CornerUpLeft`(12) + 「{이름}에게 답장」(`text-meta` 600, `text-ink-muted`) · 아래에 원문 **1줄**(`truncate`) · 가는 구분선(`border-line`) | 같은 아이콘(Lucide `corner-up-left`를 12pt PNG로 옮겨 담았다) + 이름 문장 + 원문 1줄(`numberOfLines`) · 가는 선. 색은 말풍선 색에서 유도한다(`bubble.ts` `quoteHeadFor`: 검정 쪽으로 어둡힌 띠, 글자 4.5:1 보증) |
 | 누르면 | 머리가 버튼이다: 원본으로 이동(`watchForMessageId` 앵커 기계 그대로). 갈 곳이 없는 마운트는 글이다 | 머리가 눌린다: `onJumpToQuoted`. 목적지를 모르는 인용(`unresolved`)에는 문이 없다 |
-| 입력창 | `QuoteChip`이 같은 문법: 아이콘 + 이름 문장 + 원문 1줄 + 닫기(✕) | `QuoteDraftBar`가 같은 문법(`draftRule` 삭제). 스레드 답글 머리말(`ReplyDraftCard`, 「○○님에게 **답글**」)은 다른 장치라 그대로다 |
+| 입력창 | `QuoteChip`이 같은 문법: 아이콘 + 이름 문장 + 원문 1줄 + 닫기(✕) | `QuoteDraftBar`가 같은 문법(`draftRule` 삭제). 스레드 답글 머리말(`ReplyDraftCard`, 「○○ 님에게 **답글**」)은 다른 장치라 그대로다 |
 
 **말풍선 배치에서는 인용만 카드다 (#8126, owner 확정 시안).** 말풍선이 이미 한 덩어리의 그릇이라, 답까지 카드로 싸면 내 말도 인용처럼 읽혔다. 채움과 모서리(`--radius-md`)를 머리 칸(`data-quote-head`)만 지고, 구분선 없이 답이 8 아래의 말풍선 면에 선다. 내 말풍선 · 남 말풍선 · 보내는 중이 같다. 줄 배치는 위 표의 한 덩어리 카드 그대로다(`quoteInBubble.browser.test.ts`).
 

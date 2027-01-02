@@ -5,6 +5,7 @@ import type {RosterMember} from '@momo/core/lib/api';
 import {onlineManager} from '@tanstack/react-query';
 import {act, fireEvent, screen} from '@testing-library/react-native';
 import React from 'react';
+import {Dimensions, StyleSheet} from 'react-native';
 
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {ConversationInfoPage} from '../src/features/conversation/ConversationInfoPage';
@@ -75,6 +76,14 @@ const textOf = (id: string) => {
   const gather = (node: unknown): string => (typeof node === 'string' ? node : Array.isArray(node) ? node.map(gather).join('|') : gather((node as {children?: unknown} | null)?.children ?? ''));
   return gather(by(id)).split('\n').join(' ');
 };
+/** 메뉴가 선 자리. 자리는 메뉴를 감싼 그릇이 든다. */
+function menuSpot(): {left: number; width: number} {
+  for (let node = by('press-menu').parent; node !== null; node = node.parent) {
+    const style = StyleSheet.flatten(node.props.style) as {left?: number; width?: number} | undefined;
+    if (style?.left !== undefined && style.width !== undefined) return {left: style.left, width: style.width};
+  }
+  throw new Error('메뉴의 자리를 찾지 못했다');
+}
 const armed = () => settle(CONFIRM_ARM_MS + 40);
 
 const actions = {myMemberId: ME, onToggleReaction: async () => {}, onEdit: async () => {}, onDelete: async () => {}, onOpenThread: () => {}, onReplyInline: () => {}};
@@ -302,6 +311,9 @@ describe('프로필', () => {
     fireEvent.press(menuRow('conversation-info-block', 'conversation-info-more'));
     await settle(50);
     expect(textOf('block-title')).toBe(`${MARK.name} 님을 차단할까요?`);
+    // 메뉴보다 넓은 한 장이라 누른 단추의 끝이 아니라 화면 가운데에 선다.
+    const spot = menuSpot();
+    expect(Math.abs(spot.left + spot.width / 2 - Dimensions.get('window').width / 2)).toBeLessThanOrEqual(0.5);
     await confirm();
     await settle(600);
     expect(gone('press-menu')).toBe(true);

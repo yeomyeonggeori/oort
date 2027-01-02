@@ -2567,7 +2567,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화"
+      "value": " 님과의 대화"
     }
   ],
   "chat.thread.loadFailed": [

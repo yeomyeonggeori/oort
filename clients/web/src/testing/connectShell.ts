@@ -132,6 +132,8 @@ export function installConnectShell(options: {
         return true;
       case "deep_link_take_pending":
         return [];
+      case "deep_link_take_open":
+        return null;
       default:
         return command.startsWith("plugin:event|") ? 1 : null;
     }
