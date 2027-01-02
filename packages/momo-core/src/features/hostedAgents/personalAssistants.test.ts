@@ -57,8 +57,8 @@ const row = (id: string, rows: ReturnType<typeof personalAssistantRows>) => {
 };
 
 describe("개인 비서 목록 행 모델", () => {
-  it("카탈로그 순서는 그록봇, dots, Muse이고 이름은 이니셜 마크만 쓴다", () => {
-    expect(PERSONAL_ASSISTANTS.map((entry) => entry.id)).toEqual(["grok", "dots", "muse"]);
+  it("카탈로그 순서는 부르면 깨어나는 dots, 그록봇이 먼저이고 Muse가 끝이며(#8092) 이름은 이니셜 마크만 쓴다", () => {
+    expect(PERSONAL_ASSISTANTS.map((entry) => entry.id)).toEqual(["dots", "grok", "muse"]);
     for (const entry of PERSONAL_ASSISTANTS) {
       expect(entry.mark.length).toBe(1);
     }
@@ -170,11 +170,11 @@ describe("닷츠 줄", () => {
   const dotsOf = (connections: HostedAgentConnection[] | null, members = [bot(1), bot(2)]) =>
     row("dots", rowsOf({ members, connections, dots: { formatMessage, nowMs: NOW } }));
 
-  it("문이 닫혔거나 아직 모르면 지금 줄 그대로다", () => {
+  it("문이 닫혔으면 지금 줄 그대로이고, 연결을 아직 못 읽었으면 잠그지 않고 행동만 비운다", () => {
     const closed = { members: [bot(1)], connections: [login(1)] };
     expect(row("dots", rowsOf({ ...closed, dots: null }))).toEqual(row("dots", rowsOf({ members: [], connections: [] })));
     expect(dotsOf(null).action).toBeNull();
-    expect(dotsOf(null).entry.state).toBe("soon");
+    expect(dotsOf(null).entry.state).toBe("available");
   });
 
   it("문이 열리면 「데려오기」 하나이고, 무엇까지 읽는지와 만든 곳을 말한다", () => {
@@ -245,9 +245,9 @@ describe("뮤즈 줄", () => {
     expect(row("muse", rowsOf({ members: [muse(1)], connections: [invited(1)], muse: null }))).toEqual(now);
   });
 
-  it("처음에는 「데려오기」 하나이고, 초대의 처음 권한만 말한다", () => {
+  it("처음에는 「데려오기」 하나이고, 언제 답하는지만 말한다", () => {
     const first = museOf([], { members: [] });
-    expect(first.entry).toMatchObject({ state: "available", name: "뮤즈", provider: "Meta", note: "부른 글과 이어진 답만 읽어요" });
+    expect(first.entry).toMatchObject({ state: "available", name: "뮤즈", provider: "Meta", note: "열어 둔 동안에만 답해요" });
     expect(first.action).toEqual({ kind: "connect", label: "데려오기", invite: { channel: GENERAL, again: null } });
     expect([first.badge.text, first.says]).toEqual(["", undefined]);
   });
@@ -261,7 +261,7 @@ describe("뮤즈 줄", () => {
       expect([none.entry.note, none.action, none.says]).toEqual([note, null, true]);
     }
     const unknown = museOf([], { start: null });
-    expect([unknown.entry.note, unknown.action, unknown.entry.state]).toEqual(["부른 글과 이어진 답만 읽어요", null, "available"]);
+    expect([unknown.entry.note, unknown.action, unknown.entry.state]).toEqual(["열어 둔 동안에만 답해요", null, "available"]);
   });
 
   it("안 들어온 초대는 새로 만들지 않고 그 초대를 다시 연다. 채널을 몰라도 열린다", () => {

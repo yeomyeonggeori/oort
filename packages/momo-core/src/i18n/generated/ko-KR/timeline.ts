@@ -997,10 +997,54 @@ export const catalog: MessageCatalog = {
       "value": "에이전트가 쓴 글"
     }
   ],
+  "timeline.agentRail.asleep": [
+    {
+      "type": 0,
+      "value": "지금은 자고 있어요"
+    }
+  ],
+  "timeline.agentRail.asleepNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 지금 자고 있어요"
+    }
+  ],
   "timeline.agentRail.cancel": [
     {
       "type": 0,
       "value": "취소"
+    }
+  ],
+  "timeline.agentRail.cancelCall": [
+    {
+      "type": 0,
+      "value": "부르기 취소"
     }
   ],
   "timeline.agentRail.cancelConfirm": [
@@ -1110,6 +1154,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "활동 보기"
+    }
+  ],
+  "timeline.agentRail.openAssistant": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 열기"
     }
   ],
   "timeline.agentRail.openRecord": [

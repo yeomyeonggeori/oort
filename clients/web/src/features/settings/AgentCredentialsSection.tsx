@@ -13,7 +13,7 @@ import {
   HostedConnectionSection,
   type HostedLedgerLanding,
 } from "@/features/hostedAgents/HostedConnectionSection";
-import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { HOSTED_LIST_REFRESH_MS, hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { OauthConnectDialog } from "@/features/hostedAgents/OauthConnectDialog";
 import {
   regenerateLaunchFromMember,
@@ -201,7 +201,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const { directory } = useDirectory(workspaceId);
-  const list = useQuery(hostedListQuery(workspaceId));
+  const list = useQuery({ ...hostedListQuery(workspaceId), refetchInterval: HOSTED_LIST_REFRESH_MS });
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [launch, setLaunch] = useState<HostedWizardLaunch | null>(null);

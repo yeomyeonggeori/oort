@@ -86,10 +86,22 @@ export const catalog: MessageCatalog = {
       "value": "請在 ChatGPT 再按一次「連接」。"
     }
   ],
+  "hostedAgents.dots.copyAndOpen": [
+    {
+      "type": 0,
+      "value": "複製網址並開啟 ChatGPT"
+    }
+  ],
   "hostedAgents.dots.cut": [
     {
       "type": 0,
       "value": "連線已中斷"
+    }
+  ],
+  "hostedAgents.dots.greet": [
+    {
+      "type": 0,
+      "value": "打個招呼"
     }
   ],
   "hostedAgents.dots.notYet": [
@@ -150,6 +162,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法建立連線。此伺服器目前不接受 Dots。"
+    }
+  ],
+  "hostedAgents.dots.signalsFailed": [
+    {
+      "type": 0,
+      "value": "無法開啟。請再按一次。"
+    }
+  ],
+  "hostedAgents.dots.signalsNeedAdmin": [
+    {
+      "type": 0,
+      "value": "訊號需要由管理員開啟。"
+    }
+  ],
+  "hostedAgents.dots.signalsOff": [
+    {
+      "type": 0,
+      "value": "此工作區的訊號已關閉。"
+    }
+  ],
+  "hostedAgents.dots.signalsOn": [
+    {
+      "type": 0,
+      "value": "訊號已開啟。"
+    }
+  ],
+  "hostedAgents.dots.signalsTurnOn": [
+    {
+      "type": 0,
+      "value": "開啟"
     }
   ],
   "hostedAgents.dots.timeUp": [
@@ -932,6 +974,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "等待核准"
+    }
+  ],
+  "hostedAgents.grok.again": [
+    {
+      "type": 0,
+      "value": "重新填寫"
+    }
+  ],
+  "hostedAgents.grok.keyLabel": [
+    {
+      "type": 0,
+      "value": "金鑰"
+    }
+  ],
+  "hostedAgents.grok.later": [
+    {
+      "type": 0,
+      "value": "以後再說"
+    }
+  ],
+  "hostedAgents.grok.ringDelivered": [
+    {
+      "type": 0,
+      "value": "已送達。以後一呼叫就會喚醒。"
+    }
+  ],
+  "hostedAgents.grok.ringFailed": [
+    {
+      "type": 0,
+      "value": "沒有送達。請再次檢查網址。"
+    }
+  ],
+  "hostedAgents.grok.ringing": [
+    {
+      "type": 0,
+      "value": "正在呼叫一次"
+    }
+  ],
+  "hostedAgents.grok.ringKey": [
+    {
+      "type": 0,
+      "value": "請再次檢查金鑰。"
+    }
+  ],
+  "hostedAgents.grok.ringLimited": [
+    {
+      "type": 0,
+      "value": "已儲存。剛剛呼叫過，這次沒有再呼叫。"
+    }
+  ],
+  "hostedAgents.grok.ringPending": [
+    {
+      "type": 0,
+      "value": "已儲存。還沒有回應。"
+    }
+  ],
+  "hostedAgents.grok.urlLabel": [
+    {
+      "type": 0,
+      "value": "Webhook 網址"
+    }
+  ],
+  "hostedAgents.grok.wakeLead": [
+    {
+      "type": 0,
+      "value": "一呼叫就會喚醒。"
+    }
+  ],
+  "hostedAgents.grok.wakeTitle": [
+    {
+      "type": 0,
+      "value": "請填寫 Grok Bot 的 Webhook"
     }
   ],
   "hostedAgents.invite.accessBase": [
@@ -2985,6 +3099,86 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "endsAt"
+    }
+  ],
+  "hostedAgents.photo.again": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "hostedAgents.photo.failed": [
+    {
+      "type": 0,
+      "value": "只有照片沒有上傳成功"
+    }
+  ],
+  "hostedAgents.photo.pickAria": [
+    {
+      "type": 0,
+      "value": "為 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 選擇照片"
+    }
+  ],
+  "hostedAgents.picker.dotsClosed": [
+    {
+      "type": 0,
+      "value": "此伺服器尚不接受 Dots"
+    }
+  ],
+  "hostedAgents.picker.found": [
+    {
+      "type": 0,
+      "value": "這台電腦上有此應用程式"
+    }
+  ],
+  "hostedAgents.picker.museOpenOnly": [
+    {
+      "type": 0,
+      "value": "只在開啟時回答"
+    }
+  ],
+  "hostedAgents.picker.recommended": [
+    {
+      "type": 0,
+      "value": "推薦"
+    }
+  ],
+  "hostedAgents.picker.title": [
+    {
+      "type": 0,
+      "value": "要邀請誰？"
+    }
+  ],
+  "hostedAgents.product.failed": [
+    {
+      "type": 0,
+      "value": "無法變更。請重新選擇。"
+    }
+  ],
+  "hostedAgents.product.other": [
+    {
+      "type": 0,
+      "value": "其他"
+    }
+  ],
+  "hostedAgents.product.pick": [
+    {
+      "type": 0,
+      "value": "選擇"
+    }
+  ],
+  "hostedAgents.product.title": [
+    {
+      "type": 0,
+      "value": "這是哪個代理？"
     }
   ],
   "hostedAgents.prompt.address": [

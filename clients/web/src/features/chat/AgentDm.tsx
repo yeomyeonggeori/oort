@@ -9,7 +9,7 @@ import { ListRow } from "@/design/ui/list-row";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { useChannelActivity } from "@/features/agents/ActivityRail";
 import { wearsCometto } from "@/features/agents/ComettoSpot";
-import { stopWording } from "@/features/agents/RequestCards";
+import { stopWording } from "@momo/core/features/agents/runCancel";
 import { StopRunControl } from "@/features/agents/StopRunControl";
 import { nudgeRunProgress } from "@/features/agents/agentRunProgressStore";
 import { useMayActOnRequest } from "@/features/agents/useRunException";

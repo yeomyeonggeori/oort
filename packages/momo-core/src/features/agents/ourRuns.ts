@@ -1,6 +1,7 @@
 import type { AgentLiveness, AgentRunProgress } from "../../lib/api";
 import type { AgentProgressEvent } from "../../lib/realtimeEvents";
 import type { ForegroundPort } from "../readState/viewingBeat";
+import { nextAsleepRead } from "./asleep";
 import { isOpenRunPhase } from "./runPhase";
 
 // =============================================================================
@@ -86,6 +87,9 @@ export interface WaitingRunStore {
  *            타이머는 하나다. 「줄에 섰다」는 소식에도 한 번 읽는다.
  *   거둔다   「시작했다」 · 「끝났다」는 소식이 오면 읽지 않고 바로 뺀다. 그 소식보다 먼저 떠난 읽기의 답에서도 뺀다.
  *   쉰다     창이나 앱이 뒤에 있으면 읽지 않는다. 돌아오면 한 번 읽는다.
+ *
+ * 바깥 비서의 부름도 한 번 여기서 읽는다(#8092): 서버가 「이때부터 자고 있다고 말할 수 있다」고 적은 때(`asleepAtMs`)에 그 대화를 한 번 다시 읽는다. 그
+ * 판정은 서버의 것이라, 답이 아직 「이때」이면(두 시계가 다르다) 더 재촉하지 않고 30초 박자에 맡긴다.
  */
 export function watchWaitingRuns({ channels, rowsIn, put, read, foreground }: WaitingRunStore) {
   let front = foreground?.isForeground() ?? true;
@@ -95,6 +99,24 @@ export function watchWaitingRuns({ channels, rowsIn, put, read, foreground }: Wa
   const owed = new Set<string>();
   /** 채널 → 마지막 읽기가 떠난 뒤 시작했거나 끝난 실행. */
   const begun = new Map<string, Set<string>>();
+  /** 「자고 있어요」를 물으러 가는 타이머 하나. 여러 부름이면 가장 이른 것이다. */
+  let asleepTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 이미 물은 때(`부름:때`). */
+  const asleepAsked = new Set<string>();
+
+  function watchAsleep(): void {
+    if (asleepTimer !== null) clearTimeout(asleepTimer);
+    asleepTimer = null;
+    if (stopped || !front) return;
+    const next = nextAsleepRead(channels.map((id) => [id, rowsIn(id)] as const), asleepAsked);
+    if (next === null) return;
+    asleepTimer = setTimeout(() => {
+      asleepTimer = null;
+      asleepAsked.add(next.key);
+      read(next.channelId);
+      watchAsleep();
+    }, Math.max(0, next.atMs - Date.now()));
+  }
 
   const iWait = (channelId: string) => rowsIn(channelId).some((row) => row.ours === "mine");
 
@@ -106,6 +128,7 @@ export function watchWaitingRuns({ channels, rowsIn, put, read, foreground }: Wa
       clearInterval(timer);
       timer = null;
     }
+    watchAsleep();
   }
 
   const stopForeground = foreground?.subscribe((next) => {

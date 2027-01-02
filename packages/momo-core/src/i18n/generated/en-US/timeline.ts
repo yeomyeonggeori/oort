@@ -1013,10 +1013,44 @@ export const catalog: MessageCatalog = {
       "value": "Written by the agent"
     }
   ],
+  "timeline.agentRail.asleep": [
+    {
+      "type": 0,
+      "value": "Asleep right now"
+    }
+  ],
+  "timeline.agentRail.asleepNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is asleep right now"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.agentRail.cancel": [
     {
       "type": 0,
       "value": "Cancel"
+    }
+  ],
+  "timeline.agentRail.cancelCall": [
+    {
+      "type": 0,
+      "value": "Cancel call"
     }
   ],
   "timeline.agentRail.cancelConfirm": [
@@ -1120,6 +1154,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "View activity"
+    }
+  ],
+  "timeline.agentRail.openAssistant": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "timeline.agentRail.openRecord": [

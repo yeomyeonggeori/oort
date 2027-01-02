@@ -300,8 +300,8 @@ export function isAgentInviteSwitchedOff(failed: AgentInviteFailure): boolean {
 
 // ---- 종류와 이름 --------------------------------------------------------------
 
-/** 멤버 추가 창이 줄로 세우는 종류. 닷츠는 초대가 아니라 로그인으로 붙어서 여기 없다: 그 줄은 서버가 문을 열었을 때 창이 따로 세운다. */
-export const AGENT_INVITE_KINDS = ["muse", "hermes", "grok", "generic"] as const;
+/** 멤버 추가 창이 줄로 세우는 종류와 차례. 뮤즈는 열어 둔 동안에만 답해서 끝이다(#8092). 닷츠는 초대가 아니라 로그인으로 붙어서 여기 없다: 그 줄은 서버가 문을 열었을 때 창이 따로 세운다. */
+export const AGENT_INVITE_KINDS = ["grok", "hermes", "generic", "muse"] as const;
 /** 초대 창이 받는 종류. 그 밖의 비서(닷츠 · 피클)는 그 비서를 아는 자리가 연다. */
 export type AgentInviteKind = (typeof AGENT_INVITE_KINDS)[number] | AssistantKind;
 

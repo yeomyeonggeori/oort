@@ -214,8 +214,8 @@ describe("누르기 전에 아는 까닭 (#8079)", () => {
     expect(agentInviteStart([], [], ME)).toEqual({ reason: "not_listed" });
   });
 
-  it("뮤즈가 맨 위에 서고, 초대로 붙지 않는 닷츠는 이 목록에 없다 (#8092)", () => {
-    expect(AGENT_INVITE_KINDS).toEqual(["muse", "hermes", "grok", "generic"]);
+  it("부르면 깨어나는 그록봇이 먼저이고 뮤즈가 끝이며, 초대로 붙지 않는 닷츠는 이 목록에 없다 (#8092)", () => {
+    expect(AGENT_INVITE_KINDS).toEqual(["grok", "hermes", "generic", "muse"]);
   });
 });
 

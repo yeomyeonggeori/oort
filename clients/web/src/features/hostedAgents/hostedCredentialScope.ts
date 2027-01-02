@@ -85,6 +85,9 @@ export function hostedListQuery(workspaceId: string) {
   return { ...hostedListRead(workspaceId), select: selectHostedConnections };
 }
 
+/** 상대가 연결을 풀어도 이 화면에는 소식이 오지 않는다. 연결 상태를 말하는 자리는 보이는 동안 이 간격으로 다시 읽는다(#8092). */
+export const HOSTED_LIST_REFRESH_MS = 30_000;
+
 /**
  * 주소 연결(OAuth)을 이 서버에서 쓸 수 있는가. 관리자 목록 응답의 `oauthAvailable`이
  * 정확히 `true`일 때만 참이다. 목록과 같은 키 · 같은 읽기라 목록이 이미 있으면 요청 0이다.

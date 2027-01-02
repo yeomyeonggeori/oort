@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { removeMyAvatar } from "@momo/core/lib/api";
+import { removeAgentAvatar, removeMyAvatar } from "@momo/core/lib/api";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { RosterMember } from "@momo/core/lib/api";
@@ -32,12 +32,19 @@ export function ProfileAvatarField({
   workspaceId,
   me,
   offline,
+  agentId,
+  offlineReasonId = "profile-offline-reason",
   changeRef: externalChangeRef,
   onBusyChange,
 }: {
   workspaceId: string;
+  /** 사진의 주인. 내 프로필이면 나, `agentId`를 주면 그 에이전트다. */
   me: RosterMember | null;
   offline: boolean;
+  /** 주면 내 사진이 아니라 이 에이전트의 사진이다(#8092). 검사 · 진행 · 지우기는 같다. */
+  agentId?: string;
+  /** 끊겨서 못 바꾼다는 문장의 id. */
+  offlineReasonId?: string;
   /**
    * 히어로의 카메라 손잡이가 「사진 바꾸기」 단추를 대신 누를 수 있게 밖에서 쥔 ref (#3603).
    * 손잡이가 파일 입력을 직접 열면 업로드·지우는 중의 잠금을 건너뛰므로, 잠금을 지는
@@ -65,7 +72,7 @@ export function ProfileAvatarField({
   const upload = useMutation({
     mutationFn: async (file: File) => {
       setProgress(0);
-      const media = await uploadMyAvatar(workspaceId, file, setProgress);
+      const media = await uploadMyAvatar(workspaceId, file, setProgress, agentId);
       await primeMemberAvatar(media.avatarUrl, file).catch(() => undefined);
     },
     onSuccess: async () => {
@@ -76,7 +83,7 @@ export function ProfileAvatarField({
   });
 
   const remove = useMutation({
-    mutationFn: () => removeMyAvatar(workspaceId),
+    mutationFn: () => (agentId === undefined ? removeMyAvatar(workspaceId) : removeAgentAvatar(workspaceId, agentId)),
     onSuccess: async () => {
       await refreshRoster();
       setDone("settings.avatar.removed");
@@ -129,7 +136,7 @@ export function ProfileAvatarField({
         : null;
   const changeLocked = offline || removing;
   const describedBy =
-    [hintId, offline ? "profile-offline-reason" : null, removing ? statusId : null]
+    [hintId, offline ? offlineReasonId : null, removing ? statusId : null]
       .filter(Boolean)
       .join(" ");
 
@@ -173,7 +180,7 @@ export function ProfileAvatarField({
             confirmLabel={formatMessage("settings.avatar.removeConfirm")}
             disabled={offline || uploading}
             describedBy={
-              [offline ? "profile-offline-reason" : null, uploading ? statusId : null]
+              [offline ? offlineReasonId : null, uploading ? statusId : null]
                 .filter(Boolean)
                 .join(" ") || undefined
             }

@@ -647,10 +647,10 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         await page.getByTestId("agent-invite-entered").waitFor();
         await expect.poll(() => page.getByTestId("agent-invite-entered").innerText()).toContain("@jihu-hermes");
         await look("entered");
-        await press(page, "agent-invite-close");
+        await page.getByTestId("agent-invite-dialog").locator("header button").click();
         await page.getByTestId("agent-invite-dialog").waitFor({ state: "detached" });
         if (locale === "en-US") {
-          const words = [...seen, ...effort.copies].join("\n").replaceAll(/한지후|박서연|코메토|디자인|새벽팀/g, "");
+          const words = [...seen, ...effort.copies].join("\n").replaceAll(/한지후|박서연|코메토|디자인|새벽팀|^한$/gm, ""); // 「한」은 이름의 첫 글자 얼굴이다.
           expect(words.match(/[^\n]*[가-힣][^\n]*/g) ?? []).toEqual([]);
         }
       });

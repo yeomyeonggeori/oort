@@ -130,6 +130,7 @@ import {useEndedRuns} from '../agents/endedRuns';
 import {useChannelRuns} from '../agents/agentRunProgressStore';
 import {runsByTriggerMessage} from '@momo/core/features/agents/runStatusLine';
 import {isOpenRunPhase} from '@momo/core/features/agents/runPhase';
+import {runAsleep} from '@momo/core/features/agents/asleep';
 import {callingSentence, triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
@@ -3909,10 +3910,11 @@ function TimelineInner({
           runStatus={
             uuidEq(item.message.authorMemberId, myMemberId) || thinking || requestRuns.length > 0
               ? dockedRuns && requestRuns.some(run => run.phase === 'queued')
-                ? requestRuns.filter(run => run.phase !== 'queued' || !dockedRuns.has(run.id.toLowerCase()))
+                ? requestRuns.filter(run => run.phase !== 'queued' || runAsleep(run) || !dockedRuns.has(run.id.toLowerCase()))
                 : requestRuns
               : undefined
           }
+          asleepAlone={workBelow != null}
           requestChip={requestChips.get(requestKey)}
           calling={callings.get(requestKey)}
           requestCardTarget={leadingRun ? requests.cardFor(leadingRun) : undefined}

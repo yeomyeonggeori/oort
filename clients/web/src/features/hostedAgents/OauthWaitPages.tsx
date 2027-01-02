@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, AtSign, Info, Link2, Lock, RefreshCw } from "lucide-react";
 import { useSession } from "@/app/session";
@@ -18,14 +17,16 @@ import { channelPath } from "@/features/inbox/anchor";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
-import { upsertChannel } from "@momo/core/features/directory/model";
 import { hostedOauthChecker } from "@momo/core/features/hostedAgents/api";
 import type { externalAgentEntry } from "@momo/core/features/hostedAgents/entry";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { hostedOauthPollDelay, hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
 import { memberFor } from "@momo/core/features/workspace/directory";
-import { openDirectMessage, uuidEq, type Channel } from "@momo/core/lib/api";
+import { uuidEq } from "@momo/core/lib/api";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
+import { AgentEnteredPage } from "./AgentEnteredPage";
+import type { AgentPhoto } from "./agentPhoto";
+import { useOpenAgentDm } from "./useOpenAgentDm";
 
 // =============================================================================
 // 주소 연결(OAuth) 만들기의 뒤 세 장 (ADR-0162 증보 11 OA1 · P1, 시안 12-11 2판 X-3 · X-4 · X-5).
@@ -291,18 +292,18 @@ type PageProps = {
   next?: OauthDoorNext | null;
   /** 닷츠를 데려오는 창(#8092). 장마다 ChatGPT에서 누를 것 하나를 말한다. */
   dots?: boolean;
+  photo?: AgentPhoto;
 };
 
-/** 닷츠는 채널을 고르지 않고 승인해도 1:1에서 바로 불러 볼 수 있다: 「부를 곳이 없어요」에서 멈추지 않는다. */
-const DOTS_NEXT: OauthDoorNext = { kind: "openDm", leadKey: "hostedAgents.entry.dmLead" };
-
-function Frame({ titleRef, title, lead, children, footer, leading, onClose }: {
+function Frame({ titleRef, title, lead, children, footer, leading, onClose, plain = false }: {
+  /** 위에 걸음 점이 없는 창이다(닷츠). 제목이 위 여백을 스스로 갖는다. */
+  plain?: boolean;
   titleRef: RefObject<HTMLHeadingElement>; title: string; lead: string; children?: ReactNode; footer: ReactNode; leading?: ReactNode; onClose: () => void;
 }) {
   return (
     <>
-      <DialogHeader showClose onClose={onClose} className="pt-3">
-        <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">{title}</DialogTitle>
+      <DialogHeader showClose onClose={onClose} className={cn(!plain && "pt-3")}>
+        <DialogTitle ref={titleRef} tabIndex={-1} className="break-keep text-display font-bold focus-visible:focus-ring">{title}</DialogTitle>
         <DialogDescription>{lead}</DialogDescription>
       </DialogHeader>
       <DialogBody>{children}</DialogBody>
@@ -325,6 +326,7 @@ export function OauthWaitPage(props: PageProps) {
   if (dots && (view?.step === "expired" || (view?.step === "finishing" && view.lapsed))) {
     return (
       <Frame
+        plain
         titleRef={titleRef}
         title={formatMessage("hostedAgents.dots.timeUp")}
         lead={formatMessage("hostedAgents.dots.timeUpLead")}
@@ -333,9 +335,32 @@ export function OauthWaitPage(props: PageProps) {
       />
     );
   }
+  if (dots && view?.step === "unavailable") {
+    return (
+      <Frame
+        plain
+        titleRef={titleRef}
+        title={formatMessage("hostedAgents.dots.cut")}
+        lead={formatMessage("hostedAgents.dots.timeUpLead")}
+        footer={<Button type="button" onClick={onRestart} data-testid="oauth-restart">{formatMessage("hostedAgents.dots.reconnect")}</Button>}
+        onClose={onClose}
+      />
+    );
+  }
+  if (dots && view?.step === "connected") {
+    return (
+      <AgentEnteredPage
+        agentMemberId={connection.agentMemberId}
+        fallbackName={props.names.displayName}
+        titleRef={titleRef}
+        onClose={onClose}
+        photo={props.photo}
+      />
+    );
+  }
   if (view?.step === "connected" || view?.step === "expired") return <NamedPage {...props} close={close} />;
   if (dots && view?.step === "finishing") {
-    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.dots.pressOpenTitle")} lead={formatMessage("hostedAgents.dots.pressOpenLead")} footer={close} onClose={onClose} />;
+    return <Frame plain titleRef={titleRef} title={formatMessage("hostedAgents.dots.pressOpenTitle")} lead={formatMessage("hostedAgents.dots.pressOpenLead")} footer={close} onClose={onClose} />;
   }
   if (view?.step === "finishing") {
     return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthConnected.finishingTitle")} lead={formatMessage("hostedAgents.oauthConnected.finishingDetail", { minutes: 1 })} footer={close} onClose={onClose} />;
@@ -378,7 +403,7 @@ export function OauthWaitPage(props: PageProps) {
 }
 
 /** X-4 · X-5. 이름 · 채널은 이 두 장에서만 읽는다(기다리는 동안 명부 · 채널 요청 0). */
-function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close, next = null, dots = false }: PageProps & { close: ReactNode }) {
+function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close, next: door = null }: PageProps & { close: ReactNode }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
@@ -407,12 +432,9 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
     );
   }
   // 문 갈래는 서버가 승인한 채널을 주지 않은 연결에만 선다. 채널이 실려 오면 X-4(그 채널에서 불러 보기)가 그대로다.
-  const door = next ?? (dots ? DOTS_NEXT : null);
-  const title = dots
-    ? formatMessage("hostedAgents.invite.enteredTitle", { name, josa: josa(name) })
-    : formatMessage("hostedAgents.oauthConnected.title");
+  const title = formatMessage("hostedAgents.oauthConnected.title");
   if (door !== null && (connection.approvedChannelIds.length === 0 || connection.classification === "personal")) {
-    return <DoorConnectedPage next={door} title={title} hint={!dots} connection={connection} name={name} handle={handle} titleRef={titleRef} onClose={onClose} close={close} />;
+    return <DoorConnectedPage next={door} title={title} connection={connection} name={name} handle={handle} titleRef={titleRef} onClose={onClose} close={close} />;
   }
   const channelNames = connection.approvedChannelIds.map((id) => {
     const found = channels.find((channel) => uuidEq(channel.id, id));
@@ -454,11 +476,9 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
  * (승인 없음), 실패하면 이 장에 남아 까닭과 「다시 시도」만 보인다(시안 E-3d). 채널에서 시작한 갈래의 「추가 요청」 단추는
  * 팀원 호출 묶음의 요청 창이 들어온 뒤에 선다 — 갈 곳이 없는 단추를 세우지 않는다.
  */
-function DoorConnectedPage({ next, title, hint, connection, name, handle, titleRef, onClose, close }: {
+function DoorConnectedPage({ next, title, connection, name, handle, titleRef, onClose, close }: {
   next: OauthDoorNext;
   title: string;
-  /** 채널에 들이는 법(「내 도구」) 한 줄. 팀으로 데려온 것에는 맞지 않아 세우지 않는다. */
-  hint: boolean;
   connection: HostedAgentConnection;
   name: string;
   handle: string;
@@ -467,13 +487,11 @@ function DoorConnectedPage({ next, title, hint, connection, name, handle, titleR
   close: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
-  const { workspaceId } = useSession();
-  const client = useQueryClient();
   const navigate = useNavigate();
-  const [opening, setOpening] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // 같은 틱에 두 번 눌러도 요청은 하나다(busy 단추는 다시 그린 뒤에야 누름을 막는다).
-  const inFlight = useRef(false);
+  const { open: openDm, opening, failed } = useOpenAgentDm(connection.agentMemberId, (channelId) => {
+    onClose();
+    navigate(channelPath(channelId));
+  });
   // 실패 띠가 서거나 걷히면 누른 단추가 사라진다. 초점이 창 밖으로 빠지지 않게 제목으로 옮긴다(#7131과 같은 규칙).
   const seen = useRef(failed);
   useEffect(() => {
@@ -482,35 +500,13 @@ function DoorConnectedPage({ next, title, hint, connection, name, handle, titleR
     titleRef.current?.focus();
   }, [failed, titleRef]);
 
-  async function openDm() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setOpening(true);
-    setFailed(false);
-    try {
-      // 서버가 이 짝의 DM을 정한다(멱등). 명부가 아직 새 에이전트를 모르더라도 연결의 멤버 id로 연다.
-      const opened = await openDirectMessage(workspaceId, connection.agentMemberId);
-      client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
-        current ? upsertChannel(current, opened.channel) : [opened.channel]
-      );
-      void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
-      onClose();
-      navigate(channelPath(opened.channel.id));
-    } catch {
-      setFailed(true);
-    } finally {
-      inFlight.current = false;
-      setOpening(false);
-    }
-  }
-
   const dm = next.kind === "openDm";
   return (
     <Frame
       titleRef={titleRef}
       title={title}
       lead={formatMessage("hostedAgents.entry.connected", { agent: name, handle, agentJosa: josa(name) })}
-      leading={hint && dm && !failed ? <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
+      leading={dm && !failed ? <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
       footer={close}
       onClose={onClose}
     >

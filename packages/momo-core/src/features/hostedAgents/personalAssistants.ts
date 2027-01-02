@@ -65,19 +65,19 @@ export interface PersonalAssistantEntry {
 
 export const PERSONAL_ASSISTANTS: readonly PersonalAssistantEntry[] = [
   {
+    id: "dots",
+    name: "dots",
+    mark: "d",
+    state: "soon",
+    note: "연결 방식을 확인하는 중이라 아직 연결할 수 없어요.",
+  },
+  {
     id: "grok",
     name: "그록봇",
     mark: "G",
     state: "available",
     note: "프롬프트 하나를 붙여 넣으면 연결돼요.",
     presetId: "grok",
-  },
-  {
-    id: "dots",
-    name: "dots",
-    mark: "d",
-    state: "soon",
-    note: "연결 방식을 확인하는 중이라 아직 연결할 수 없어요.",
   },
   {
     id: "muse",
@@ -328,7 +328,7 @@ function museRow(entry: PersonalAssistantEntry, now: MyAssistant | null, { forma
   const fresh = now === null || now.stage === "cut";
   return openRow(entry, "muse", now, formatMessage, {
     provider: entry.provider,
-    reads: formatMessage(full ? "hostedAgents.invite.accessFullReads" : "hostedAgents.invite.accessBaseReads"),
+    reads: formatMessage(now?.stage === "in" ? (full ? "hostedAgents.invite.accessFullReads" : "hostedAgents.invite.accessBaseReads") : "hostedAgents.picker.museOpenOnly"),
     go: inviteId !== undefined
       ? { invite: { inviteId } }
       : fresh && start !== null && "channel" in start
@@ -370,11 +370,13 @@ export function personalAssistantRows(input: {
   return PERSONAL_ASSISTANTS.map((entry) => {
     if (entry.id === "dots" && input.dots) {
       const now = mine("dots", input.dots);
-      if (input.connections !== null && now !== "unknown") return dotsRow(entry, now, input.dots);
+      // 연결을 못 읽었으면 말도 단추도 세우지 않는다. 서버가 문을 열었다는 것은 이미 알아서 「곧」은 아니다.
+      return input.connections === null || now === "unknown"
+        ? { ...dotsRow(entry, null, input.dots), action: null }
+        : dotsRow(entry, now, input.dots);
     }
     if (entry.id === "muse" && input.muse) {
       const now = mine("muse", input.muse);
-      // 연결을 못 읽었으면 말도 단추도 세우지 않는다. 서버가 초대를 받는다는 것은 이미 알아서 「곧」은 아니다.
       return input.connections === null || now === "unknown"
         ? museRow(entry, null, { ...input.muse, start: null })
         : museRow(entry, now, input.muse);

@@ -4,7 +4,8 @@ import { ChevronRight, UserPlus } from "lucide-react";
 import { uuidEq, type MembershipRole, type RosterMember } from "@momo/core/lib/api";
 import { LOCAL_AGENT_REENTRY_PATH } from "@momo/core/features/commands/registry";
 import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
-import { outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import type { VerifiedAgentBrandBadge } from "@momo/core/features/hostedAgents/brand";
+import { nextNumberedIdentity, outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
@@ -30,7 +31,9 @@ import { ComettoTile } from "@/features/defaultIdentity/ComettoTile";
 import { useCallCometto } from "@/features/defaultIdentity/useCallCometto";
 import { AgentBrandTile } from "@/features/hostedAgents/AgentBrandTile";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
+import { hostedOauthAvailableQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
+import { OauthConnectDialog } from "@/features/hostedAgents/LazyOauthConnectDialog";
 import { IssuedInviteCard } from "@/features/settings/IssuedInviteCard";
 import { InviteHandoverButtons } from "@/features/settings/InviteShareCard";
 import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "@/features/settings/inviteLabels";
@@ -46,7 +49,7 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 //
 // 새 길을 만들지 않고 지금 있는 길로 잇는다.
 //   사람      초대 링크(설정 › 멤버와 초대와 같은 발급). 멤버 역할, 7일, 열 명까지. 소유자 · 관리자만.
-//   에이전트  코메토 부르기(없는 곳의 소유자 · 관리자에게만, #8182) / 내 컴퓨터의 Claude Code → 에이전트 연결 장 / 그록봇 · 다른 에이전트 → 연결 창(소유자 · 관리자만).
+//   에이전트  코메토 부르기(없는 곳의 소유자 · 관리자에게만, #8182) / 닷츠(서버가 문을 열었을 때) · 그록봇 / 내 컴퓨터의 Claude Code → 에이전트 연결 장 / 다른 에이전트 → 연결 창(소유자 · 관리자만).
 //
 // 시안의 Hermes 줄은 여기 없다: 채널을 고르지 않고 Hermes를 부르는 초대가 이 서버에 아직 없다(#8079).
 // =============================================================================
@@ -73,11 +76,12 @@ export function AddMemberButton({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [launch, setLaunch] = useState<HostedWizardLaunch | null>(null);
+  const [dots, setDots] = useState(false);
   if (!canOpenAddMember(role)) return null;
 
+  const ownerOf = () => members.find((member) => uuidEq(member.id, session.member.id)) ?? session.member;
   const connect = (presetId: HostedPresetId) => {
-    const owner = members.find((member) => uuidEq(member.id, session.member.id)) ?? session.member;
-    const { number, ...identity } = outsideAgentSeed(presetId, t, owner, members);
+    const { number, ...identity } = outsideAgentSeed(presetId, t, ownerOf(), members);
     setOpen(false);
     setLaunch({ presetId, ...identity, seedNumber: number, autoAdvance: "create" });
   };
@@ -102,9 +106,22 @@ export function AddMemberButton({
             opener={triggerRef.current}
             onClose={() => setOpen(false)}
             onConnect={connect}
+            onBringDots={() => {
+              setOpen(false);
+              setDots(true);
+            }}
           />
         )}
       </Dialog>
+      <OauthConnectDialog
+        open={dots}
+        onOpenChange={setDots}
+        opener={triggerRef.current}
+        dots={dots ? {
+          seed: outsideAgentSeed("dots", t, ownerOf(), members),
+          next: (seed) => nextNumberedIdentity(seed, members),
+        } : null}
+      />
       <HostedAgentWizard
         open={launch !== null}
         onOpenChange={(next) => {
@@ -122,11 +139,13 @@ function AddMemberPanel({
   opener,
   onClose,
   onConnect,
+  onBringDots,
 }: {
   admin: boolean;
   opener: DialogFocusTarget | null;
   onClose: () => void;
   onConnect: (presetId: HostedPresetId) => void;
+  onBringDots: () => void;
 }) {
   const t = useFormatMessage();
   const [kind, setKind] = useState<Kind>("people");
@@ -154,7 +173,7 @@ function AddMemberPanel({
       ) : (
         <>
           <DialogBody>
-            <AgentsPane admin={admin} onClose={onClose} onConnect={onConnect} />
+            <AgentsPane admin={admin} onClose={onClose} onConnect={onConnect} onBringDots={onBringDots} />
           </DialogBody>
           <PaneFooter onClose={onClose} />
         </>
@@ -287,21 +306,34 @@ function IssuedPane({
   );
 }
 
+interface HostedRow {
+  id: "dots" | HostedPresetId;
+  badge: VerifiedAgentBrandBadge | null;
+  label: string;
+  go: () => void;
+}
+
 function AgentsPane({
   admin,
   onClose,
   onConnect,
+  onBringDots,
 }: {
   admin: boolean;
   onClose: () => void;
   onConnect: (presetId: HostedPresetId) => void;
+  onBringDots: () => void;
 }) {
   const t = useFormatMessage();
   const navigate = useNavigate();
-  const hosted = [
-    { id: "grok", badge: "grokbot", label: t("hostedAgents.quickAdd.guideGrokName") },
-    { id: "generic", badge: null, label: t("hostedAgents.quickAdd.guideGenericName") },
-  ] as const;
+  const { workspaceId } = useSession();
+  // 닷츠는 로그인으로 들어온다. 서버가 그 문을 열었을 때만 선다(관리자만 읽는다).
+  const dotsOpen = useGuardedCachedQuery({ ...hostedOauthAvailableQuery(workspaceId), enabled: admin }).data === true;
+  const awake: HostedRow[] = [
+    ...(dotsOpen ? [{ id: "dots", badge: "dots", label: t("hostedAgents.quickAdd.guideDotsName"), go: onBringDots } as const] : []),
+    { id: "grok", badge: "grokbot", label: t("hostedAgents.quickAdd.guideGrokName"), go: () => onConnect("grok") },
+  ];
+  const other: HostedRow = { id: "generic", badge: null, label: t("hostedAgents.quickAdd.guideGenericName"), go: () => onConnect("generic") };
   const chevron = <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />;
   const call =
     useCallCometto({
@@ -311,6 +343,25 @@ function AgentsPane({
       },
     }) ?? null;
   const [called, setCalled] = useState(false);
+  const hostedRow = (row: HostedRow) => (
+    <ListRow
+      key={row.id}
+      leading={
+        <span className="flex size-admin-tile items-center justify-center">
+          <AgentBrandTile verifiedBrandBadge={row.badge} size="sm" />
+        </span>
+      }
+      title={<span className="min-w-0 truncate font-semibold">{row.label}</span>}
+      trailing={chevron}
+      aria-disabled={!admin || undefined}
+      aria-describedby={admin ? undefined : "add-member-agent-admin-only"}
+      className={cn(!admin && "cursor-default text-ink-muted")}
+      onClick={() => {
+        if (admin) row.go();
+      }}
+      data-testid={`add-member-agent-${row.id}`}
+    />
+  );
   return (
     <div className="flex flex-col gap-2">
       {call !== null && called ? <CallComettoBand call={call} takeFocus /> : null}
@@ -326,6 +377,7 @@ function AgentsPane({
             data-testid="add-member-call-cometto"
           />
         ) : null}
+        {awake.map(hostedRow)}
         <ListRow
           leading={<ToolMarkTile tool="claude" mark="C" />}
           title={<span className="min-w-0 truncate font-semibold">{LOCAL_TOOL_NAME.claude}</span>}
@@ -336,25 +388,7 @@ function AgentsPane({
           }}
           data-testid="add-member-agent-local"
         />
-        {hosted.map((row) => (
-          <ListRow
-            key={row.id}
-            leading={
-              <span className="flex size-admin-tile items-center justify-center">
-                <AgentBrandTile verifiedBrandBadge={row.badge} size="sm" />
-              </span>
-            }
-            title={<span className="min-w-0 truncate font-semibold">{row.label}</span>}
-            trailing={chevron}
-            aria-disabled={!admin || undefined}
-            aria-describedby={admin ? undefined : "add-member-agent-admin-only"}
-            className={cn(!admin && "cursor-default text-ink-muted")}
-            onClick={() => {
-              if (admin) onConnect(row.id);
-            }}
-            data-testid={`add-member-agent-${row.id}`}
-          />
-        ))}
+        {hostedRow(other)}
       </ul>
       {!admin ? (
         <p id="add-member-agent-admin-only" className="break-keep text-meta text-ink-muted">

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useInRouterContext, type NavigateFunction } from "react-router-dom";
-import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, MessageSquare, UserCheck, UserRound } from "lucide-react";
+import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, UserCheck, UserRound } from "lucide-react";
 import {
   agentInvitesQueryKey,
   cancelAgentInvite,
@@ -44,10 +44,9 @@ import {
   type AgentInviteKind,
   type AgentInviteWithCodeResult,
 } from "@momo/core/features/hostedAgents/agentInvite";
-import { upsertChannel } from "@momo/core/features/directory/model";
 import { canViewTeamQuickAdd, resolveVerifiedBrandBadge, type VerifiedAgentBrandBadge } from "@momo/core/features/hostedAgents/quickAdd";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
-import { openDirectMessage, uuidEq, type Channel } from "@momo/core/lib/api";
+import { uuidEq } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button, type ButtonProps } from "@/design/ui/button";
@@ -74,11 +73,14 @@ import { everyWhileVisible } from "@/features/common/everyWhileVisible";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, rosterQueryKey, useChannels, useDirectory, workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { AgentBrandFace } from "@/features/common/AgentBrandFace";
 import { AgentBrandTile } from "./AgentBrandTile";
+import { AgentEnteredPage } from "./AgentEnteredPage";
+import { AgentPhotoFailed, AgentPhotoPickError, AgentPhotoSlot, useAgentPhoto } from "./agentPhoto";
+import { GrokWakeForm, useDoorbellEnabled } from "./GrokWakeForm";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { copyWhenReady } from "@/lib/copyWhenReady";
 import { absoluteApiBase } from "@/lib/serverBase";
-import { channelPath } from "@/features/inbox/anchor";
 import { hostedListQueryKey } from "./hostedCredentialScope";
 import {
   InviteScopeRow,
@@ -225,7 +227,6 @@ function AgentInvitePanel({
   const [reinvited, setReinvited] = useState<string | null>(again?.displayName ?? null);
   const [issuing, setIssuing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [openingDm, setOpeningDm] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const { confirmed: copiedAgain, confirm: confirmCopied } = useInlineConfirm();
   const [errorKey, setErrorKey] = useState<PlainMessageKey | null>(null);
@@ -234,7 +235,7 @@ function AgentInvitePanel({
   const answerReuse = useAnswerInviteReuse();
   const inRouter = useInRouterContext();
   const navRef = useRef<NavigateFunction | null>(null);
-  const busy = issuing || cancelling || evicting || openingDm;
+  const busy = issuing || cancelling || evicting;
   useLayoutEffect(() => {
     busyRef.current = busy;
     return () => {
@@ -293,6 +294,8 @@ function AgentInvitePanel({
   const agent = memberFor(directory, invite?.agentMemberId);
   const product = resolveVerifiedBrandBadge(kind === "grok" ? "grokbot" : kind) ?? reinviteProduct;
   const sentProduct = useSendableProduct(product);
+  const photo = useAgentPhoto(workspaceId);
+  const doorbellEnabled = useDoorbellEnabled();
   const face = product ?? agent?.product;
   const headerIcon = face ? <AgentBrandTile verifiedBrandBadge={face} /> : <Bot aria-hidden="true" />;
   const kindName = agentInviteKindName(formatMessage, kind);
@@ -396,6 +399,8 @@ function AgentInvitePanel({
           return;
         }
         const copied = await copying;
+        // 사진은 초대를 기다리게 하지 않는다. 새로 만든 초대일 때만 고른 사진이 있다.
+        if (draft !== null) photo.send(answer.invite.agentMemberId);
         setDraft(null);
         setLive({ invite: answer.invite, code: answer.code });
         setCopyFailed(!copied);
@@ -548,27 +553,6 @@ function AgentInvitePanel({
     navRef.current?.(WORKSPACE_REGISTRATION_SETTINGS_PATH);
   };
 
-  const onOpenDm = async () => {
-    if (invite === null || busyRef.current || offline) return;
-    busyRef.current = true;
-    setOpeningDm(true);
-    setErrorKey(null);
-    try {
-      const opened = await openDirectMessage(workspaceId, invite.agentMemberId);
-      client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
-        current ? upsertChannel(current, opened.channel) : [opened.channel]
-      );
-      void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
-      onClose();
-      navRef.current?.(channelPath(opened.channel.id));
-    } catch {
-      setErrorKey("hostedAgents.invite.openDmFailed");
-    } finally {
-      busyRef.current = false;
-      setOpeningDm(false);
-    }
-  };
-
   const routerCapture = inRouter ? <RouterNavigateCapture navRef={navRef} /> : null;
 
   if (draft !== null) {
@@ -581,26 +565,37 @@ function AgentInvitePanel({
         {routerCapture}
         <DialogHeader icon={headerIcon} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: reinvited ?? kindName })} />
         <DialogBody>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="agent-invite-name" className="text-label text-ink-muted">
-              {formatMessage("hostedAgents.invite.nameLabel")}
-            </label>
-            <Input
-              id="agent-invite-name"
-              value={draft.displayName}
-              maxLength={NAME_MAX}
-              autoComplete="off"
-              aria-describedby="agent-invite-handle"
-              onChange={(event) => {
-                setErrorKey(null);
-                setDraft(renamedAgentInviteDraft(seed, event.target.value, directory.members));
-              }}
-              data-testid="agent-invite-name"
-            />
-            <p id="agent-invite-handle" className="text-meta text-ink-muted">
-              {formatMessage("hostedAgents.invite.callHint", { handle: draft.handle, josa: agentInviteHandleJosa(draft.handle) })}
-            </p>
+          <div className="flex min-w-0 items-center gap-4">
+            {photo.offered && (
+              <AgentPhotoSlot
+                photo={photo}
+                name={draft.displayName}
+                disabled={busy}
+                face={product ? <AgentBrandFace brand={product} fallback={null} /> : <Bot aria-hidden="true" className="size-6" />}
+              />
+            )}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <label htmlFor="agent-invite-name" className="text-label text-ink-muted">
+                {formatMessage("hostedAgents.invite.nameLabel")}
+              </label>
+              <Input
+                id="agent-invite-name"
+                value={draft.displayName}
+                maxLength={NAME_MAX}
+                autoComplete="off"
+                aria-describedby="agent-invite-handle"
+                onChange={(event) => {
+                  setErrorKey(null);
+                  setDraft(renamedAgentInviteDraft(seed, event.target.value, directory.members));
+                }}
+                data-testid="agent-invite-name"
+              />
+              <p id="agent-invite-handle" className="text-meta text-ink-muted">
+                {formatMessage("hostedAgents.invite.callHint", { handle: draft.handle, josa: agentInviteHandleJosa(draft.handle) })}
+              </p>
+            </div>
           </div>
+          <AgentPhotoPickError photo={photo} />
           <div className="divide-y divide-line overflow-hidden rounded-lg bg-sheet">
             <Fact
               icon={
@@ -835,6 +830,7 @@ function AgentInvitePanel({
               ? formatMessage("hostedAgents.invite.joining")
               : formatMessage("hostedAgents.invite.waiting", { minutes: String(agentInviteMinutesLeft(invite, now)) })}
           </p>
+          <AgentPhotoFailed photo={photo} />
           {copyFailed && code !== null && (
             <p className="break-keep text-meta text-danger" role="alert" data-testid="agent-invite-copy-failed">
               {formatMessage("hostedAgents.invite.copyFailed")}
@@ -881,45 +877,25 @@ function AgentInvitePanel({
         ? groups.channels.find((row) => uuidEq(row.id, enteredNext.pendingSeatChannelId!))?.name ?? channel.name
         : null;
     return (
-      <>
-        {routerCapture}
-        <DialogHeader
-          icon={<Check aria-hidden="true" />}
-          title={formatMessage("hostedAgents.invite.enteredTitle", { name, josa: agentInviteJosa(name) })}
-        />
-        <DialogBody>
-          {enteredCard}
-          {pendingChannelName !== null && (
-            <p className="flex items-center gap-2 text-body text-ink-muted" data-testid="agent-invite-seat-pending">
-              <Clock aria-hidden="true" className="size-4 shrink-0" />
-              <span className="min-w-0 break-keep">
-                {formatMessage("hostedAgents.invite.seatPendingChannel", { channel: pendingChannelName })}
-              </span>
-            </p>
-          )}
-          {fullAccessLine}
-          {error}
-        </DialogBody>
-        <DialogFooter>
-          {enteredNext.kind === "openDm" ? (
-            <>
-              {closeButton("secondary")}
-              <ActionButton
-                ref={lastButton}
-                busy={openingDm}
-                locked={offline}
-                onClick={() => void onOpenDm()}
-                data-testid="agent-invite-open-dm"
-              >
-                {!openingDm && <MessageSquare aria-hidden="true" className="size-4" />}
-                {formatMessage("hostedAgents.invite.openDm")}
-              </ActionButton>
-            </>
-          ) : (
-            closeButton("default")
-          )}
-        </DialogFooter>
-      </>
+      <AgentEnteredPage
+        agentMemberId={invite.agentMemberId}
+        fallbackName={name}
+        onClose={onClose}
+        photo={photo}
+        greetRef={lastButton}
+        detail={<p className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]" data-testid="agent-invite-entered">{enteredDetail}</p>}
+      >
+        {pendingChannelName !== null && (
+          <p className="flex items-center gap-2 text-body text-ink-muted" data-testid="agent-invite-seat-pending">
+            <Clock aria-hidden="true" className="size-4 shrink-0" />
+            <span className="min-w-0 break-keep">
+              {formatMessage("hostedAgents.invite.seatPendingChannel", { channel: pendingChannelName })}
+            </span>
+          </p>
+        )}
+        {fullAccessLine}
+        {(kind === "grok" || face === "grokbot") && doorbellEnabled === true && <GrokWakeForm connectionId={invite.connectionId} />}
+      </AgentEnteredPage>
     );
   }
 

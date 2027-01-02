@@ -344,6 +344,8 @@ import {modelSwapText} from '@momo/core/features/timeline/modelSwap';
 import {ModelSwapLine} from './ModelSwapLine';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
 import {MemoryReceiptChip} from '../memory/MemoryReceiptChip';
+import {runAsleep} from '@momo/core/features/agents/asleep';
+import {AsleepAssistants} from '../agents/AsleepAssistant';
 import {MessageRunStatus, mayHaveException} from '../agents/MessageRunStatus';
 import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import type {TriggerChip} from '@momo/core/features/agents/triggerChip';
@@ -2637,6 +2639,8 @@ export interface MessageRowProps {
    * 메시지) 줄이 없다. 빈 배열은 「아직 없음」이다.
    */
   runStatus?: readonly AgentRunProgress[];
+  /** 이 비서와의 1:1이다. 자고 있다는 줄이 이름을 되풀이하지 않는다(#8092). */
+  asleepAlone?: boolean;
   requestChip?: TriggerChip | null;
   /** 아직 아무도 받지 않은 부름의 낭독 문장(#8092). 화면에는 서지 않는다. */
   calling?: string;
@@ -2765,6 +2769,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   onApprovalSettled,
   runEnded,
   runStatus,
+  asleepAlone = false,
   requestChip,
   calling,
   requestCardTarget,
@@ -4461,7 +4466,17 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         {completedRequests?.map(run => (
           <RequestThinkingLine key={run.id} progress={run} directory={directory} nowMs={nowMs} end={sideMine ? mineMax : undefined} />
         ))}
-        {requestThinking ? (
+        {runStatus !== undefined && runStatus.length > 0 ? (
+          <AsleepAssistants
+            runs={runStatus}
+            directory={directory}
+            viewerId={readerId}
+            alone={asleepAlone && runStatus.length === 1}
+            end={sideMine}
+          />
+        ) : null}
+        {/* 자고 있다고 말한 부름에 「부르는 중」을 겹쳐 세우지 않는다(#8092). */}
+        {requestThinking && !(requestRun !== undefined && runAsleep(requestRun)) ? (
           <RequestThinkingLine
             progress={requestRun ?? runStatus?.[0]}
             directory={directory}
@@ -4932,6 +4947,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   onApprovalSettled: true,
   runEnded: true,
   runStatus: true,
+  asleepAlone: true,
   requestChip: true,
   calling: true,
   requestCardTarget: true,
@@ -5049,6 +5065,7 @@ export function sameMessageRowProps(
     // #3824. 목록이 채널 run이 바뀔 때만 새 배열을 만들고, run이 없는 행에는 같은
     // 빈 배열을 넘기므로 동일성으로 충분하다.
     a.runStatus === b.runStatus &&
+    (a.asleepAlone ?? false) === (b.asleepAlone ?? false) &&
     a.requestChip === b.requestChip &&
     a.calling === b.calling &&
     a.requestCardTarget === b.requestCardTarget &&

@@ -457,10 +457,44 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentRail.asleep": [
+    {
+      "type": 0,
+      "value": "今は眠っています"
+    }
+  ],
+  "timeline.agentRail.asleepNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " は今眠っています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.agentRail.cancel": [
     {
       "type": 0,
       "value": "キャンセル"
+    }
+  ],
+  "timeline.agentRail.cancelCall": [
+    {
+      "type": 0,
+      "value": "呼び出しをキャンセル"
     }
   ],
   "timeline.agentRail.cancelConfirm": [
@@ -528,6 +562,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 作業内容を表示"
+    }
+  ],
+  "timeline.agentRail.openAssistant": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " を開く"
     }
   ],
   "timeline.agentRail.openWork": [

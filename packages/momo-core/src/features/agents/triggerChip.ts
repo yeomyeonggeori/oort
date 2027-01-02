@@ -1,3 +1,4 @@
+import { runAsleep } from "./asleep";
 import type { MessageService } from "../../i18n/types";
 import { runBundleSnapshot, requestBundleState, REQUEST_BUNDLE_CHIP_KIND, type RequestBundleSnapshot } from "../timeline/requestBundle";
 import type { AgentRunProgress } from "../../lib/api";
@@ -251,7 +252,7 @@ export function callingSentence(
   nameFor: AgentNameLookup,
   formatMessage: MessageService["formatMessage"]
 ): string | undefined {
-  const calling = runs.filter((run) => run.phase === "queued");
+  const calling = runs.filter((run) => run.phase === "queued" && !runAsleep(run));
   return calling.length === 0
     ? undefined
     : `${whoOf(calling, nameFor, formatMessage)}: ${turnsAheadWord(serverFactsOf(calling[0]!), formatMessage) ?? railWord("received", formatMessage)}`;

@@ -266,7 +266,7 @@ describe("개인 비서 목록 (#3773)", () => {
     expect(listHostedConnections).toHaveBeenCalledTimes(1);
     act(() => button.click());
     await waitFor(() => q('[data-testid="oauth-connect"]') !== null, "dialog");
-    expect((q('[data-testid="oauth-handle"]') as HTMLInputElement).value).toBe("jihu-dots");
+    expect(q('[data-testid="oauth-connect"]')!.textContent).toContain("@jihu-dots");
     expect((q('[data-testid="oauth-display-name"]') as HTMLInputElement).value).toBe("한지후's Dots");
     // 그록봇 줄은 문과 상관없다.
     expect(q('[data-assistant-id="grok"] button')?.getAttribute("data-action-kind")).toBe("connect");

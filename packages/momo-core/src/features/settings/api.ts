@@ -619,6 +619,12 @@ export interface WorkspaceIdentity {
   agentInviteClassifications?: AgentInviteClassificationCapability[];
   /** 초대 · 연결에 실어 보낼 수 있는 비서 제품(ADR-0193 D28). 여기 없는 값을 보내면 옛 서버는 초대를 거절한다. */
   hostedAgentProducts?: VerifiedAgentBrandBadge[];
+  /** 붙어 있는 바깥 에이전트가 무엇인지 나중에 고를 수 있는 서버인가(#8092). 칸이 없는 옛 서버에서는 그 자리를 보이지 않는다. */
+  agentProductEditable?: boolean;
+  /** 사람이 에이전트의 사진을 올릴 수 있는 서버인가(#8092). */
+  agentAvatarEditable?: boolean;
+  /** 이 서버에서 초인종을 쓸 수 있는가. 없으면 모름이고, 모르면 등록 양식을 열지 않는다(#8092). */
+  doorbellEnabled?: boolean;
   /** 이 서버가 앱이 꺼진 횟수를 받는가(ADR-0238 증보 1). 참으로 명시된 때만 켬이고, 칸이 없는 옛 서버는 받지 않음이다. */
   appRunsEnabled?: boolean;
   /** 이 서버를 둔 사람의 문의처(ADR-0241 6절). 적어 두지 않은 서버와 옛 서버에는 없다. 쓰는 쪽이 `contactUrl`로 거른다. */
@@ -640,16 +646,8 @@ export function createWorkspace(
   });
 }
 
-export async function fetchWorkspace(
-  workspaceId: string
-): Promise<WorkspaceIdentity> {
-  const res = await settingsRequest<{ workspace: WorkspaceIdentity }>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}`
-  );
-  if (!res.workspace || typeof res.workspace !== "object") {
-    throw new Error("서버 응답을 읽지 못했어요. 다시 시도하세요.");
-  }
-  const workspace = res.workspace;
+/** 공간 읽기와 이름 바꾸기의 답이 같은 칸을 같은 규칙으로 읽는다. 모르는 모양은 그 칸이 없는 것이다. */
+function workspaceIdentityFromWire(workspace: WorkspaceIdentity): WorkspaceIdentity {
   const raw = workspace as WorkspaceIdentity & {
     roleLabels?: unknown;
     welcomeAgentMemberId?: unknown;
@@ -658,6 +656,9 @@ export async function fetchWorkspace(
     agentInvitesEnabled?: unknown;
     agentInviteClassifications?: unknown;
     hostedAgentProducts?: unknown;
+    agentProductEditable?: unknown;
+    agentAvatarEditable?: unknown;
+    doorbellEnabled?: unknown;
     appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
@@ -679,11 +680,28 @@ export async function fetchWorkspace(
   else delete normalized.agentInviteClassifications;
   if (hostedAgentProducts) normalized.hostedAgentProducts = hostedAgentProducts;
   else delete normalized.hostedAgentProducts;
+  for (const key of ["agentProductEditable", "agentAvatarEditable"] as const) {
+    if (raw[key] === true) normalized[key] = true;
+    else delete normalized[key];
+  }
+  if (typeof raw.doorbellEnabled !== "boolean") delete normalized.doorbellEnabled;
   if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
   else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
   else delete normalized.defaultAppearance;
   return normalized;
+}
+
+export async function fetchWorkspace(
+  workspaceId: string
+): Promise<WorkspaceIdentity> {
+  const res = await settingsRequest<{ workspace: WorkspaceIdentity }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}`
+  );
+  if (!res.workspace || typeof res.workspace !== "object") {
+    throw new Error("서버 응답을 읽지 못했어요. 다시 시도하세요.");
+  }
+  return workspaceIdentityFromWire(res.workspace);
 }
 
 /**
@@ -702,41 +720,7 @@ export async function renameWorkspace(
   if (!res.workspace || typeof res.workspace !== "object") {
     throw new Error("서버 응답을 읽지 못했어요. 다시 시도하세요.");
   }
-  const workspace = res.workspace;
-  const raw = workspace as WorkspaceIdentity & {
-    roleLabels?: unknown;
-    welcomeAgentMemberId?: unknown;
-    welcomePrompt?: unknown;
-    subscriptionAgentsEnabled?: unknown;
-    agentInvitesEnabled?: unknown;
-    agentInviteClassifications?: unknown;
-    hostedAgentProducts?: unknown;
-    appRunsEnabled?: unknown;
-    defaultAppearance?: unknown;
-  };
-  const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
-  const agentInviteClassifications = parseAgentInviteClassifications(raw.agentInviteClassifications);
-  const hostedAgentProducts = parseHostedAgentProducts(raw.hostedAgentProducts);
-  const normalized: WorkspaceIdentity = {
-    ...workspace,
-    roleLabels: parseRoleLabels(raw.roleLabels),
-    welcomeAgentMemberId:
-      typeof raw.welcomeAgentMemberId === "string" ? raw.welcomeAgentMemberId : null,
-    welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
-    subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
-  };
-  if (raw.groupDmEnabled !== true) delete normalized.groupDmEnabled;
-  if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
-  else delete normalized.agentInvitesEnabled;
-  if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
-  else delete normalized.agentInviteClassifications;
-  if (hostedAgentProducts) normalized.hostedAgentProducts = hostedAgentProducts;
-  else delete normalized.hostedAgentProducts;
-  if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
-  else delete normalized.appRunsEnabled;
-  if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
-  else delete normalized.defaultAppearance;
-  return normalized;
+  return workspaceIdentityFromWire(res.workspace);
 }
 
 /**

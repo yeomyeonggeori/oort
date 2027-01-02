@@ -493,10 +493,44 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentRail.asleep": [
+    {
+      "type": 0,
+      "value": "現在正在休眠"
+    }
+  ],
+  "timeline.agentRail.asleepNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 現在正在休眠"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.agentRail.cancel": [
     {
       "type": 0,
       "value": "取消"
+    }
+  ],
+  "timeline.agentRail.cancelCall": [
+    {
+      "type": 0,
+      "value": "取消呼叫"
     }
   ],
   "timeline.agentRail.cancelConfirm": [
@@ -568,6 +602,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 查看進度"
+    }
+  ],
+  "timeline.agentRail.openAssistant": [
+    {
+      "type": 0,
+      "value": "開啟 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "timeline.agentRail.openWork": [

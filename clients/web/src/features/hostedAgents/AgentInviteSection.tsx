@@ -15,7 +15,7 @@ import {
 } from "@momo/core/features/hostedAgents/agentInvite";
 import { ASSISTANT_NOT_IN, myAssistant, type AssistantStage, type MyAssistant } from "@momo/core/features/hostedAgents/myAssistant";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
-import type { LocaleService } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
@@ -38,7 +38,7 @@ const REFRESH_MS = 30_000;
  *
  * 이 채널에 초대할 수 없다는 것을 화면이 이미 알면(비공개 · 게스트) 단추를 잠그고 까닭과 다른 길을 곁에 세운다. 모르면 서버의 답을 따른다.
  *
- * 뮤즈와 닷츠가 맨 위다(#8092). 닷츠는 초대가 아니라 로그인으로 붙는다: 서버가 문을 열었을 때만 서고, 채널은 승인 화면에서 고르므로 이 채널의 까닭으로
+ * 차례는 부르면 깨어나는 닷츠 · 그록봇이 먼저이고, 열어 둔 동안에만 답하는 뮤즈가 끝이다(#8092). 닷츠는 초대가 아니라 로그인으로 붙는다: 서버가 문을 열었을 때만 서고, 채널은 승인 화면에서 고르므로 이 채널의 까닭으로
  * 잠기지 않는다. 내 것이 이미 들어와 있으면 여기에 또 서지 않는다: 이 채널에 앉히는 줄은 위의 「팀 에이전트」와 「사람」 칸에 있다.
  */
 export function AgentInviteSection({
@@ -80,7 +80,7 @@ export function AgentInviteSection({
     refetchInterval: REFRESH_MS,
     retry: false,
   });
-  const connections = useGuardedCachedQuery({ ...hostedListQuery(workspaceId), enabled: isAdmin });
+  const connections = useGuardedCachedQuery({ ...hostedListQuery(workspaceId), enabled: isAdmin, refetchInterval: REFRESH_MS });
   // 목록과 같은 읽기의 다른 칸이다(요청 0). 문이 닫혔거나 모르면 닷츠 줄은 서지 않는다.
   const dotsOpen = useGuardedCachedQuery({ ...hostedOauthAvailableQuery(workspaceId), enabled: isAdmin }).data === true;
   const reader = useInviteReader();
@@ -141,7 +141,7 @@ export function AgentInviteSection({
     const waiting = dots.stage === "waiting";
     return [notInRow("dots", dots.stage, () => onBringDots({ resume: waiting ? dots.connection : null, again: !waiting }))];
   };
-  const kinds = AGENT_INVITE_KINDS.flatMap((kind) => (kind === "muse" ? [...museRows(), ...dotsRows()] : [inviteOf(kind)]))
+  const kinds = [...dotsRows(), ...AGENT_INVITE_KINDS.flatMap((kind) => (kind === "muse" ? museRows() : [inviteOf(kind)]))]
     .map((row) => ({ ...row, name: agentInviteKindName(formatMessage, row.kind) }))
     .filter((row) => matches(row.name));
   if (rows.length === 0 && kinds.length === 0) return null;
@@ -187,7 +187,7 @@ export function AgentInviteSection({
             data-testid={`agent-invite-kind-${kind}`}
             leading={KIND_MARK[kind]}
             title={<span className="min-w-0 truncate font-semibold text-ink">{name}</span>}
-            subtitle={says ?? (kind === "generic" ? formatMessage("hostedAgents.invite.genericDetail") : undefined)}
+            subtitle={says ?? (KIND_DETAIL[kind] && formatMessage(KIND_DETAIL[kind]))}
             trailing={
               <Button
                 type="button"
@@ -240,6 +240,12 @@ interface KindRow {
   busy?: boolean;
   go: () => void;
 }
+
+/** 이름만으로는 모르는 것 한 줄. */
+const KIND_DETAIL: Partial<Record<AgentInviteKind, PlainMessageKey>> = {
+  generic: "hostedAgents.invite.genericDetail",
+  muse: "hostedAgents.picker.museOpenOnly",
+};
 
 /** 우리가 가진 제품 안내용 그림. 그림이 없는 종류는 기본 얼굴이다. */
 const KIND_MARK: Partial<Record<AgentInviteKind, ReactNode>> = {

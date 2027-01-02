@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { renameAgent, type RosterMember } from "@momo/core/lib/api";
 import { visibleCustomStatus } from "@momo/core/features/presence/customStatus";
 import { AI_AGENTS_PANE_KEYS } from "@momo/core/features/ai/aiHubModel";
+import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { Card } from "@/design/ui/card";
 import { Input } from "@/design/ui/input";
 import { useSession } from "@/app/session";
@@ -11,13 +12,17 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { SaveFailedLine } from "@/features/profile/shared/SaveFailedLine";
 import { SaveButton } from "@/features/settings/SettingsFields";
+import { ProfileAvatarField } from "@/features/settings/ProfileAvatarField";
+import { AgentProductRow } from "@/features/hostedAgents/AgentProductChoice";
+import { hostedWorkspaceQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { renameDraftState, renameErrorCopy } from "./identityCardModel";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // 에이전트 › 프로필 탭 맨 위 「프로필 카드」 (#3821, 확정 시안 3 A). 얼굴과 이름 아래에, 이름을 바꿀 수 있는 사람
-// (소유자와 admin)에게는 열린 칸과 「프로필 저장」이 선다(`PATCH /agents/{agent}`). 사진 · 한 줄 소개 · 상태 문구를
-// 사람이 바꾸는 서버 경로는 아직 없어(#3823) 보이기만 한다. 비어 있는 값은 칸을 비우지 않고 왜 비었는지 말한다.
+// (소유자와 admin)에게는 열린 칸과 「프로필 저장」이 선다(`PATCH /agents/{agent}`). 사진은 서버가
+// 받을 때만 내 사진과 같은 부품으로 바꾸고(#8092), 한 줄 소개 · 상태 문구를 사람이 바꾸는 서버 경로는 아직 없어(#3823) 보이기만 한다. 비어 있는 값은 칸을 비우지 않고 왜 비었는지 말한다.
 
 function expiryLabel(expiresAtMs: number): string {
   return new Date(expiresAtMs).toLocaleString("ko-KR", {
@@ -55,6 +60,8 @@ export function AgentIdentityCard({
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
+  // 코메토의 얼굴은 배포 묶음의 것이라 여기서 바꾸지 않는다.
+  const photoEditable = useGuardedCachedQuery(hostedWorkspaceQuery(workspaceId)).data?.agentAvatarEditable === true && !isDefaultIdentity(agent);
   const nameInput = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -130,10 +137,20 @@ export function AgentIdentityCard({
               {formatMessage("chat.info.owner", { name: ownerName })}
             </p>
           ) : null}
+          <AgentProductRow agent={agent} offline={offline} />
         </div>
       </div>
       {canEdit ? (
-        <Card className="p-4">
+        <Card className="flex flex-col gap-4 p-4">
+          {photoEditable && (
+            <ProfileAvatarField
+              workspaceId={workspaceId}
+              me={agent}
+              agentId={agent.id}
+              offline={offline}
+              offlineReasonId="agent-identity-offline"
+            />
+          )}
           <form
             onSubmit={(event: FormEvent) => {
               event.preventDefault();

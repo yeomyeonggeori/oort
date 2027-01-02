@@ -73,13 +73,6 @@ function useGuideRows(canConnect: boolean, { onConnect, onBringDots }: Actions) 
 
   const rows: AvailableRow[] = [];
   const connect = { actionKey: "hostedAgents.quickAdd.guideConnectAction" } as const;
-  const muse = mine("muse");
-  if (museOpen && muse !== "unknown" && muse?.stage !== "in") {
-    rows.push({
-      id: "muse", badge: "muse", nameKey: "hostedAgents.quickAdd.guideMuseName", detailKey: "hostedAgents.quickAdd.guideGrokDetail",
-      ...connect, go: () => onConnect("generic", "muse"),
-    });
-  }
   const dots = mine("dots");
   if (dotsOpen && dots !== "unknown" && dots?.stage !== "in") {
     const said = dots === null ? null : ASSISTANT_NOT_IN[dots.stage];
@@ -100,6 +93,13 @@ function useGuideRows(canConnect: boolean, { onConnect, onBringDots }: Actions) 
       ...connect, go: () => onConnect("generic"),
     }
   );
+  const muse = mine("muse");
+  if (museOpen && muse !== "unknown" && muse?.stage !== "in") {
+    rows.push({
+      id: "muse", badge: "muse", nameKey: "hostedAgents.quickAdd.guideMuseName", detailKey: "hostedAgents.picker.museOpenOnly",
+      ...connect, go: () => onConnect("generic", "muse"),
+    });
+  }
   const opened = { muse: museOpen, dots: dotsOpen, pickle: false };
   return { rows, testing: TESTING_GUIDE_ROWS.filter((row) => !opened[row.id]) };
 }

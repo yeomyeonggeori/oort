@@ -29,7 +29,7 @@ import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { AgentBrandTile } from "./AgentBrandTile";
-import { hostedListQuery, hostedOauthAvailableQuery } from "./hostedCredentialScope";
+import { HOSTED_LIST_REFRESH_MS, hostedListQuery, hostedOauthAvailableQuery } from "./hostedCredentialScope";
 import type { HostedWizardLaunch } from "./hostedWizardLaunch";
 import { HostedAgentWizard } from "./HostedAgentWizard";
 import { OauthConnectDialog } from "./OauthConnectDialog";
@@ -117,7 +117,6 @@ function Row({
   onAct: (row: PersonalAssistantRow, opener: HTMLButtonElement) => void;
 }) {
   const { entry, action } = row;
-  const soon = entry.state === "soon";
   const titleId = `assistant-title-${entry.id}`;
   const noteId = `assistant-note-${entry.id}`;
   return (
@@ -127,21 +126,8 @@ function Row({
       data-assistant-id={entry.id}
       data-state={entry.state}
     >
-      {!soon ? (
-        // 사람이 고른 제품이라 들어오기 전과 뒤의 얼굴이 같다(ADR-0193 D28 증보 2026-12-30).
-        <AgentBrandTile verifiedBrandBadge={entry.id === "grok" ? "grokbot" : entry.id} size="sm" testId="assistant-mark" />
-      ) : (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-body font-semibold",
-            soon ? "text-ink-muted" : "text-ink"
-          )}
-          data-testid="assistant-mark"
-        >
-          {entry.mark}
-        </span>
-      )}
+      {/* 사람이 고른 제품이라 들어오기 전과 뒤의 얼굴이 같다(ADR-0193 D28 증보 2026-12-30). 아직 못 데려오는 줄도 그 얼굴이다. */}
+      <AgentBrandTile verifiedBrandBadge={entry.id === "grok" ? "grokbot" : entry.id} size="sm" testId="assistant-mark" />
       <div className="flex min-w-0 flex-1 basis-pane-sm flex-col">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span id={titleId} className="break-keep text-body font-semibold text-ink">
@@ -202,7 +188,8 @@ export function PersonalAssistantsList({
   const offline = useOffline();
   const navigate = useNavigate();
   const directory = useDirectory(workspaceId);
-  const list = useQuery(hostedListQuery(workspaceId));
+  // 상대가 연결을 풀면 여기에는 소식이 오지 않는다. 보이는 동안 다시 읽어 「연결됨」을 남겨 두지 않는다(#8092).
+  const list = useQuery({ ...hostedListQuery(workspaceId), refetchInterval: HOSTED_LIST_REFRESH_MS });
   // 목록과 같은 읽기의 다른 칸이다(요청 0). 문이 닫혔거나 모르면 닷츠 줄은 「곧」 그대로다.
   const door = useQuery(hostedOauthAvailableQuery(workspaceId)).data === true;
   const muse = useMuseInvite();

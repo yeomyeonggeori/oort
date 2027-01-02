@@ -5,7 +5,7 @@ import { agentLabel } from "@momo/core/features/agents/turnCopy";
 import { isOpenRunPhase } from "@momo/core/features/agents/runPhase";
 import { ActivityClose, ActivityList, ActivityPopover } from "./ActivityPopover";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { stopWording } from "./RequestCards";
+import { stopWording } from "@momo/core/features/agents/runCancel";
 import { StopRunControl } from "./StopRunControl";
 import { useRunLedger } from "./useRunLedger";
 

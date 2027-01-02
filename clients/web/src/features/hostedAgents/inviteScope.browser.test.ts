@@ -13,8 +13,8 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 //
 // 가짜 서버로 다음 흐름을 1280 · 390, 밝게 · 어둡게에서 걷는다:
 //   1. 능력 칸 있음 + 등록 켜짐 → 「누가 부르나요 · 팀 모두 [바꾸기]」 → 「나만」 → 초대 복사(classification=personal)
-//      → 들어옴 → 「○○에는 승인을 기다려요」 + 「1:1 열기」 → 1:1 대화 열림
-//   2. 앉히기 요청 없음(전 권한 등) → 승인 대기 줄 없이 「1:1 열기」만
+//      → 들어옴 → 「○○에는 승인을 기다려요」 + 「인사하기」 → 1:1 대화 열림
+//   2. 앉히기 요청 없음(전 권한 등) → 승인 대기 줄 없이 「인사하기」만
 //   3. 등록 꺼짐(canRegister=false) → 「나만」 잠김 + 「워크스페이스 설정에서 켜기」 → 워크스페이스 설정 스위치
 //   4. 옛 서버(능력 칸 없음) → 고르개 없음 + 요청에 classification 없음
 // =============================================================================
@@ -459,13 +459,13 @@ describe.skipIf(ENGINES.length === 0)("초대 「팀 모두 / 나만」 브라�
         backend.bots[0]!.status = "active";
         await comeBack(page);
 
-        await page.getByTestId("agent-invite-open-dm").waitFor();
+        await page.getByTestId("agent-greet").waitFor();
         await page.getByTestId("agent-invite-seat-pending").waitFor();
         expect(await page.getByTestId("agent-invite-entered").textContent()).toContain("이서연 · 나만");
         expect(await page.getByTestId("agent-invite-seat-pending").textContent()).toContain("#general에는 승인을 기다려요");
         await assertNoHorizontalOverflow(page);
 
-        await page.getByTestId("agent-invite-open-dm").click();
+        await page.getByTestId("agent-greet").click();
         await page.waitForFunction((id) => window.location.hash === `#/c/${id}`, dmId(1));
         expect(backend.openedDms).toEqual([agentId(1)]);
       } finally {
@@ -474,7 +474,7 @@ describe.skipIf(ENGINES.length === 0)("초대 「팀 모두 / 나만」 브라�
     }
   }, 180_000);
 
-  it("앉히기 요청이 없으면 승인 대기 줄 없이 「1:1 열기」만 선다", async () => {
+  it("앉히기 요청이 없으면 승인 대기 줄 없이 「인사하기」만 선다", async () => {
     for (const rig of rigs) {
       const { context, page, backend } = await openApp(rig, { withSeatRequest: false });
       try {
@@ -489,7 +489,7 @@ describe.skipIf(ENGINES.length === 0)("초대 「팀 모두 / 나만」 브라�
         backend.bots[0]!.status = "active";
         await comeBack(page);
 
-        await page.getByTestId("agent-invite-open-dm").waitFor();
+        await page.getByTestId("agent-greet").waitFor();
         expect(await page.getByTestId("agent-invite-seat-pending").count()).toBe(0);
       } finally {
         await context.close();
