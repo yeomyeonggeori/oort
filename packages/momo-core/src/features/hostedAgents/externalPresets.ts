@@ -2,7 +2,7 @@ import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { numberedAgentHandle, ownedAgentHandle, ownedAgentName, type AgentNameOwner } from "../agents/ownedAgentName";
 import { HOSTED_AGENT_SIGNATURES, GROK_HOSTED_AGENT_ID, type HostedAgentId } from "./detect";
-import { hostedPreset, type HostedPresetId } from "./presets";
+import type { HostedPresetId } from "./presets";
 
 // =============================================================================
 // 「에이전트 만들기 → 다른 곳에서 도는 에이전트」 안의 프리셋 고르기 (AT-7 제안 5, #3523).
@@ -12,7 +12,7 @@ import { hostedPreset, type HostedPresetId } from "./presets";
 //
 // 지키는 규칙 셋.
 //   1. 추천은 **감지가 실제로 앱을 봤을 때만** 붙는다. 못 찾았거나 웹이면 추천하지 않는다.
-//      못 찾은 것은 「없다」가 아니라 「이 컴퓨터에서는 못 찾았다」로만 말한다.
+//      못 찾은 것은 말하지 않는다.
 //   2. 지원하지 않는 것은 **고를 수 없는 줄**로 보이고 사유를 말한다. 눌러서 위저드로
 //      들어가는 가짜 길을 만들지 않는다. 닷츠는 서버가 로그인으로 붙는 문을 열었다고
 //      말한 때에만 고를 수 있고, 뮤즈의 줄은 서버가 초대를 받을 때에만 선다(#8092).
@@ -27,27 +27,12 @@ export type ExternalPresetCardId = HostedPresetId | "muse" | "dots";
 export interface ExternalPresetCard {
   id: ExternalPresetCardId;
   title: string;
-  note: string;
+  /** 이름 아래 한 줄. 없으면 서지 않는다. */
+  note: string | null;
   state: "available" | "soon";
   /** 감지로 추천하는 줄. 한 목록에 하나만 참이다. */
   recommended: boolean;
-  /** 줄 옆 짧은 표지. 추천이면 「추천」, 지원 전이면 「곧 지원」. */
-  badge: string | null;
 }
-
-export const EXTERNAL_PICKER_COPY = {
-  title: "어떤 에이전트를 초대할까요?",
-  description: "에이전트를 고르면 연결 값을 만드는 순서가 이어져요.",
-  listLabel: "초대할 에이전트",
-  cancel: "닫기",
-  recommendedBadge: "추천",
-  soonBadge: "곧 지원",
-  detectedNote: "이 컴퓨터에서 앱을 찾았어요.",
-  notFoundNote: "이 컴퓨터에서는 앱을 찾지 못했어요. 다른 곳에서 쓰고 있다면 그대로 이어가도 돼요.",
-  grokNote: "연결 값을 말로 전하면 그록봇이 직접 붙여요.",
-  genericNote: "원격 MCP 서버를 붙일 수 있는 에이전트라면 무엇이든 이 순서로 붙어요.",
-  dotsNote: "아직 연결할 수 없어요.",
-} as const;
 
 /** 종류 그대로의 이름과 핸들. 이름은 감지 서명과 같은 한 곳에서 온다. 화면이 채우는 처음 값은 `outsideAgentSeed`다. */
 export function externalPresetSeed(id: HostedPresetId): { displayName: string; handle: string } {
@@ -149,64 +134,32 @@ export function outsideAgentSeed(
     : numberedIdentitySeed(kind, formatMessage(IDENTITY_NAME_KEY[kind]), members);
 }
 
-export function externalPresetCards(
-  detection: ExternalDetection,
-  /** 서버가 로그인으로 붙는 문을 열었을 때만 넘긴다. 없으면 닷츠는 잠긴 채다. */
-  dots: { formatMessage: LocaleService["formatMessage"] } | null = null,
+/** 닷츠가 로그인으로 들어오는 문. 서버의 답을 아직 모르면 `checking`이다. */
+export type DotsDoorState = "open" | "closed" | "checking";
+
+/** 차례는 부르면 깨어나는 비서(닷츠 · 그록봇)가 먼저이고, 열어 둔 동안에만 답하는 뮤즈가 끝이다(#8092). */
+export function externalPresetCards({ detection, formatMessage, dots, muse }: {
+  detection: ExternalDetection;
+  formatMessage: LocaleService["formatMessage"];
+  dots: DotsDoorState;
   /** 서버가 초대를 받을 때만 넘긴다. `blocked`는 초대할 채널이 없는 까닭이고, 있으면 잠긴다. */
-  muse: { formatMessage: LocaleService["formatMessage"]; blocked: PlainMessageKey | null } | null = null
-): ExternalPresetCard[] {
-  const copy = EXTERNAL_PICKER_COPY;
-  const grokDetected = detection === "detected";
-  const grokNote =
-    detection === "detected"
-      ? `${copy.detectedNote} ${copy.grokNote}`
-      : detection === "not-found"
-        ? `${copy.grokNote} ${copy.notFoundNote}`
-        : copy.grokNote;
+  muse: { blocked: PlainMessageKey | null } | null;
+}): ExternalPresetCard[] {
+  const found = detection === "detected";
+  const row = (id: ExternalPresetCardId, title: string, note: PlainMessageKey | null, open = true): ExternalPresetCard => ({
+    id, title, note: note === null ? null : formatMessage(note), state: open ? "available" : "soon", recommended: false,
+  });
   return [
-    {
-      id: "grok",
-      title: "그록봇",
-      note: grokNote,
-      state: "available",
-      recommended: grokDetected,
-      badge: grokDetected ? copy.recommendedBadge : null,
-    },
-    {
-      id: "generic",
-      title: hostedPreset("generic").label,
-      note: copy.genericNote,
-      state: "available",
-      recommended: false,
-      badge: null,
-    },
+    row(
+      "dots",
+      assistantName(formatMessage, "dots"),
+      dots === "open" ? null : dots === "checking" ? "common.state.loading" : "hostedAgents.picker.dotsClosed",
+      dots === "open"
+    ),
+    { ...row("grok", assistantName(formatMessage, "grok"), found ? "hostedAgents.picker.found" : null), recommended: found },
+    row("generic", formatMessage("hostedAgents.quickAdd.guideGenericName"), "hostedAgents.invite.genericDetail"),
     ...(muse === null
       ? []
-      : [{
-          id: "muse" as const,
-          title: assistantName(muse.formatMessage, "muse"),
-          note: muse.formatMessage(muse.blocked ?? "hostedAgents.invite.accessBaseReads"),
-          state: muse.blocked === null ? ("available" as const) : ("soon" as const),
-          recommended: false,
-          badge: null,
-        }]),
-    dots === null
-      ? {
-          id: "dots",
-          title: "dots",
-          note: copy.dotsNote,
-          state: "soon",
-          recommended: false,
-          badge: copy.soonBadge,
-        }
-      : {
-          id: "dots",
-          title: assistantName(dots.formatMessage, "dots"),
-          note: dots.formatMessage("hostedAgents.dots.reads"),
-          state: "available",
-          recommended: false,
-          badge: null,
-        },
+      : [row("muse", assistantName(formatMessage, "muse"), muse.blocked ?? "hostedAgents.picker.museOpenOnly", muse.blocked === null)]),
   ];
 }

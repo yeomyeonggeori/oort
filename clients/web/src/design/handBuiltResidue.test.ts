@@ -64,7 +64,8 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // (components.md 「입력」). 켜고 끄는 설정이 아니라 한 번의 확인이라 Switch가 아니고, ExpressionDraftCard의 체크와 같은 꼴이다.
   "features/expressions": { button: 8, input: 6, textarea: 2 },
   "features/github": { input: 3, textarea: 1, dialogPad: 1 },
-  "features/hostedAgents": { button: 1, input: 1, textarea: 1 },
+  // input +1 = 데려오는 에이전트의 사진을 고르는 숨은 파일 칸(#8092). 공용 파일 칸이 없고, 보이는 것은 공용 단추다
+  "features/hostedAgents": { button: 1, input: 2, textarea: 1 },
   "features/huddles": { button: 1, input: 1 },
   "features/inbox": { button: 2, textarea: 1 },
   "features/memory": { button: 7, textarea: 1, dialogPad: 1 },

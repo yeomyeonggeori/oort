@@ -14,7 +14,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   AtSign,
-  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -92,6 +91,7 @@ import {
 import { CONFIGURED_WORKSPACE } from "@/lib/env";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { SessionRestoreStatus } from "@/app/session";
+import { ConsentSignals } from "./ConsentSignals";
 import { hostedWorkspaceQuery } from "./hostedCredentialScope";
 import {
   CLICK_SWAP_GUARD_MS,
@@ -1182,12 +1182,7 @@ function ConsentBody({
         {toChatGpt
           ? <p className="text-balance" data-testid="oauth-consent-opens">{formatMessage("hostedAgents.dots.consentOpens")}</p>
           : <p data-testid="oauth-consent-return-note">{formatMessage("hostedAgents.oauthConsent.returnNote", { host: redirectHost, hostJosa })}</p>}
-        {data.turnsOnSignals === true && (
-          <p className="flex items-start gap-2 text-left text-ink" data-testid="oauth-consent-signals">
-            <Bell className="size-4 shrink-0" aria-hidden="true" />
-            {formatMessage("hostedAgents.dots.consentSignals", { others: data.signalsReachOthers ?? 0 })}
-          </p>
-        )}
+        <ConsentSignals data={data} workspaceId={workspaceId} role={memberFor(directory, session.member.id)?.role} disabled={offline || busy} />
         <ButtonRow className="grid grid-cols-2">
           <Button type="button" variant="secondary" aria-disabled={!canDecide || undefined} busy={deny.isPending}
             className={cn(!canDecide && !deny.isPending && "opacity-50")}

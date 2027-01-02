@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { ChevronRight, Globe, Lock, Users } from "lucide-react";
@@ -29,7 +29,7 @@ import { createKindOptions, type CreateKindId, type CreateKindOption } from "./a
 //
 // 새 서버 길이 없다. 고른 종류가 이미 있는 창을 연다:
 //   팀 에이전트       → CreateAgentDialog (팀 AI 키로 답하는 멤버를 만든다)
-//   다른 곳에서 도는 에이전트 → ExternalPresetPicker(그록봇·일반·닷츠) → HostedAgentWizard (연결 값 발급, #3523)
+//   다른 곳에서 도는 에이전트 → ExternalPresetPicker(닷츠 · 그록봇 · 그 밖 · 뮤즈) → HostedAgentWizard (연결 값 발급, #3523)
 //     닷츠는 서버의 문이 열렸을 때만 고를 수 있고, 연결 값 대신 주소 연결 창으로 간다(#8092).
 //     뮤즈는 서버가 초대를 받을 때만 서고, 셸의 초대 창으로 간다(`useMuseInvite`).
 // 잠긴 종류는 숨기지 않고 사유를 보여 준다.
@@ -172,11 +172,16 @@ export function CreateAgentFlow({
   const choose = (id: CreateKindId) => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     onOpenChange(false);
-    setOauth(id === "external" && oauthCheck !== "off");
+    setOauth(false);
     setFlow(id);
   };
-  // 읽기가 「못 씀」으로 끝나면 X-1c: 새 창은 내려가고 지금 흐름이 선다.
   const oauthOpen = flow === "external" && oauth && oauthQuery.data !== false;
+  // 읽기가 「못 씀」으로 끝나면 X-1c: 방법 창은 내려가고, 고르던 「그 밖」의 연결 값 흐름이 선다.
+  useEffect(() => {
+    if (!oauth || oauthQuery.data !== false) return;
+    setOauth(false);
+    setExternalLaunch({ presetId: "generic", ...externalPresetSeed("generic") });
+  }, [oauth, oauthQuery.data]);
 
   return (
     <>
@@ -218,6 +223,8 @@ export function CreateAgentFlow({
         }}
         onChoose={(id) => {
           if (id === "dots") setDots(true);
+          // 그 밖의 에이전트만 방법을 묻는다: 서버가 주소 연결을 쓸 수 있으면 주소와 연결 값 가운데 고른다.
+          else if (id === "generic" && oauthCheck !== "off") setOauth(true);
           else if (id !== "muse") setExternalLaunch(externalLaunchOf(id));
           else if (museChannel !== null) {
             setFlow(null);
@@ -225,7 +232,7 @@ export function CreateAgentFlow({
           }
         }}
         opener={opener ?? openerRef.current}
-        dotsOpen={oauthQuery.data === true}
+        dots={oauthCheck === "ready" ? "open" : oauthCheck === "reading" ? "checking" : "closed"}
         muse={
           museOpen && museStart !== null
             ? { blocked: "reason" in museStart ? agentInviteChannelReasonKey(museStart.reason) : null }
@@ -253,7 +260,10 @@ export function CreateAgentFlow({
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}
-        onCredential={() => setOauth(false)}
+        onCredential={() => {
+          setOauth(false);
+          setExternalLaunch(externalLaunchOf("generic"));
+        }}
         opener={opener ?? openerRef.current}
       />
       <HostedAgentWizard

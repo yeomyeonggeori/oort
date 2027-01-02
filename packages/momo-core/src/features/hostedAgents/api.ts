@@ -4,6 +4,7 @@ import type { HostedSeatInboxRow } from "../inbox/serverInbox";
 import { bool, num, record, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
+import { DOORBELL_REGISTER_TIMEOUT_MS } from "./doorbell";
 import {
   parseHostedConnection,
   type HostedAgentConnection,
@@ -79,14 +80,15 @@ import {
 
 async function hostedRequest(
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  timeoutMs?: number
 ): Promise<unknown> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
   const bound = bindCredential();
   if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
-  const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
+  const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers }, timeoutMs);
   if (!res.ok) {
     // 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
     // 진단용으로 오류에만 남는다.
@@ -363,7 +365,7 @@ export function registerHostedDoorbell(
     method: "PUT",
     cache: "no-store",
     body: JSON.stringify(input),
-  });
+  }, DOORBELL_REGISTER_TIMEOUT_MS);
 }
 
 /** 200. 미등록이면 JSON 404, 게이트 닫힘이면 본문 없는 404. */
@@ -375,6 +377,28 @@ export function unregisterHostedDoorbell(
     method: "DELETE",
     cache: "no-store",
   });
+}
+
+// ---- 공간의 신호 스위치 (ADR-0162 증보 12 EV8, #8092) ------------------------
+
+/** 공간의 신호가 켜져 있는가. 관리자만 읽는다(그 밖은 403). `installEnabled`가 거짓이면 이 서버가 신호를 쓰지 않아 켤 것도 없다. */
+export async function getAgentPortEvents(workspaceId: string): Promise<{ enabled: boolean; installEnabled: boolean }> {
+  return eventsSwitchFromWire(await hostedRequest(eventsSwitchPath(workspaceId)));
+}
+
+/** 공간의 신호를 켠다. 끄는 길은 이 화면에 없다: 끄면 이 공간의 모든 구독이 끝난다. */
+export async function turnOnAgentPortEvents(workspaceId: string): Promise<{ enabled: boolean; installEnabled: boolean }> {
+  return eventsSwitchFromWire(
+    await hostedRequest(eventsSwitchPath(workspaceId), { method: "PUT", body: JSON.stringify({ enabled: true }) })
+  );
+}
+
+const eventsSwitchPath = (workspaceId: string) => `/v1/workspaces/${encodeURIComponent(workspaceId)}/agent-port-events`;
+
+function eventsSwitchFromWire(wire: unknown): { enabled: boolean; installEnabled: boolean } {
+  const row = responseRecord(wire);
+  if (typeof row.enabled !== "boolean") throw new WireShapeError();
+  return { enabled: row.enabled, installEnabled: row.installEnabled === true };
 }
 
 // ---- 1:1 DM 승인 (ADR-0162 증보 2 / #2915) -----------------------------------

@@ -183,6 +183,10 @@ const MAC_AND_CLIPBOARD = `
 (() => {
   Object.defineProperty(navigator, "platform", { configurable: true, get: () => "MacIntel" });
   window.__copies = [];
+  // 앱을 여는 링크는 여기서 끝난다. 이 맥의 ChatGPT가 열리지 않는다.
+  addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a[href^='codex:']")) event.preventDefault();
+  }, true);
   window.ClipboardItem = class { constructor(parts) { this.parts = parts; } };
   const clipboard = {
     write: async (items) => { window.__copies.push(await (await items[0].parts["text/plain"]).text()); },
@@ -357,6 +361,9 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     const consent = aiConsentOff(path, request.method());
     if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster() });
+    if (path.endsWith("/dms") && method === "POST") {
+      return json(route, { channel: { id: GENERAL, workspaceId: WS, kind: "dm", name: "" }, created: true });
+    }
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });
@@ -570,7 +577,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ locale, door: true }), async (rig, { page, backend }, options) => {
       await openAgentsTab(page);
       await kind(page, "dots").waitFor();
-      expect(await kinds(page)).toEqual(["muse", "dots", "hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["dots", "grok", "hermes", "generic", "muse"]);
       const invite = await page.getByTestId("agent-invite-muse").innerText();
       sameWords([invite, await page.getByTestId("agent-invite-dots").innerText()], t("초대", "Invite"), t("초대", "Invite"));
       if (locale !== "en-US") expect(invite).not.toBe("Invite");
@@ -608,7 +615,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
       await expect.poll(() => page.getByTestId("agent-invite-entered").innerText()).toContain("@seoyeon-muse");
       expect(await primaries(page, INVITE)).toHaveLength(1);
       await shot(page, rig, "05-entered", options, INVITE);
-      await press(page, "agent-invite-close");
+      await page.locator(`${INVITE} header button`).click();
       await page.locator(INVITE).waitFor({ state: "detached" });
 
       // 그 채널에서 바로 부른다.
@@ -633,7 +640,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
 
       // 이미 데려온 사람에게 뮤즈를 또 권하지 않는다.
       await openAgentsTab(page);
-      await expect.poll(() => kinds(page)).toEqual(["dots", "hermes", "grok", "generic"]);
+      await expect.poll(() => kinds(page)).toEqual(["dots", "grok", "hermes", "generic"]);
     });
   }, 900_000);
 
@@ -644,17 +651,14 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
       await press(page, "agent-invite-dots");
       await page.locator(`${DOTS}[data-step="name"]`).waitFor();
       expect(await page.locator(TAB).count()).toBe(0);
-      expect(await page.getByTestId("oauth-handle").inputValue()).toBe("seoyeon-dots");
-      sameWords(await primaries(page, DOTS), t("주소 받기", "Get address"));
+      expect(await page.locator(DOTS).innerText()).toContain("@seoyeon-dots");
+      sameWords(await primaries(page, DOTS), t("주소 복사하고 ChatGPT 열기", "Copy address and open ChatGPT"));
       await shot(page, rig, "11-dots-name", options, DOTS);
       await press(page, "oauth-submit");
       await page.locator(`${DOTS}[data-step="address"]`).waitFor();
-      sameWords(await primaries(page, DOTS), t("주소 복사", "Copy address"));
+      sameWords(await primaries(page, DOTS), t("ChatGPT 열기", "Open ChatGPT"));
       await shot(page, rig, "12-dots-address", options, DOTS);
-      await press(page, "oauth-copy");
-      await expect.poll(() => primaries(page, DOTS)).toHaveLength(1);
       expect(await copies(page)).toEqual([`${origin}/v1/mcp/agent-port`]);
-      await shot(page, rig, "13-dots-copied", options, DOTS);
 
       const consent = await context.newPage();
       await consent.addInitScript({ content: FAKE_SOCKET });
@@ -674,10 +678,10 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
       await page.locator(`${DOTS}[data-step="connected"]`).waitFor();
       await expect.poll(() => primaries(page, DOTS)).toHaveLength(1);
       await shot(page, rig, "14-dots-entered", options, DOTS);
-      await press(page, "oauth-try");
+      await press(page, "agent-greet");
       await page.locator(DOTS).waitFor({ state: "detached" });
       await openAgentsTab(page);
-      await expect.poll(() => kinds(page)).toEqual(["muse", "hermes", "grok", "generic"]);
+      await expect.poll(() => kinds(page)).toEqual(["grok", "hermes", "generic", "muse"]);
     });
   }, 900_000);
 
@@ -727,7 +731,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ channelId: DESIGN, door: true, bots: [dots()] }), async (rig, { page, backend }, options) => {
       await openAgentsTab(page);
       await page.getByTestId("outside-seat-row").waitFor();
-      expect(await kinds(page)).toEqual(["muse", "hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["grok", "hermes", "generic", "muse"]);
       await shot(page, rig, "23b-seat-dots", options, TAB);
       await press(page, "outside-seat-add");
       await page.getByTestId("seat-result").waitFor();
@@ -736,7 +740,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ channelId: DESIGN, bots: [bot(1, "이서연의 뮤즈", "seoyeon-muse", { personal: true })] }), async (rig, { page }, options) => {
       await openAgentsTab(page);
       await page.getByTestId("quick-add-personal-card").waitFor();
-      expect(await kinds(page)).toEqual(["hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["grok", "hermes", "generic"]);
       expect(await page.getByTestId("quick-add-personal-button").count()).toBe(1);
       await shot(page, rig, "23c-seat-personal", options, TAB);
     });
@@ -746,7 +750,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ channelId: DESIGN, bots: [bot(1, "이서연의 뮤즈", "seoyeon-muse")] }), async (rig, { page, backend }, options) => {
       await openAgentsTab(page);
       await page.getByTestId("outside-seat-row").waitFor();
-      expect(await kinds(page)).toEqual(["hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["grok", "hermes", "generic"]);
       await shot(page, rig, "23-seat-mine", options, TAB);
       await press(page, "outside-seat-add");
       await page.getByTestId("seat-result").waitFor();
@@ -756,12 +760,12 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ channelId: DESIGN, down: true, bots: [bot(1, "이서연의 뮤즈", "seoyeon-muse")] }), async (_rig, { page }) => {
       await openAgentsTab(page);
       await kind(page, "hermes").waitFor();
-      expect(await kinds(page)).toEqual(["hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["grok", "hermes", "generic"]);
     });
     await each(() => ({ channelId: DESIGN, bots: [bot(1, "한지후의 뮤즈", "jihu-muse", { owner: PEER })] }), async (rig, { page }, options) => {
       await openAgentsTab(page);
       await page.getByTestId("outside-seat-row").waitFor();
-      expect(await kinds(page)).toEqual(["muse", "hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["grok", "hermes", "generic", "muse"]);
       await shot(page, rig, "24-someone-elses", options, TAB);
       await press(page, "agent-invite-muse");
       expect(await page.getByTestId("agent-invite-name").inputValue()).toBe("이서연의 뮤즈");
@@ -786,7 +790,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ channelId: GENERAL, ...waiting() }), async (_rig, { page }) => {
       await openAgentsTab(page);
       await page.getByTestId("agent-invite-row").waitFor();
-      await expect.poll(() => kinds(page)).toEqual(["hermes", "grok", "generic"]);
+      await expect.poll(() => kinds(page)).toEqual(["grok", "hermes", "generic"]);
     });
   }, 600_000);
 
@@ -805,7 +809,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
     await each(() => ({ role: "member", door: true }), async (rig, { page, backend }, options) => {
       await openAgentsTab(page);
       await page.getByTestId("agent-invite-locked").waitFor();
-      expect(await kinds(page)).toEqual(["muse", "hermes", "grok", "generic"]);
+      expect(await kinds(page)).toEqual(["grok", "hermes", "generic", "muse"]);
       await shot(page, rig, "27-member", options, TAB);
       await page.getByTestId("agent-invite-muse").click({ force: true });
       await page.waitForTimeout(200);
@@ -846,7 +850,7 @@ describe("AI › 외부 연결 › 개인 비서의 뮤즈 (#8092)", () => {
       const held = paste(backend, (await copies(page))[0]!);
       await enter(page, backend, held, "hello");
       await page.getByTestId("agent-invite-entered").waitFor();
-      await press(page, "agent-invite-close");
+      await page.locator(`${INVITE} header button`).click();
       await expect.poll(() => muse.getByRole("button").getAttribute("data-action-kind")).toBe("manage");
       await shot(page, rig, "35-ai-in", options, ROW("muse"));
       expect(backend.creates).toHaveLength(1);

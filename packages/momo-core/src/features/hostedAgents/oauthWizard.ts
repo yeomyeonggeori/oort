@@ -85,7 +85,8 @@ export function hostedOauthPollDelay(
   /** 주소 장이 곧 기다리는 장인 흐름(닷츠). 「붙여 넣었어요」를 누르지 않아도 상대가 들어온 것을 안다. */
   onAddress = false
 ) {
-  return open && visible && (step === "waiting" || step === "finishing" || (onAddress && step === "address"))
+  // 닷츠의 「들어왔어요」가 서 있는 동안 상대가 연결을 풀 수 있다. 그 말을 남겨 두지 않으려고 계속 묻는다.
+  return open && visible && (step === "waiting" || step === "finishing" || (onAddress && (step === "address" || step === "connected")))
     ? hostedOauthPoll.intervalMs
     : 0;
 }

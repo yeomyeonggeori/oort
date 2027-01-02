@@ -2,7 +2,7 @@ import { assistantOnRail } from "@/features/agents/railSpeaks";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, CircleAlert, CircleX, Clock, Settings } from "lucide-react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
-import { cancelFailureOutcomeWith, type CancelWording } from "@momo/core/features/agents/runCancel";
+import { stopWording } from "@momo/core/features/agents/runCancel";
 import { nextUncollectedDeadlineMs } from "@momo/core/features/agents/runException";
 import {
   nextElapsedAtMs,
@@ -75,38 +75,6 @@ const MARK: Partial<Record<RequestCardState, typeof Check>> = {
   declined: Ban,
   done: Check,
 };
-
-export function stopWording(formatMessage: ReturnType<typeof useFormatMessage>, waiting = false): CancelWording {
-  const other = formatMessage(waiting ? "timeline.agentRail.retry" : "timeline.requestCard.stopFailed");
-  const words = {
-    forbidden: formatMessage("timeline.requestCard.stopForbidden"),
-    gone: other, tooMany: other, server: other, network: () => other, other,
-  };
-  const action = formatMessage(waiting ? "timeline.agentRail.cancel" : "timeline.requestCard.stop");
-  const confirm = formatMessage(waiting ? "timeline.agentRail.cancelConfirm" : "timeline.requestCard.stopConfirm");
-  const keep = formatMessage("timeline.requestCard.stopKeep");
-  return {
-    action,
-    commit: action,
-    busy: formatMessage("timeline.requestCard.stopBusy"),
-    armName: waiting ? confirm : formatMessage("timeline.requestCard.stopAsk"),
-    armHint: confirm,
-    dismissName: keep,
-    keep,
-    announce: (consequence) => consequence,
-    consequence: () => confirm,
-    // 이어진 작업 세션은 멈추지 않는다: 그 사실은 줄이지 않는다.
-    receipt: (result, name) =>
-      result.linkedWorkSessionIds.length === 0 || result.workSessionsTerminated
-        ? formatMessage(waiting ? "timeline.agentRail.cancelled" : "timeline.requestCard.stopReceipt", { name })
-        : formatMessage("timeline.requestCard.stopReceiptLinked", { name, count: result.linkedWorkSessionIds.length }),
-    failure: (format, error) => {
-      const outcome = cancelFailureOutcomeWith(format, error, words);
-      return outcome.kind === "alreadyOver" ? { ...outcome, sentence: formatMessage("timeline.requestCard.stopOver") } : outcome;
-    },
-    regionName: action,
-  };
-}
 
 function CardAskActions({
   ask,

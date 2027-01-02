@@ -102,6 +102,8 @@ export interface OauthConsentPreview {
   turnsOnSignals?: boolean;
   /** 그 신호가 함께 닿는, 이미 로그인으로 붙어 있는 다른 연결의 수. */
   signalsReachOthers?: number;
+  /** 신호가 꺼져 있고 지금 승인하는 사람은 켤 수 없다(#8092). 승인해도 꺼진 채라 관리자가 켜야 한다. */
+  signalsNeedAdmin?: boolean;
 }
 
 /**
@@ -262,6 +264,7 @@ export function parseOauthConsentPreview(wire: unknown): OauthConsentPreview {
     .filter((candidate): candidate is OauthConsentCandidate => candidate !== null);
   const turnsOnSignals = bool(row, "turnsOnSignals");
   const signalsReachOthers = num(row, "signalsReachOthers");
+  const signalsNeedAdmin = bool(row, "signalsNeedAdmin");
   return {
     clientId,
     redirectUri,
@@ -272,6 +275,7 @@ export function parseOauthConsentPreview(wire: unknown): OauthConsentPreview {
     candidates,
     ...(turnsOnSignals === undefined ? {} : { turnsOnSignals }),
     ...(signalsReachOthers === undefined ? {} : { signalsReachOthers }),
+    ...(signalsNeedAdmin === undefined ? {} : { signalsNeedAdmin }),
   };
 }
 

@@ -1709,6 +1709,7 @@ export function Timeline({
               standingCards={cardsHere ? standingCards : undefined}
               showThought={answersInTalk}
               railSpeaks={answersInTalk}
+              oneToOne={answersInTalk && !peopleTalk}
               agentSide={agentSide}
               answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
               saidHere={runs?.filter((run) => saidHere.has(run.id.toLowerCase())).map((run) => run.id).join(" ")}

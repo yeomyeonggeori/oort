@@ -13,7 +13,7 @@ import { createSlotEraseGeneration, slotOfAccountKey } from "@/lib/slotEraseGene
 /** 세션 하나가 무한정 쌓지 않게 둔 상한. */
 const PREVIEW_LIMIT = 128;
 
-function readAsDataUrl(blob: Blob): Promise<string> {
+export function readAsDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

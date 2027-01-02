@@ -1,3 +1,4 @@
+import { runAsleep } from "./asleep";
 import type { MessageService } from "../../i18n/types";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type {
@@ -109,7 +110,8 @@ export function signalFromProgress(
   progress: AgentRunProgress
 ): AgentWorkingSignal | null {
   const state = turnStateOfPhase(progress.phase);
-  if (state === null) return null;
+  // 자고 있는 비서는 부르는 중이 아니다(#8092): 그 부름은 글 아래의 한 줄이 말하고 입력창 위에는 서지 않는다.
+  if (state === null || runAsleep(progress)) return null;
   const facts = serverFactsOf(progress);
   const headline =
     state === "working" && progress.latestStage !== undefined

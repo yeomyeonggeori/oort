@@ -1057,6 +1057,7 @@
     "packages/momo-core/src/features/hostedAgents/connectPrompt.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/hostedAgents/dmApproval.ts": {"ko": 35, "en": 0},
     "packages/momo-core/src/features/hostedAgents/doorbell.ts": {"ko": 40, "en": 0},
+    "packages/momo-core/src/features/hostedAgents/externalPresets.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/hostedAgents/oauthConsent.ts": {"ko": 53, "en": 0},
     "packages/momo-core/src/features/hostedAgents/presets.ts": {"ko": 14, "en": 1},
     "packages/momo-core/src/features/hostedAgents/wizard.ts": {"ko": 10, "en": 0},

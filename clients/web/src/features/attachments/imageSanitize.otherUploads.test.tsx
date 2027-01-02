@@ -23,7 +23,7 @@ import {
   resumeAttempt,
   runMakeAttempt,
 } from "@/features/expressions/makeFlow";
-import { uploadMyAvatar } from "@/features/settings/uploadMyAvatar";
+import { uploadAgentAvatar, uploadMyAvatar } from "@/features/settings/uploadMyAvatar";
 import { memberAvatarUploadError } from "@/features/settings/memberAvatarCopy";
 import { WorkspaceSection } from "@/features/settings/WorkspaceSection";
 
@@ -33,6 +33,8 @@ const completeAttachmentUpload = vi.hoisted(() => vi.fn());
 const sendMessage = vi.hoisted(() => vi.fn());
 const createMyAvatarUpload = vi.hoisted(() => vi.fn());
 const completeMyAvatarUpload = vi.hoisted(() => vi.fn());
+const createAgentAvatarUpload = vi.hoisted(() => vi.fn());
+const completeAgentAvatarUpload = vi.hoisted(() => vi.fn());
 const createWorkspaceAvatarUpload = vi.hoisted(() => vi.fn());
 const completeWorkspaceAvatarUpload = vi.hoisted(() => vi.fn());
 const fetchWorkspaceUnfurlSettings = vi.hoisted(() => vi.fn());
@@ -49,6 +51,8 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
     sendMessage: (...args: unknown[]) => sendMessage(...args),
     createMyAvatarUpload: (...args: unknown[]) => createMyAvatarUpload(...args),
     completeMyAvatarUpload: (...args: unknown[]) => completeMyAvatarUpload(...args),
+    createAgentAvatarUpload: (...args: unknown[]) => createAgentAvatarUpload(...args),
+    completeAgentAvatarUpload: (...args: unknown[]) => completeAgentAvatarUpload(...args),
     createWorkspaceAvatarUpload: (...args: unknown[]) => createWorkspaceAvatarUpload(...args),
     completeWorkspaceAvatarUpload: (...args: unknown[]) => completeWorkspaceAvatarUpload(...args),
     fetchWorkspaceUnfurlSettings: (...args: unknown[]) => fetchWorkspaceUnfurlSettings(...args),
@@ -341,6 +345,18 @@ describe("웹 추가 사진 업로드 경로 정리 (#7359)", () => {
     expect(after.byteLength).toBeLessThan(before.byteLength);
   });
 
+  it("길 2 (에이전트의 사진, #8092): 같은 정리를 거쳐 그 에이전트의 길로만 올라간다", async () => {
+    createAgentAvatarUpload.mockResolvedValue({ id: "m-agent", status: "pending", uploadUrl: "https://drive.test/agent" });
+    completeAgentAvatarUpload.mockResolvedValue({ id: "m-agent", memberId: "bot", status: "ready", avatarUrl: "/agent" });
+    const before = loadFixtureBytes("photo-gps-meta.jpg");
+    await uploadAgentAvatar(WS, "bot", makeFile(before, "bot.jpg", "image/jpeg"));
+    const after = await readBlobBytes(putAttachmentBytes.mock.calls[0]?.[1] as File);
+    expect(inspectImageMarkers(after).count).toBe(0);
+    expect(createAgentAvatarUpload).toHaveBeenCalledWith(WS, "bot", { name: "bot.jpg", mime: putAttachmentBytes.mock.calls[0]?.[2], size: after.byteLength });
+    expect(completeAgentAvatarUpload).toHaveBeenCalledWith(WS, "bot", "m-agent");
+    expect(createMyAvatarUpload).not.toHaveBeenCalled();
+  });
+
   it("길 2 (내 프로필 사진): 깨진 사진은 올리기 요청 0건이고 기존 프로필 업로드 실패 처리로 떨어진다", async () => {
     const corrupt = loadFixtureBytes("corrupt.jpg");
     const file = makeFile(corrupt, "broken-avatar.jpg", "image/jpeg");
@@ -443,6 +459,8 @@ describe("업로드 전송 호출 자리 전수 가드 (#7359)", () => {
       "features/expressions/ExpressionMakeForm.tsx",
       "features/expressions/ExpressionPhotoForm.tsx",
       "features/expressions/TeamExpressionsPanel.tsx",
+      // 고른 파일은 uploadAgentAvatar(길 2)로만 나간다.
+      "features/hostedAgents/agentPhoto.tsx",
       "features/settings/ProfileAvatarField.tsx",
       "features/settings/WorkspaceSection.tsx",
       "features/settings/appearance/ThisSettingBody.tsx",

@@ -114,12 +114,13 @@ import {
   serverSurface,
 } from "@momo/core/features/capabilities/serverSurfaces";
 import type { PlainMessageKey } from "@momo/core/i18n";
-import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { agentPortReplaceCredential } from "@/lib/tauri";
 import { ChoiceList, type ChoiceListItem } from "./ChoiceList";
 import { seedComposerMention } from "@/features/chat/draftStore";
+import { AgentArrival, GreetButton } from "./AgentEnteredPage";
 import { DoorbellSection } from "./DoorbellSection";
+import { GrokWakeForm, useDoorbellEnabled } from "./GrokWakeForm";
 import {
   hostedConnectionQuery,
   hostedConnectionQueryKey,
@@ -184,8 +185,6 @@ interface Draft {
 const EMPTY_DRAFT: Draft = { displayName: "", handle: "" };
 /** 저절로 채운 이름이 서버에서 겹쳤을 때 번호를 올려 다시 묻는 횟수. */
 const SEED_RETRIES = 5;
-// 라틴 핸들(@agent)도 읽는 소리로 조사를 고른다.
-const josa = (word: string) => (takesFinalForm(word) ? "final" : "other");
 
 export function HostedAgentWizard({
   open,
@@ -816,7 +815,6 @@ function HostedWizardBody({
         {screen === "activation" && connection !== null && (
           <ActivationStep
             connection={connection}
-            agentHandle={agentHandle}
             issued={issued}
             prompt={
               promptBase &&
@@ -835,6 +833,13 @@ function HostedWizardBody({
             channelId={openableChannelId(connection, startChannelId)}
             channelName={channelNameOf(openableChannelId(connection, startChannelId), channelInputs)}
             onRecheck={() => void detail.refetch()}
+            agentName={agentLabel}
+            grok={presetId === "grok" || agent?.product === "grokbot"}
+            onGreeted={() => {
+              leavingToChannel.current = true;
+              onOpenedChannel?.();
+              onClose();
+            }}
             onOpenDoorbell={() => setDoorbellStepOpen(true)}
             onOpenChannel={(channelId) => {
               seedComposerMention(workspaceId, channelId, firstMentionDraft(agentHandle));
@@ -1605,7 +1610,6 @@ function SwapChecklist({
 
 function ActivationStep({
   connection,
-  agentHandle,
   issued,
   prompt,
   address,
@@ -1620,13 +1624,20 @@ function ActivationStep({
   onOpenDoorbell,
   onOpenChannel,
   onDone,
+  agentName,
+  grok,
+  onGreeted,
 }: PasteMaterial & {
+  agentName: string;
+  /** 그록봇을 들이는 중이다: 웹훅을 여기서 받는다. */
+  grok: boolean;
+  /** 「인사하기」로 1:1에 갔다. */
+  onGreeted: () => void;
   ticks: { replace: boolean; run: boolean };
   onTicks: (next: { replace: boolean; run: boolean }) => void;
   stall: PlainMessageKey | null;
   appManaged: boolean;
   connection: HostedAgentConnection;
-  agentHandle: string;
   issued: RevealedActiveCredential | null;
   checking: boolean;
   /** 끝나고 부를 채널. 승인한 채널이 없으면 null. */
@@ -1638,6 +1649,11 @@ function ActivationStep({
   onDone: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const doorbellEnabled = useDoorbellEnabled();
+  // 저장한 뒤에도 그 결과가 서 있어야 한다: 등록된 것이 보인다고 칸을 걷지 않는다.
+  const wakeAsked = useRef(false);
+  if (grok && doorbellEnabled === true && connection.status === "active" && connection.doorbellUrl === undefined) wakeAsked.current = true;
+  const asksWake = wakeAsked.current;
 
   if (issued !== null) {
     return (
@@ -1687,25 +1703,16 @@ function ActivationStep({
   const callable = testMentionGate(connection).allowed && channelId !== null;
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="break-keep text-body font-semibold text-ink">
-          {formatMessage("hostedAgents.oauthConnected.title")}
-        </h3>
-        <p
-          className="break-keep text-meta text-ink-muted"
-          data-testid={callable ? "hosted-active-note" : "hosted-mention-blocked"}
-        >
-          {callable
-            ? formatMessage("hostedAgents.oauthConnected.tryDetail", {
-                handle: agentHandle,
-                handleJosa: josa(agentHandle),
-              })
-            : formatMessage("hostedAgents.oauthConnected.noChannelDetail")}
-        </p>
-      </div>
+      <AgentArrival
+        agentMemberId={connection.agentMemberId}
+        fallbackName={agentName}
+        title={(text) => <h3 className="break-keep text-balance text-display font-bold text-ink">{text}</h3>}
+      >
+        {asksWake && <GrokWakeForm connectionId={connection.id} />}
+      </AgentArrival>
       <ButtonRow>
         {callable && (
-          <Button size="sm" asChild>
+          <Button size="sm" variant="secondary" asChild>
             <Link
               to={`/c/${normalizedId(channelId)}?firstMention=${normalizedId(connection.agentMemberId)}`}
               // 마법사가 셸에 떠 있으면 길이 바뀌어도 창이 남는다. 입력 칸에 @이름을 넣고 창을 닫는다(#8037).
@@ -1718,15 +1725,19 @@ function ActivationStep({
             </Link>
           </Button>
         )}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={onOpenDoorbell}
-          data-testid="hosted-wizard-open-doorbell"
-        >
-          {formatMessage("settings.doorbell.wizardOpenButton")}
-        </Button>
+        {/* 그록봇의 웹훅은 위에서 바로 받는다. 이 서버가 초인종을 안 쓴다고 말했으면 갈 곳이 없어 세우지 않는다. */}
+        {!asksWake && doorbellEnabled !== false && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onOpenDoorbell}
+            data-testid="hosted-wizard-open-doorbell"
+          >
+            {formatMessage("settings.doorbell.wizardOpenButton")}
+          </Button>
+        )}
+        <GreetButton agentMemberId={connection.agentMemberId} onClose={onGreeted} />
       </ButtonRow>
     </div>
   );

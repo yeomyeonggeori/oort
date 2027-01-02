@@ -101,10 +101,22 @@ export const catalog: MessageCatalog = {
       "value": "Appuyez de nouveau sur « Connecter » dans ChatGPT."
     }
   ],
+  "hostedAgents.dots.copyAndOpen": [
+    {
+      "type": 0,
+      "value": "Copier l’adresse et ouvrir ChatGPT"
+    }
+  ],
   "hostedAgents.dots.cut": [
     {
       "type": 0,
       "value": "Déconnecté"
+    }
+  ],
+  "hostedAgents.dots.greet": [
+    {
+      "type": 0,
+      "value": "Dire bonjour"
     }
   ],
   "hostedAgents.dots.notYet": [
@@ -165,6 +177,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible de créer la connexion. Ce serveur n’accepte pas Dots pour le moment."
+    }
+  ],
+  "hostedAgents.dots.signalsFailed": [
+    {
+      "type": 0,
+      "value": "Activation impossible. Appuyez à nouveau."
+    }
+  ],
+  "hostedAgents.dots.signalsNeedAdmin": [
+    {
+      "type": 0,
+      "value": "Un administrateur doit activer les signaux."
+    }
+  ],
+  "hostedAgents.dots.signalsOff": [
+    {
+      "type": 0,
+      "value": "Les signaux de cet espace sont désactivés."
+    }
+  ],
+  "hostedAgents.dots.signalsOn": [
+    {
+      "type": 0,
+      "value": "Les signaux sont activés."
+    }
+  ],
+  "hostedAgents.dots.signalsTurnOn": [
+    {
+      "type": 0,
+      "value": "Activer"
     }
   ],
   "hostedAgents.dots.timeUp": [
@@ -947,6 +989,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En attente d’approbation"
+    }
+  ],
+  "hostedAgents.grok.again": [
+    {
+      "type": 0,
+      "value": "Saisir à nouveau"
+    }
+  ],
+  "hostedAgents.grok.keyLabel": [
+    {
+      "type": 0,
+      "value": "Clé"
+    }
+  ],
+  "hostedAgents.grok.later": [
+    {
+      "type": 0,
+      "value": "Plus tard"
+    }
+  ],
+  "hostedAgents.grok.ringDelivered": [
+    {
+      "type": 0,
+      "value": "C’est arrivé. Il se réveillera dès votre appel."
+    }
+  ],
+  "hostedAgents.grok.ringFailed": [
+    {
+      "type": 0,
+      "value": "Le signal n’est pas arrivé. Vérifiez à nouveau l’adresse."
+    }
+  ],
+  "hostedAgents.grok.ringing": [
+    {
+      "type": 0,
+      "value": "Appel en cours"
+    }
+  ],
+  "hostedAgents.grok.ringKey": [
+    {
+      "type": 0,
+      "value": "Vérifiez à nouveau la clé."
+    }
+  ],
+  "hostedAgents.grok.ringLimited": [
+    {
+      "type": 0,
+      "value": "Enregistré. Un appel vient d’avoir lieu, il n’a pas été relancé."
+    }
+  ],
+  "hostedAgents.grok.ringPending": [
+    {
+      "type": 0,
+      "value": "Enregistré. Pas encore de réponse."
+    }
+  ],
+  "hostedAgents.grok.urlLabel": [
+    {
+      "type": 0,
+      "value": "Adresse du webhook"
+    }
+  ],
+  "hostedAgents.grok.wakeLead": [
+    {
+      "type": 0,
+      "value": "Il se réveille dès que vous l’appelez."
+    }
+  ],
+  "hostedAgents.grok.wakeTitle": [
+    {
+      "type": 0,
+      "value": "Ajoutez le webhook de Grok Bot"
     }
   ],
   "hostedAgents.invite.accessBase": [
@@ -3095,6 +3209,82 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "endsAt"
+    }
+  ],
+  "hostedAgents.photo.again": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "hostedAgents.photo.failed": [
+    {
+      "type": 0,
+      "value": "Seule la photo n’a pas été envoyée"
+    }
+  ],
+  "hostedAgents.photo.pickAria": [
+    {
+      "type": 0,
+      "value": "Choisir une photo pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.picker.dotsClosed": [
+    {
+      "type": 0,
+      "value": "Ce serveur n’accepte pas encore Dots"
+    }
+  ],
+  "hostedAgents.picker.found": [
+    {
+      "type": 0,
+      "value": "L’app est sur cet ordinateur"
+    }
+  ],
+  "hostedAgents.picker.museOpenOnly": [
+    {
+      "type": 0,
+      "value": "Répond seulement quand il est ouvert"
+    }
+  ],
+  "hostedAgents.picker.recommended": [
+    {
+      "type": 0,
+      "value": "Recommandé"
+    }
+  ],
+  "hostedAgents.picker.title": [
+    {
+      "type": 0,
+      "value": "Qui voulez-vous faire venir ?"
+    }
+  ],
+  "hostedAgents.product.failed": [
+    {
+      "type": 0,
+      "value": "Modification impossible. Choisissez à nouveau."
+    }
+  ],
+  "hostedAgents.product.other": [
+    {
+      "type": 0,
+      "value": "Autre"
+    }
+  ],
+  "hostedAgents.product.pick": [
+    {
+      "type": 0,
+      "value": "Choisir"
+    }
+  ],
+  "hostedAgents.product.title": [
+    {
+      "type": 0,
+      "value": "Quel agent est-ce ?"
     }
   ],
   "hostedAgents.prompt.address": [

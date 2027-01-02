@@ -194,6 +194,7 @@ import { useConversationEntrance } from "./conversationEntrance";
 import { useSendArrive } from "./sendArrive";
 import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
+import { AsleepLines } from "@/features/agents/AsleepLine";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { RequestCards } from "@/features/agents/RequestCards";
 import { useReportVisible } from "@/features/agents/useReportVisible";
@@ -525,6 +526,7 @@ function OpenMessageRow({
   standingCards,
   showThought = false,
   railSpeaks = false,
+  oneToOne = false,
   agentSide = false,
   answered = false,
   saidHere,
@@ -669,6 +671,8 @@ function OpenMessageRow({
    * 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는 자리도 없어서 글 사이가 사람과의 1:1과 같다. 스레드에 선 답이 있으면 스레드 줄은 여기서도 그대로 선다.
    */
   railSpeaks?: boolean;
+  /** 이 글을 받는 에이전트와 둘만의 대화다. 자고 있다는 줄이 이름을 되풀이하지 않는다(#8092). */
+  oneToOne?: boolean;
   agentSide?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
   answered?: boolean;
@@ -1860,6 +1864,7 @@ function OpenMessageRow({
         {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
             입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {hasRunChip && <MessageCallingNote runs={runStatus} directory={directory} />}
+        {hasRunChip && <AsleepLines runs={runStatus} directory={directory} alone={oneToOne && runStatus.length === 1} bubble={bubble !== undefined} />}
         {runStatus !== undefined && (
           <div className="flex min-w-0 flex-col empty:hidden" data-testid="message-run-status-slot">
             {standingCards !== undefined ? (

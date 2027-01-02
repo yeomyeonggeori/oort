@@ -491,10 +491,44 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentRail.asleep": [
+    {
+      "type": 0,
+      "value": "Ahora está durmiendo"
+    }
+  ],
+  "timeline.agentRail.asleepNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está durmiendo ahora"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.agentRail.cancel": [
     {
       "type": 0,
       "value": "Cancelar"
+    }
+  ],
+  "timeline.agentRail.cancelCall": [
+    {
+      "type": 0,
+      "value": "Cancelar llamada"
     }
   ],
   "timeline.agentRail.cancelConfirm": [
@@ -566,6 +600,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " Ver progreso"
+    }
+  ],
+  "timeline.agentRail.openAssistant": [
+    {
+      "type": 0,
+      "value": "Abrir "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "timeline.agentRail.openWork": [

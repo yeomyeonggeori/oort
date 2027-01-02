@@ -282,7 +282,8 @@ function buildLiveMenuHarnessJs(): string {
       cwd: WEB_ROOT,
       input: entry,
       encoding: "utf8",
-      maxBuffer: 16 * 1024 * 1024,
+      // 줄이지 않은 시험 묶음이라 화면이 늘면 함께 자란다. 앱의 크기는 gate-boot-bundle이 따로 잰다.
+      maxBuffer: 64 * 1024 * 1024,
     }
   );
 }

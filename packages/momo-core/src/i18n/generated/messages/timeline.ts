@@ -95,7 +95,10 @@ export const messageKeys = [
   "timeline.agentInitiative.headTitle",
   "timeline.agentInitiative.rationaleDefault",
   "timeline.agentInitiative.rationaleLabel",
+  "timeline.agentRail.asleep",
+  "timeline.agentRail.asleepNamed",
   "timeline.agentRail.cancel",
+  "timeline.agentRail.cancelCall",
   "timeline.agentRail.cancelConfirm",
   "timeline.agentRail.cancelled",
   "timeline.agentRail.claimed",
@@ -107,6 +110,7 @@ export const messageKeys = [
   "timeline.agentRail.notSeen",
   "timeline.agentRail.open",
   "timeline.agentRail.openActivity",
+  "timeline.agentRail.openAssistant",
   "timeline.agentRail.openRecord",
   "timeline.agentRail.openWork",
   "timeline.agentRail.quiet",
@@ -1150,7 +1154,13 @@ export const argumentSpecs = {
   },
   "timeline.agentInitiative.rationaleDefault": {},
   "timeline.agentInitiative.rationaleLabel": {},
+  "timeline.agentRail.asleep": {},
+  "timeline.agentRail.asleepNamed": {
+    "josa": "string",
+    "name": "string"
+  },
   "timeline.agentRail.cancel": {},
+  "timeline.agentRail.cancelCall": {},
   "timeline.agentRail.cancelConfirm": {},
   "timeline.agentRail.cancelled": {
     "name": "string"
@@ -1172,6 +1182,9 @@ export const argumentSpecs = {
     "label": "string"
   },
   "timeline.agentRail.openActivity": {},
+  "timeline.agentRail.openAssistant": {
+    "name": "string"
+  },
   "timeline.agentRail.openRecord": {
     "name": "string"
   },
@@ -2790,7 +2803,10 @@ export interface MessageArgs {
   "timeline.agentInitiative.headTitle": { title: string };
   "timeline.agentInitiative.rationaleDefault": Record<string, never>;
   "timeline.agentInitiative.rationaleLabel": Record<string, never>;
+  "timeline.agentRail.asleep": Record<string, never>;
+  "timeline.agentRail.asleepNamed": { josa: string; name: string };
   "timeline.agentRail.cancel": Record<string, never>;
+  "timeline.agentRail.cancelCall": Record<string, never>;
   "timeline.agentRail.cancelConfirm": Record<string, never>;
   "timeline.agentRail.cancelled": { name: string };
   "timeline.agentRail.claimed": Record<string, never>;
@@ -2802,6 +2818,7 @@ export interface MessageArgs {
   "timeline.agentRail.notSeen": Record<string, never>;
   "timeline.agentRail.open": { label: string };
   "timeline.agentRail.openActivity": Record<string, never>;
+  "timeline.agentRail.openAssistant": { name: string };
   "timeline.agentRail.openRecord": { name: string };
   "timeline.agentRail.openWork": { name: string; summary: string };
   "timeline.agentRail.quiet": { minutes: string };

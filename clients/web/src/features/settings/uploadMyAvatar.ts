@@ -14,7 +14,9 @@ import { putAttachmentBytes } from "@/features/attachments/uploadTransport";
 export async function uploadMyAvatar(
   workspaceId: string,
   file: File,
-  onProgress: (fraction: number) => void
+  onProgress: (fraction: number) => void,
+  /** 주면 이 에이전트의 사진이다(#8092). */
+  agentId?: string
 ): Promise<MemberAvatarMedia> {
   const sanitized = await sanitizeImageFile(file);
   if (!sanitized.ok) {
@@ -29,6 +31,11 @@ export async function uploadMyAvatar(
     workspaceId,
     { name: uploadFile.name, mime: uploadMime, size: uploadFile.size },
     (uploadUrl) =>
-      putAttachmentBytes(uploadUrl, uploadFile, uploadMime, onProgress).done
+      putAttachmentBytes(uploadUrl, uploadFile, uploadMime, onProgress).done,
+    agentId
   );
 }
+
+/** 에이전트의 사진. 사진 정리와 순서는 내 사진과 같고, 그 에이전트를 고칠 수 있는 사람만 할 수 있다(#8092). */
+export const uploadAgentAvatar = (workspaceId: string, agentId: string, file: File): Promise<MemberAvatarMedia> =>
+  uploadMyAvatar(workspaceId, file, () => undefined, agentId);

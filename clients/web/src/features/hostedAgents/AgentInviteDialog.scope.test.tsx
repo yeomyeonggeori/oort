@@ -335,7 +335,7 @@ describe("초대 창의 「누가 부르나요 · 팀 모두 / 나만」 (#8092)
     expect(one("agent-invite-error")!.textContent).toBe("공간 설정에서 개인 바깥 연결 등록을 먼저 켜 주세요");
   });
 
-  it("나만으로 들어온 뒤: 앉히기 요청이 섰으면 한 줄을 보이고 「1:1 열기」로 1:1 대화로 간다", async () => {
+  it("나만으로 들어온 뒤: 앉히기 요청이 섰으면 한 줄을 보이고 「인사하기」로 1:1 대화로 간다", async () => {
     server.seatRequests.mockResolvedValue({
       kind: "ok",
       requests: [
@@ -359,14 +359,14 @@ describe("초대 창의 「누가 부르나요 · 팀 모두 / 나만」 (#8092)
     });
     expect(one("agent-invite-entered")!.textContent).toContain("이서연 · 나만");
     expect(one("agent-invite-seat-pending")!.textContent).toContain("#일반에는 승인을 기다려요");
-    expect(one("agent-invite-open-dm")!.textContent).toContain("1:1 열기");
-    await press("agent-invite-open-dm");
+    expect(one("agent-greet")!.textContent).toContain("인사하기");
+    await press("agent-greet");
     expect(server.openDm).toHaveBeenCalledWith(WS, AGENT);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(one("router-location")!.textContent).toBe(`/c/${DM}`);
   });
 
-  it("나만으로 들어왔지만 앉히기 요청이 없으면 승인 대기 줄 없이 「1:1 열기」만 선다", async () => {
+  it("나만으로 들어왔지만 앉히기 요청이 없으면 승인 대기 줄 없이 「인사하기」만 선다", async () => {
     server.seatRequests.mockResolvedValue({ kind: "ok", requests: [] });
     await mountInvite({
       launch: {
@@ -376,7 +376,7 @@ describe("초대 창의 「누가 부르나요 · 팀 모두 / 나만」 (#8092)
       },
     });
     expect(one("agent-invite-seat-pending")).toBeNull();
-    expect(one("agent-invite-open-dm")).not.toBeNull();
+    expect(one("agent-greet")).not.toBeNull();
   });
 
   it("닷츠 이름 장에도 같은 고르개 한 줄이 서고, 나만을 고르면 classification=personal을 보낸다", async () => {

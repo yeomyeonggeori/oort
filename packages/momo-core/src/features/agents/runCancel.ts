@@ -361,3 +361,41 @@ export function cancelWordingFor(
   return facts?.phase === "queued" ? UNTAKEN_WORDING : STOP_WORDING;
 }
 
+/** 요청을 거두는 낱말 한 벌을 보는 사람의 언어로. `waiting`은 아직 아무도 안 가져간 부름이다. */
+export function stopWording(formatMessage: MessageService["formatMessage"], waiting = false): CancelWording {
+  const other = formatMessage(waiting ? "timeline.agentRail.retry" : "timeline.requestCard.stopFailed");
+  const words = {
+    forbidden: formatMessage("timeline.requestCard.stopForbidden"),
+    gone: other, tooMany: other, server: other, network: () => other, other,
+  };
+  const action = formatMessage(waiting ? "timeline.agentRail.cancel" : "timeline.requestCard.stop");
+  const confirm = formatMessage(waiting ? "timeline.agentRail.cancelConfirm" : "timeline.requestCard.stopConfirm");
+  const keep = formatMessage("timeline.requestCard.stopKeep");
+  return {
+    action,
+    commit: action,
+    busy: formatMessage("timeline.requestCard.stopBusy"),
+    armName: waiting ? confirm : formatMessage("timeline.requestCard.stopAsk"),
+    armHint: confirm,
+    dismissName: keep,
+    keep,
+    announce: (consequence) => consequence,
+    consequence: () => confirm,
+    // 이어진 작업 세션은 멈추지 않는다: 그 사실은 줄이지 않는다.
+    receipt: (result, name) =>
+      result.linkedWorkSessionIds.length === 0 || result.workSessionsTerminated
+        ? formatMessage(waiting ? "timeline.agentRail.cancelled" : "timeline.requestCard.stopReceipt", { name })
+        : formatMessage("timeline.requestCard.stopReceiptLinked", { name, count: result.linkedWorkSessionIds.length }),
+    failure: (format, error) => {
+      const outcome = cancelFailureOutcomeWith(format, error, words);
+      return outcome.kind === "alreadyOver" ? { ...outcome, sentence: formatMessage("timeline.requestCard.stopOver") } : outcome;
+    },
+    regionName: action,
+  };
+}
+
+/** 자고 있는 비서의 부름을 거두는 단추(#8092). 첫 누름이 묻는 것은 같고, 단추가 「부르기 취소」라고 말한다. */
+export function cancelCallWording(formatMessage: MessageService["formatMessage"]): CancelWording {
+  const action = formatMessage("timeline.agentRail.cancelCall");
+  return { ...stopWording(formatMessage, true), action, commit: action, armName: action, regionName: action };
+}

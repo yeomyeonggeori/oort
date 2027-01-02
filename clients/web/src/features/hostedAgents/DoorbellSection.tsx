@@ -30,6 +30,7 @@ import {
   doorbellUrlIssue,
   isDoorbellGateClosed,
   parseHostedDoorbellResponse,
+  type HostedDoorbellFirstRing,
 } from "@momo/core/features/hostedAgents/doorbell";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { normalizedId } from "@momo/core/features/agents/hubModel";
@@ -38,13 +39,15 @@ import {
   purgeHostedDoorbellMutations,
 } from "./doorbellScope";
 import { DoorbellTestPanel } from "./DoorbellTestPanel";
-import { hostedConnectionQueryKey } from "./hostedCredentialScope";
+import { FirstRingLine, RingingLine } from "./GrokWakeForm";
+import { hostedConnectionQueryKey, hostedWorkspaceQuery } from "./hostedCredentialScope";
 import {
   hostedConnectionDetailQueryKey,
   invalidateHostedConnection,
 } from "./hostedDisconnectScope";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 // =============================================================================
 // 호스티드 연결의 초인종 등록 및 벨 시험 (ADR-0171 증보 · #1735 · #7467).
 //
@@ -116,10 +119,14 @@ export function DoorbellSection({
 
   const projection = connection === null ? null : doorbellProjection(connection);
   const serverState = doorbellServerState(projection, gateClosed);
+  // 서버가 공간 읽기에 적은 것이 먼저다. 칸이 없는 옛 서버에서는 부르는 쪽이 확인해 준 것만 믿는다(#8092).
+  const serverSays = useGuardedCachedQuery(hostedWorkspaceQuery(workspaceId)).data?.doorbellEnabled;
   const showRegistrationForm = doorbellRegistrationFormVisible(
     serverState,
-    doorbellAvailable
+    serverSays ?? doorbellAvailable
   );
+  /** 방금 저장하며 울려 본 결과. 이것이 서 있는 동안 시험 단추는 없다: 한도를 함께 써서 바로 누르면 거절만 온다. */
+  const [firstRing, setFirstRing] = useState<HostedDoorbellFirstRing | null>(null);
   const nowMs = useTickingNow(projection?.lastFiredAtMs !== undefined);
   const active = connection?.status === "active";
   const handleRecheck = useCallback(() => {
@@ -172,6 +179,7 @@ export function DoorbellSection({
       setAttempted(false);
       setGateClosed(false);
       setFailure(null);
+      setFirstRing(registered.ring ?? null);
       setLive(formatMessage("settings.doorbell.registeredLive"));
       if (connection !== null) {
         writeConnection(applyDoorbellRegistration(connection, registered));
@@ -208,6 +216,7 @@ export function DoorbellSection({
       setAttempted(false);
       setGateClosed(false);
       setFailure(null);
+      setFirstRing(null);
       setLive(formatMessage("settings.doorbell.unregisteredLive"));
       if (connection !== null) {
         writeConnection(applyDoorbellRegistration(connection, null));
@@ -415,7 +424,8 @@ export function DoorbellSection({
                   </span>
                 )}
               </div>
-              <DoorbellTestPanel
+              {firstRing !== null && !registering && <FirstRingLine ring={firstRing} />}
+              {firstRing === null && !registering && <DoorbellTestPanel
                 workspaceId={workspaceId}
                 connectionId={connectionId}
                 connection={connection}
@@ -428,7 +438,7 @@ export function DoorbellSection({
                 rechecking={rechecking}
                 pollIntervalMs={pollIntervalMs}
                 timeoutMs={timeoutMs}
-              />
+              />}
             </div>
           )}
 
@@ -494,6 +504,7 @@ export function DoorbellSection({
                 />
               </Field>
 
+              {registering && <RingingLine />}
               {offline && (
                 <p
                   id={OFFLINE_NOTE_ID}

@@ -1,4 +1,5 @@
 import type { MessageService } from "../../i18n/types";
+import { runAsleep } from "./asleep";
 import { runBundleSnapshot, requestBundleState, type RequestBundleSnapshot } from "../timeline/requestBundle";
 import type { AgentLiveness, AgentRunProgress } from "../../lib/api";
 import {
@@ -171,7 +172,8 @@ export function runException(
   };
   switch (progress.phase) {
     case "queued": {
-      if (!isUntakenHumanRun(facts)) return null;
+      // 자고 있다는 것을 서버가 알면 「아직 못 봤어요」를 겹쳐 말하지 않는다(#8092).
+      if (!isUntakenHumanRun(facts) || runAsleep(progress)) return null;
       const doorbellFailed = context.doorbell?.failed === true;
       const waitReason =
         context.routine !== undefined

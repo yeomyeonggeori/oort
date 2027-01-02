@@ -761,7 +761,7 @@ describe("닷츠를 데려오는 창 (#8092)", () => {
   };
   const open = (resume: HostedAgentConnection) => mount(resume, undefined, undefined, dots);
 
-  it("목록에서 다시 열어도 주소 장이고, 거기서 5초마다 스스로 확인해 승인 · 들어옴으로 넘어간다", async () => {
+  it("목록에서 다시 열어도 주소 장이고, 거기서 5초마다 스스로 확인해 승인 · 들어옴으로 넘어가고, 채널을 골랐어도 1:1로 인사한다", async () => {
     open(pending());
     await tick(0);
     expect(step()).toBe("address");
@@ -770,15 +770,24 @@ describe("닷츠를 데려오는 창 (#8092)", () => {
     await tick(5_000);
     expect(step()).toBe("finishing");
     expect(document.body.textContent).toContain("Press “Open” in your browser");
-    expect(q("oauth-connect-counter")?.textContent).toBe("2 / 3 · Paste the address");
+    // 닷츠의 창은 걸음을 세지 않는다.
+    expect(q("oauth-connect-counter")).toBeNull();
     reply = () => ({ connection: pending({ status: "active", approvedChannelIds: [CHANNEL] }) });
     await tick(5_000);
     expect(step()).toBe("connected");
     expect(document.body.textContent).toContain("Helper has joined");
-    expect(q("oauth-try")).not.toBeNull();
+    expect(q("oauth-try")).toBeNull();
+    expect(q("agent-greet")).not.toBeNull();
+    // 상대가 연결을 풀면 「들어왔어요」가 남지 않는다.
+    reply = () => ({ connection: pending({ status: "cleanup_pending" }) });
+    for (let round = 0; round < 12; round += 1) await tick(5_000);
+    expect(document.body.textContent).not.toContain("Helper has joined");
+    expect(q("agent-greet")).toBeNull();
+    expect(q("oauth-restart")).not.toBeNull();
   });
 
   it("채널을 고르지 않고 승인해도 막다른 장이 아니다: 1:1을 연다", async () => {
+    reply = () => ({ connection: pending({ status: "active" }) });
     open(pending({ status: "active" }));
     await tick(0);
     expect(document.body.textContent).toContain("Helper has joined");
@@ -795,6 +804,6 @@ describe("닷츠를 데려오는 창 (#8092)", () => {
     expect(document.body.textContent).toContain("Time ran out");
     act(() => fireEvent.click(q("oauth-restart") as HTMLElement));
     expect(step()).toBe("name");
-    expect((q("oauth-handle") as HTMLInputElement).value).toBe("dots-2");
+    expect(q("oauth-connect")?.textContent).toContain("@dots-2");
   });
 });

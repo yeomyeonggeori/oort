@@ -86,10 +86,22 @@ export const catalog: MessageCatalog = {
       "value": "ChatGPT에서 「연결」을 다시 눌러 주세요."
     }
   ],
+  "hostedAgents.dots.copyAndOpen": [
+    {
+      "type": 0,
+      "value": "주소 복사하고 ChatGPT 열기"
+    }
+  ],
   "hostedAgents.dots.cut": [
     {
       "type": 0,
       "value": "연결이 끊겼어요"
+    }
+  ],
+  "hostedAgents.dots.greet": [
+    {
+      "type": 0,
+      "value": "인사하기"
     }
   ],
   "hostedAgents.dots.notYet": [
@@ -119,7 +131,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.dots.pasteTitle": [
     {
       "type": 0,
-      "value": "ChatGPT 앱 › 플러그인 › 추가에 이 주소를 넣어요"
+      "value": "ChatGPT 앱 › 플러그인 › 추가에 이 주소를 넣어요"
     }
   ],
   "hostedAgents.dots.pressOpenLead": [
@@ -150,6 +162,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연결을 만들지 못했어요. 이 서버가 지금은 닷츠를 받지 않아요."
+    }
+  ],
+  "hostedAgents.dots.signalsFailed": [
+    {
+      "type": 0,
+      "value": "켜지 못했어요. 다시 눌러 주세요."
+    }
+  ],
+  "hostedAgents.dots.signalsNeedAdmin": [
+    {
+      "type": 0,
+      "value": "신호는 관리자가 켜야 해요."
+    }
+  ],
+  "hostedAgents.dots.signalsOff": [
+    {
+      "type": 0,
+      "value": "이 공간의 신호가 꺼져 있어요."
+    }
+  ],
+  "hostedAgents.dots.signalsOn": [
+    {
+      "type": 0,
+      "value": "신호를 켰어요."
+    }
+  ],
+  "hostedAgents.dots.signalsTurnOn": [
+    {
+      "type": 0,
+      "value": "켜기"
     }
   ],
   "hostedAgents.dots.timeUp": [
@@ -1012,6 +1054,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "승인 기다리는 중"
+    }
+  ],
+  "hostedAgents.grok.again": [
+    {
+      "type": 0,
+      "value": "다시 넣기"
+    }
+  ],
+  "hostedAgents.grok.keyLabel": [
+    {
+      "type": 0,
+      "value": "키"
+    }
+  ],
+  "hostedAgents.grok.later": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
+  "hostedAgents.grok.ringDelivered": [
+    {
+      "type": 0,
+      "value": "받았어요. 이제 부르면 바로 깨어나요."
+    }
+  ],
+  "hostedAgents.grok.ringFailed": [
+    {
+      "type": 0,
+      "value": "닿지 않았어요. 주소를 다시 확인해 주세요."
+    }
+  ],
+  "hostedAgents.grok.ringing": [
+    {
+      "type": 0,
+      "value": "한 번 울려 보는 중"
+    }
+  ],
+  "hostedAgents.grok.ringKey": [
+    {
+      "type": 0,
+      "value": "키를 다시 확인해 주세요."
+    }
+  ],
+  "hostedAgents.grok.ringLimited": [
+    {
+      "type": 0,
+      "value": "저장했어요. 방금 울려서 이번엔 울리지 않았어요."
+    }
+  ],
+  "hostedAgents.grok.ringPending": [
+    {
+      "type": 0,
+      "value": "저장했어요. 아직 답이 없어요."
+    }
+  ],
+  "hostedAgents.grok.urlLabel": [
+    {
+      "type": 0,
+      "value": "웹훅 주소"
+    }
+  ],
+  "hostedAgents.grok.wakeLead": [
+    {
+      "type": 0,
+      "value": "부르면 바로 깨어나요."
+    }
+  ],
+  "hostedAgents.grok.wakeTitle": [
+    {
+      "type": 0,
+      "value": "그록봇의 웹훅을 넣어 주세요"
     }
   ],
   "hostedAgents.invite.accessBase": [
@@ -3187,6 +3301,82 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "까지"
+    }
+  ],
+  "hostedAgents.photo.again": [
+    {
+      "type": 0,
+      "value": "다시"
+    }
+  ],
+  "hostedAgents.photo.failed": [
+    {
+      "type": 0,
+      "value": "사진만 못 올렸어요"
+    }
+  ],
+  "hostedAgents.photo.pickAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 사진 고르기"
+    }
+  ],
+  "hostedAgents.picker.dotsClosed": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 닷츠를 받지 않아요"
+    }
+  ],
+  "hostedAgents.picker.found": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터에 앱이 있어요"
+    }
+  ],
+  "hostedAgents.picker.museOpenOnly": [
+    {
+      "type": 0,
+      "value": "열어 둔 동안에만 답해요"
+    }
+  ],
+  "hostedAgents.picker.recommended": [
+    {
+      "type": 0,
+      "value": "추천"
+    }
+  ],
+  "hostedAgents.picker.title": [
+    {
+      "type": 0,
+      "value": "누구를 데려올까요?"
+    }
+  ],
+  "hostedAgents.product.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 골라 주세요."
+    }
+  ],
+  "hostedAgents.product.other": [
+    {
+      "type": 0,
+      "value": "그 밖"
+    }
+  ],
+  "hostedAgents.product.pick": [
+    {
+      "type": 0,
+      "value": "고르기"
+    }
+  ],
+  "hostedAgents.product.title": [
+    {
+      "type": 0,
+      "value": "어떤 에이전트예요?"
     }
   ],
   "hostedAgents.prompt.address": [

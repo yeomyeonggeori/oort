@@ -8,7 +8,9 @@ export const messageKeys = [
   "hostedAgents.dots.consentOpens",
   "hostedAgents.dots.consentSignals",
   "hostedAgents.dots.consentTimeUp",
+  "hostedAgents.dots.copyAndOpen",
   "hostedAgents.dots.cut",
+  "hostedAgents.dots.greet",
   "hostedAgents.dots.notYet",
   "hostedAgents.dots.openChatgpt",
   "hostedAgents.dots.pasteAgainLead",
@@ -19,6 +21,11 @@ export const messageKeys = [
   "hostedAgents.dots.reads",
   "hostedAgents.dots.reconnect",
   "hostedAgents.dots.serverClosed",
+  "hostedAgents.dots.signalsFailed",
+  "hostedAgents.dots.signalsNeedAdmin",
+  "hostedAgents.dots.signalsOff",
+  "hostedAgents.dots.signalsOn",
+  "hostedAgents.dots.signalsTurnOn",
   "hostedAgents.dots.timeUp",
   "hostedAgents.dots.timeUpLead",
   "hostedAgents.entry.absent",
@@ -110,6 +117,18 @@ export const messageKeys = [
   "hostedAgents.entry.teamHint",
   "hostedAgents.entry.title",
   "hostedAgents.entry.waiting",
+  "hostedAgents.grok.again",
+  "hostedAgents.grok.keyLabel",
+  "hostedAgents.grok.later",
+  "hostedAgents.grok.ringDelivered",
+  "hostedAgents.grok.ringFailed",
+  "hostedAgents.grok.ringing",
+  "hostedAgents.grok.ringKey",
+  "hostedAgents.grok.ringLimited",
+  "hostedAgents.grok.ringPending",
+  "hostedAgents.grok.urlLabel",
+  "hostedAgents.grok.wakeLead",
+  "hostedAgents.grok.wakeTitle",
   "hostedAgents.invite.accessBase",
   "hostedAgents.invite.accessBaseReads",
   "hostedAgents.invite.accessChangeAria",
@@ -347,6 +366,18 @@ export const messageKeys = [
   "hostedAgents.oauthWait.timeLeftLabel",
   "hostedAgents.oauthWait.title",
   "hostedAgents.oauthWait.until",
+  "hostedAgents.photo.again",
+  "hostedAgents.photo.failed",
+  "hostedAgents.photo.pickAria",
+  "hostedAgents.picker.dotsClosed",
+  "hostedAgents.picker.found",
+  "hostedAgents.picker.museOpenOnly",
+  "hostedAgents.picker.recommended",
+  "hostedAgents.picker.title",
+  "hostedAgents.product.failed",
+  "hostedAgents.product.other",
+  "hostedAgents.product.pick",
+  "hostedAgents.product.title",
   "hostedAgents.prompt.address",
   "hostedAgents.prompt.auth",
   "hostedAgents.prompt.connectIntro",
@@ -593,7 +624,9 @@ export const argumentSpecs = {
     "others": "number"
   },
   "hostedAgents.dots.consentTimeUp": {},
+  "hostedAgents.dots.copyAndOpen": {},
   "hostedAgents.dots.cut": {},
+  "hostedAgents.dots.greet": {},
   "hostedAgents.dots.notYet": {},
   "hostedAgents.dots.openChatgpt": {},
   "hostedAgents.dots.pasteAgainLead": {},
@@ -604,6 +637,11 @@ export const argumentSpecs = {
   "hostedAgents.dots.reads": {},
   "hostedAgents.dots.reconnect": {},
   "hostedAgents.dots.serverClosed": {},
+  "hostedAgents.dots.signalsFailed": {},
+  "hostedAgents.dots.signalsNeedAdmin": {},
+  "hostedAgents.dots.signalsOff": {},
+  "hostedAgents.dots.signalsOn": {},
+  "hostedAgents.dots.signalsTurnOn": {},
   "hostedAgents.dots.timeUp": {},
   "hostedAgents.dots.timeUpLead": {},
   "hostedAgents.entry.absent": {},
@@ -745,6 +783,18 @@ export const argumentSpecs = {
   "hostedAgents.entry.teamHint": {},
   "hostedAgents.entry.title": {},
   "hostedAgents.entry.waiting": {},
+  "hostedAgents.grok.again": {},
+  "hostedAgents.grok.keyLabel": {},
+  "hostedAgents.grok.later": {},
+  "hostedAgents.grok.ringDelivered": {},
+  "hostedAgents.grok.ringFailed": {},
+  "hostedAgents.grok.ringing": {},
+  "hostedAgents.grok.ringKey": {},
+  "hostedAgents.grok.ringLimited": {},
+  "hostedAgents.grok.ringPending": {},
+  "hostedAgents.grok.urlLabel": {},
+  "hostedAgents.grok.wakeLead": {},
+  "hostedAgents.grok.wakeTitle": {},
   "hostedAgents.invite.accessBase": {},
   "hostedAgents.invite.accessBaseReads": {},
   "hostedAgents.invite.accessChangeAria": {},
@@ -1083,6 +1133,20 @@ export const argumentSpecs = {
   "hostedAgents.oauthWait.until": {
     "endsAt": "string"
   },
+  "hostedAgents.photo.again": {},
+  "hostedAgents.photo.failed": {},
+  "hostedAgents.photo.pickAria": {
+    "name": "string"
+  },
+  "hostedAgents.picker.dotsClosed": {},
+  "hostedAgents.picker.found": {},
+  "hostedAgents.picker.museOpenOnly": {},
+  "hostedAgents.picker.recommended": {},
+  "hostedAgents.picker.title": {},
+  "hostedAgents.product.failed": {},
+  "hostedAgents.product.other": {},
+  "hostedAgents.product.pick": {},
+  "hostedAgents.product.title": {},
   "hostedAgents.prompt.address": {
     "endpoint": "string"
   },
@@ -1426,7 +1490,9 @@ export interface MessageArgs {
   "hostedAgents.dots.consentOpens": Record<string, never>;
   "hostedAgents.dots.consentSignals": { others: number };
   "hostedAgents.dots.consentTimeUp": Record<string, never>;
+  "hostedAgents.dots.copyAndOpen": Record<string, never>;
   "hostedAgents.dots.cut": Record<string, never>;
+  "hostedAgents.dots.greet": Record<string, never>;
   "hostedAgents.dots.notYet": Record<string, never>;
   "hostedAgents.dots.openChatgpt": Record<string, never>;
   "hostedAgents.dots.pasteAgainLead": Record<string, never>;
@@ -1437,6 +1503,11 @@ export interface MessageArgs {
   "hostedAgents.dots.reads": Record<string, never>;
   "hostedAgents.dots.reconnect": Record<string, never>;
   "hostedAgents.dots.serverClosed": Record<string, never>;
+  "hostedAgents.dots.signalsFailed": Record<string, never>;
+  "hostedAgents.dots.signalsNeedAdmin": Record<string, never>;
+  "hostedAgents.dots.signalsOff": Record<string, never>;
+  "hostedAgents.dots.signalsOn": Record<string, never>;
+  "hostedAgents.dots.signalsTurnOn": Record<string, never>;
   "hostedAgents.dots.timeUp": Record<string, never>;
   "hostedAgents.dots.timeUpLead": Record<string, never>;
   "hostedAgents.entry.absent": Record<string, never>;
@@ -1528,6 +1599,18 @@ export interface MessageArgs {
   "hostedAgents.entry.teamHint": Record<string, never>;
   "hostedAgents.entry.title": Record<string, never>;
   "hostedAgents.entry.waiting": Record<string, never>;
+  "hostedAgents.grok.again": Record<string, never>;
+  "hostedAgents.grok.keyLabel": Record<string, never>;
+  "hostedAgents.grok.later": Record<string, never>;
+  "hostedAgents.grok.ringDelivered": Record<string, never>;
+  "hostedAgents.grok.ringFailed": Record<string, never>;
+  "hostedAgents.grok.ringing": Record<string, never>;
+  "hostedAgents.grok.ringKey": Record<string, never>;
+  "hostedAgents.grok.ringLimited": Record<string, never>;
+  "hostedAgents.grok.ringPending": Record<string, never>;
+  "hostedAgents.grok.urlLabel": Record<string, never>;
+  "hostedAgents.grok.wakeLead": Record<string, never>;
+  "hostedAgents.grok.wakeTitle": Record<string, never>;
   "hostedAgents.invite.accessBase": Record<string, never>;
   "hostedAgents.invite.accessBaseReads": Record<string, never>;
   "hostedAgents.invite.accessChangeAria": Record<string, never>;
@@ -1765,6 +1848,18 @@ export interface MessageArgs {
   "hostedAgents.oauthWait.timeLeftLabel": Record<string, never>;
   "hostedAgents.oauthWait.title": Record<string, never>;
   "hostedAgents.oauthWait.until": { endsAt: string };
+  "hostedAgents.photo.again": Record<string, never>;
+  "hostedAgents.photo.failed": Record<string, never>;
+  "hostedAgents.photo.pickAria": { name: string };
+  "hostedAgents.picker.dotsClosed": Record<string, never>;
+  "hostedAgents.picker.found": Record<string, never>;
+  "hostedAgents.picker.museOpenOnly": Record<string, never>;
+  "hostedAgents.picker.recommended": Record<string, never>;
+  "hostedAgents.picker.title": Record<string, never>;
+  "hostedAgents.product.failed": Record<string, never>;
+  "hostedAgents.product.other": Record<string, never>;
+  "hostedAgents.product.pick": Record<string, never>;
+  "hostedAgents.product.title": Record<string, never>;
   "hostedAgents.prompt.address": { endpoint: string };
   "hostedAgents.prompt.auth": { secret: string };
   "hostedAgents.prompt.connectIntro": Record<string, never>;

@@ -127,7 +127,7 @@ import { CreateAgentFlow } from "@/features/aiHub/CreateAgentFlow";
 import { GrokBotInvite } from "@/features/hostedAgents/GrokBotInvite";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
-import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { HOSTED_LIST_REFRESH_MS, hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { hasFullHostedAccess } from "@momo/core/features/hostedAgents/model";
 import { canViewTeamQuickAdd } from "@momo/core/features/hostedAgents/quickAdd";
 import { hostedConnectionForAgent } from "@momo/core/features/hostedAgents/seatRequest";
@@ -752,7 +752,7 @@ function AgentProfileSection({
   const viewer = { id: session.member.id, kind: session.member.kind, role: viewerRow?.status === "active" ? viewerRow.role : undefined };
   const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
   // 「쓰는 AI」의 근거. 「에이전트」 표와 같은 질문 · 같은 캐시다. 못 읽으면(소유자 · 관리자가 아님) 명부가 말한 것만 쓴다.
-  const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
+  const hosted = useGuardedCachedQuery({ ...hostedListQuery(workspaceId), refetchInterval: HOSTED_LIST_REFRESH_MS });
   const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const privateTargetId = canReadPrivate ? agent.id : null;
   const handle = useAgentProfile(privateTargetId);

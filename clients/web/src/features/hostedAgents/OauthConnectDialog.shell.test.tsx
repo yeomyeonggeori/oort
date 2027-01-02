@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("맥 앱의 「ChatGPT 열기」 (#8092)", () => {
-  it("복사한 뒤의 주 단추이고, 누르면 셸이 ChatGPT의 플러그인 화면을 연다", async () => {
+  it("기다리는 장의 주 단추이고, 누르면 셸이 ChatGPT의 플러그인 화면을 연다", async () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
@@ -53,14 +53,12 @@ describe("맥 앱의 「ChatGPT 열기」 (#8092)", () => {
               open: true, onOpenChange: () => {}, resume: { ...pending, approvedChannelIds: [], approvedScopes: [] }, dots: { seed, next: () => seed },
             }))))
     ));
-    await act(async () => fireEvent.click(q("oauth-copy") as HTMLElement));
     const open = q("oauth-open-chatgpt")!;
     expect(open.className).toContain("bg-primary");
-    expect(open.getAttribute("href")).toBe("https://chatgpt.com/plugins");
-    // 웹뷰가 스스로 옮겨 가지 않게 막았는가(`fireEvent`는 막히면 거짓을 준다).
-    let followed = true;
-    act(() => { followed = fireEvent.click(open); });
-    expect(followed).toBe(false);
+    const followed = vi.spyOn(HTMLAnchorElement.prototype, "click");
+    act(() => void fireEvent.click(open));
+    // 웹뷰 안에서 옮겨 가지 않는다.
+    expect(followed).not.toHaveBeenCalled();
     expect(vi.mocked(openExternalUrl).mock.calls).toEqual([["https://chatgpt.com/plugins"]]);
   });
 });

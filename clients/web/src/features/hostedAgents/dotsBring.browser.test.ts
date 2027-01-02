@@ -10,11 +10,10 @@ import { waitForRectSettle } from "@/testing/waitForSettle";
 // =============================================================================
 // #8092 — 닷츠를 데려오는 길을 처음 온 사람처럼 끝까지 걷는다(ADR-0162 증보 21 · 23).
 //
-//   AI › 외부 연결 › 개인 비서 「데려오기」 → 「주소 받기」 → 「주소 복사」 → 「ChatGPT 열기」 → (승인 화면) 「이 범위로 승인」
-//   → 브라우저의 「열기」 → 들어왔어요.
+//   AI › 외부 연결 › 개인 비서 「데려오기」 → 「주소 복사하고 ChatGPT 열기」 → (승인 화면) 「이 범위로 승인」 → 들어왔어요 「인사하기」.
 //
 // 장마다 주 단추가 하나인지 잰다. 서버는 가짜이고, 진짜 ChatGPT에는 닿지 않는다: 우리 주소가 아닌 요청은 모두 여기서 끝나며,
-// 「ChatGPT 열기」는 주소만 보고 누르지 않는다. 맥의 브라우저가 앱을 실제로 여는지는 이 시험이 증명하지 않는다.
+// ChatGPT를 여는 누름은 페이지가 가로채 주소만 적는다(이 맥의 앱이 열리지 않는다). 맥의 브라우저가 앱을 실제로 여는지는 이 시험이 증명하지 않는다.
 //
 // 화면 남기기: `DOTS_SHOTS=<폴더>` 를 주면 두 엔진 · 두 언어 · 두 테마 · 세 폭으로 찍는다.
 // =============================================================================
@@ -22,7 +21,7 @@ import { waitForRectSettle } from "@/testing/waitForSettle";
 const SHOTS = process.env.DOTS_SHOTS ?? "";
 const SCHEMES = SHOTS ? (["light", "dark"] as const) : (["light"] as const);
 const LOCALES = SHOTS ? (["ko-KR", "en-US"] as const) : (["ko-KR"] as const);
-const WIDTHS = [[390, 844], [1000, 800], [1280, 860]] as const;
+const WIDTHS = [[402, 874], [1280, 860]] as const;
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -44,6 +43,7 @@ interface Bot {
   createdAtMs: number;
   updatedAtMs: number;
   approved: string[];
+  product?: string;
 }
 const bot = (n: number, status: string, over: Partial<Bot> = {}): Bot => ({
   n, name: n === 1 ? "이서연의 닷츠" : `이서연의 닷츠 ${n}`, handle: n === 1 ? "seoyeon-dots" : `seoyeon-dots-${n}`,
@@ -63,6 +63,7 @@ interface Backend {
   bots: Bot[];
   creates: Record<string, unknown>[];
   approvals: Record<string, unknown>[];
+  dms: unknown[];
   /** 밖으로 나가려던 요청. 승인 뒤 돌아가는 주소 말고는 없어야 한다. */
   outside: string[];
 }
@@ -135,6 +136,14 @@ const MAC_AND_CLIPBOARD = `
 (() => {
   Object.defineProperty(navigator, "platform", { configurable: true, get: () => "MacIntel" });
   window.__copies = [];
+  window.__opened = [];
+  // 앱을 여는 링크는 여기서 끝난다.
+  addEventListener("click", (event) => {
+    const link = event.target instanceof Element ? event.target.closest("a[href^='codex:']") : null;
+    if (!link) return;
+    event.preventDefault();
+    window.__opened.push(link.getAttribute("href"));
+  }, true);
   Object.defineProperty(navigator, "clipboard", {
     configurable: true, get: () => ({ writeText: async (text) => { window.__copies.push(String(text)); } }),
   });
@@ -152,7 +161,7 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     reducedMotion: "reduce",
     serviceWorkers: "block",
   });
-  const backend: Backend = { bots: options.bots ?? [], creates: [], approvals: [], outside: [] };
+  const backend: Backend = { bots: options.bots ?? [], creates: [], approvals: [], dms: [], outside: [] };
   const wire = (row: Bot) => ({
     id: connectionId(row.n), agentMemberId: agentId(row.n), status: row.status, authMode: "oauth", audience: "/v1/mcp/agent-port",
     approvedChannelIds: row.approved, approvedScopes: row.approved.length > 0 ? SCOPES : [], createdAtMs: row.createdAtMs, updatedAtMs: row.updatedAtMs,
@@ -206,10 +215,10 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     }
     if (path.endsWith("/hosted-agent-connections")) {
       if (method === "POST") {
-        const body = request.postDataJSON() as { displayName: string; handle: string };
+        const body = request.postDataJSON() as { displayName: string; handle: string; product?: string };
         backend.creates.push(body);
         if (backend.bots.some((row) => row.handle === body.handle)) return json(route, { error: { code: "agent_handle_taken", message: "x" } }, 409);
-        const made = bot(backend.bots.length + 1, "pairing_pending", { name: body.displayName, handle: body.handle, createdAtMs: Date.now(), updatedAtMs: Date.now() });
+        const made = bot(backend.bots.length + 1, "pairing_pending", { name: body.displayName, handle: body.handle, product: body.product, createdAtMs: Date.now(), updatedAtMs: Date.now() });
         backend.bots.push(made);
         return json(route, { connection: wire(made), authorizationExpiresAtMs: made.createdAtMs + 15 * MIN }, 201);
       }
@@ -231,10 +240,15 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
           member(ME, "이서연", "seoyeon", { kind: "human", role: "owner" }),
           ...backend.bots.map((row) => member(agentId(row.n), row.name, row.handle, {
             kind: "agent", role: "member", ownerHumanId: ME, executionPlace: "external_connection", classification: "team", classificationStatus: "classified",
+            ...(row.product ? { product: row.product } : {}),
             channelIds: row.status === "active" ? row.approved : [],
           })),
         ],
       });
+    }
+    if (path.endsWith("/dms") && method === "POST") {
+      backend.dms.push(request.postDataJSON());
+      return json(route, { channel: { id: GENERAL, workspaceId: WS, kind: "dm", name: "", memberIds: [ME, agentId(1)] }, created: true });
     }
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
@@ -248,7 +262,8 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     if (path.endsWith(`/workspaces/${WS}`)) {
       return json(route, {
-        workspace: { id: WS, slug: "saebyeok", name: "새벽팀", updatedAtMs: 1, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "", subscriptionAgentsEnabled: false },
+        workspace: { id: WS, slug: "saebyeok", name: "새벽팀", updatedAtMs: 1, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "", subscriptionAgentsEnabled: false,
+          hostedAgentProducts: ["muse", "dots", "grokbot", "hermes", "pickle"], agentProductEditable: true, agentAvatarEditable: true },
       });
     }
     return json(route, {});
@@ -371,22 +386,23 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       await shot(page, rig, "01-row", options, DOTS_ROW);
       await row(page).getByRole("button").click();
 
+      // 이름과 주소가 한 장이고, 단추 하나가 복사 · 만들기 · 열기를 차례로 한다.
       await page.locator(`${DIALOG}[data-step="name"]`).waitFor();
       expect(await page.getByTestId("oauth-display-name").inputValue()).toBe(ko ? "이서연의 닷츠" : "이서연's Dots");
-      expect(await page.getByTestId("oauth-handle").inputValue()).toBe("seoyeon-dots");
-      expect(await primaries(page, DIALOG)).toEqual([ko ? "주소 받기" : "Get address"]);
-      await shot(page, rig, "02-name", options, DIALOG);
+      expect(await page.locator(DIALOG).innerText()).toContain("@seoyeon-dots");
+      expect(await page.getByTestId("oauth-address").innerText()).toBe(`${origin}/v1/mcp/agent-port`);
+      expect(await primaries(page, DIALOG)).toEqual([ko ? "주소 복사하고 ChatGPT 열기" : "Copy address and open ChatGPT"]);
+      await page.getByTestId("agent-photo").waitFor();
+      expect(backend.creates).toEqual([]);
+      await shot(page, rig, "02-name-address", options, DIALOG);
       await press(page, "oauth-submit");
 
       await page.locator(`${DIALOG}[data-step="address"]`).waitFor();
-      expect(backend.creates).toEqual([{ displayName: ko ? "이서연의 닷츠" : "이서연's Dots", handle: "seoyeon-dots", authMode: "oauth" }]);
-      expect(await primaries(page, DIALOG)).toEqual([ko ? "주소 복사" : "Copy address"]);
-      await shot(page, rig, "03-address", options, DIALOG);
-      await press(page, "oauth-copy");
-      await expect.poll(() => primaries(page, DIALOG)).toEqual([ko ? "ChatGPT 열기" : "Open ChatGPT"]);
-      expect(await page.evaluate(() => (window as unknown as { __copies: string[] }).__copies)).toEqual([`${origin}/v1/mcp/agent-port`]);
-      expect(await page.getByTestId("oauth-open-chatgpt").getAttribute("href")).toBe("codex://skills");
-      await shot(page, rig, "04-copied", options, DIALOG);
+      expect(backend.creates).toEqual([{ displayName: ko ? "이서연의 닷츠" : "이서연's Dots", handle: "seoyeon-dots", product: "dots", authMode: "oauth" }]);
+      const did = () => page.evaluate(() => { const seen = window as unknown as { __copies: string[]; __opened: string[] }; return [seen.__copies, seen.__opened]; });
+      expect(await did()).toEqual([[`${origin}/v1/mcp/agent-port`], ["codex://skills"]]);
+      expect(await primaries(page, DIALOG)).toEqual([ko ? "ChatGPT 열기" : "Open ChatGPT"]);
+      await shot(page, rig, "03-waiting", options, DIALOG);
 
       const consent = await openConsent(context);
       await consent.getByTestId("oauth-consent-approve").waitFor();
@@ -413,16 +429,36 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       expect(await primaries(page, DIALOG)).toEqual([]);
       await shot(page, rig, "06-press-open", options, DIALOG);
 
-      Object.assign(backend.bots[0]!, { status: "active" });
+      // 채널까지 승인한 닷츠도 1:1로 인사한다. 그래야 왼쪽 목록에 선다.
+      Object.assign(backend.bots[0]!, { status: "active", approved: [GENERAL] });
       await comeBack(page);
       await page.locator(`${DIALOG}[data-step="connected"]`).waitFor();
       await expect.poll(() => page.locator(`${DIALOG} h2`).innerText()).toBe(ko ? "이서연의 닷츠가 들어왔어요" : "이서연's Dots has joined");
       await expect.poll(() => primaries(page, DIALOG)).toHaveLength(1);
       await shot(page, rig, "07-entered", options, DIALOG);
-      await press(page, "oauth-close");
+      // 이미 무엇인지 아는 에이전트에게는 묻지 않는다.
+      expect(await page.getByTestId("agent-product").count()).toBe(0);
+      await press(page, "agent-greet");
+      await page.locator(DIALOG).waitFor({ state: "detached" });
+      expect(JSON.stringify(backend.dms)).toContain(agentId(1));
+      await openAssistants(page);
       await expect.poll(() => row(page).getByRole("button").getAttribute("data-action-kind")).toBe("manage");
       await shot(page, rig, "08-row-in", options, DOTS_ROW);
     });
+  }, 600_000);
+
+  // 30초를 실제로 기다린다. 엔진이 가르는 일이 아니라 한 번만 잰다.
+  it.runIf(ENGINES.length > 0)("보고 있는 동안 상대가 연결을 풀면 목록이 스스로 「다시 연결」로 바뀐다", async () => {
+    const opened = await open(rigs[0]!, { door: true, bots: [bot(1, "active")] });
+    try {
+      await openAssistants(opened.page);
+      const kind = () => row(opened.page).getByRole("button").getAttribute("data-action-kind");
+      await expect.poll(kind).toBe("manage");
+      opened.backend.bots[0]!.status = "cleanup_pending";
+      await expect.poll(kind, { timeout: 45_000 }).toBe("reconnect");
+    } finally {
+      await opened.context.close();
+    }
   }, 600_000);
 
   // 판정은 코어와 목록 시험이 한다. 여기서는 사진만 남긴다.
@@ -445,7 +481,7 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       await shot(page, rig, "10-cut", options, DOTS_ROW);
       await row(page).getByRole("button").click();
       await page.locator(`${DIALOG}[data-step="name"]`).waitFor();
-      expect(await page.getByTestId("oauth-handle").inputValue()).toBe("seoyeon-dots-2");
+      expect(await page.locator(DIALOG).innerText()).toContain("@seoyeon-dots-2");
       await press(page, "oauth-submit");
       await page.locator(`${DIALOG}[data-step="address"]`).waitFor();
       await shot(page, rig, "11-address-again", options, DIALOG);
@@ -463,7 +499,7 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       await shot(page, rig, "12-time-up", options, DIALOG);
       await press(page, "oauth-restart");
       await page.locator(`${DIALOG}[data-step="name"]`).waitFor();
-      expect(await page.getByTestId("oauth-handle").inputValue()).toBe("seoyeon-dots-2");
+      expect(await page.locator(DIALOG).innerText()).toContain("@seoyeon-dots-2");
     });
   }, 600_000);
 

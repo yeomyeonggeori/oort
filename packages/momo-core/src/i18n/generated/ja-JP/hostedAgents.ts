@@ -86,10 +86,22 @@ export const catalog: MessageCatalog = {
       "value": "ChatGPT で「接続」をもう一度押してください。"
     }
   ],
+  "hostedAgents.dots.copyAndOpen": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーして ChatGPT を開く"
+    }
+  ],
   "hostedAgents.dots.cut": [
     {
       "type": 0,
       "value": "接続が切れました"
+    }
+  ],
+  "hostedAgents.dots.greet": [
+    {
+      "type": 0,
+      "value": "あいさつする"
     }
   ],
   "hostedAgents.dots.notYet": [
@@ -150,6 +162,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "接続を作成できませんでした。このサーバーは今 Dots を受け付けていません。"
+    }
+  ],
+  "hostedAgents.dots.signalsFailed": [
+    {
+      "type": 0,
+      "value": "オンにできませんでした。もう一度押してください。"
+    }
+  ],
+  "hostedAgents.dots.signalsNeedAdmin": [
+    {
+      "type": 0,
+      "value": "シグナルは管理者がオンにする必要があります。"
+    }
+  ],
+  "hostedAgents.dots.signalsOff": [
+    {
+      "type": 0,
+      "value": "このワークスペースのシグナルはオフです。"
+    }
+  ],
+  "hostedAgents.dots.signalsOn": [
+    {
+      "type": 0,
+      "value": "シグナルをオンにしました。"
+    }
+  ],
+  "hostedAgents.dots.signalsTurnOn": [
+    {
+      "type": 0,
+      "value": "オンにする"
     }
   ],
   "hostedAgents.dots.timeUp": [
@@ -904,6 +946,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "承認待ち"
+    }
+  ],
+  "hostedAgents.grok.again": [
+    {
+      "type": 0,
+      "value": "入力し直す"
+    }
+  ],
+  "hostedAgents.grok.keyLabel": [
+    {
+      "type": 0,
+      "value": "キー"
+    }
+  ],
+  "hostedAgents.grok.later": [
+    {
+      "type": 0,
+      "value": "あとで"
+    }
+  ],
+  "hostedAgents.grok.ringDelivered": [
+    {
+      "type": 0,
+      "value": "届きました。これからは呼ぶとすぐに起きます。"
+    }
+  ],
+  "hostedAgents.grok.ringFailed": [
+    {
+      "type": 0,
+      "value": "届きませんでした。アドレスをもう一度確認してください。"
+    }
+  ],
+  "hostedAgents.grok.ringing": [
+    {
+      "type": 0,
+      "value": "一度鳴らしています"
+    }
+  ],
+  "hostedAgents.grok.ringKey": [
+    {
+      "type": 0,
+      "value": "キーをもう一度確認してください。"
+    }
+  ],
+  "hostedAgents.grok.ringLimited": [
+    {
+      "type": 0,
+      "value": "保存しました。先ほど鳴らしたので、今回は鳴らしていません。"
+    }
+  ],
+  "hostedAgents.grok.ringPending": [
+    {
+      "type": 0,
+      "value": "保存しました。まだ応答がありません。"
+    }
+  ],
+  "hostedAgents.grok.urlLabel": [
+    {
+      "type": 0,
+      "value": "Webhook アドレス"
+    }
+  ],
+  "hostedAgents.grok.wakeLead": [
+    {
+      "type": 0,
+      "value": "呼ぶとすぐに起きます。"
+    }
+  ],
+  "hostedAgents.grok.wakeTitle": [
+    {
+      "type": 0,
+      "value": "Grok Bot の Webhook を入力してください"
     }
   ],
   "hostedAgents.invite.accessBase": [
@@ -2937,6 +3051,82 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まで"
+    }
+  ],
+  "hostedAgents.photo.again": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "hostedAgents.photo.failed": [
+    {
+      "type": 0,
+      "value": "写真だけアップロードできませんでした"
+    }
+  ],
+  "hostedAgents.photo.pickAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " の写真を選ぶ"
+    }
+  ],
+  "hostedAgents.picker.dotsClosed": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ Dots を受け入れていません"
+    }
+  ],
+  "hostedAgents.picker.found": [
+    {
+      "type": 0,
+      "value": "このコンピューターにアプリがあります"
+    }
+  ],
+  "hostedAgents.picker.museOpenOnly": [
+    {
+      "type": 0,
+      "value": "開いている間だけ答えます"
+    }
+  ],
+  "hostedAgents.picker.recommended": [
+    {
+      "type": 0,
+      "value": "おすすめ"
+    }
+  ],
+  "hostedAgents.picker.title": [
+    {
+      "type": 0,
+      "value": "誰を連れてきますか？"
+    }
+  ],
+  "hostedAgents.product.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度選んでください。"
+    }
+  ],
+  "hostedAgents.product.other": [
+    {
+      "type": 0,
+      "value": "その他"
+    }
+  ],
+  "hostedAgents.product.pick": [
+    {
+      "type": 0,
+      "value": "選ぶ"
+    }
+  ],
+  "hostedAgents.product.title": [
+    {
+      "type": 0,
+      "value": "どのエージェントですか？"
     }
   ],
   "hostedAgents.prompt.address": [

@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
@@ -43,6 +44,46 @@ export interface HostedDoorbellRegistration {
   registeredAtMs: number;
   lastFiredAtMs?: number;
   lastStatus?: string;
+  /** 저장한 뒤 서버가 바로 한 번 울려 본 결과(#8092). 옛 서버에는 없다. 어느 결과든 저장은 된 것이다. */
+  ring?: HostedDoorbellFirstRing;
+}
+
+export interface HostedDoorbellFirstRing {
+  result: "delivered" | "failed" | "pending" | "limited";
+  status?: string;
+  nextAllowedAtMs?: number;
+}
+
+/** 서버가 첫 울림을 기다리는 시간은 길면 12초다. 그보다 먼저 포기하면 저장된 키를 실패로 말하게 된다. */
+export const DOORBELL_REGISTER_TIMEOUT_MS = 30_000;
+
+const FIRST_RING_RESULTS = ["delivered", "failed", "pending", "limited"] as const;
+
+/** 모르는 결과는 없는 것이다: 저장은 됐으므로 등록을 실패로 말하지 않는다. */
+function firstRingFromWire(wire: unknown): HostedDoorbellFirstRing | undefined {
+  const row = record(wire);
+  const result = FIRST_RING_RESULTS.find((known) => known === str(row, "result"));
+  if (row === null || result === undefined) return undefined;
+  const status = str(row, "status");
+  const nextAllowedAtMs = num(row, "nextAllowedAtMs");
+  return { result, ...(status ? { status } : {}), ...(nextAllowedAtMs === undefined ? {} : { nextAllowedAtMs }) };
+}
+
+/** 첫 울림의 결과를 한 줄로. 401 · 403은 대개 키가 틀린 것이라 키를 말하고, 그 밖의 실패는 주소를 말한다. */
+export function firstRingCopy(ring: HostedDoorbellFirstRing): { key: PlainMessageKey; tone: "ok" | "warn" | "neutral" } {
+  switch (ring.result) {
+    case "delivered":
+      return { key: "hostedAgents.grok.ringDelivered", tone: "ok" };
+    case "failed":
+      return {
+        key: ring.status === "http_401" || ring.status === "http_403" ? "hostedAgents.grok.ringKey" : "hostedAgents.grok.ringFailed",
+        tone: "warn",
+      };
+    case "pending":
+      return { key: "hostedAgents.grok.ringPending", tone: "neutral" };
+    case "limited":
+      return { key: "hostedAgents.grok.ringLimited", tone: "neutral" };
+  }
 }
 
 export const DOORBELL_HEADLINE = "초인종 설정";
@@ -131,6 +172,7 @@ export function parseHostedDoorbellResponse(
   }
   const lastFiredAtMs = num(row, "lastFiredAtMs");
   const lastStatus = str(row, "lastStatus");
+  const ring = firstRingFromWire(row?.ring);
   return {
     connectionId,
     url,
@@ -138,6 +180,7 @@ export function parseHostedDoorbellResponse(
     registeredAtMs,
     ...(lastFiredAtMs !== undefined ? { lastFiredAtMs } : {}),
     ...(lastStatus ? { lastStatus } : {}),
+    ...(ring === undefined ? {} : { ring }),
   };
 }
 

@@ -5380,13 +5380,18 @@ function myAvatarPath(workspaceId: string): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/avatar`;
 }
 
-/** 내 아바타 업로드 세션을 연다. `uploadUrl` 은 불투명한 Drive capability 다(로그 금지). */
-export async function createMyAvatarUpload(
-  workspaceId: string,
+/** 에이전트의 사진(#8092). 본문 · 답 · 한도는 내 사진과 같고, 그 에이전트를 고칠 수 있는 사람만 쓴다. */
+function agentAvatarPath(workspaceId: string, agentId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(workspaceId)}/agents/${encodeURIComponent(agentId)}/avatar`;
+}
+
+/** 아바타 업로드 세션을 연다. `uploadUrl` 은 불투명한 Drive capability 다(로그 금지). */
+async function createAvatarUploadAt(
+  path: string,
   file: { name: string; mime: string; size: number }
 ): Promise<WorkspaceAvatarUpload> {
   const source = responseRecord(
-    await request<unknown>(`${myAvatarPath(workspaceId)}/uploads`, {
+    await request<unknown>(`${path}/uploads`, {
       method: "POST",
       body: JSON.stringify(file),
     })
@@ -5397,14 +5402,11 @@ export async function createMyAvatarUpload(
   return { id, status: "pending", uploadUrl };
 }
 
-/** Drive 가 든 바이트를 서버가 대조(크기·mime·매직 넘버)하게 하고, 맞으면 내 아바타로 삼는다. */
-export async function completeMyAvatarUpload(
-  workspaceId: string,
-  mediaId: string
-): Promise<MemberAvatarMedia> {
+/** Drive 가 든 바이트를 서버가 대조(크기·mime·매직 넘버)하게 하고, 맞으면 그 멤버의 아바타로 삼는다. */
+async function completeAvatarUploadAt(path: string, mediaId: string): Promise<MemberAvatarMedia> {
   const source = responseRecord(
     await request<unknown>(
-      `${myAvatarPath(workspaceId)}/${encodeURIComponent(mediaId)}/complete`,
+      `${path}/${encodeURIComponent(mediaId)}/complete`,
       { method: "POST" }
     )
   );
@@ -5423,9 +5425,34 @@ export async function completeMyAvatarUpload(
   return { id, memberId, status, avatarUrl };
 }
 
+export const createMyAvatarUpload = (
+  workspaceId: string,
+  file: { name: string; mime: string; size: number }
+): Promise<WorkspaceAvatarUpload> => createAvatarUploadAt(myAvatarPath(workspaceId), file);
+
+export const completeMyAvatarUpload = (workspaceId: string, mediaId: string): Promise<MemberAvatarMedia> =>
+  completeAvatarUploadAt(myAvatarPath(workspaceId), mediaId);
+
 /** 내 아바타를 지운다(이니셜로 돌아간다). 멱등 — 없어도 성공한다. 204 라 본문이 없다. */
 export async function removeMyAvatar(workspaceId: string): Promise<void> {
   await authedRequest(myAvatarPath(workspaceId), { method: "DELETE" });
+}
+
+export const createAgentAvatarUpload = (
+  workspaceId: string,
+  agentId: string,
+  file: { name: string; mime: string; size: number }
+): Promise<WorkspaceAvatarUpload> => createAvatarUploadAt(agentAvatarPath(workspaceId, agentId), file);
+
+export const completeAgentAvatarUpload = (
+  workspaceId: string,
+  agentId: string,
+  mediaId: string
+): Promise<MemberAvatarMedia> => completeAvatarUploadAt(agentAvatarPath(workspaceId, agentId), mediaId);
+
+/** 에이전트의 사진을 지운다(제품 그림 · 이니셜로 돌아간다). */
+export async function removeAgentAvatar(workspaceId: string, agentId: string): Promise<void> {
+  await authedRequest(agentAvatarPath(workspaceId, agentId), { method: "DELETE" });
 }
 
 /**
@@ -5497,6 +5524,24 @@ export async function renameAgent(
     )
   );
   return memberFromWire(source.member);
+}
+
+/**
+ * PUT /v1/workspaces/{ws}/agents/{agent}/product (#8092). 붙어 있는 바깥 에이전트가 무엇인지 사람이 고른다. `null`은 지우기다. 이름 바꾸기와 같은
+ * 사람만 할 수 있고, 바깥 연결이 한 번도 없던 에이전트는 409 `agent_has_no_connection`이다.
+ */
+export async function setAgentProduct(
+  workspaceId: string,
+  agentId: string,
+  product: VerifiedAgentBrandBadge | null
+): Promise<VerifiedAgentBrandBadge | null> {
+  const source = responseRecord(
+    await request<unknown>(
+      `/v1/workspaces/${encodeURIComponent(workspaceId)}/agents/${encodeURIComponent(agentId)}/product`,
+      { method: "PUT", body: JSON.stringify({ product }) }
+    )
+  );
+  return resolveVerifiedBrandBadge(source.product);
 }
 
 /** Change the signed-in human member's display name. */
@@ -8145,6 +8190,12 @@ export interface AgentRunProgress {
   canRecall?: true;
   recallAtMs?: number;
   /**
+   * 부른 비서가 지금 자고 있는가(#8092). 깨울 길도 없고 최근에 살피지도 않았다는 **서버의 판정**이고, 화면은 초를 세지 않는다. 부른 사람과 그 연결을
+   * 관리하는 사람에게만 온다. `asleepAtMs`는 그때 한 번 다시 물어보라는 뜻이며 둘은 함께 있지 않다. 둘 다 없으면 자고 있다고 말하지 않는다.
+   */
+  asleep?: true;
+  asleepAtMs?: number;
+  /**
    * 내 차례가 오기 전에 끝나야 하는 일의 수(ADR-0245 CQ7). 우리 워커의 줄에서 기다리는 실행을 **부탁한 본인에게만** 온다. 0은 바로
    * 다음이다. 번호표가 아니라 어림이라 늘 수도 있고, 다시 하기를 기다리는 동안에는 없다.
    */
@@ -8282,6 +8333,15 @@ function recallFromWire(
   return recallAtMs === undefined ? {} : { recallAtMs };
 }
 
+/** 「자고 있어요」 두 칸. `recallFromWire`와 같은 규칙이다. */
+function asleepFromWire(
+  source: Record<string, unknown>
+): Pick<AgentRunProgress, "asleep" | "asleepAtMs"> {
+  if (source.asleep === true) return { asleep: true };
+  const asleepAtMs = nonNegativeInteger(num(source, "asleepAtMs"));
+  return asleepAtMs === undefined ? {} : { asleepAtMs };
+}
+
 /** 끝난 실행의 결과. 던지지 않는다: 어긋난 칸은 그 칸만 비운다. */
 function agentRunResultFromWire(value: unknown): AgentRunResult | undefined {
   const source = record(value);
@@ -8397,6 +8457,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(invokerRelation === "owner" || invokerRelation === "teammate" ? { invokerRelation } : {}),
     ...(waitingReason && { waitingReason }),
     ...recallFromWire(source),
+    ...asleepFromWire(source),
     ...planCountsFromWire(source),
     ...(result === undefined ? {} : { result }),
     ...runWorkItemFromWire(source),

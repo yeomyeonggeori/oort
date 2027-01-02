@@ -10,7 +10,7 @@
     "GHCR_THIRD_PARTY_NOTICES.txt": "4946b228bbb694702d23e6f7142cfed0da4c79e43f3b4edc7a405f9e9f8e0069",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "25c446b743c27d47e4197e61dac15bea624273273253b7a9b61dd9431b3b35cd",
-    "THIRD_PARTY_NOTICES.md": "14a072a26b3b717edc07d359b993c4e16b04b3b2ffdf9d0308d015eafa47ec5e"
+    "THIRD_PARTY_NOTICES.md": "3994020cc907f02862fbc51f488b2785ce686242a1ae24c2b2b15d8b87a1e72d"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
@@ -30,7 +30,7 @@
   },
   "outputs": {
     "bundle_sha256": "4946b228bbb694702d23e6f7142cfed0da4c79e43f3b4edc7a405f9e9f8e0069",
-    "sha256_manifest_sha256": "4e8d9c713a03c5f1d616c8fc20c593c1fd24891034e585fc56e7856f9b9a40fa"
+    "sha256_manifest_sha256": "4cbafaaa752614a12ef96b4fab1c992aa940a440045916938f0a315c599af570"
   },
   "packages": [
     {
