@@ -2,10 +2,14 @@
 
 /// ADR-0186 D1 — the workspace action catalog and its argument normaliser.
 pub mod actions;
+/// ADR-0162 증보 30 (#8092) — whether a call waits for an agent that is asleep.
+pub(crate) mod agent_asleep;
 /// #7659 (ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8) — joint confirmation of pending legacy agent classifications.
 pub mod agent_classification;
 pub mod agent_connector_owner;
 pub mod agent_credentials;
+/// ADR-0162 증보 28 PR1 (#8092) — what an agent is, chosen by a person after it has come in.
+pub mod agent_face;
 pub mod agent_gateway;
 /// ADR-0186 증보 v5 U-a~U-d / #4704 — `oort_action_initiate`: an approval card nobody asked for.
 pub mod agent_initiative;

@@ -6522,6 +6522,20 @@
           description: >
             The same, from this moment on: the call has not waited three minutes, or the agent was
             called again lately. Never beside `canRecall`.
+        asleep:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 30 (#8092). The agent is asleep now: nobody has taken the call for 90 seconds, oort sends
+            the agent no signal (no event subscription, no doorbell), and it was not heard of for three minutes.
+            Told to those `canRecall` is told to. Absent otherwise, never false: an agent that holds another job,
+            is paused, or comes by itself at regular times and is not late, is not said to be asleep.
+        asleepAtMs:
+          type: integer
+          format: int64
+          description: >
+            It will be asleep from this moment on if nothing changes. Read the run again then, and say it only
+            when `asleep` is there. Never beside `asleep`.
         planDone:
           type: integer
           minimum: 0
@@ -7606,6 +7620,33 @@
         registeredAtMs: {type: integer, format: int64}
         lastFiredAtMs: {type: integer, format: int64}
         lastStatus: {type: string}
+        ring: {$ref: "#/components/schemas/HostedDoorbellFirstRing"}
+
+    HostedDoorbellFirstRing:
+      type: object
+      additionalProperties: false
+      required: [result]
+      description: How the ring that tries a new registration went (ADR-0171, #8092).
+      properties:
+        result:
+          type: string
+          enum: [delivered, failed, pending, limited]
+          description: >
+            `delivered` = the receiver took it; `failed` = it refused or was not reached (`status` says how);
+            `pending` = not known within the wait, the connection's `doorbellLastStatus` will say; `limited` = not
+            rung, because this connection was rung too lately (`nextAllowedAtMs`).
+        status: {type: string, description: "With `delivered` and `failed`: as `lastStatus`, e.g. ok_200, http_401, timeout."}
+        nextAllowedAtMs: {type: integer, format: int64, description: With `limited`.}
+
+    AgentProduct:
+      type: object
+      additionalProperties: false
+      required: [product]
+      properties:
+        product:
+          type: [string, "null"]
+          enum: [muse, dots, grokbot, pickle, hermes, null]
+          description: Which product the agent is (ADR-0193 D28). Null when nobody says.
 
     HostedDmApprovalRow:
       type: object

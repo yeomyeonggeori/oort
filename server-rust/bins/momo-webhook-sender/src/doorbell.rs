@@ -284,8 +284,14 @@ impl<T: DoorbellTransport> DoorbellWorker<T> {
     async fn finish(&self, claim: &DoorbellClaim, edge: &str, status: &str, delivered: bool) {
         let write = async {
             let mut conn = self.pool.acquire().await.map_err(DbError::from)?;
-            record_doorbell_fire_in_tx(&mut conn, claim.workspace_id, claim.connection_id, status)
-                .await
+            record_doorbell_fire_in_tx(
+                &mut conn,
+                claim.workspace_id,
+                claim.connection_id,
+                &claim.secret_sealed,
+                status,
+            )
+            .await
         };
         if let Err(error) = write.await {
             tracing::error!(

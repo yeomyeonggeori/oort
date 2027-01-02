@@ -9,6 +9,8 @@ mod agent_events_hosts_e2e_pg;
 mod alert_probe_pg;
 #[path = "tests/doorbell_dispatch_conformance_pg.rs"]
 mod doorbell_dispatch_conformance_pg;
+#[path = "tests/doorbell_first_ring_pg.rs"]
+mod doorbell_first_ring_pg;
 #[path = "tests/event_subscription_public_channel_pg.rs"]
 mod event_subscription_public_channel_pg;
 #[path = "tests/installation_alert_audit_pg.rs"]

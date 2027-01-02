@@ -463,9 +463,10 @@ pub use hosted_dm::{
     HostedDmRow,
 };
 pub use hosted_liveness::{
-    collected_since, derive_liveness, liveness_target_for_viewer_in_tx, load_liveness_rows_in_tx,
-    record_ping_in_tx, record_tool_error_in_tx, record_tool_success_in_tx, DoorbellFact, Liveness,
-    LivenessRow, LivenessState, LivenessThresholds, PingState, Touch,
+    collected_since, derive_liveness, last_words_in_tx, liveness_target_for_viewer_in_tx,
+    load_liveness_rows_in_tx, record_ping_in_tx, record_tool_error_in_tx,
+    record_tool_success_in_tx, DoorbellFact, LastWord, Liveness, LivenessRow, LivenessState,
+    LivenessThresholds, PingState, Touch,
 };
 pub use hosted_notice::{
     hosted_skip_notice_body, hosted_skip_notice_body_with_owner, hosted_skip_notice_key,

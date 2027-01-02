@@ -50,7 +50,9 @@ impl EventSenderConfig {
             batch_size: 50,
             cooldown: Duration::from_secs(60),
             urgent_gap: Duration::from_secs(10),
-            poll_interval: Duration::from_secs(1),
+            // As often as the doorbells are looked at. It is most of what this side adds to a call: a look a second cost a call
+            // half a second on average, and up to a whole one (#8092).
+            poll_interval: Duration::from_millis(300),
         }
     }
 }

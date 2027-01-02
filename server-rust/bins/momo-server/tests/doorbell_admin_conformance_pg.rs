@@ -222,7 +222,9 @@ async fn start_server(pool: PgPool, doorbell_enabled: bool) -> String {
         allow_development_http: false,
         doorbell_enabled,
         per_installation_limit: 60,
-    });
+    })
+    // No sender runs here. What it makes of the first ring is in `doorbell_dispatch_conformance_pg`.
+    .with_doorbell_first_ring_wait(std::time::Duration::from_millis(300));
     serve_state(state).await
 }
 
@@ -558,6 +560,13 @@ async fn a_manual_ring_is_a_bounded_request_for_admins_and_the_connections_owner
     assert_eq!(ring_rows_3743(&su, &fixture).await, 0);
 
     register_3743(&http, &base, &fixture).await;
+    // its first ring counts (#8092); what follows is about the ones people ask for
+    assert_eq!(ring_rows_3743(&su, &fixture).await, 1);
+    sqlx::query("DELETE FROM hosted_agent_doorbell_ring WHERE connection_id = $1")
+        .bind(fixture.connection)
+        .execute(&su)
+        .await
+        .unwrap();
     // an open cooldown window from an earlier real ring, to prove the re-arm clears it
     sqlx::query(
         "UPDATE hosted_agent_doorbell SET window_started_at = now(), pending_trailing = false \
@@ -781,6 +790,12 @@ async fn manual_rings_are_serialized_follow_the_disconnect_lock_order_and_need_a
     let base = start_server(app.clone(), true).await;
     let http = reqwest::Client::new();
     register_3743(&http, &base, &fixture).await;
+    // the registration's own ring is not one of those counted here
+    sqlx::query("DELETE FROM hosted_agent_doorbell_ring WHERE connection_id = $1")
+        .bind(fixture.connection)
+        .execute(&su)
+        .await
+        .unwrap();
 
     // (a) six at once
     let mut handles = Vec::new();
@@ -927,4 +942,95 @@ async fn manual_rings_are_serialized_follow_the_disconnect_lock_order_and_need_a
          not an earlier layer)"
     );
     assert_eq!(ring_rows_3743(&su, &fixture).await, 0);
+}
+
+/// ADR-0171 증보 (#8092): a registration asks for one ring and counts it with the rings people ask for. Registering again and again
+/// registers every time and rings no more often than once a minute and five times an hour, and the answer says from when. Without
+/// word from the sender the ring is `pending`; the sealed or plain key is in no answer.
+///
+/// RED: `record_ring_in_tx` taken out of `ask_first_ring_in_tx` (every registration rings); its `next_allowed_at` check.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn registering_again_and_again_does_not_ring_again_and_again() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(momo_app_pool().await, true).await;
+    let http = reqwest::Client::new();
+    let register = || {
+        let (http, base, fixture) = (&http, &base, &fixture);
+        async move {
+            let key = Uuid::new_v4().to_string();
+            let response = http
+                .put(doorbell_url(base, fixture))
+                .bearer_auth(&fixture.human_jwt)
+                .json(
+                    &json!({"url": "https://example.com/automations/webhook/test", "secret": key}),
+                )
+                .send()
+                .await
+                .expect("register");
+            assert_eq!(response.status(), 200);
+            let body: Value = response.json().await.expect("body");
+            assert!(!body.to_string().contains(&key), "{body}");
+            let shown = format!("••••{}", &key[key.len() - 4..]);
+            assert_eq!(body["secretMasked"], shown);
+            body
+        }
+    };
+    let armed = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT pending_trailing AND window_started_at IS NULL FROM hosted_agent_doorbell WHERE connection_id = $1",
+        )
+        .bind(fixture.connection)
+        .fetch_one(&su)
+        .await
+        .expect("the doorbell")
+    };
+    let first = register().await;
+    assert_eq!(first["ring"], json!({"result": "pending"}), "{first}");
+    assert!(armed().await, "the sender's next drain rings it");
+
+    let second = register().await;
+    assert!(second["registeredAtMs"].as_i64() > first["registeredAtMs"].as_i64());
+    assert_eq!(second["ring"]["result"], "limited", "{second}");
+    let wait = second["ring"]["nextAllowedAtMs"].as_i64().expect("when")
+        - chrono::Utc::now().timestamp_millis();
+    assert!((50_000..=61_000).contains(&wait), "{wait}");
+    assert!(!armed().await, "registered, and not rung");
+    assert_eq!(ring_rows_3743(&su, &fixture).await, 1);
+
+    // Nor does taking it away first.
+    let gone = http
+        .delete(doorbell_url(&base, &fixture))
+        .bearer_auth(&fixture.human_jwt)
+        .send()
+        .await
+        .expect("unregister");
+    assert_eq!(gone.status(), 200);
+    assert!(gone
+        .json::<Value>()
+        .await
+        .expect("body")
+        .get("ring")
+        .is_none());
+    assert_eq!(register().await["ring"]["result"], "limited");
+
+    // And the button waits for the registration.
+    let pressed = http
+        .post(ring_url(&base, &fixture))
+        .bearer_auth(&fixture.human_jwt)
+        .send()
+        .await
+        .expect("ring");
+    assert_eq!(pressed.status(), 429);
+    sqlx::query(
+        "UPDATE hosted_agent_doorbell_ring SET requested_at = now() - interval '61 seconds' WHERE connection_id = $1",
+    )
+    .bind(fixture.connection)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert_eq!(register().await["ring"]["result"], "pending");
+    assert!(armed().await);
 }

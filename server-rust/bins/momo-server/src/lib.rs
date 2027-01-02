@@ -333,6 +333,8 @@ pub struct AppState {
     /// ADR-0238 D4 (#8174) — the operator's switch for how often the app was used and went down
     /// (`MOMO_APP_RUNS`, default **off**). Off, the send and the operator's read are not mounted.
     pub app_runs_enabled: bool,
+    /// How long a doorbell's registration waits to hear how its first ring went (ADR-0171, #8092).
+    pub doorbell_first_ring_wait: std::time::Duration,
     /// ADR-0238 D3 (#8174) — who sent how much today, in this process's memory and nowhere else.
     pub app_run_intake: Arc<app_runs::AppRunIntake>,
     /// ADR-0243 D15 (#4253) — the operator's switch for the page an invite link opens (`MOMO_JOIN_PAGE_ENABLED`,
@@ -654,6 +656,7 @@ impl AppState {
             projects_enabled: false,
             project_panes_enabled: false,
             app_runs_enabled: false,
+            doorbell_first_ring_wait: routes::hosted_agent_doorbell::FIRST_RING_WAIT,
             app_run_intake: Arc::default(),
             join_page_enabled: false,
             join_page_lookups: Arc::default(),
@@ -1217,6 +1220,12 @@ impl AppState {
     /// Set the switch of ADR-0238 (`MOMO_APP_RUNS`, #8174). Default: off.
     pub fn with_app_runs_enabled(mut self, enabled: bool) -> Self {
         self.app_runs_enabled = enabled;
+        self
+    }
+
+    /// Conformance tests without a sender: how long a registration waits for its first ring.
+    pub fn with_doorbell_first_ring_wait(mut self, wait: std::time::Duration) -> Self {
+        self.doorbell_first_ring_wait = wait;
         self
     }
 
@@ -3326,6 +3335,23 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
             patch(routes::agents::rename),
+        )
+        // ADR-0162 증보 28 (#8092) — what an agent is, and its picture, by whoever may rename it. A person's app session only.
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/product",
+            put(routes::agent_face::put_product),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/avatar/uploads",
+            post(routes::member_avatar::create_agent_upload),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/avatar/{id}/complete",
+            post(routes::member_avatar::complete_agent),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/avatar",
+            delete(routes::member_avatar::remove_agent),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/profile",

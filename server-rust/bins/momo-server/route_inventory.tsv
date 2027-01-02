@@ -6,6 +6,7 @@ DELETE	/v1/provider/link	routes::provider_link::delete	auth::require_principal	-
 DELETE	/v1/provider/link/chain	routes::provider_link::delete_chain	auth::require_principal	-
 DELETE	/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}	routes::dm_agents::remove	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_cancel	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/agents/{agent}/avatar	routes::member_avatar::remove_agent	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_cancel	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::revoke	auth::require_principal	-
@@ -349,6 +350,8 @@ POST	/v1/workspaces/{ws}/agents	routes::agents::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}/complete	routes::login_relay::app_complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/archive	routes::team_agent_lifecycle::archive	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/avatar/uploads	routes::member_avatar::create_agent_upload	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/avatar/{id}/complete	routes::member_avatar::complete_agent	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/classification-confirmations	routes::agent_classification::confirm	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/credentials/{credential}/revoke	routes::agent_credentials::revoke	auth::require_principal	-
@@ -546,6 +549,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/connector-owner	routes::agent_connector_o
 PUT	/v1/workspaces/{ws}/agents/{agent}/connector-trial	routes::cohosted_agent::put_connector_trial	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/pause	routes::agents::put_pause	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/agents/{agent}/product	routes::agent_face::put_product	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/profile	routes::agents::put_profile	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider_pin::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/subscription-fee	routes::usage::put_subscription_fee	auth::require_principal	-

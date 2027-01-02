@@ -346,14 +346,15 @@ async fn an_app_that_does_not_ask_reads_what_it_read_before() {
         }
         run
     };
+    // From when its agent counts as asleep is told to whoever asked for the call, whatever the app asks for (ADR-0162 증보 30).
     let second = run(
         &format!("@{grok} 둘"),
-        json!({"queuePosition": 2, "aheadTotal": 1, "lastEventAtMs": "<ms>",
+        json!({"queuePosition": 2, "aheadTotal": 1, "lastEventAtMs": "<ms>", "asleepAtMs": "<ms>",
                "ahead": [{"runId": "<id>", "channelId": "<id>"}]}),
     );
     let first = run(
         &format!("@{grok} 하나"),
-        json!({"queuePosition": 1, "aheadTotal": 0, "lastEventAtMs": "<ms>"}),
+        json!({"queuePosition": 1, "aheadTotal": 0, "lastEventAtMs": "<ms>", "asleepAtMs": "<ms>"}),
     );
     let mine = run("@oort-helper 회의록을 정리해 줘", json!({}));
 
