@@ -2845,7 +2845,8 @@ pub async fn propose_with_avatar_in_tx(
     // a 1:1 DM — on the spine that keeps the thread's rollup.
     let place = momo_agent::run_answer_root_in_tx(conn, workspace_id, context.run_id).await?;
     // The card is authored by the team AI; the body says so in words.
-    let card = send_thread_notice_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -2867,6 +2868,7 @@ pub async fn propose_with_avatar_in_tx(
         },
     )
     .await?;
+    let card = send_thread_notice_in_tx(conn, workspace_id, line).await?;
     momo_agent::approval::attach_request_message_in_tx(
         conn,
         workspace_id,
@@ -3818,6 +3820,27 @@ mod tests {
                 Err(ProposalRefusal::InvalidArguments),
                 "{bad}"
             );
+        }
+    }
+
+    /// ADR-0241 D8 (#8175): 금칙어를 바꾸자는 카드는 낼 수 없어요. 소유자와 관리자가 설정 화면에서만 바꿔요.
+    #[test]
+    fn the_settings_card_cannot_name_the_word_filter() {
+        for key in [
+            momo_settings::MESSAGE_WORD_FILTER_SETTING,
+            "messageWordFilter",
+        ] {
+            for args in [
+                json!({key: ["월급 도둑"]}),
+                json!({key: null}),
+                json!({"welcomePrompt": "안녕하세요", key: []}),
+            ] {
+                assert_eq!(
+                    validate_pure("workspace.settings.update", &args, 0),
+                    Err(ProposalRefusal::InvalidArguments),
+                    "{args}"
+                );
+            }
         }
     }
 

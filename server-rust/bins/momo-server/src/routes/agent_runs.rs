@@ -2250,18 +2250,21 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
             decided_at,
             None,
         );
+        let frame = super::approvals::decision_frame_in_tx(
+            conn,
+            workspace_id,
+            &approval,
+            "cancelled",
+            &event,
+            decided_at,
+        )
+        .await?;
         emit_outbox(
             &mut *conn,
             workspace_id,
             OutboxKind::Broadcast,
             "publish",
-            &momo_agent::approval::decision_broadcast_payload(
-                &momo_messaging::cent_channel(workspace_id, approval.channel_id),
-                &approval,
-                "cancelled",
-                &event,
-                decided_at,
-            ),
+            &frame,
             Some(approval.channel_id),
         )
         .await?;

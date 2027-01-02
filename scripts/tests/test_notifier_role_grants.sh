@@ -542,6 +542,15 @@ SCAN_SCOPE = [
         ),
     },
     {
+        # #8090 (ADR-0218 §23.4): which workspaces have not been brought up to the block list yet. sync_in_tx, which
+        # reads the links and raises the versions, runs on the RLS-bound momo_app pool and stays out of scope.
+        "path": "server-rust/crates/momo-expressions/src/sticker_packs.rs",
+        "mode": "symbols",
+        "symbols": ["behind_workspaces"],
+        "column_reads": {"expression_catalog": ["workspace_id", "stickers_blocked_rev"]},
+        "why": "notifier lib.rs sticker_packs::sync_blocks (read pool): workspace ids and the list each was last brought to",
+    },
+    {
         "path": "server/Migrations/058_t3_interval_micro_precision.sql",
         "mode": "sql_function",
         "symbols": ["t3_terminate"],

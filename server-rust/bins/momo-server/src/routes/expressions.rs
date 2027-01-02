@@ -149,9 +149,15 @@ pub async fn list(
     Query(q): Query<Since>,
 ) -> Result<Json<Value>, ApiError> {
     Ok(Json(
-        expressions::list_with(&state.pool, actor(&ws, &p)?, q.since, agent_keys(&state))
-            .await
-            .map_err(failure)?,
+        expressions::list_with(
+            &state.pool,
+            actor(&ws, &p)?,
+            q.since,
+            agent_keys(&state),
+            state.sticker_sets.blocks(),
+        )
+        .await
+        .map_err(failure)?,
     ))
 }
 pub async fn upload(
@@ -279,7 +285,15 @@ async fn replace_candidate(
                 )
                 .bind(actor.workspace)
                 .bind(message_id)
-                .bind(&replaced.card)
+                // ADR-0241 D8 (#8175): 후보에서 다시 만든 카드도 처음 세울 때처럼 가려요.
+                .bind(
+                    momo_messaging::masked_card_in_tx(
+                        conn,
+                        actor.workspace,
+                        replaced.card.clone(),
+                    )
+                    .await?,
+                )
                 .execute(&mut *conn)
                 .await?;
                 momo_messaging::emit_message_edited_in_tx(
@@ -327,6 +341,7 @@ pub async fn patch(
             id(&expression)?,
             Some(patch),
             agent_keys(&state),
+            state.sticker_sets.blocks(),
         )
         .await
         .map_err(failure)?,
@@ -345,6 +360,7 @@ pub async fn delete(
             id(&expression)?,
             None,
             agent_keys(&state),
+            state.sticker_sets.blocks(),
         )
         .await
         .map_err(failure)?,
@@ -360,6 +376,7 @@ pub async fn report(
     let report: Report = json(request).await?;
     let (actor, expression) = (actor(&ws, &p)?, id(&expression)?);
     let agent_keys = agent_keys(&state);
+    let blocks = state.sticker_sets.blocks().clone();
     Ok(Json(
         expressions::transaction(&state.pool, actor, move |conn| {
             Box::pin(async move {
@@ -374,6 +391,7 @@ pub async fn report(
                     &people,
                     found.unknown,
                     agent_keys,
+                    &blocks,
                 )
                 .await?;
                 crate::moderation_notice::report_filed_in_tx(
@@ -410,6 +428,7 @@ async fn image(
         q.size.unwrap_or_default(),
         q.v.unwrap_or_default(),
         draft,
+        state.sticker_sets.blocks(),
     )
     .await
     .map_err(failure)?;

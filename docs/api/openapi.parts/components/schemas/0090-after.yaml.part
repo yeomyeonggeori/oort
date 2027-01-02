@@ -566,6 +566,17 @@
           description: >
             ADR-0200 증보 8 L10 (#6067): the agents' status-reaction switch.
             Absent = status; a stored value outside the three words reads as off.
+        message_word_filter:
+          type: array
+          maxItems: 100
+          items: {type: string, maxLength: 20}
+          description: >
+            ADR-0241 D8 (#8175): words this workspace does not let into its
+            messages. Each has 2 to 20 characters, at least two of them letters
+            or marks other than spaces; two words that read the same once case,
+            width and invisible characters are set aside are refused. Absent =
+            none. Only an owner or admin of the workspace sees it: it is
+            left out for an installation operator.
         file_collections:
           type: boolean
           description: >
@@ -707,6 +718,19 @@
             (자유롭게). null deletes the key (status). Any other value is 400.
             Written only from a person's full app session (a developer or
             narrow token is 403), and no agent proposal can name it.
+        message_word_filter:
+          nullable: true
+          type: array
+          maxItems: 100
+          items: {type: string, maxLength: 20}
+          description: >
+            ADR-0241 D8 (#8175): words this workspace does not let into its
+            messages. Each has 2 to 20 characters, at least two of them letters
+            or marks other than spaces; two words that read the same once case,
+            width and invisible characters are set aside are refused. Absent =
+            none. Replaced whole; `[]` and `null` remove it. Written only from a
+            workspace owner/admin's full app session (a developer or narrow
+            token is 403), and no agent proposal can name it.
         file_collections:
           nullable: true
           type: boolean

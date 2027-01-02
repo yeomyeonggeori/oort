@@ -12,6 +12,11 @@ use serde_json::{json, Map, Value};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::word_filter::{
+    normalized_filter_words, BlockedWords, MAX_FILTER_WORDS, MAX_FILTER_WORD_CHARS,
+    MESSAGE_WORD_FILTER_SETTING,
+};
+
 /// Writable top-level keys. `role_labels` is display-only — it never changes
 /// `is_admin` / `can_*` / RLS / the role wire value.
 pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
@@ -71,6 +76,9 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     // ([`MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING`]); an agent's `workspace.settings.update`
     // names two other keys.
     "member_personal_hosted_connections",
+    // ADR-0241 D8 (#8175): 금칙어예요. 없으면 비어 있는 것이에요. 소유자와 관리자가 앱의 온전한 세션에서만 고치고,
+    // 에이전트의 `workspace.settings.update`는 다른 두 열쇠만 받아요.
+    MESSAGE_WORD_FILTER_SETTING,
 ];
 
 /// The workspace settings key of R87 (#6760): members may register their own external
@@ -327,11 +335,43 @@ pub enum WorkspaceSettingsInvalid {
     DefaultAppearanceUnknownField(String),
     #[error("default_appearance.{0} must be a closed lowercase id (at most {MAX_DEFAULT_APPEARANCE_ID_BYTES} chars)")]
     DefaultAppearanceValueInvalid(String),
+    #[error("message_word_filter must be an array of strings")]
+    MessageWordFilterShape,
+    #[error("message_word_filter may hold at most {MAX_FILTER_WORDS} words")]
+    MessageWordFilterCount,
+    // 낱말은 문장에 적지 않고 따로 들고 가요([`Self::words`]).
+    #[error("a message_word_filter word is longer than {MAX_FILTER_WORD_CHARS} characters")]
+    MessageWordTooLong(BlockedWords),
+    #[error("a message_word_filter word needs at least two letters besides spaces")]
+    MessageWordTooShort(BlockedWords),
+    #[error("a message_word_filter word is in the list twice")]
+    MessageWordDuplicate(BlockedWords),
 }
 
 impl WorkspaceSettingsInvalid {
     pub fn is_payload_too_large(&self) -> bool {
         matches!(self, Self::PayloadTooLarge)
+    }
+
+    /// 앱이 까닭마다 다른 말을 하는 거절의 `error.code`예요 (ADR-0241 D11의 금칙어 줄).
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::MessageWordFilterCount => Some("message_word_too_many"),
+            Self::MessageWordTooLong(_) => Some("message_word_too_long"),
+            Self::MessageWordTooShort(_) => Some("message_word_too_short"),
+            Self::MessageWordDuplicate(_) => Some("message_word_duplicate"),
+            _ => None,
+        }
+    }
+
+    /// 안 들어간 그 낱말이에요.
+    pub fn words(&self) -> Option<&BlockedWords> {
+        match self {
+            Self::MessageWordTooLong(word)
+            | Self::MessageWordTooShort(word)
+            | Self::MessageWordDuplicate(word) => Some(word),
+            _ => None,
+        }
     }
 }
 
@@ -358,6 +398,16 @@ pub fn merge_workspace_settings(
         }
         if value.is_null() {
             current.remove(key);
+            continue;
+        }
+        if key == MESSAGE_WORD_FILTER_SETTING {
+            // 목록을 통째로 바꿔요. 빈 목록은 없는 것과 같아서 열쇠를 남기지 않아요.
+            let words = normalized_filter_words(value)?;
+            if words.is_empty() {
+                current.remove(key);
+            } else {
+                current.insert(key.clone(), json!(words));
+            }
             continue;
         }
         validate_settings_value(key, value)?;
@@ -962,6 +1012,55 @@ mod tests {
         let merged =
             merge_workspace_settings(&json!({}), &json!({"allowed_agent_models": []})).unwrap();
         assert_eq!(merged, json!({"allowed_agent_models": []}));
+    }
+
+    /// ADR-0241 D8 (#8175): 목록은 통째로 바뀌고, 비우면 열쇠도 없어요. 한글로 꽉 채운 100개도 한 번에 들어가요. 안 되는 까닭은
+    /// 저마다 다른 이름이고, 낱말은 문장이 아니라 따로 실려요.
+    #[test]
+    fn the_word_filter_is_replaced_whole_and_says_why_it_cannot() {
+        let set = |bag: &Value, words: Value| {
+            merge_workspace_settings(bag, &json!({MESSAGE_WORD_FILTER_SETTING: words}))
+        };
+        let full: Vec<String> = (0..MAX_FILTER_WORDS as u32)
+            .map(|n| char::from_u32(0xAC00 + n).expect("한글").to_string())
+            .map(|letter| letter.repeat(MAX_FILTER_WORD_CHARS))
+            .collect();
+        let bag = set(&json!({"welcome_prompt": "안녕"}), json!(full)).expect("100개");
+        assert_eq!(bag[MESSAGE_WORD_FILTER_SETTING], json!(full));
+        let bag = set(&bag, json!(["  월급 도둑 "])).expect("바꾸기");
+        assert_eq!(bag[MESSAGE_WORD_FILTER_SETTING], json!(["월급 도둑"]));
+        for none in [json!([]), Value::Null] {
+            let cleared = set(&bag, none).expect("비우기");
+            assert_eq!(cleared, json!({"welcome_prompt": "안녕"}));
+        }
+        let long = "가".repeat(MAX_FILTER_WORD_CHARS + 1);
+        let mut over = full;
+        over.push("하나 더".into());
+        for (words, code, word) in [
+            (json!(over), Some("message_word_too_many"), None),
+            (json!([long]), Some("message_word_too_long"), Some(&*long)),
+            (
+                json!(["가나", " 가 "]),
+                Some("message_word_too_short"),
+                Some("가"),
+            ),
+            (
+                json!(["Spam", "ｓｐａｍ"]),
+                Some("message_word_duplicate"),
+                Some("ｓｐａｍ"),
+            ),
+            (json!("가나"), None, None),
+            (json!([1]), None, None),
+        ] {
+            let refused = set(&bag, words).expect_err("거절");
+            assert_eq!(refused.code(), code, "{refused}");
+            let told = refused.words().map(|words| words.as_slice().join(","));
+            assert_eq!(told.as_deref(), word, "{refused}");
+            if let Some(word) = word {
+                assert!(!refused.to_string().contains(word), "{refused}");
+                assert!(!format!("{refused:?}").contains(word), "{refused}");
+            }
+        }
     }
 
     /// ADR-0186 증보 v5 U-b-3: the unasked-card switch is a writable boolean — a literal `true` or

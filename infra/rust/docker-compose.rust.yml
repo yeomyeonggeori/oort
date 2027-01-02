@@ -512,6 +512,10 @@ services:
       TEAM_AI_HERMES_DAILY_CAP: ${TEAM_AI_HERMES_DAILY_CAP:-}
       # Group conversations of up to ten people and agents (#5394). API only, off by default; only lowercase `true` opens it.
       MOMO_GROUP_DM_ENABLED: ${MOMO_GROUP_DM_ENABLED:-}
+      # Sticker sets (ADR-0218 §23, #8090). The switch is the api's, off by default; only lowercase `true` opens it.
+      # The block list (`<set>/<number>`, comma separated) holds with the switch off. Same value on every notifier.
+      MOMO_STICKER_SETS_ENABLED: ${MOMO_STICKER_SETS_ENABLED:-}
+      MOMO_STICKERS_BLOCKED: ${MOMO_STICKERS_BLOCKED:-}
       # Explicit name calls in channels and larger DMs (#8097). API only, off by default.
       AGENT_NAME_CALLS_ENABLED: ${AGENT_NAME_CALLS_ENABLED:-}
       # #8097 (ADR-0217 증보 3): in a DM two people share with the team AI, and where one of them turned it on, a model is asked
@@ -935,6 +939,8 @@ services:
       MOMO_ENV: ${MOMO_ENV:-staging}
       NOTIFIER_DATABASE_URL: ${NOTIFIER_DATABASE_URL:-}
       MOMO_HUDDLE_SWEEP_DATABASE_URL: ${MOMO_APP_DATABASE_URL:-}
+      # Tells the open apps when a sticker picture was blocked or let go (ADR-0218 §23.4). Same value as the api.
+      MOMO_STICKERS_BLOCKED: ${MOMO_STICKERS_BLOCKED:-}
       MOMO_LIVEKIT_API_KEY: ${MOMO_LIVEKIT_API_KEY:-}
       MOMO_LIVEKIT_API_SECRET: ${MOMO_LIVEKIT_API_SECRET:-}
       MOMO_LIVEKIT_URL: ${MOMO_LIVEKIT_URL:-}

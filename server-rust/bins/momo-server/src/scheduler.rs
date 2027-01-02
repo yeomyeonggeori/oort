@@ -206,6 +206,8 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
         | DeliverRefusal::Send(SendRejected::ChannelArchived)
         // ADR-0241 D6 (#8175): the same reason as every other "you may not": the row says nothing new to its author.
         | DeliverRefusal::Send(SendRejected::DmUnavailable)
+        // ADR-0241 D8 (#8175): 걸어 둔 뒤에 생긴 금칙어예요. 쓴 사람의 줄에는 다른 「안 돼요」와 같은 까닭이 남아요.
+        | DeliverRefusal::Send(SendRejected::WordBlocked(_))
         | DeliverRefusal::QuoteTarget(_)
         | DeliverRefusal::RunBinding(_)
         | DeliverRefusal::NoSigningKey

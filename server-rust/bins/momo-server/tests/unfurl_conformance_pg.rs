@@ -325,7 +325,7 @@ impl UnfurlHttp for SiteHttp {
                 ))),
                 _ => Err(FetchError::Failed("unknown page".into())),
             },
-            FetchKind::Image | FetchKind::Source => Ok(Fetched {
+            FetchKind::Image | FetchKind::Source | FetchKind::Sticker { .. } => Ok(Fetched {
                 final_url: url.to_string(),
                 content_type: "image/png".into(),
                 body: png_40x30(),
