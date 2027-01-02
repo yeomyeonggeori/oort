@@ -562,6 +562,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_team_ai_hermes(momo_server::config::team_ai_hermes_from_env())
         // ADR-0218 §20 Z2-7 (#6071): the old size table unless the operator set EXPRESSION_RENDITION_TABLE=768.
         .with_expression_rendition_table(momo_server::config::expression_rendition_table_from_env())
+        // ADR-0218 §23 (#8090): off unless the operator wrote `true`; the block list holds either way.
+        .with_sticker_sets(momo_server::sticker_sets::StickerSets::new(
+            momo_server::config::sticker_sets_enabled_from_env(),
+            momo_expressions::stickers::Stickers::built_in()
+                .with_blocks(&momo_db::stickers::StickerBlocks::from_env()),
+            momo_server::sticker_sets::StickerLimits::default(),
+        ))
         // ADR-0149 (SRV-T2): 휘발 신호 stays 503 unless the operator handed this
         // process the Centrifugo publish credential (CENT_API_URL + CENT_API_KEY).
         // No deployment did before this batch, so an un-updated env block keeps the

@@ -1086,6 +1086,72 @@
             pattern: ^[^\u0000-\u001f\u007f@<>\[\]`\\]+$
           uniqueItems: true
       minProperties: 1
+    StickerSetList:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, canAdd, sourceAvailable, sets, outOfPicker]
+      properties:
+        workspaceId: {type: string, format: uuid}
+        canAdd: {type: boolean, description: Whether the caller may add a set or take one out.}
+        sourceAvailable: {type: boolean, description: Whether this server can fetch the pictures of a set.}
+        sets:
+          type: array
+          items: {$ref: '#/components/schemas/StickerSet'}
+        outOfPicker:
+          type: array
+          items: {type: string, format: uuid}
+    StickerSet:
+      type: object
+      additionalProperties: false
+      required: [id, rev, title, rights, total, added, inPicker, items]
+      properties:
+        id: {type: string, pattern: '^[a-z0-9-]{2,30}$'}
+        rev: {type: integer, minimum: 1}
+        title: {type: string}
+        rights:
+          type: object
+          additionalProperties: false
+          required: [source, holder, terms, notice]
+          properties:
+            source: {type: string, format: uri}
+            holder: {type: string}
+            terms: {type: string}
+            notice: {type: string}
+        total: {type: integer, minimum: 0}
+        added: {type: integer, minimum: 0}
+        inPicker: {type: boolean, nullable: true, description: 'Null when the workspace never added the set.'}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [no, name, displayName, tags, state]
+            properties:
+              no: {type: integer, minimum: 1}
+              name: {type: string, pattern: '^[a-z0-9_-]{2,30}$'}
+              displayName: {type: string}
+              tags: {type: array, maxItems: 8, items: {type: string}}
+              state:
+                type: string
+                enum: [available, added, deleted, blocked]
+                description: '`deleted`: somebody deleted it here and it does not come back.'
+    StickerSetProgress:
+      type: object
+      additionalProperties: false
+      required: [setId, state, reason, total, added, nameTaken, deleted, blocked, failed]
+      properties:
+        setId: {type: string}
+        state: {type: string, enum: [idle, waiting, running, done, stopped]}
+        reason:
+          type: string
+          nullable: true
+          enum: [waited_too_long, not_allowed, workspace_full, taken_out, source_unavailable, failed, null]
+        total: {type: integer, minimum: 0}
+        added: {type: integer, minimum: 0}
+        nameTaken: {type: integer, minimum: 0}
+        deleted: {type: integer, minimum: 0}
+        blocked: {type: integer, minimum: 0}
+        failed: {type: integer, minimum: 0}
     ExpressionReportRequest:
       type: object
       additionalProperties: false
@@ -1556,6 +1622,11 @@
           properties:
             message:
               type: string
+            words:
+              type: array
+              maxItems: 10
+              items: {type: string}
+              description: 'Only with `message_word_blocked`, and with the 400 codes of a word in `message_word_filter`: the pieces of what the caller sent that are refused, as they were written (ADR-0241 D8).'
             heldBySession:
               type: string
               description: 'Only on the 409 `work_item_held` of `takeWorkItem`: what the caller''s own session that holds the item called itself (ADR-0236 D8).'
@@ -1681,7 +1752,11 @@
                 ADR-0231 증보 #6249 (#6702, `…/file-vault/originals*`): 404
                 `file_collections_disabled`, 404 `vault_original_not_found`, 403
                 `vault_original_delete_forbidden`, 403
-                `vault_original_delete_primary_present`.
+                `vault_original_delete_primary_present`; ADR-0241 D8 (#8175): 422
+                `message_word_blocked` (a message with a word the workspace does not
+                allow) and, on `PATCH …/settings`, 400 `message_word_too_many`,
+                `message_word_too_long`, `message_word_too_short` and
+                `message_word_duplicate`.
                 The approval receipt status `dev_cannot_decide` is a receipt's
                 `status`, not an `error.code`.
 

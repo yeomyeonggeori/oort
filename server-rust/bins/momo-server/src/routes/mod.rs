@@ -201,6 +201,7 @@ pub mod shared_runner_profiles;
 pub mod sidebar_prefs;
 /// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).
 pub mod status;
+pub mod sticker_sets;
 pub mod subscription_agents;
 /// #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
 pub mod team_agent_lifecycle;

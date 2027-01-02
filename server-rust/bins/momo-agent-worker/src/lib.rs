@@ -191,9 +191,8 @@ use momo_db::sqlx::Row as _;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
     agent_context_window_for_chain_in_tx, patch_message_props_in_tx, send_message_in_tx,
-    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, DmWriter,
-    EditedFrameRefs, MessageType, NewMessage, RoomShut, StreamCloseOutcome, StreamEdit,
-    STREAM_PROPS_KEY,
+    send_run_line_in_tx, send_thread_notice_in_tx, DmWriter, EditedFrameRefs, MessageType,
+    NewMessage, RoomShut, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_outbox::{
     backoff_seconds, begin_claimed_job_in_tx, claim_agent_job_batch, close_claimed_job_in_tx,
@@ -4589,30 +4588,30 @@ impl AgentWorker {
                 // separate key space on purpose (#1133): the guard this key buys is
                 // `(channel, author, client_msg_id)`, and the card and the result already
                 // agree on the first two.
-                send_run_line_in_tx(
-                    conn,
-                    workspace_id,
-                    NewMessage {
-                        channel_id,
-                        author_member_id: agent_member_id,
-                        message_type: MessageType::ToolCall,
-                        body: Some(call.message_body()),
-                        props: call.capped_message_props(args_max_chars),
-                        root_id: place,
-                        // ADR-0148 규칙 6, and the answer here is `None` on
-                        // purpose. A `tool_call` card is a trace of the agent's
-                        // own work — it addresses nobody and points at no
-                        // utterance. Filling it with the trigger would stamp the
-                        // same quote block onto every step of a multi-tool turn,
-                        // which is how a device for pointing becomes noise.
-                        reply_to_id: None,
-                        client_msg_id: Some(tool_exec::call_message_id(run_id, &call.call_id)),
-                        run_id: Some(run_id),
-                        hlc_ts: None,
-                        hlc_count: None,
-                    },
-                )
-                .await?;
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 본문은 서버의 말과 도구의 이름뿐이고, 도구의 이름은
+                // 기계가 읽는 이름이라 가리지 않아요 (10절).
+                let mut call_line = NewMessage {
+                    channel_id,
+                    author_member_id: agent_member_id,
+                    message_type: MessageType::ToolCall,
+                    body: Some(call.message_body()),
+                    props: call.capped_message_props(args_max_chars),
+                    root_id: place,
+                    // ADR-0148 규칙 6, and the answer here is `None` on
+                    // purpose. A `tool_call` card is a trace of the agent's
+                    // own work — it addresses nobody and points at no
+                    // utterance. Filling it with the trigger would stamp the
+                    // same quote block onto every step of a multi-tool turn,
+                    // which is how a device for pointing becomes noise.
+                    reply_to_id: None,
+                    client_msg_id: Some(tool_exec::call_message_id(run_id, &call.call_id)),
+                    run_id: Some(run_id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                };
+                let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+                momo_messaging::mask_card(&words, &mut call_line.props);
+                send_run_line_in_tx(conn, workspace_id, call_line).await?;
 
                 // (2) G3. `rows_affected() > 0` IS the verdict — a read-then-write
                 // would race the run's other consumers.
@@ -4709,7 +4708,8 @@ impl AgentWorker {
                     &mut card_props,
                     momo_agent::actions::decision_mode(ACTION_TYPE_TOOL_CALL, &approval_payload),
                 );
-                let card = send_thread_notice_in_tx(
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+                let card_line = momo_messaging::mask_agent_line_in_tx(
                     conn,
                     workspace_id,
                     NewMessage {
@@ -4733,6 +4733,7 @@ impl AgentWorker {
                     },
                 )
                 .await?;
+                let card = send_thread_notice_in_tx(conn, workspace_id, card_line).await?;
                 attach_request_message_in_tx(conn, workspace_id, approval_id, card.message.id)
                     .await?;
 
@@ -5297,6 +5298,18 @@ impl AgentWorker {
                     )
                     .await;
                 }
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. DM에서는 바로 아래에서 방의 순번을 잡으니, 긴 답을
+                // 견주는 일은 그 앞에서 한 번만 해요. 흐르던 답에는 보고가 따로 붙어서 그것도 여기서 가려요.
+                let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+                body = body.map(|text| words.masked_body(&text).unwrap_or(text));
+                let mut props = props;
+                momo_messaging::mask_card(&words, &mut props);
+                let mut report = report.map(|report| {
+                    let mut card = Value::Object(report);
+                    momo_messaging::mask_card(&words, &mut card);
+                    card
+                });
+
                 // ADR-0229 R22 (#6666) — re-read right before the answer is posted:
                 // the channel may have been archived while the model was answering.
                 // The run closes `cancelled` and nothing is posted. (Should an
@@ -5419,9 +5432,7 @@ impl AgentWorker {
                 // clock from a Postgres timestamp would fold that host's skew
                 // into every duration the card prints, and nobody reading the
                 // card could tell.
-                let mut props = props;
-                let mut report = report;
-                if let Some(report) = report.as_mut() {
+                if let Some(report) = report.as_mut().and_then(Value::as_object_mut) {
                     if let Some(started_at) = snapshot.started_at {
                         completion_report::with_elapsed_ms(
                             report,
@@ -5443,8 +5454,6 @@ impl AgentWorker {
                     )
                     .await?;
                 }
-                // B7.2: the same text the channel gets is the text the mention parser reads.
-                let mention_body = body.clone().unwrap_or_default();
 
                 // `client_msg_id = run_id` makes the reply exactly-once through
                 // the spine's own `(channel, author, client_msg_id)` idempotency
@@ -5508,6 +5517,8 @@ impl AgentWorker {
                     hlc_ts: None,
                     hlc_count: None,
                 };
+                // B7.2: the same text the channel gets is the text the mention parser reads.
+                let mention_body = answer.body.clone().unwrap_or_default();
                 // ADR-0240 D4 (#8158): app icon candidates go up with the pictures this run wrote, or as the plain
                 // sentence that says they could not.
                 let sent = if icon_card {
@@ -5538,13 +5549,8 @@ impl AgentWorker {
                 // on the row and leaves them alone.
                 if let Some(report) = report.as_ref() {
                     if !completion_report::already_reported(&sent.message.props) {
-                        patch_message_props_in_tx(
-                            conn,
-                            workspace_id,
-                            sent.message.id,
-                            &Value::Object(report.clone()),
-                        )
-                        .await?;
+                        patch_message_props_in_tx(conn, workspace_id, sent.message.id, report)
+                            .await?;
                     }
                 }
 
@@ -5585,7 +5591,7 @@ impl AgentWorker {
                                 (frozen.as_str(), Some(StreamCloseOutcome::Failed))
                             }
                         };
-                        let refusal = stream_message_body_in_tx(
+                        let refusal = momo_messaging::close_stream_with_masked_body_in_tx(
                             conn,
                             workspace_id,
                             sent.message.id,
@@ -7633,7 +7639,8 @@ impl AgentWorker {
                     } else {
                         hosted_skip_notice_body(reason, &name)
                     };
-                    let sent = send_run_line_in_tx(
+                    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+                    let line = momo_messaging::mask_agent_line_in_tx(
                         conn,
                         workspace_id,
                         NewMessage {
@@ -7658,6 +7665,7 @@ impl AgentWorker {
                         },
                     )
                     .await?;
+                    let sent = send_run_line_in_tx(conn, workspace_id, line).await?;
                     if let Some(object) = detail.as_object_mut() {
                         object.insert("notice_message_id".into(), json!(sent.message.id));
                     }

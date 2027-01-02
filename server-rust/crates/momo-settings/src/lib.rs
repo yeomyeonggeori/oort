@@ -48,6 +48,7 @@
 //! | [`invite_page`] | what the page an invite link opens may say about the invite (ADR-0243) | no Swift ancestor |
 //! | [`join`] | spending an invite (`POST /v1/join`) | `Routes/JoinRoutes.swift` |
 //! | [`workspace`] | tenant provisioning (`POST /v1/workspaces`) | `Routes/WorkspaceRoutes.create` |
+//! | [`word_filter`] | 금칙어 견주기 (ADR-0241 D8, #8175) | no Swift ancestor |
 //! | [`workspace_settings`] | `workspace.settings` bag GET/PATCH (#1800, `role_labels` #1770) | no Swift ancestor |
 //!
 //! **B4.3 adds [`join`], the half that spends what [`invite`] mints.** It is in
@@ -94,6 +95,7 @@ pub mod quota;
 pub mod team_key;
 pub mod tier;
 pub mod vault_read;
+pub mod word_filter;
 pub mod workspace;
 pub mod workspace_settings;
 pub mod workspace_team_key;
@@ -345,6 +347,10 @@ pub use vault_read::{
     SelfLegacyAssignedKeyMeta, SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeyMeta,
     WorkspaceLegacyAssignedKeys, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
     WorkspaceServerTeamKeys,
+};
+pub use word_filter::{
+    BlockedWords, WordFilter, MAX_BLOCKED_FRAGMENTS, MAX_FILTER_WORDS, MAX_FILTER_WORD_CHARS,
+    MESSAGE_WORD_BLOCKED_CODE, MESSAGE_WORD_FILTER_SETTING,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, lock_membership_state_shared,

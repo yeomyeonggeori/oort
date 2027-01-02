@@ -9,6 +9,8 @@ pub mod model;
 pub mod self_register;
 pub mod set;
 pub mod set_decision;
+pub mod sticker_packs;
+pub mod stickers;
 pub mod store;
 
 pub use model::*;

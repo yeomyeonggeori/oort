@@ -361,7 +361,9 @@ impl MessageStream {
                 // set this is the write that creates the answer *inside* the thread,
                 // so it is also the one that must move the root's 「답글 N개」. With
                 // `root_id` `None` it is the write it always was.
-                let sent = send_thread_notice_or_skip_in_tx(
+                //
+                // ADR-0241 D8 (#8175): 여는 조각부터 금칙어를 가려요. 뒤의 조각들은 고치는 길목에서 같은 함수를 지나요.
+                let line = momo_messaging::mask_agent_line_in_tx(
                     conn,
                     workspace_id,
                     NewMessage {
@@ -390,6 +392,7 @@ impl MessageStream {
                     },
                 )
                 .await?;
+                let sent = send_thread_notice_or_skip_in_tx(conn, workspace_id, line).await?;
                 let Some(sent) = sent else {
                     return Ok(Err(StreamError::DmUnavailable));
                 };

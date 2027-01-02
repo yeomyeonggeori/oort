@@ -30,7 +30,8 @@
 //! 5. **Agent = member, no branch (invariant #5).** The only identity these
 //!    functions know is a `member.id`. An agent edits, deletes and reacts through
 //!    the identical statements a human does; there is no `member_kind` predicate
-//!    anywhere in this file, and that absence is the invariant.
+//!    anywhere in this file, and that absence is the invariant. (The word filter, ADR-0241 D8, treats the two apart where it
+//!    lives: [`crate::word_filter`].)
 //!
 //! ## The guard order is Swift's, deliberately
 //!
@@ -44,8 +45,10 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
+use momo_db::stickers::{blocked_expression_sql, StickerBlocks};
 use momo_db::DbError;
 use momo_outbox::{emit_outbox, emit_outbox_batch, emit_stream_closed_push_candidate, OutboxKind};
+use momo_settings::BlockedWords;
 use momo_wire::payload::BroadcastPayload;
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
@@ -57,6 +60,7 @@ use crate::identity::is_channel_member;
 use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
 use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
 use crate::server_mark::written_by_the_server;
+use crate::word_filter::body_to_store_in_tx;
 
 /// How a `message.edited` realtime frame handles `message_ref` stubs
 /// (ADR-0226 addendum 2026-12-05, #6366).
@@ -148,7 +152,7 @@ pub fn validate_reaction_emoji(raw: &str) -> Result<&str, ReactionEmojiInvalid> 
 ///
 /// Each variant owns its wording so the route layer only maps status codes — one
 /// vocabulary, and a rename cannot drift between the two servers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum InteractionRefused {
     #[error("message not found")]
     NotFound,
@@ -223,6 +227,9 @@ pub enum InteractionRefused {
     /// pin that is put on. Deleting and taking a pin off stay open.
     #[error("nothing new can be said in this conversation right now")]
     DmUnavailable,
+    /// ADR-0241 D8 (#8175): 사람이 고친 본문이 금칙어에 걸렸어요. 글은 그대로이고, 걸린 조각은 쓴 사람에게만 돌려줘요.
+    #[error("this message has a word that is not allowed here")]
+    WordBlocked(BlockedWords),
 }
 
 /// The row-locked message an interaction is about to act on (Swift
@@ -776,6 +783,12 @@ pub async fn edit_message_in_tx(
     if let Some(refused) = server_template_refusal_in_tx(&mut *conn, message_id).await? {
         return Ok(Err(refused));
     }
+    // ADR-0241 D8 (#8175)
+    let body =
+        match body_to_store_in_tx(conn, workspace_id, message_id, actor_member_id, body).await? {
+            Ok(body) => body,
+            Err(words) => return Ok(Err(InteractionRefused::WordBlocked(words))),
+        };
 
     let sql = format!(
         "UPDATE message \
@@ -785,7 +798,7 @@ pub async fn edit_message_in_tx(
     );
     let row = sqlx::query(&sql)
         .bind(message_id)
-        .bind(body)
+        .bind(&*body)
         .fetch_optional(&mut *conn)
         .await?;
     let Some(row) = row else {
@@ -1278,6 +1291,51 @@ pub async fn stream_message_body_in_tx(
     edit: StreamEdit,
     refs_policy: EditedFrameRefs,
 ) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
+    grow_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        actor_member_id,
+        (body, false),
+        edit,
+        refs_policy,
+    )
+    .await
+}
+
+/// [`stream_message_body_in_tx`]로 답을 닫는데, 본문의 금칙어를 부르는 쪽이 이미 가렸을 때예요 (ADR-0241 D8, #8175). 그 거래는
+/// 방의 순번을 잡고 있어서, 긴 답을 여기서 다시 훑으면 같은 방의 다음 글이 그만큼 기다려요.
+pub async fn close_stream_with_masked_body_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+    body: &str,
+    edit: StreamEdit,
+    refs_policy: EditedFrameRefs,
+) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
+    grow_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        actor_member_id,
+        (body, true),
+        edit,
+        refs_policy,
+    )
+    .await
+}
+
+/// The one write behind both. `masked`: the words are as they may be stored.
+async fn grow_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+    (body, masked): (&str, bool),
+    edit: StreamEdit,
+    refs_policy: EditedFrameRefs,
+) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
     if edit.rev < 1 {
         return Ok(Err(InteractionRefused::StreamRevInvalid));
     }
@@ -1293,12 +1351,23 @@ pub async fn stream_message_body_in_tx(
             Ok(found) => found,
             Err(refused) => return Ok(Err(refused)),
         };
+    // ADR-0241 D8 (#8175): 쓰고 있는 답은 조각마다 본문 전체가 와서 조각마다 가려요. 사람이 이 길로 고쳐도 사람의 글이라
+    // 거절이고, 아래의 다른 거절들 뒤에 말해요. 있는 본문과 견주는 것도 가린 본문으로 해요.
+    let to_store = if masked {
+        Ok(body.into())
+    } else {
+        body_to_store_in_tx(&mut *conn, workspace_id, message_id, actor_member_id, body).await?
+    };
+    let (body, blocked) = match to_store {
+        Ok(body) => (body, None),
+        Err(words) => (body.into(), Some(words)),
+    };
     // ADR-0241 D6 (#8175): an answer that was growing when the conversation was shut stops with the words it has. The slice
     // that closes it says nothing new and is let in; without it the message would be left writing for ever.
     let shut = dm
         && dm_unavailable_to_in_tx(&mut *conn, workspace_id, locked.channel_id, actor_member_id)
             .await?;
-    if shut && !(edit.is_final && body_is_in_tx(&mut *conn, message_id, body).await?) {
+    if shut && !(edit.is_final && body_is_in_tx(&mut *conn, message_id, &body).await?) {
         return Ok(Err(InteractionRefused::DmUnavailable));
     }
     if let Some(refused) = locked.edit_refusal(actor_member_id) {
@@ -1306,6 +1375,9 @@ pub async fn stream_message_body_in_tx(
     }
     if let Some(refused) = server_template_refusal_in_tx(&mut *conn, message_id).await? {
         return Ok(Err(refused));
+    }
+    if let Some(words) = blocked {
+        return Ok(Err(InteractionRefused::WordBlocked(words)));
     }
 
     // Read under the lock taken above, so the compare-and-set below cannot
@@ -1369,7 +1441,7 @@ pub async fn stream_message_body_in_tx(
     );
     let row = sqlx::query(&sql)
         .bind(message_id)
-        .bind(body)
+        .bind(&*body)
         .bind(&patch)
         .fetch_optional(&mut *conn)
         .await?;
@@ -1753,6 +1825,9 @@ async fn make_tombstone_in_tx(
 /// Author-agnostic on purpose: anyone in the channel may react. There is no
 /// authorship gate here at all, and no agent branch either — an agent member
 /// reacts through this exact statement (invariant #5).
+///
+/// `blocks` is this server's list of sticker set pictures nobody may see (ADR-0218 §23.4): one of them is
+/// to an addition what a hidden expression is. Withdrawal does not ask.
 pub async fn set_reaction_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1760,6 +1835,7 @@ pub async fn set_reaction_in_tx(
     member_id: Uuid,
     emoji: &str,
     action: ReactionAction,
+    blocks: &StickerBlocks,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
     let locked =
         match lock_and_authorize_write(&mut *conn, workspace_id, message_id, member_id).await? {
@@ -1778,9 +1854,16 @@ pub async fn set_reaction_in_tx(
         && emoji.ends_with(':')
     {
         let name = &emoji[1..emoji.len() - 1];
-        let active: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM expression WHERE workspace_id=$1 AND name=$2 AND status='active' FOR SHARE",
-        ).bind(workspace_id).bind(name).fetch_optional(&mut *conn).await?;
+        let active = sqlx::query(&format!(
+            "SELECT e.id FROM expression e WHERE e.workspace_id=$1 AND e.name=$2 \
+             AND e.status='active' AND NOT {} FOR SHARE OF e",
+            blocked_expression_sql(3)
+        ))
+        .bind(workspace_id)
+        .bind(name)
+        .bind(blocks.keys())
+        .fetch_optional(&mut *conn)
+        .await?;
         if active.is_none() {
             return Ok(Err(InteractionRefused::NotFound));
         }
@@ -1881,6 +1964,7 @@ pub type ReactionSnapshot = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 /// [`InteractionRefused::NotFound`], the answer a message that does not exist gets, before the
 /// membership, archive and deleted checks can tell the two apart. Unrestricted, it is
 /// [`set_reaction_in_tx`] unchanged.
+#[allow(clippy::too_many_arguments)]
 pub async fn set_reaction_within_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1889,6 +1973,7 @@ pub async fn set_reaction_within_in_tx(
     emoji: &str,
     action: ReactionAction,
     restriction: ChannelRestriction<'_>,
+    blocks: &StickerBlocks,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
     if restriction != ChannelRestriction::Unrestricted {
         let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
@@ -1899,7 +1984,16 @@ pub async fn set_reaction_within_in_tx(
             return Ok(Err(InteractionRefused::NotFound));
         }
     }
-    set_reaction_in_tx(conn, workspace_id, message_id, member_id, emoji, action).await
+    set_reaction_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        member_id,
+        emoji,
+        action,
+        blocks,
+    )
+    .await
 }
 
 /// Read a channel's whole reaction snapshot. Membership is the caller's gate

@@ -337,6 +337,8 @@ mod message_ref_origin_pg;
 mod message_ref_resolve_contract;
 #[path = "tests/message_ref_resolve_pg.rs"]
 mod message_ref_resolve_pg;
+#[path = "tests/message_word_filter_pg.rs"]
+mod message_word_filter_pg;
 #[path = "tests/model_key_ledger_conformance_pg.rs"]
 mod model_key_ledger_conformance_pg;
 #[path = "tests/model_vault_envelope_pg.rs"]
@@ -467,6 +469,8 @@ mod signal_job_dispatch_pg;
 mod signal_security_conformance_pg;
 #[path = "tests/status_reaction_doors_pg.rs"]
 mod status_reaction_doors_pg;
+#[path = "tests/sticker_sets_pg.rs"]
+mod sticker_sets_pg;
 #[path = "tests/stream_edit_conformance_pg.rs"]
 mod stream_edit_conformance_pg;
 #[path = "tests/subscription_agent_conformance_pg.rs"]

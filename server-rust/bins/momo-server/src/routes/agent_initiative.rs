@@ -1052,7 +1052,8 @@ async fn initiate_in_tx(
         );
     }
     momo_agent::actions::stamp_decision_mode(&mut props, decision);
-    let card = send_message_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -1078,6 +1079,7 @@ async fn initiate_in_tx(
         },
     )
     .await?;
+    let card = send_message_in_tx(conn, workspace_id, line).await?;
     momo_agent::attach_request_message_in_tx(conn, workspace_id, approval_id, card.message.id)
         .await?;
     // The row that says a card stands — in the card's own transaction, so a card that rolls back

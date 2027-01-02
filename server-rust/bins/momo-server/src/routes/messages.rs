@@ -707,6 +707,7 @@ fn send_rejection(rejected: SendRejected) -> ApiError {
         // ADR-0229 R22 (#6666): one closed reason for every write into an archived channel.
         SendRejected::ChannelArchived => channel_archived_refusal(),
         SendRejected::DmUnavailable => dm_unavailable_refusal(),
+        SendRejected::WordBlocked(words) => word_blocked_refusal(words),
     }
 }
 
@@ -721,7 +722,28 @@ pub(crate) fn dm_unavailable_refusal() -> ApiError {
     )
 }
 
-/// The same, for what a person starts in `channel_id` that is not a message yet: a schedule, a request to an agent, work on
+/// ADR-0241 D8 (#8175): 사람의 글이 금칙어에 걸렸을 때의 답 하나예요. 걸린 조각을 글에 적힌 그대로, 쓴 사람에게만 돌려줘요.
+/// 목록과 개수는 없고, 로그와 감사에는 아무것도 남기지 않아요.
+pub(crate) fn word_blocked_refusal(words: momo_settings::BlockedWords) -> ApiError {
+    ApiError::coded(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        momo_settings::MESSAGE_WORD_BLOCKED_CODE,
+        "this message has a word that is not allowed here",
+    )
+    .with_words(words)
+}
+
+/// 아직 글이 아닌 사람의 말(예약할 글, 카드에 함께 적는 한마디, 작업에 보내는 지시)을 적기 전에 금칙어에 대 봐요.
+pub(crate) async fn refuse_blocked_words_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    words: &str,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    let caught = momo_messaging::blocked_words_in_tx(conn, workspace_id, words).await?;
+    Ok(caught.map_or(Ok(()), |words| Err(word_blocked_refusal(words))))
+}
+
+/// The same as [`dm_unavailable_refusal`], for what a person starts in `channel_id` that is not a message yet: a schedule, a request to an agent, work on
 /// their own computer. Asked in the transaction that would write it. A channel always takes it.
 pub(crate) async fn takes_something_new_in_tx(
     conn: &mut momo_db::PgConnection,
@@ -1965,6 +1987,7 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         // ADR-0229 R22 (#6666): the same coded refusal the send answers.
         InteractionRefused::ChannelArchived => return channel_archived_refusal(),
         InteractionRefused::DmUnavailable => return dm_unavailable_refusal(),
+        InteractionRefused::WordBlocked(words) => return word_blocked_refusal(words),
         InteractionRefused::NotFound => StatusCode::NOT_FOUND,
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
@@ -2116,7 +2139,7 @@ pub async fn edit(
                 conn,
                 workspace_id,
                 message_id,
-                &request.body,
+                projection.message.body.as_deref().unwrap_or_default(),
             )
             .await?;
             let ref_stubs = if message_refs_enabled {
@@ -2609,6 +2632,7 @@ async fn mutate_reaction(
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?
         .to_string();
     let via_token_id = audit_via_token_id(&principal);
+    let blocks = state.sticker_sets.blocks().clone();
 
     let delta = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -2620,6 +2644,7 @@ async fn mutate_reaction(
                 &emoji,
                 action,
                 ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
+                &blocks,
             )
             .await?
             {

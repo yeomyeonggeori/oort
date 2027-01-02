@@ -1875,6 +1875,13 @@ pub fn group_dm_enabled_from_env() -> bool {
     group_dm_gate_open(env("MOMO_GROUP_DM_ENABLED").as_deref())
 }
 
+/// ADR-0218 §23 (#8090) — may sticker sets be looked at and added (`MOMO_STICKER_SETS_ENABLED`)? **Off by default**:
+/// only an exact `true` opens it. Off means those routes answer 404; pictures that were added, reports and the block
+/// list (`MOMO_STICKERS_BLOCKED`) do not depend on it. Read once at start-up.
+pub fn sticker_sets_enabled_from_env() -> bool {
+    group_dm_gate_open(env("MOMO_STICKER_SETS_ENABLED").as_deref())
+}
+
 fn group_dm_gate_open(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "true")
 }

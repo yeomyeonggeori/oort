@@ -362,6 +362,8 @@ pub(crate) async fn deliver_message_via_in_tx(
         }
         bind_run_props(&mut message, run_id);
     }
+    // ADR-0241 D6 (#8175): the server's own template carries a person's name and not their words.
+    let by_server = sent_via == Some(SentVia::ServerTemplate);
     let signature = match signature_b64 {
         None => None,
         Some(signature_b64) => {
@@ -378,6 +380,11 @@ pub(crate) async fn deliver_message_via_in_tx(
             })
         }
     };
+    // ADR-0241 D8 (#8175): 사람의 글과 서명한 글은 보내기의 길목이 묻고, 그 밖의 자격이 보낸 글은 여기서 가려요.
+    if !author_is_human && !by_server && signature.is_none() {
+        let filter = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+        momo_messaging::mask_line(&filter, &mut message);
+    }
     // Read the roster under the channel counter, on an actual insert only. A retry
     // cannot change whom a call was for, even after a rename or a change of speaker.
     let name_gates = (gates.agent_name_calls
@@ -403,8 +410,7 @@ pub(crate) async fn deliver_message_via_in_tx(
             subscription_agents_disabled: !gates.subscription_agents_enabled,
             claude_subscription_agents_disabled: !gates.claude_subscription_agents_enabled,
             also_in_channel,
-            // ADR-0241 D6 (#8175): the server's own template carries a person's name and not their words.
-            by_person: author_is_human && sent_via != Some(SentVia::ServerTemplate),
+            by_person: author_is_human && !by_server,
             read_dm_speaker: gates.dm_listen.is_some(),
         },
         sent_via,
